@@ -2777,5 +2777,4 @@ in `pkg/pricing/regions.go`):
 
 ## License
 
-Proprietary: all rights reserved. Not open source; no public
-contribution/license grant is implied by this repository being readable.
+Proprietary, not open source. See [LICENSE](LICENSE).

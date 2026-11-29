@@ -1,0 +1,40 @@
+CloudCostTree License
+
+Copyright (c) 2026 CloudCostTree. All rights reserved.
+
+CloudCostTree (the command-line tool, its MCP server, the VS Code
+extension, the GitHub Action, and the binaries, price catalogs and other
+files published in this repository and its releases, together "the
+Software") is proprietary software. It is not open source.
+
+1. Permission to use. You may download, install and use the Software,
+   including in commercial work, on the Free plan, or on the Pro plan with
+   an active subscription, subject to this license and to the Terms of
+   Service at https://cloudcosttree.com/terms.html.
+
+2. Restrictions. Except as permitted by applicable law or with written
+   permission from CloudCostTree, you may not:
+   (a) reverse engineer, decompile or disassemble the Software;
+   (b) circumvent or attempt to circumvent license validation, plan
+       limits or usage limits;
+   (c) modify the Software or create derivative works of it;
+   (d) resell, sublicense, rent or redistribute the Software.
+   Linking to this repository, and using the published GitHub Action and
+   the example workflows in your own repositories as documented, is
+   permitted.
+
+3. Ownership. CloudCostTree keeps all rights, title and interest in the
+   Software. No rights are granted other than those stated above, and
+   being able to read this repository grants none.
+
+4. Your data. The Software runs on your machine. Your infrastructure files
+   and the reports the Software produces from them remain yours.
+
+5. No warranty. The Software is provided "as is", without warranty of any
+   kind, express or implied. Cost estimates are estimates, not a quote or
+   a bill. The disclaimer of warranty and limitation of liability in the
+   Terms of Service (sections 6 and 7) apply.
+
+6. Termination. This license ends automatically if you breach it. If
+   there is a conflict between this file and the Terms of Service, the
+   Terms of Service prevail.
