@@ -47,6 +47,10 @@ permissions:
 
 jobs:
   policy-check:
+    # Skipped only in rulssss/cloudcosttree itself, whose infra/ is a pricing
+    # demo with no policies.yaml. In your repo this condition is always true;
+    # you can delete the line.
+    if: github.repository != 'rulssss/cloudcosttree'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
