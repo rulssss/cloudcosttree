@@ -137,6 +137,34 @@ sudo needed, and adds it to your `PATH` automatically if it isn't already
 there. To install by hand instead, grab a binary directly from
 [cloudcosttree releases](https://github.com/rulssss/cloudcosttree/releases).
 
+### Verifying downloads
+
+Every release publishes a `checksums.txt` (the SHA-256 of each binary and
+`prices.json`) plus `checksums.txt.sigstore.json`, a
+[Sigstore](https://www.sigstore.dev/) signature of that file made by this
+project's own release workflow (keyless: no long-lived signing key exists to
+leak). `install.sh`, `install.ps1`, the VS Code extension and the GitHub
+Action all check the downloaded binary against `checksums.txt` and refuse to
+install it on a mismatch; `install.sh` also verifies the signature itself
+when [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/)
+is on your `PATH`.
+
+To verify a manual download yourself:
+
+```sh
+# 1. The signature: checksums.txt was produced by this project's release workflow
+cosign verify-blob checksums.txt \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity "https://github.com/rulssss/Cost_tree/.github/workflows/release.yml@refs/heads/main" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# 2. The binary matches checksums.txt (shasum -a 256 -c on macOS)
+sha256sum -c checksums.txt --ignore-missing
+```
+
+Together they prove a binary is the one this project's release workflow
+built, and that it wasn't altered afterwards.
+
 Also available via a real package manager, same binary either way:
 
 ```sh
@@ -988,10 +1016,10 @@ telemetry needed, no AWS account needed):
   this changes CPU architecture, so the message always asks you to confirm
   ARM64 compatibility (AMI/container base image, compiled dependencies)
   first; it's never framed as a free win. Quantified with a real $/mo
-  figure on **Pro** when the catalog has a matching rate for that specific
-  size (Graviton coverage in the published catalog is narrower than x86's:
-  a size with no matching rate is silently skipped, same as any other
-  repricing rule); Free sees an unquantified ~20-40% nudge instead. Also
+  figure on every plan when the catalog has a matching rate for that
+  specific size (Graviton coverage in the published catalog is narrower
+  than x86's: a size with no matching rate is silently skipped, same as any
+  other repricing rule). Also
   applied to ElastiCache node types (`cache.m5`/`r5`/`c5`/`t3` →
   Graviton), with a softer message — ElastiCache runs the engine binary
   itself, so a `node_type` change is a managed migration with a brief
@@ -1092,7 +1120,7 @@ dollar amount (also in `--export json` as `addressable_share_percent` /
 `monthly_total_usd`).
 
 Display policy: cost recommendations always come first, ranked by impact
-(top 3 on Free, top 15 on Pro). If there's no real economic saving
+(top 15, on every plan). If there's no real economic saving
 anywhere, the cost list is dropped entirely in favor of a condensed
 governance nudge, so a "nothing to save" report never goes silent or lists
 a dozen near-identical low-value findings.
@@ -1143,8 +1171,26 @@ whether you use this file at all (Terraform already declares it); a
 average duration, the two inputs Terraform genuinely can't know. Run
 `cloudcosttree <file>` without `--usage` and CloudCostTree tells you
 directly, on that same run, when a shown figure still rests on the
-assumed default rather than a real number: the disclosure lives next to
-the number itself, not just in this README.
+assumed default rather than a real number: a one-line summary note fires
+first, then a per-resource banner lists exactly which resources are
+still on the assumed baseline and why — e.g. `jobs [SQS] — assumed 1M
+requests/month.` — for SQS(_FIFO), SNS(_FIFO), API Gateway, GuardDuty,
+Kinesis Firehose, CloudFront(_distribution), Lambda, and DynamoDB
+(provisioned with no declared RCU/WCU, or on-demand with no real request
+units) specifically — Security Hub/Config/CloudTrail still get the
+one-line summary note above but no per-resource breakdown, since
+`--with-usage` can't refine those three yet either way. The disclosure
+lives next to the number itself on every surface, not just this
+README: the console tree, every export format (Markdown/HTML/
+PR-comment/Slack each get one note per resource; CSV and `--export
+json` carry it per-row as `assumed_volume`/`assumed_volume_reason`,
+plus `with_usage`/`tier` at the JSON's top level), and the VS Code
+extension (a `≈` marker on the tree row, a line in the detail panel,
+and its own "Assumed Usage Volume" section). The trailing nudge is
+tier/flag-aware: Free is told to upgrade, Pro without `--with-usage` is
+told to pass it on this run, and Pro that already passed it is told no
+real usage data landed for that specific resource this run — never a
+nudge to add a flag that's already on.
 
 On **Pro**, `--with-usage` (below) goes one step further for Lambda,
 DataSync, API Gateway, Kinesis Video Streams, Aurora DSQL, Direct-PUT
@@ -1905,8 +1951,8 @@ Every dollar figure in [FinOps recommendations](#finops-recommendations)
 above is computed by re-pricing the resource with one specific attribute
 changed: `--optimize` closes the loop between "here's a recommendation"
 and "here's the change applied": it auto-builds a what-if scenario from the
-FinOps recommendations the report is *already showing* (the same tier-capped
-list: top 3 Free, top 15 Pro), keeps only the ones safe to apply
+FinOps recommendations the report is *already showing* (the same top-15
+list), keeps only the ones safe to apply
 mechanically, and runs it through the exact same simulation engine
 `--scenario` uses, same combined before/after report, same
 `--write-changes` to materialize it to a new file/directory. Nothing new to
@@ -2579,7 +2625,7 @@ Reserved Instance/Spot pricing, and usage-aware right-sizing.
 | Exports (md/csv/json/html/pr-comment/slack) | Unlimited | Unlimited |
 | History (`history save`/`list`/`trend`/`compare`) | Unlimited, 180-day retention | Unlimited, 180-day retention |
 | Cost Score (health grade rolling up FinOps + policy findings) | Included | Included |
-| FinOps recommendations shown | Top 3 by impact | Top 15 by impact |
+| FinOps recommendations shown (with real $/mo savings, Graviton included) | Top 15 by impact | Top 15 by impact |
 | Real usage volume for request/GB/event-billed resources (`--usage` file: Lambda, SQS, SNS, ...) | Included | Included |
 | Real Reserved Instance $ savings | Unquantified nudge only | Real 1yr-no-upfront $/mo figure |
 | Usage-aware FinOps (`--with-usage`: CloudWatch right-sizing + live Spot pricing + real Lambda cost correction) | Not included | Included |
@@ -2600,8 +2646,8 @@ hygiene, not a plan limit: it's the same on both tiers. Custom/negotiated
 [price books](#custom-price-books) (`--price-overrides`) are available on
 both tiers too: a flat %-discount MVP, not a full purchase-type-aware
 model. [`--optimize`](#optimize) is a what-if simulation like any other, so
-it's Free too: it just never applies more than the FinOps list a given
-plan already discloses (top 3 Free, top 15 Pro); writing its result to disk
+it's Free too: it just never applies more than the top-15 FinOps list the
+report already shows; writing its result to disk
 still needs `--write-changes` (Pro), same as a manual scenario.
 
 ```

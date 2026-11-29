@@ -44,7 +44,15 @@ Then on github.com:
 3. Tick **Publish this Action to the GitHub Marketplace**.
 4. Keep the categories (Primary **Continuous integration**, Secondary
    **Utilities**).
-5. Confirm the auto-checks show "Everything looks good", then **Publish release**.
+5. **Untick "Set as the latest release".** `releases/latest` must keep
+   pointing at the newest CLI `v0.x` release: `install.sh`, `install.ps1`,
+   the VS Code extension and this action's `release-version: latest` all
+   resolve the CLI through it, and an action release has no binaries.
+6. Confirm the auto-checks show "Everything looks good", then **Publish release**.
+7. Check it stuck:
+   `gh api repos/rulssss/cloudcosttree/releases/latest -q .tag_name` must
+   print a `v0.x` tag. If it prints the action's tag, restore it with
+   `gh release edit <latest v0.x tag> -R rulssss/cloudcosttree --latest`.
 
 The first-ever release (`v1.0.0`) additionally asks you to accept the GitHub
 Marketplace Developer Agreement; later releases don't.

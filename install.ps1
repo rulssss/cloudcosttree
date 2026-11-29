@@ -38,13 +38,46 @@ switch -Wildcard ($arch) {
 }
 
 $asset = "cloudcosttree-windows-$archName.exe"
-$url = "https://github.com/$repo/releases/latest/download/$asset"
 
-New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-$target = Join-Path $installDir $binName
+# Resolve the latest release's tag once, so the binary and checksums.txt
+# below are guaranteed to come from the same release.
+$tag = (Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -UseBasicParsing).tag_name
+if (-not $tag) {
+  Write-Error "Could not determine the latest cloudcosttree release."
+  exit 1
+}
+$base = "https://github.com/$repo/releases/download/$tag"
 
-Write-Host "Downloading $asset..."
-Invoke-WebRequest -Uri $url -OutFile $target -UseBasicParsing
+$tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("cloudcosttree-" + [System.Guid]::NewGuid())
+New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+try {
+  $tmpFile = Join-Path $tmpDir $asset
+  $sumsFile = Join-Path $tmpDir "checksums.txt"
+
+  Write-Host "Downloading $asset ($tag)..."
+  Invoke-WebRequest -Uri "$base/$asset" -OutFile $tmpFile -UseBasicParsing
+  Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile $sumsFile -UseBasicParsing
+
+  # Verify the binary against the release's checksums.txt before installing
+  # anything. A missing entry fails exactly like a mismatch.
+  $expected = $null
+  foreach ($line in Get-Content $sumsFile) {
+    $parts = $line.Trim() -split "\s+", 2
+    if ($parts.Count -eq 2 -and $parts[1].TrimStart("*") -eq $asset) { $expected = $parts[0].ToLower() }
+  }
+  $actual = (Get-FileHash -Algorithm SHA256 -Path $tmpFile).Hash.ToLower()
+  if (-not $expected -or $expected -ne $actual) {
+    Write-Error "SHA-256 checksum verification failed for $asset; not installing it. Expected: $expected Actual: $actual"
+    exit 1
+  }
+  Write-Host "SHA-256 checksum verified."
+
+  New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+  $target = Join-Path $installDir $binName
+  Move-Item -Force -Path $tmpFile -Destination $target
+} finally {
+  Remove-Item -Recurse -Force -Path $tmpDir -ErrorAction SilentlyContinue
+}
 
 Write-Host "Installed cloudcosttree to $target"
 
