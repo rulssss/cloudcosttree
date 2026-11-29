@@ -110,6 +110,7 @@ clearly labeled warning, never a silent gap.
 - [Exports](#exports)
 - [CI/CD](#cicd)
 - [IAM policy generator (`iam`)](#iam-policy-generator)
+- [AI assistants (MCP server)](#ai-assistants-mcp-server)
 - [VS Code extension](#vs-code-extension)
 - [Free vs Pro](#free-vs-pro)
 - [Architecture](#architecture)
@@ -2543,6 +2544,53 @@ restricted who can assume the deployer identity (`Resource` narrowing
 above helps here on Pro, but doesn't replace it — a privesc technique
 lives in the `Action` combination, not the `Resource` scope).
 
+## AI assistants (MCP server)
+
+`cloudcosttree mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
+server, so an AI assistant (Claude Code, Claude Desktop, Cursor, GitHub
+Copilot in agent mode, or any other MCP client) can ask CloudCostTree what
+the infrastructure it just wrote costs, instead of guessing. Every number
+comes from the same engine and price catalog as the CLI; the assistant only
+relays it, along with the same notes (unpriced resources, assumed usage
+volumes, on-demand list prices).
+
+The assistant starts the server itself. Add it once:
+
+```sh
+# Claude Code
+claude mcp add cloudcosttree -- cloudcosttree mcp
+```
+
+For Cursor (`.cursor/mcp.json`) and Claude Desktop
+(`claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "cloudcosttree": { "command": "cloudcosttree", "args": ["mcp"] } } }
+```
+
+For VS Code / Copilot (`.vscode/mcp.json`):
+
+```json
+{ "servers": { "cloudcosttree": { "command": "cloudcosttree", "args": ["mcp"] } } }
+```
+
+Tools, all read-only (nothing is written, applied, or read from your AWS
+account; a `.tf` directory runs the same read-only `terraform plan` the CLI
+does):
+
+| Tool | What it answers |
+| --- | --- |
+| `estimate_cost` | Monthly cost per resource, FinOps recommendations and Cost Score (same report as `--export json`) |
+| `compare_cost` | Cost difference between two versions of the same infrastructure |
+| `what_if` | Before/after cost of a hypothetical change (instance type, count, storage, region, removing a resource) without editing files; same flags and validation as `analyze --scenario` |
+| `iam_policy` | The least-privilege deploy policy plus its privilege-escalation review (same as `iam`) |
+
+The MCP server is free. Each tool follows your plan the same way the CLI
+does: Pro adds the Reserved Instance $ figure and ARN-scoped IAM policies.
+The live-AWS features (`--with-usage`, `--reconcile`, `--flow-logs`), policy
+enforcement and `--write-changes` are not exposed over MCP. Pass
+`-prices <path>` to use a specific price catalog.
+
 ## VS Code extension
 
 [vscode-extension/](vscode-extension/) adds an in-editor cost tree,
@@ -2639,6 +2687,7 @@ Reserved Instance/Spot pricing, and usage-aware right-sizing.
 | Input format: Atmos (Cloud Posse) stacks | Not included | Included |
 | IAM policy generator (`iam`, 1706 resource types) | Full policy, `Resource: "*"` | Full policy, `Resource` scoped to the real per-instance ARNs (88.8% of mapped types; `--state`/`--account-id`/`--region` for full precision) |
 | Cloud provider support | AWS | AWS |
+| MCP server for AI assistants (`mcp`: estimate, compare, what-if, IAM policy) | Included | Included |
 | VS Code extension | Included | Included |
 
 History's 180-day retention (auto-pruned locally, see `pkg/history`) is disk
