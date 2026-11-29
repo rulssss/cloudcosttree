@@ -272,14 +272,21 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
       run: |
+        # --repo is required: without it gh infers the repository from the
+        # current directory, which isn't a git checkout when the caller
+        # checks out into subdirectories (the bundled cloudcosttree.yml uses
+        # current/ and base/), so every comment failed with "not a git
+        # repository".
         comment_file="$RUNNER_TEMP/cloudcosttree-comment.md"
         if [ -f "$comment_file" ]; then
           gh pr comment "${{ github.event.pull_request.number }}" \
+            --repo "$GITHUB_REPOSITORY" \
             --body-file "$comment_file" \
             --edit-last || \
           gh pr comment "${{ github.event.pull_request.number }}" \
+            --repo "$GITHUB_REPOSITORY" \
             --body-file "$comment_file" || \
-          echo "::warning::Could not post the PR comment (often a restricted GITHUB_TOKEN on a fork PR) — the annotations above and the Step Summary still have the full analysis."
+          echo "::warning::Could not post the PR comment (see the gh error above; a pull request from a fork gets a read-only GITHUB_TOKEN). The annotations and the Step Summary still have the full analysis."
         fi
 
     - name: Fail the build on blocking policy violations

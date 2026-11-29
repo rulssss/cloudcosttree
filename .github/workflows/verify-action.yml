@@ -58,3 +58,47 @@ jobs:
         run: |
           test "${{ steps.cct.outputs.exit-code }}" = "0"
           grep -q "t3.medium" "$RUNNER_TEMP/cloudcosttree-comment.md"
+
+  # Posting the PR comment, set up the way the bundled cloudcosttree.yml
+  # sets it up: the repository is checked out into a subdirectory, so the
+  # working directory isn't a git checkout. That layout is what broke
+  # `gh pr comment` (no --repo) for every user of the template.
+  pr-comment:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: current
+
+      - name: Write a sample stack
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/sample"
+          cat > "$RUNNER_TEMP/sample/sample.yaml" <<'YAML'
+          name: action-check
+          provider: aws
+          region: us-east-1
+          resources:
+            - type: ec2
+              name: web
+              instance_type: t3.medium
+          YAML
+
+      - name: Run the action from this checkout
+        uses: ./current
+        with:
+          infra-path: ${{ runner.temp }}/sample/sample.yaml
+          comment-on-pr: "true"
+          fail-on-blocking: "false"
+
+      - name: Confirm the comment was posted
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr view "${{ github.event.pull_request.number }}" --repo "$GITHUB_REPOSITORY" \
+            --json comments -q '.comments[].body' | grep -q "cloudcosttree-report"
