@@ -56,12 +56,24 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
 
+      # The PR that first adds INFRA_PATH has nothing on the base branch to
+      # compare against: it gets a plain cost report instead of a diff.
+      - name: Pick a baseline
+        id: baseline
+        shell: bash
+        run: |
+          if [ -e "base/${INFRA_PATH}" ]; then
+            echo "path=base/${INFRA_PATH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: CloudCostTree cost diff
         # @v1 pins the current major (auto-updates on compatible releases);
         # @main always tracks the latest.
         uses: rulssss/cloudcosttree@v1
         with:
           infra-path: current/${{ env.INFRA_PATH }}
-          baseline-path: base/${{ env.INFRA_PATH }}
+          baseline-path: ${{ steps.baseline.outputs.path }}
           fail-on-blocking: "false"
           # license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }}  # optional, Pro
