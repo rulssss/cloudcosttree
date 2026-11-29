@@ -1,0 +1,60 @@
+# Verifies the composite action at the repo root (action.yml) on real,
+# clean GitHub-hosted runners before an action.yml change reaches a v1.x
+# tag: it downloads the latest CLI release, checks the binary and
+# prices.json against that release's checksums.txt, and prices a tiny
+# sample stack. Runs the action from this checkout (`uses: ./`), so a PR
+# editing action.yml is verified before merge.
+
+name: Verify action
+
+on:
+  push:
+    paths:
+      - "action.yml"
+      - ".github/workflows/verify-action.yml"
+  pull_request:
+    paths:
+      - "action.yml"
+      - ".github/workflows/verify-action.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write a sample stack
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/sample"
+          cat > "$RUNNER_TEMP/sample/sample.yaml" <<'EOF'
+          name: action-check
+          provider: aws
+          region: us-east-1
+          resources:
+            - type: ec2
+              name: web
+              instance_type: t3.medium
+          EOF
+
+      - name: Run the action from this checkout
+        id: cct
+        uses: ./
+        with:
+          infra-path: ${{ runner.temp }}/sample/sample.yaml
+          comment-on-pr: "false"
+          fail-on-blocking: "false"
+
+      - name: Confirm it produced a report
+        shell: bash
+        run: |
+          test "${{ steps.cct.outputs.exit-code }}" = "0"
+          grep -q "t3.medium" "$RUNNER_TEMP/cloudcosttree-comment.md"

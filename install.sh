@@ -44,15 +44,61 @@ case "$arch" in
 esac
 
 asset="cloudcosttree-${os_name}-${arch_name}"
-url="https://github.com/${REPO}/releases/latest/download/${asset}"
 
-tmp_file="$(mktemp)"
-echo "Downloading ${asset}..."
-if ! curl -fsSL "$url" -o "$tmp_file"; then
-  echo "error: could not download $url" >&2
-  rm -f "$tmp_file"
+# Resolve the latest release's tag once (from the /releases/latest redirect,
+# no API rate limit), so the binary and checksums.txt below are guaranteed
+# to come from the same release.
+tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" | sed 's#.*/tag/##')"
+case "$tag" in
+  v*) base="https://github.com/${REPO}/releases/download/${tag}" ;;
+  *)
+    echo "error: could not determine the latest cloudcosttree release" >&2
+    exit 1
+    ;;
+esac
+
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT
+tmp_file="${tmp_dir}/${asset}"
+
+echo "Downloading ${asset} (${tag})..."
+for f in "$asset" checksums.txt checksums.txt.sigstore.json; do
+  if ! curl -fsSL "${base}/${f}" -o "${tmp_dir}/${f}"; then
+    echo "error: could not download ${base}/${f}" >&2
+    exit 1
+  fi
+done
+
+# Verify the binary against the release's checksums.txt before installing
+# anything. A missing entry fails exactly like a mismatch.
+expected="$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' "${tmp_dir}/checksums.txt")"
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "$tmp_file" | awk '{ print $1 }')"
+else
+  actual="$(shasum -a 256 "$tmp_file" | awk '{ print $1 }')"
+fi
+if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+  echo "error: SHA-256 checksum verification failed for ${asset}; not installing it." >&2
+  echo "  expected: ${expected:-<no entry in checksums.txt>}" >&2
+  echo "  actual:   ${actual}" >&2
   exit 1
 fi
+echo "SHA-256 checksum verified."
+
+# If cosign is installed, also verify checksums.txt's Sigstore signature:
+# proof it was produced by this project's own release workflow, not just
+# uploaded next to the binary. See the README's "Verifying downloads".
+if command -v cosign >/dev/null 2>&1; then
+  if ! cosign verify-blob "${tmp_dir}/checksums.txt" \
+    --bundle "${tmp_dir}/checksums.txt.sigstore.json" \
+    --certificate-identity "https://github.com/rulssss/Cost_tree/.github/workflows/release.yml@refs/heads/main" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com" >/dev/null 2>&1; then
+    echo "error: cosign signature verification failed for checksums.txt; not installing." >&2
+    exit 1
+  fi
+  echo "Sigstore signature verified (cosign)."
+fi
+
 chmod +x "$tmp_file"
 
 target="${INSTALL_DIR}/${BIN_NAME}"

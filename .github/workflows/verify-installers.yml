@@ -14,10 +14,12 @@ on:
     paths:
       - "install.sh"
       - "install.ps1"
+      - ".github/workflows/verify-installers.yml"
   pull_request:
     paths:
       - "install.sh"
       - "install.ps1"
+      - ".github/workflows/verify-installers.yml"
   workflow_dispatch: {}
 
 permissions:
@@ -32,8 +34,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Ubuntu gets cosign so install.sh's Sigstore-signature path runs on
+      # a real runner; macOS stays without it to cover the checksum-only
+      # path.
+      - name: Install cosign (ubuntu only)
+        if: matrix.os == 'ubuntu-latest'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Run install.sh
-        run: sh ./install.sh
+        shell: bash
+        run: |
+          sh ./install.sh | tee install.log
+          grep -q "SHA-256 checksum verified." install.log
+          if command -v cosign >/dev/null 2>&1; then
+            grep -q "Sigstore signature verified (cosign)." install.log
+          fi
 
       - name: Verify the installed binary runs
         run: |
@@ -61,7 +76,12 @@ jobs:
 
       - name: Run install.ps1
         shell: pwsh
-        run: .\install.ps1
+        run: |
+          .\install.ps1 *>&1 | Tee-Object -FilePath install.log
+          if (-not (Select-String -Quiet -Path install.log -Pattern "SHA-256 checksum verified.")) {
+            Write-Error "install.ps1 did not report a verified checksum"
+            exit 1
+          }
 
       - name: Verify the installed binary runs
         shell: pwsh

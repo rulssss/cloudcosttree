@@ -140,18 +140,49 @@ runs:
         bin="cloudcosttree-${os}-${arch}"
         if [ "$os" = "windows" ]; then bin="${bin}.exe"; fi
 
-        version_flag=()
-        if [ "$RELEASE_VERSION" != "latest" ]; then
-          version_flag=(--tag "$RELEASE_VERSION")
+        # Resolve "latest" to a concrete tag once, so the binary, the price
+        # catalog and checksums.txt below all come from the same release.
+        tag="$RELEASE_VERSION"
+        if [ "$tag" = "latest" ]; then
+          tag="$(gh release view --repo "rulssss/cloudcosttree" --json tagName -q .tagName)"
         fi
 
         mkdir -p "$RUNNER_TEMP/cloudcosttree-dist"
-        gh release download "${version_flag[@]}" \
+        if ! gh release download "$tag" \
           --repo "rulssss/cloudcosttree" \
           --pattern "$bin" \
           --pattern "prices.json" \
+          --pattern "checksums.txt" \
           --dir "$RUNNER_TEMP/cloudcosttree-dist" \
-          --clobber
+          --clobber; then
+          echo "::error::Could not download cloudcosttree $tag (binary, prices.json and checksums.txt). Only the latest CLI release is kept published; use release-version: latest (the default)."
+          exit 1
+        fi
+
+        # Verify the binary and price catalog against the release's
+        # checksums.txt before running anything: a missing checksums.txt or
+        # a missing entry fails exactly like a mismatch. sha256sum on Linux
+        # and Windows (Git Bash), shasum on macOS runners.
+        (
+          cd "$RUNNER_TEMP/cloudcosttree-dist"
+          if [ ! -f checksums.txt ]; then
+            echo "::error::cloudcosttree $tag has no checksums.txt, so its download cannot be verified; not running it."
+            exit 1
+          fi
+          grep -E " [ *]($bin|prices\.json)\$" checksums.txt > checksums.selected.txt || true
+          if [ "$(wc -l < checksums.selected.txt)" -ne 2 ]; then
+            echo "::error::checksums.txt in $tag is missing an entry for $bin or prices.json; not running it."
+            exit 1
+          fi
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum -c checksums.selected.txt
+          else
+            shasum -a 256 -c checksums.selected.txt
+          fi || {
+            echo "::error::SHA-256 verification failed for the cloudcosttree $tag download; not running it."
+            exit 1
+          }
+        ) || exit 1
 
         target="$RUNNER_TEMP/cloudcosttree-dist/cloudcosttree"
         if [ "$os" = "windows" ]; then target="${target}.exe"; fi
