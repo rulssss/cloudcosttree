@@ -1,0 +1,12 @@
+# Resource types allowed to price $0 without a rate (scripts/price-gaps.sh).
+# Format: <type> | <why there is no price>. Filled after the 2026-12-01 regeneration.
+amplify_app | billed only by use; priced from usage-file monthly_build_minutes / monthly_stored_gb / monthly_served_gb / monthly_requests
+cloudfront_function | billed only by executions beyond 2M/month; priced from usage-file monthly_invocations
+cognito_userpool | billed only by monthly active users; priced from usage-file monthly_active_users
+cognito_user_pool | same (Terraform type name)
+docdb_cluster | cluster storage/I-O billed by use; priced from usage-file monthly_stored_gb / monthly_requests
+neptune_cluster | same as docdb_cluster
+redshiftserverless_namespace | managed storage billed by stored GB; priced from usage-file monthly_stored_gb
+s3_bucket_replication | billed by replicated GB; priced from usage-file monthly_replicated_gb (RTC fee) - transfer volume not in the IaC
+autoscaling_group_unresolved | the configuration doesn't say which instance type the group runs (e.g. a launch template only known at deploy time)
+ebs_snapshot | the per-GB rate is in the catalog, but the snapshot's size isn't in the IaC (would need the source volume's size)

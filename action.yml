@@ -2,9 +2,9 @@
 #
 # Downloads a prebuilt `cloudcosttree` binary + price catalog from this
 # repo's GitHub Releases and runs `cloudcosttree ci report|check|diff`
-# against your infrastructure. Deliberately does NOT build from source: the
-# actual CLI source lives in a private repo, so this action only ever
-# touches a compiled binary — no source code is exposed by using it.
+# against your infrastructure. It installs the official, signed release
+# binary (checksum-verified) rather than building from source, so a CI job
+# stays fast and gets the same binary the installers ship.
 #
 # Usage (from any repo):
 #
@@ -59,7 +59,7 @@ inputs:
     required: false
     default: "1.9.8"
   license-key:
-    description: "CloudCostTree Pro license key (pass a GitHub secret, never a literal value). Confirmed live against the license service on every run, with no local state and no per-machine activation seat consumed — safe to use on every CI job. Omit to run as Free."
+    description: "CloudCostTree Roots license key (pass a GitHub secret, never a literal value). Confirmed live against the license service on every run, with no local state and no per-machine activation seat consumed — safe to use on every CI job. Omit to run as Free."
     required: false
     default: ""
   github-token:

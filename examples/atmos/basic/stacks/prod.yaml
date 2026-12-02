@@ -1,0 +1,15 @@
+vars:
+  stage: prod
+
+import:
+  - catalog/storage
+
+components:
+  terraform:
+    webapp:
+      vars:
+        instance_type: m5.large
+    storage:
+      vars:
+        size_gb: 200
+        volume_type: io2

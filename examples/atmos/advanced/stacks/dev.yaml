@@ -1,0 +1,47 @@
+vars:
+  stage: dev
+
+import:
+  - catalog/sizing/dev
+  - catalog/network
+  - mixins/region/us-east-1
+
+components:
+  terraform:
+    web:
+      vars:
+        instance_type: t3.micro
+        region: us-east-1
+    database:
+      vars:
+        instance_class: db.t3.micro
+        allocated_storage: 20
+        storage_type: gp2
+        multi_az: false
+        backup_retention_period: 1
+        region: us-east-1
+    cache:
+      vars:
+        node_type: cache.t3.micro
+        num_cache_clusters: 1
+        region: us-east-1
+    api:
+      vars:
+        memory_size: 128
+        billing_mode: PROVISIONED
+        read_capacity: 5
+        write_capacity: 5
+        region: us-east-1
+    messaging:
+      vars:
+        region: us-east-1
+    edge:
+      vars:
+        region: us-east-1
+    storage:
+      vars:
+        name_suffix: dev
+        size_gb: 20
+        volume_type: gp3
+        region: us-east-1
+        availability_zone: us-east-1a

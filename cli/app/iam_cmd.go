@@ -1,0 +1,526 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
+	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
+
+	"gopkg.in/yaml.v3"
+)
+
+// This file implements the "cloudcosttree iam <path>" command: generate the
+// least-privilege IAM policy a Terraform/CloudFormation/Pulumi deployment
+// needs, without ever contacting AWS. See pkg/iam for the underlying
+// mapper/policy engine (originally forked from iamatic, MIT-licensed by
+// Skyline Labs — see pkg/iam/mappings.go's package doc for provenance) and
+// its three format-specific scanners.
+
+func printIAMUsage() {
+	fmt.Fprintf(os.Stdout, `%sIAM Policy Generator%s - the least-privilege IAM policy a deployment needs, no AWS account required.
+
+%sUsage:%s
+	cloudcosttree iam <path> [--plan <planfile>] [--state <statefile>]
+	                         [--output text|json] [-o <file>]
+	                         [--account-id <id>] [--region <region>]
+
+%sArguments:%s
+	path    A Terraform module directory (scanned statically -- no
+	        'terraform init'/'plan', no credentials needed), a CloudFormation
+	        template (JSON), a Pulumi stack export ('pulumi stack export > f.json'),
+	        a Terraform plan ('terraform show -json planfile > f.json'), or an
+	        already-applied Terraform state (a raw terraform.tfstate, or
+	        'terraform show -json > f.json' run with NO plan argument).
+	        A Terragrunt/Atmos unit works the same as a plain directory --
+	        point this at the real Terraform module it resolves to.
+
+%sOptions:%s
+	--plan <planfile>    Only with a directory path: a Terraform plan JSON
+	                     (see above) whose real per-resource create/update/
+	                     delete actions take precedence over the directory
+	                     scan's blanket grant for the same resource type.
+	--state <statefile>  Only with a directory path: an already-applied
+	                     Terraform state (see above) whose real, already-
+	                     resolved attribute values (including a resolved arn
+	                     where the provider exports one) take precedence over
+	                     the directory scan's declared-or-nothing values --
+	                     the exact ARN for a resource whose identifier a
+	                     static scan alone can never know pre-apply.
+	--output <format>    text (default) or json (a ready-to-attach IAM policy document)
+	-o <file>            Write output to file instead of stdout
+	--account-id <id>    (Roots) Fill the account-id segment of every scoped ARN
+	                     instead of wildcarding it.
+	--region <region>    (Roots) Fill the region segment of every scoped ARN
+	                     instead of wildcarding it.
+
+	On Roots, Resource is scoped to the exact ARNs the deployment declares; on
+	Free it is "*". A resource whose real identifier AWS only assigns on
+	create (and no --state/--plan was given to supply the real value) is
+	scoped to its resource TYPE only, not "*" -- see --state above for how
+	to get the exact ARN once it's deployed.
+
+%sExamples:%s
+	cloudcosttree iam ./infra/
+	cloudcosttree iam ./infra/ --plan plan.json
+	cloudcosttree iam ./infra/ --state terraform.tfstate
+	cloudcosttree iam ./infra/ --output json -o deployer-policy.json
+	cloudcosttree iam cfn-template.json
+	cloudcosttree iam pulumi-export.json
+	cloudcosttree iam terraform.tfstate
+`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+}
+
+func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
+	if len(args) == 0 || isHelpFlag(args[0]) {
+		printIAMUsage()
+		return cliConfig{mode: modeHelp}, len(args) > 0
+	}
+
+	planPath := ""
+	statePath := ""
+	outputFormat := "text"
+	outputFile := ""
+	accountID := ""
+	region := ""
+	positionals := make([]string, 0, 1)
+
+	rest := normalizeLongFlags(args)
+	for i := 0; i < len(rest); i++ {
+		arg := rest[i]
+		switch {
+		case arg == "-plan":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			planPath = rest[i]
+
+		case strings.HasPrefix(arg, "-plan="):
+			planPath = strings.TrimPrefix(arg, "-plan=")
+
+		case arg == "-state":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			statePath = rest[i]
+
+		case strings.HasPrefix(arg, "-state="):
+			statePath = strings.TrimPrefix(arg, "-state=")
+
+		case arg == "-output":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			outputFormat = rest[i]
+
+		case strings.HasPrefix(arg, "-output="):
+			outputFormat = strings.TrimPrefix(arg, "-output=")
+
+		case arg == "-o":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			outputFile = rest[i]
+
+		case strings.HasPrefix(arg, "-o="):
+			outputFile = strings.TrimPrefix(arg, "-o=")
+
+		case arg == "-account-id":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			accountID = rest[i]
+
+		case strings.HasPrefix(arg, "-account-id="):
+			accountID = strings.TrimPrefix(arg, "-account-id=")
+
+		case arg == "-region":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			region = rest[i]
+
+		case strings.HasPrefix(arg, "-region="):
+			region = strings.TrimPrefix(arg, "-region=")
+
+		case strings.HasPrefix(arg, "-"):
+			printError("unknown flag for 'iam': %s", arg)
+			printIAMUsage()
+			return cliConfig{}, false
+
+		default:
+			positionals = append(positionals, arg)
+		}
+	}
+
+	if len(positionals) != 1 {
+		printIAMUsage()
+		return cliConfig{}, false
+	}
+	if outputFormat != "text" && outputFormat != "json" {
+		printError("unknown --output format %q (valid: text, json)", outputFormat)
+		return cliConfig{}, false
+	}
+
+	return cliConfig{
+		mode:            modeIAM,
+		configPath:      positionals[0],
+		iamPlanPath:     planPath,
+		iamStatePath:    statePath,
+		iamOutputFormat: outputFormat,
+		iamOutputFile:   outputFile,
+		iamAccountID:    accountID,
+		iamRegion:       region,
+	}, true
+}
+
+// iamPolicyBuild is everything one `iam` run computes before rendering it:
+// shared by runIAM and the MCP server's iam_policy tool.
+type iamPolicyBuild struct {
+	result        iam.Result
+	doc           iam.Document
+	scopeNotes    []iam.ScopeNote
+	privesc       []iam.PrivescFinding
+	scopableCount int
+}
+
+// buildIAMPolicy scans path (plus the optional plan/state overlays) and
+// builds its least-privilege policy for the current license tier.
+func buildIAMPolicy(path, planPath, statePath, accountID, region string) (iamPolicyBuild, error) {
+	scan, err := scanIAMTarget(path, planPath, statePath)
+	if err != nil {
+		return iamPolicyBuild{}, err
+	}
+
+	result := iam.LookupInstances(scan.Instances)
+	result.Unmapped = append(result.Unmapped, scan.Unmapped...)
+
+	b := iamPolicyBuild{
+		result:        result,
+		privesc:       iam.DetectPrivesc(result),
+		scopableCount: countScopableInstances(result),
+	}
+
+	// ARN scoping is the Roots upgrade: Free gets the same real Action list
+	// with Resource:"*" and a one-line nudge; Roots narrows Resource to the
+	// ARNs the deployment declares.
+	if isPro() {
+		b.doc, b.scopeNotes = edition.Current().IAM().Scope(result, iam.ARNOptions{
+			AccountID: accountID,
+			Region:    region,
+		})
+	} else {
+		b.doc = iam.Build(result.Actions)
+	}
+	return b, nil
+}
+
+func runIAM(cfg cliConfig) {
+	b, err := buildIAMPolicy(cfg.configPath, cfg.iamPlanPath, cfg.iamStatePath, cfg.iamAccountID, cfg.iamRegion)
+	if err != nil {
+		printError("%v", err)
+		os.Exit(1)
+	}
+	result, doc, scopeNotes, privesc, scopableCount := b.result, b.doc, b.scopeNotes, b.privesc, b.scopableCount
+
+	w := os.Stdout
+	if cfg.iamOutputFile != "" {
+		f, err := os.Create(cfg.iamOutputFile)
+		if err != nil {
+			printError("creating output file: %v", err)
+			os.Exit(1)
+		}
+		defer f.Close()
+		w = f
+	}
+
+	switch cfg.iamOutputFormat {
+	case "json":
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(doc); err != nil {
+			printError("encoding policy JSON: %v", err)
+			os.Exit(1)
+		}
+		// The policy document stays a clean, attachable IAM policy (a
+		// "Warnings" key would fail `aws iam create-policy` validation), so
+		// the privilege-escalation review goes to stderr — visible in the
+		// terminal, capturable with `2>` — without corrupting whatever `-o`
+		// / a pipe receives on stdout.
+		iam.RenderPrivesc(os.Stderr, privesc)
+		// When the policy went to a file, also drop the review in a sibling
+		// file next to it (policy.json -> policy.privesc.txt): stderr isn't
+		// persisted, and a consumer that only keeps the .json — the VS Code
+		// extension's "Generate IAM Policy", a CI step — would otherwise
+		// lose the disclosure entirely.
+		if cfg.iamOutputFile != "" && len(privesc) > 0 {
+			if p, err := writePrivescSidecar(cfg.iamOutputFile, privesc); err != nil {
+				printError("writing privilege-escalation review: %v", err)
+			} else {
+				fmt.Fprintf(os.Stderr, "privilege-escalation review (%d finding(s)) written to %s\n", len(privesc), p)
+			}
+		}
+		renderScopeStatus(os.Stderr, scopeNotes, scopableCount)
+		if cfg.iamOutputFile != "" && len(scopeNotes) > 0 {
+			if p, err := writeScopeNotesSidecar(cfg.iamOutputFile, scopeNotes); err != nil {
+				printError("writing ARN-scoping notes: %v", err)
+			} else {
+				fmt.Fprintf(os.Stderr, "ARN-scoping notes (%d) written to %s\n", len(scopeNotes), p)
+			}
+		}
+	default:
+		iam.RenderText(w, result, cfg.configPath)
+		iam.RenderPrivesc(w, privesc)
+		renderScopeStatus(w, scopeNotes, scopableCount)
+	}
+}
+
+// countScopableInstances is how many mapped instances have at least one
+// declared, statically-resolvable identifier — the population ARN scoping
+// could narrow — or -1 when the linked edition can't tell. Used only to
+// decide whether the Free nudge is worth printing (no point nudging a stack
+// of auto-named resources).
+func countScopableInstances(result iam.Result) int {
+	return edition.Current().IAM().Scopable(result)
+}
+
+// renderScopeStatus writes the Free-tier upgrade nudge, or the Roots-tier
+// list of resources that couldn't be fully scoped, to w.
+func renderScopeStatus(w io.Writer, notes []iam.ScopeNote, scopable int) {
+	if !isPro() {
+		if scopable > 0 {
+			fmt.Fprintf(w, "\nnote: Resource is \"*\" on Free. Roots narrows it to the %d resource(s) this deployment declares — https://cloudcosttree.com/roots\n", scopable)
+		}
+		if scopable < 0 {
+			fmt.Fprintf(w, "\nnote: Resource is \"*\" in this build. CloudCostTree Roots narrows it to the resources this deployment declares (official build) — %s\n", edition.RootsURL)
+		}
+		return
+	}
+	if len(notes) == 0 {
+		return
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "ARN scoping notes — these resources didn't get a full, specific ARN (see")
+	fmt.Fprintln(w, "each reason; some are scoped to the resource TYPE only, some stay \"*\"):")
+	for _, n := range notes {
+		fmt.Fprintf(w, "  %s\n", n.Text)
+	}
+}
+
+// writeScopeNotesSidecar writes the ARN-scoping notes to a file beside
+// policyPath (deployer-policy.json -> deployer-policy.scope-notes.txt), so
+// a consumer that keeps only the .json still sees why some Resource
+// elements stayed "*". Returns the path written.
+func writeScopeNotesSidecar(policyPath string, notes []iam.ScopeNote) (string, error) {
+	sidecar := strings.TrimSuffix(policyPath, filepath.Ext(policyPath)) + ".scope-notes.txt"
+	f, err := os.Create(sidecar)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "ARN-scoping notes for the IAM policy in %s\n\n", filepath.Base(policyPath))
+	fmt.Fprintln(f, "These resources didn't get a full, instance-specific ARN — an identifier")
+	fmt.Fprintln(f, "AWS only assigns on create, a computed value, or a resource type whose ARN")
+	fmt.Fprintln(f, "format isn't confirmed. Some are scoped to the resource TYPE only (still")
+	fmt.Fprintln(f, "narrower than \"*\"); for the exact ARN on an already-deployed resource,")
+	fmt.Fprintln(f, "generate from its terraform.tfstate or a Pulumi stack export instead of")
+	fmt.Fprintln(f, "source. Detail per resource:")
+	for _, n := range notes {
+		fmt.Fprintf(f, "  %s\n", n.Text)
+	}
+	return sidecar, nil
+}
+
+// writePrivescSidecar writes the privilege-escalation review to a file
+// beside policyPath, swapping the extension for ".privesc.txt"
+// (deployer-policy.json -> deployer-policy.privesc.txt). Returns the path
+// written.
+func writePrivescSidecar(policyPath string, findings []iam.PrivescFinding) (string, error) {
+	sidecar := strings.TrimSuffix(policyPath, filepath.Ext(policyPath)) + ".privesc.txt"
+	f, err := os.Create(sidecar)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "Privilege-escalation review for the IAM policy in %s\n", filepath.Base(policyPath))
+	iam.RenderPrivesc(f, findings)
+	return sidecar, nil
+}
+
+// scanIAMTarget dispatches configPath to the right scanner: a directory is
+// always Terraform (statically scanned, optionally overlaid with a --plan),
+// a file is sniffed by its distinctive top-level JSON key -- the same
+// signals pkg/parser's own detectFormat uses for pricing, kept independent
+// here rather than imported so pkg/iam has no dependency on pkg/parser
+// internals (see pkg/iam's scanners' own doc comments on why they don't
+// reuse pkg/parser's cost-focused converters).
+func scanIAMTarget(path, planPath, statePath string) (iam.ScanResult, error) {
+	info, statErr := os.Stat(path)
+	if statErr != nil {
+		return iam.ScanResult{}, fmt.Errorf("reading %q: %w", path, statErr)
+	}
+
+	// A single .tf file means "this file's parent directory is the root
+	// module" -- same convention the rest of the CLI already documents
+	// (see printTreeUsage's "Input Formats" note and printIAMUsage's own
+	// Arguments section) and the VS Code extension relies on: it always hands over the
+	// one currently-open file, never the directory containing it.
+	isDir := info.IsDir()
+	scanDir := path
+	if !isDir && strings.HasSuffix(strings.ToLower(path), ".tf") {
+		isDir = true
+		scanDir = filepath.Dir(path)
+	}
+
+	if isDir {
+		scan, err := iam.ScanTerraformHCL(scanDir)
+		if err != nil {
+			return iam.ScanResult{}, err
+		}
+		// --plan overlays first (real per-resource create/update/delete
+		// actions), then --state (real, already-resolved attribute values
+		// including a resolved arn) -- state wins on conflict since it's
+		// strictly more informative about identity than a plan's "known
+		// after apply" placeholder for a not-yet-created resource.
+		if planPath != "" {
+			planScan, err := iam.ScanTerraformPlan(planPath)
+			if err != nil {
+				return iam.ScanResult{}, err
+			}
+			scan.Instances = mergeOverlayInstances(scan.Instances, planScan.Instances)
+		}
+		if statePath != "" {
+			stateScan, err := iam.ScanTerraformState(statePath)
+			if err != nil {
+				return iam.ScanResult{}, err
+			}
+			scan.Instances = mergeOverlayInstances(scan.Instances, stateScan.Instances)
+		}
+		return scan, nil
+	}
+
+	data, readErr := os.ReadFile(path)
+	if readErr != nil {
+		return iam.ScanResult{}, fmt.Errorf("reading %q: %w", path, readErr)
+	}
+
+	switch sniffIAMInputFormat(data) {
+	case iamInputPulumi:
+		return iam.ScanPulumi(path)
+	case iamInputCloudFormation:
+		return iam.ScanCloudFormation(path)
+	case iamInputTerraformPlan:
+		return iam.ScanTerraformPlan(path)
+	case iamInputTerraformState:
+		return iam.ScanTerraformState(path)
+	default:
+		if looksLikeCloudCostTreeFile(data) {
+			return iam.ScanResult{}, fmt.Errorf("%q is a CloudCostTree cost file, not infrastructure code. 'iam' needs the IaC itself: %s", path, iamAcceptedInputs)
+		}
+		return iam.ScanResult{}, fmt.Errorf("%q isn't an input 'iam' can read. It accepts %s", path, iamAcceptedInputs)
+	}
+}
+
+// iamAcceptedInputs lists what 'iam' can scan, for its "wrong input" errors.
+const iamAcceptedInputs = "a Terraform directory or .tf file, a Terraform plan or state (terraform show -json), a CloudFormation/CDK template, or a Pulumi stack export"
+
+// looksLikeCloudCostTreeFile reports whether data is this tool's own cost
+// YAML/JSON (top-level "provider" and lowercase "resources", like
+// examples/yaml/aws-basic.yaml) — a cost description, which carries none of
+// the IaC detail an IAM policy is derived from.
+func looksLikeCloudCostTreeFile(data []byte) bool {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false
+	}
+	_, hasProvider := doc["provider"]
+	_, hasResources := doc["resources"]
+	return hasProvider && hasResources
+}
+
+// mergeOverlayInstances overlays a scan with real per-instance identity
+// (a `terraform show -json` plan's precise action + resolved attributes,
+// or an already-applied state's real, already-resolved values) on top of a
+// static HCL scan: for a resource the overlay also describes (matched on
+// type + logical name), the overlay's data wins; a resource only the HCL
+// scan saw (e.g. a plan's no-op, or a resource the state export predates)
+// is kept as-is; a resource only the overlay saw is appended. Same
+// precedence as iamatic's own `analyze --plan`, extended to --state.
+func mergeOverlayInstances(base, overlay []iam.ResourceInstance) []iam.ResourceInstance {
+	overlayByKey := make(map[string]iam.ResourceInstance, len(overlay))
+	for _, p := range overlay {
+		overlayByKey[p.Type+"."+p.Name] = p
+	}
+
+	out := make([]iam.ResourceInstance, 0, len(base)+len(overlay))
+	usedFromOverlay := make(map[string]bool, len(overlay))
+	for _, h := range base {
+		key := h.Type + "." + h.Name
+		if p, ok := overlayByKey[key]; ok {
+			out = append(out, p)
+			usedFromOverlay[key] = true
+			continue
+		}
+		out = append(out, h)
+	}
+	for _, p := range overlay {
+		if !usedFromOverlay[p.Type+"."+p.Name] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+type iamInputFormat int
+
+const (
+	iamInputUnknown iamInputFormat = iota
+	iamInputCloudFormation
+	iamInputPulumi
+	iamInputTerraformPlan
+	iamInputTerraformState
+)
+
+func sniffIAMInputFormat(data []byte) iamInputFormat {
+	var probe struct {
+		Resources       json.RawMessage `json:"Resources"` // capital R: CloudFormation
+		Deployment      json.RawMessage `json:"deployment"`
+		ResourceChanges json.RawMessage `json:"resource_changes"` // a plan
+		StateResources  json.RawMessage `json:"resources"`        // lowercase r: raw terraform.tfstate
+		Values          json.RawMessage `json:"values"`           // `terraform show -json`, no plan arg: current state
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return iamInputUnknown
+	}
+	switch {
+	case probe.Deployment != nil:
+		return iamInputPulumi
+	case probe.Resources != nil:
+		return iamInputCloudFormation
+	case probe.ResourceChanges != nil:
+		// Checked before StateResources/Values: a `terraform show -json`
+		// PLAN also carries a top-level "values" (prior/planned state) —
+		// resource_changes is what makes it a plan, not a bare state.
+		return iamInputTerraformPlan
+	case probe.StateResources != nil, probe.Values != nil:
+		return iamInputTerraformState
+	default:
+		return iamInputUnknown
+	}
+}

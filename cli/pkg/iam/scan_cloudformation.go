@@ -1,0 +1,155 @@
+package iam
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+)
+
+// cfnTemplate is the subset of a CloudFormation template this scanner
+// reads: the Resources section's logical-id -> {Type, Properties} mapping.
+// Mirrors pkg/parser/cloudformation.go's cfnTemplate/cfnResource shape
+// (JSON only — this repo's CFN support has never taken on YAML's short-form
+// intrinsic tags (!Ref, !GetAtt, ...), which plain encoding/json or a
+// tag-unaware YAML decoder can't parse; this scanner keeps that same
+// JSON-only contract rather than silently handling YAML worse than the
+// pricing path already does).
+type cfnTemplate struct {
+	Resources map[string]struct {
+		Type       string                     `json:"Type"`
+		Properties map[string]json.RawMessage `json:"Properties"`
+	} `json:"Resources"`
+}
+
+// ScanCloudFormation reads a CloudFormation template (JSON) and returns one
+// ResourceInstance per recognized (via cfnTypeToTerraform) resource, with
+// Action ActionAll — a template alone carries no create/update/delete
+// signal the way a change set would, so every resource is treated as
+// needing its full CRUD action set, same as an HCL-only Terraform scan.
+//
+// Each resource's literal-scalar Properties land in ResourceInstance.Attrs
+// (normalized keys, so `BucketName` is reachable as "bucketname"), giving
+// arn.go a declared identifier to scope against. A property whose value is
+// an intrinsic-function object ({"Ref": …}, {"Fn::GetAtt": …}) is skipped —
+// not resolvable statically.
+//
+// ScanResult.Unmapped holds each CFN "Type" string this scanner found no
+// Terraform equivalent for — either because Mappings genuinely has no entry
+// for that AWS resource at all, or because CloudFormation models it as a
+// property of another resource rather than its own Type (see
+// cfnTypeToTerraform's doc comment for which of these are the latter,
+// expected case).
+func ScanCloudFormation(path string) (ScanResult, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ScanResult{}, fmt.Errorf("reading cloudformation template: %w", err)
+	}
+
+	var tmpl cfnTemplate
+	if err := json.Unmarshal(data, &tmpl); err != nil {
+		return ScanResult{}, fmt.Errorf("parsing cloudformation template: %w", err)
+	}
+
+	logicalIDs := make([]string, 0, len(tmpl.Resources))
+	for id := range tmpl.Resources {
+		logicalIDs = append(logicalIDs, id)
+	}
+	sort.Strings(logicalIDs)
+
+	var out ScanResult
+	seenUnmapped := make(map[string]struct{})
+	for _, id := range logicalIDs {
+		res := tmpl.Resources[id]
+		if res.Type == "" {
+			continue
+		}
+		tfType, ok := cfnTypeToTerraform[res.Type]
+		if !ok {
+			if _, dup := seenUnmapped[res.Type]; !dup {
+				seenUnmapped[res.Type] = struct{}{}
+				out.Unmapped = append(out.Unmapped, res.Type)
+			}
+			continue
+		}
+		out.Instances = append(out.Instances, ResourceInstance{
+			Type:   tfType,
+			Name:   id,
+			Action: ActionAll,
+			Attrs:  cfnLiteralProps(res.Properties),
+		})
+	}
+
+	sort.Strings(out.Unmapped)
+	return out, nil
+}
+
+// cfnLiteralProps decodes the top-level Properties whose value is a JSON
+// string (or number/bool) into the normalized Attrs map. An object or array
+// value is otherwise dropped, EXCEPT: a nested object that's a genuine
+// literal sub-block (not an intrinsic function like {"Ref": …} or
+// {"Fn::GetAtt": …} — those have exactly one key spelled "Ref"/"Fn::*") has
+// its own scalar children flattened in one level (e.g.
+// AWS::Budgets::Budget's "Budget": {"BudgetName": "...", ...}), and a
+// single-element array of such an object is treated the same way (a
+// repeatable block declared just once, unambiguous). Never overwrites a
+// key the top level already set. Only one level deep — a nested block
+// inside a nested block is still dropped, same as before.
+func cfnLiteralProps(props map[string]json.RawMessage) map[string]string {
+	if len(props) == 0 {
+		return nil
+	}
+	m := make(map[string]string)
+	for k, raw := range props {
+		var v interface{}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			continue
+		}
+		if s, ok := scalarString(v); ok {
+			putAttr(m, k, s)
+			continue
+		}
+		flattenCfnNestedBlock(m, v)
+	}
+	if len(m) == 0 {
+		return nil
+	}
+	return m
+}
+
+// flattenCfnNestedBlock adds the scalar children of a genuine nested
+// literal block (an object, or a single-element array of one) into m,
+// without overwriting a key already present. See cfnLiteralProps.
+func flattenCfnNestedBlock(m map[string]string, v interface{}) {
+	obj, ok := v.(map[string]interface{})
+	if !ok {
+		if arr, isArr := v.([]interface{}); isArr && len(arr) == 1 {
+			obj, ok = arr[0].(map[string]interface{})
+		}
+	}
+	if !ok || isCfnIntrinsic(obj) {
+		return
+	}
+	for k, raw := range obj {
+		if _, exists := m[normAttrKey(k)]; exists {
+			continue
+		}
+		if s, ok := scalarString(raw); ok {
+			putAttr(m, k, s)
+		}
+	}
+}
+
+// isCfnIntrinsic reports whether obj is an intrinsic-function call
+// ({"Ref": …}, {"Fn::GetAtt": […]}, …) rather than a literal nested block —
+// exactly one key, spelled "Ref" or prefixed "Fn::".
+func isCfnIntrinsic(obj map[string]interface{}) bool {
+	if len(obj) != 1 {
+		return false
+	}
+	for k := range obj {
+		return k == "Ref" || strings.HasPrefix(k, "Fn::")
+	}
+	return false
+}

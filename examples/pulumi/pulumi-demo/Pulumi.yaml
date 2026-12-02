@@ -1,0 +1,8 @@
+name: pulumi-demo
+runtime: nodejs
+description: >
+  Pulumi equivalent of examples/terraform/full-stack/main.tf -- same resource
+  types, so `cloudcosttree iam` run against both should agree on which
+  types are unmapped (aws_ebs_volume, aws_efs_file_system) and which
+  IAM actions the rest need. Used to dogfood pkg/iam's Pulumi scanner
+  the same way full-stack-demo dogfoods the Terraform one.

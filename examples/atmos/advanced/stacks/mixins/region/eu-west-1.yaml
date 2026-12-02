@@ -1,0 +1,28 @@
+# Region mixin — imported by prod-eu-west-1.yaml only, demonstrating a
+# second prod region sharing the SAME sizing catalog (stacks/catalog/
+# sizing/prod.yaml) but a DIFFERENT region mixin than prod-us-east-1.
+components:
+  terraform:
+    web:
+      vars:
+        region: eu-west-1
+    database:
+      vars:
+        region: eu-west-1
+    cache:
+      vars:
+        region: eu-west-1
+    api:
+      vars:
+        region: eu-west-1
+    messaging:
+      vars:
+        region: eu-west-1
+    edge:
+      vars:
+        region: eu-west-1
+    storage:
+      vars:
+        region: eu-west-1
+        availability_zone: eu-west-1a
+        volume_type: io2

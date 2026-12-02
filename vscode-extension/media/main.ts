@@ -1,0 +1,1795 @@
+// The webview UI: renders the cost tree, charts, resource detail/what-if
+// panel, and FinOps/policy sections. All data comes from postMessage
+// exchanges with panel.ts — this file never talks to the CLI or the
+// filesystem directly (the webview sandbox can't anyway).
+import { Chart, registerables } from "chart.js";
+import { toPng } from "html-to-image";
+import type {
+  AnalysisResult,
+  CommitmentCoverage,
+  ComparisonDelta,
+  ComparisonResult,
+  CostDistributionEntry,
+  CostScore,
+  DTBucket,
+  MeasuredDataTransfer,
+  FinOpsRecommendation,
+  HistoryCompareResult,
+  HistoryResourceDelta,
+  HistoryTypeDelta,
+  PolicyViolation,
+  Reconciliation,
+  ResourceCostNode,
+  ResourceDiffNode,
+  ResourceWhatIfNode,
+  ScenarioEntry,
+  TagGroupCompareResultData,
+  TagGroupResourceDelta,
+  WhatIfFlag,
+  WhatIfResult,
+} from "../src/types";
+import type { WhatIfFieldDef } from "../src/whatIf";
+
+Chart.register(...registerables);
+
+declare function acquireVsCodeApi(): {
+  postMessage: (message: unknown) => void;
+  getState: () => unknown;
+  setState: (state: unknown) => void;
+};
+const vscode = acquireVsCodeApi();
+
+type AnyResourceNode = ResourceCostNode | ResourceWhatIfNode | ResourceDiffNode;
+
+interface State {
+  loading: boolean;
+  // Set alongside loading:true whenever the in-flight run passed
+  // --with-usage — lets the loading overlay explain why this particular
+  // run is taking longer than usual, instead of a generic "Working…".
+  pendingWithUsage?: boolean;
+  error?: string;
+  // Non-fatal notes from the CLI's stderr for the active analysis/
+  // comparison (extractNotices, panel.ts) — e.g. --with-usage's Free
+  // upgrade nudge, or a missing-credentials/region warning. Dismissible,
+  // same UX as state.error, but never implies the report itself failed.
+  usageNotices?: string[];
+  analysis?: AnalysisResult;
+  whatIf?: WhatIfResult;
+  comparison?: ComparisonResult;
+  // Snapshot-vs-snapshot compare (`history compare`) — a materially
+  // different report shape from `comparison` above (that's `diff`'s full
+  // tree-shaped report; this is flat before/after aggregates, no tree, no
+  // finops/policy section, see types.ts's HistoryCompareResult doc comment)
+  // so it gets its own render path entirely (buildHistoryComparisonView),
+  // not a branch inside the existing tree/toolbar layout.
+  historyComparison?: HistoryCompareResult;
+  selectedPath?: string;
+  // Cached per resource type (ec2, rds, ...), not a single flat list — a
+  // flat list meant "once any resource's fields were fetched, every other
+  // resource type's what-if form silently reused them," so switching from
+  // an EC2 to an RDS resource, say, kept showing EC2's fields (Root volume
+  // size) instead of RDS's own (Allocated storage), sending a flag the CLI
+  // then rejected as not applying to "rds".
+  whatIfFieldsByType: Record<string, WhatIfFieldDef[]>;
+  collapsed: Set<string>;
+  // Staged multi-resource changes ("--scenario", see panel.ts) — built up
+  // by previewing a single resource's change with "Apply What-If" first,
+  // then choosing "Add to Scenario" (in the toolbar, only offered for a
+  // single-resource preview — see isScenarioResult below) once it's
+  // confirmed to look right, rather than staging something blind.
+  scenario: ScenarioEntry[];
+  // True when whatIf reflects a combined "Run Scenario" report rather than
+  // a single-resource "Apply What-If" preview — the toolbar's "Add to
+  // Scenario" button (which stages *the* single change currently being
+  // previewed) only makes sense in the latter case.
+  isScenarioResult: boolean;
+  // "⚡ Optimize": whether the checklist panel (buildOptimizePanel) is
+  // currently expanded, and which of optimizeEligibleRecs()'s entries (by
+  // index into that list, recomputed fresh every render from
+  // activeFinOps()) are checked. Reset whenever a fresh analysis or
+  // whatIf/scenario result arrives — the eligible list itself is about to
+  // change (or the base view is no longer showing), so stale indices could
+  // otherwise silently point at the wrong recommendation.
+  showOptimize: boolean;
+  optimizeChecked: Set<number>;
+  // "searchable-select" fields (instance-type/instance-class) store their
+  // picked value here instead of only in the DOM, keyed by WhatIfFieldDef.
+  // key — unlike every other what-if field, whose value only ever lives in
+  // its <input>/<select> element, a searchable-select's round trip through
+  // panel.ts's native QuickPick (openInstanceTypePicker ->
+  // instanceTypePicked) triggers its own render(), which rebuilds the
+  // entire form from scratch (see render()'s `root.innerHTML = ""`) — so
+  // without this, the very act of picking a value would wipe it out before
+  // collectFlags ever saw it. Cleared whenever the selected resource
+  // changes, same as whatIfFieldsByType is scoped per resource type.
+  instanceTypePickerValues: Record<string, string>;
+}
+
+const state: State = {
+  loading: true,
+  whatIfFieldsByType: {},
+  collapsed: new Set(),
+  scenario: [],
+  isScenarioResult: false,
+  showOptimize: false,
+  optimizeChecked: new Set(),
+  instanceTypePickerValues: {},
+};
+
+let pieChart: Chart | undefined;
+let barChart: Chart | undefined;
+
+// ---- message plumbing ----
+
+window.addEventListener("message", (event) => {
+  const message = event.data;
+  switch (message.type) {
+    case "loading":
+      state.loading = message.loading;
+      if (message.loading) state.pendingWithUsage = message.withUsage;
+      break;
+    case "analysis":
+      state.analysis = message.data;
+      state.whatIf = undefined;
+      state.comparison = undefined;
+      state.historyComparison = undefined;
+      state.error = undefined;
+      state.selectedPath = undefined;
+      state.instanceTypePickerValues = {};
+      state.scenario = [];
+      state.isScenarioResult = false;
+      state.showOptimize = false;
+      state.optimizeChecked = new Set();
+      state.usageNotices = message.usageNotices;
+      break;
+    case "whatIfResult":
+      state.whatIf = message.data;
+      state.isScenarioResult = message.isScenario;
+      state.error = undefined;
+      state.showOptimize = false;
+      state.optimizeChecked = new Set();
+      break;
+    case "whatIfFields":
+      state.whatIfFieldsByType[message.resourceType] = message.fields;
+      break;
+    case "instanceTypePicked":
+      // message.value is undefined when the user cancelled the QuickPick —
+      // leave whatever was already picked (or unset) untouched, same
+      // no-op-on-cancel behavior as every other field in this form.
+      if (message.value !== undefined) {
+        state.instanceTypePickerValues[message.field] = message.value;
+      }
+      break;
+    case "scenarioUpdated":
+      state.scenario = message.scenario;
+      break;
+    case "comparison":
+      state.comparison = message.data;
+      state.analysis = undefined;
+      state.whatIf = undefined;
+      state.historyComparison = undefined;
+      state.error = undefined;
+      state.selectedPath = undefined;
+      state.instanceTypePickerValues = {};
+      state.usageNotices = message.usageNotices;
+      break;
+    case "historyComparison":
+      state.historyComparison = message.data;
+      state.analysis = undefined;
+      state.whatIf = undefined;
+      state.comparison = undefined;
+      state.error = undefined;
+      break;
+    case "error":
+      state.error = message.message;
+      break;
+  }
+  render();
+});
+
+vscode.postMessage({ type: "ready" });
+
+// ---- helpers ----
+
+function usd(value: number): string {
+  return `$${value.toFixed(2)}`;
+}
+
+function signedUsd(value: number): string {
+  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+  return `${sign}$${Math.abs(value).toFixed(2)}`;
+}
+
+// monthlyRange reads a node's real measured confidence range (see
+// ResourceCostNode.monthly_range_low_usd's own doc comment) — present only
+// when --with-usage found real day-to-day CloudWatch variance for this
+// exact resource, never an invented +/-X% band. Returns undefined for every
+// other node, including a node whose type structurally carries the field
+// (ResourceWhatIfNode) but whose backing JSON never sets it.
+function monthlyRange(node: AnyResourceNode): { low: number; high: number } | undefined {
+  const low = "monthly_range_low_usd" in node ? node.monthly_range_low_usd : undefined;
+  const high = "monthly_range_high_usd" in node ? node.monthly_range_high_usd : undefined;
+  if (typeof low !== "number" || typeof high !== "number") return undefined;
+  return { low, high };
+}
+
+// scoreClass maps a Cost Score grade to one of the three severity-derived
+// accent colors in main.css (good/fair/poor) — A/B read as healthy, C as a
+// middling warning, D/F as the same red used for high-severity findings
+// elsewhere in this panel.
+function scoreClass(grade: string): string {
+  if (grade === "A" || grade === "B") return "cct-score-good";
+  if (grade === "C") return "cct-score-fair";
+  return "cct-score-poor";
+}
+
+function appendScoreTile(wrap: HTMLElement, score: CostScore): void {
+  const tile = el("div", "cct-tile");
+  tile.appendChild(el("div", "cct-tile-label", "Cost Score"));
+  const value = el("div", `cct-tile-value ${scoreClass(score.grade)}`, `${score.grade} (${score.numeric}/100)`);
+  if (score.breakdown && score.breakdown.length > 0) {
+    // Native title tooltip: real subtotals of the same penalty math behind
+    // the number (see pkg/score.Compute), not an invented category --
+    // hover-to-explain rather than spending permanent panel space on it.
+    value.title = score.breakdown.map((e) => `${e.points > 0 ? "-" : ""}${e.points} ${e.label} (${e.count})`).join("\n");
+  }
+  tile.appendChild(value);
+  wrap.appendChild(tile);
+}
+
+function nodeLabel(node: AnyResourceNode): string {
+  const name = node.name?.trim() || node.type;
+  return node.count && node.count > 1 ? `${name} ×${node.count}` : name;
+}
+
+function nodePath(node: AnyResourceNode, parentPath: string): string {
+  return parentPath ? `${parentPath}/${nodeLabel(node)}` : nodeLabel(node);
+}
+
+function isWhatIfNode(node: AnyResourceNode): node is ResourceWhatIfNode {
+  return "delta_monthly_usd" in node || "not_available" in node;
+}
+
+function activeResources(): AnyResourceNode[] {
+  if (state.comparison) return state.comparison.current_tree;
+  return state.whatIf ? state.whatIf.resources : state.analysis?.resources ?? [];
+}
+
+function activeFinOps(): FinOpsRecommendation[] {
+  if (state.comparison) return state.comparison.finops?.recommendations ?? [];
+  return (state.whatIf ? state.whatIf.finops : state.analysis?.finops)?.recommendations ?? [];
+}
+
+// The recommendations "⚡ Optimize" can turn into a what-if scenario entry —
+// mirrors pkg/tree.BuildOptimizeChanges' own filter (a Fix must exist: a
+// target plus either flags or a deletion), just client-side and without the
+// same-target merge that function does server-side (unnecessary here: each
+// checked recommendation becomes its own ScenarioEntry, and
+// RunWhatIfScenario already applies several entries against the same target
+// in sequence just fine — see cmd/cloudcosttree/scenario.go).
+function optimizeEligibleRecs(): FinOpsRecommendation[] {
+  return activeFinOps().filter((r) => r.target && (r.remove || (r.flags && Object.keys(r.flags).length > 0)));
+}
+
+// Whether the active report actually contains a --with-usage-sourced
+// finding — not just whether the extension requested the flag. On Free,
+// license_gate.go's fetchUsageRecommendations returns before making any AWS
+// call at all (just the upgrade note in usageNotices), so state.withUsage
+// alone (which only reflects the request) would show the "Usage-aware
+// (Roots)" pill even when nothing was actually enriched. Every usage-aware
+// rule's message literally embeds the substring "--with-usage" (see
+// pkg/finops/rules.go) as part of citing which real AWS call backs it, so
+// this is real evidence, not the request's mere presence. Narrow known
+// miss: the two headline-number corrections (real Lambda cost, real
+// mixed_instances_policy resolution) don't necessarily add a recommendation
+// of their own, so a run where only one of those fired and nothing else did
+// won't show the pill even though real data was used.
+function hasRealUsageData(): boolean {
+  return activeFinOps().some((r) => r.recommendation.includes("--with-usage"));
+}
+
+// The report's own "tier" field (pkg/tree/export_json.go's tierString) is
+// the real, license-derived signal — set from license.IsPro() at build
+// time, not guessed from finding/notice text. This replaced an older
+// looksLikeFreeTier heuristic that scanned stderr notices and FinOps
+// recommendation text for Free-tier-flavored wording: it misread a Free
+// run with no such wording anywhere in it (e.g. only specific, non-gated
+// findings like a t2->t3/gp2->gp3 suggestion) as Roots, flipping to the
+// correct "Free" only once a later action (e.g. "⚡ Optimize") happened to
+// surface a generic, gated recommendation.
+function isFreeTier(): boolean {
+  const tier = state.comparison ? state.comparison.tier : state.whatIf ? state.whatIf.tier : state.analysis?.tier;
+  return tier !== "pro";
+}
+
+function activeViolations(): PolicyViolation[] {
+  if (state.comparison) return state.comparison.policy_violations ?? [];
+  return (state.whatIf ? state.whatIf.policy_violations : state.analysis?.policy_violations) ?? [];
+}
+
+// with_usage only exists on AnalysisResult (pkg/tree.BuildTreeDocument) —
+// what-if/comparison runs never set a resource's assumed_volume in the
+// first place (see ResourceWhatIfNode's own doc comment), so
+// assumedVolumeResources() below always returns [] for those modes and this
+// never gets read for them.
+function activeWithUsage(): boolean {
+  return state.analysis?.with_usage ?? false;
+}
+
+// assumedVolumeTrailer mirrors pkg/tree/renderer.go's Go function of the
+// same name for the console tree — keep the three cases in sync by hand.
+//   - Free: nudge to upgrade (--with-usage itself is Roots-gated).
+//   - Roots, --with-usage not passed this run: nudge to pass the flag.
+//   - Roots, --with-usage passed: the flag is already on, so this resource
+//     simply had no real CloudWatch data to use this run.
+function assumedVolumeTrailer(): string {
+  if (isFreeTier()) return "Add --with-usage for a real number (CloudCostTree Roots).";
+  if (!activeWithUsage()) return "Add --with-usage to this run for a real number.";
+  return "No real usage data was available for this resource this run — showing the assumed baseline.";
+}
+
+// assumedVolumeResources walks the active tree for every resource priced
+// from cost.Breakdown.AssumedVolume's flat assumed-usage-volume fallback
+// (see ResourceCostNode.assumed_volume's doc comment) — the tree-mode
+// equivalent of activeViolations()/activeFinOps() gathering their own
+// findings, just derived from the resource tree itself rather than a
+// separate top-level array (there is no separate "assumed volume" JSON
+// section, the signal lives on each resource node).
+function assumedVolumeResources(): AnyResourceNode[] {
+  const out: AnyResourceNode[] = [];
+  const walk = (nodes: AnyResourceNode[]) => {
+    for (const n of nodes) {
+      if ("assumed_volume" in n && n.assumed_volume) out.push(n);
+      walk(n.children ?? []);
+    }
+  };
+  walk(activeResources());
+  return out;
+}
+
+function severityColor(severity: string): string {
+  switch (severity) {
+    case "high":
+      return "var(--cct-severity-high)";
+    case "medium":
+      return "var(--cct-severity-medium)";
+    case "low":
+      return "var(--cct-severity-low)";
+    default:
+      return "var(--cct-severity-info)";
+  }
+}
+
+function violationColor(action: string): string {
+  switch (action) {
+    case "deny":
+    case "error":
+      return "var(--cct-severity-high)";
+    case "warn":
+      return "var(--cct-severity-medium)";
+    default:
+      return "var(--cct-severity-info)";
+  }
+}
+
+function findNode(nodes: AnyResourceNode[], path: string, parentPath = ""): AnyResourceNode | undefined {
+  for (const node of nodes) {
+    const p = nodePath(node, parentPath);
+    if (p === path) return node;
+    const children = node.children ?? [];
+    const found = findNode(children, path, p);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function violationsFor(node: AnyResourceNode): PolicyViolation[] {
+  // v.resource is "<name>" or "<name> (<module_path>)" (see
+  // pkg/tree/export_policy.go) — startsWith catches both forms, same
+  // best-effort matching strategy as recommendationsFor.
+  const label = nodeLabel(node);
+  return activeViolations().filter((v) => v.resource === label || v.resource.startsWith(`${label} (`));
+}
+
+function recommendationsFor(node: AnyResourceNode): FinOpsRecommendation[] {
+  const label = nodeLabel(node);
+  return activeFinOps().filter((r) => (r.resource ?? "").startsWith(label));
+}
+
+// ---- root render ----
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function render(): void {
+  const root = document.getElementById("root");
+  if (!root) return;
+  root.innerHTML = "";
+
+  if (state.error) {
+    root.appendChild(buildErrorBanner(state.error));
+  }
+
+  if (state.usageNotices && state.usageNotices.length > 0) {
+    // The auto credential-free-fallback notice (parser.go's
+    // retryPlanCredentialFree) means something structurally different from
+    // every other notice here (a Free-tier upgrade nudge, a missing-
+    // credentials/region --with-usage warning): it's telling you the
+    // report itself is a static preview because the real AWS account
+    // couldn't be reached, not just that one enrichment was skipped. Split
+    // it into its own blue banner instead of blending into the amber
+    // "everything's still fine" one.
+    const fallbackNotices = state.usageNotices.filter((n) => n.includes("credential-free preview"));
+    const otherNotices = state.usageNotices.filter((n) => !n.includes("credential-free preview"));
+    if (fallbackNotices.length > 0) {
+      root.appendChild(buildNoticeBanner(fallbackNotices, "cct-notice-info"));
+    }
+    if (otherNotices.length > 0) {
+      root.appendChild(buildNoticeBanner(otherNotices));
+    }
+  }
+
+  // Bypasses the toolbar/charts/tree/detail-panel layout entirely: a saved
+  // Snapshot only ever retains flat aggregate numbers (no resource tree, no
+  // finops/policy section — see HistoryCompareResult's doc comment in
+  // types.ts), so none of that layout has anything to show here even if
+  // built.
+  if (state.historyComparison) {
+    root.appendChild(buildHistoryComparisonView(state.historyComparison));
+    if (state.loading) {
+      root.appendChild(el("div", "cct-loading-overlay", "Working…"));
+    }
+    return;
+  }
+
+  if (!state.analysis && !state.comparison) {
+    root.appendChild(el("div", "cct-empty", state.loading ? "Analyzing…" : "No analysis loaded yet."));
+    return;
+  }
+
+  root.appendChild(buildToolbar());
+  root.appendChild(buildSummary());
+
+  if (!state.comparison && !state.whatIf && state.analysis?.commitment_coverage) {
+    root.appendChild(buildCommitmentCoverage(state.analysis.commitment_coverage));
+  }
+  if (!state.comparison && !state.whatIf && state.analysis?.reconciliation) {
+    root.appendChild(buildReconciliation(state.analysis.reconciliation));
+  }
+  if (!state.comparison && !state.whatIf && state.analysis?.measured_data_transfer) {
+    root.appendChild(buildMeasuredDataTransfer(state.analysis.measured_data_transfer));
+  }
+
+  if (!state.comparison && state.scenario.length > 0) {
+    root.appendChild(buildScenarioBar());
+  }
+
+  // Deliberately not gated on !state.whatIf — buildToolbar's own Optimize
+  // button is reachable while a previous round's what-if is already active
+  // (a t2->t3 fix can reveal a further t3->t4g Graviton fix), so this must
+  // stay in sync with that condition or the button toggles to "Hide
+  // Optimize" with nothing to hide: clicking it flips state.showOptimize to
+  // true, but this check alone used to swallow the panel because state.whatIf
+  // was already set from round 1.
+  if (!state.comparison && state.showOptimize) {
+    root.appendChild(buildOptimizePanel());
+  }
+
+  if (state.comparison) {
+    root.appendChild(buildComparisonChanges(state.comparison));
+  }
+
+  const layout = el("div", "cct-layout");
+  const left = el("div", "cct-left");
+  left.appendChild(buildCharts());
+  left.appendChild(buildTreeSection());
+  layout.appendChild(left);
+
+  if (!state.comparison) {
+    const right = el("div", "cct-right");
+    right.appendChild(state.selectedPath ? buildDetailPanel(state.selectedPath) : buildOverviewPanel());
+    layout.appendChild(right);
+  }
+
+  root.appendChild(layout);
+
+  if (state.loading) {
+    const label = state.pendingWithUsage
+      ? "Analyzing (calling your AWS account for real usage data — this can take longer)…"
+      : "Working…";
+    root.appendChild(el("div", "cct-loading-overlay", label));
+  }
+}
+
+function buildErrorBanner(message: string): HTMLElement {
+  const banner = el("div", "cct-error");
+  banner.appendChild(el("span", "cct-error-message", `⚠️ ${message}`));
+  const dismiss = el("button", "cct-error-dismiss", "×");
+  dismiss.onclick = () => {
+    state.error = undefined;
+    render();
+  };
+  banner.appendChild(dismiss);
+  return banner;
+}
+
+// Same dismiss-button UX as buildErrorBanner, but for non-fatal CLI notices
+// (extractNotices, panel.ts) — --with-usage's Free upgrade nudge, or a
+// missing-credentials/region/permission warning — that never mean the
+// report itself failed, so they get the amber "medium" severity accent by
+// default. variantClass swaps that accent (see buildRender's split-out blue
+// "cct-notice-info" for the credential-free-fallback notice specifically).
+// Dismissing only clears the notices this particular banner is showing, not
+// every notice in state.usageNotices, so dismissing one banner never hides
+// the other's.
+function buildNoticeBanner(notices: string[], variantClass?: string): HTMLElement {
+  const banner = el("div", `cct-notice${variantClass ? " " + variantClass : ""}`);
+  for (const notice of notices) {
+    banner.appendChild(el("div", "cct-notice-line", `ⓘ ${notice}`));
+  }
+  const dismiss = el("button", "cct-notice-dismiss", "×");
+  dismiss.onclick = () => {
+    state.usageNotices = (state.usageNotices ?? []).filter((n) => !notices.includes(n));
+    render();
+  };
+  banner.appendChild(dismiss);
+  return banner;
+}
+
+function buildToolbar(): HTMLElement {
+  const bar = el("div", "cct-toolbar");
+  const title = el("div", "cct-title", state.comparison ? state.comparison.title : state.analysis!.title);
+  bar.appendChild(title);
+
+  // Persistent plan indicator — Roots (amber) vs Free (green), regardless of
+  // whether this particular run happened to include real --with-usage data
+  // (hasRealUsageData() still exists for other UI, e.g. the "Usage-aware"
+  // badge notes on individual recommendations).
+  if (isFreeTier()) {
+    const pill = el("div", "cct-usage-pill cct-usage-pill-free", "Free");
+    pill.title = "CloudCostTree Free. Upgrade for the full FinOps list, cost guardrails/tag policies, and --with-usage real AWS data.";
+    bar.appendChild(pill);
+  } else {
+    const pill = el("div", "cct-usage-pill", "Roots");
+    pill.title = hasRealUsageData()
+      ? "CloudCostTree Roots — this report includes real CloudWatch/EC2/RDS/ELBv2/Lambda data from your AWS account (--with-usage)."
+      : "CloudCostTree Roots is active. Enable the with-usage setting to enrich this report with real CloudWatch/EC2/RDS/ELBv2/Lambda data.";
+    bar.appendChild(pill);
+  }
+
+  const actions = el("div", "cct-actions");
+
+  // Deliberately allowed while state.whatIf is already active (a previous
+  // Optimize round applied) — activeFinOps() already reflects the
+  // post-scenario recommendation list (e.g. a t2->t3 fix can reveal a
+  // further t3->t4g Graviton fix only once t3 is the current state), so a
+  // real further optimization should stay reachable without forcing the
+  // user back through a fresh analyze. panel.ts's "applyOptimize" handler
+  // merges this round's entries into the existing scenario by target
+  // rather than replacing it, so the previous round's changes survive.
+  if (!state.comparison) {
+    const eligible = optimizeEligibleRecs();
+    if (eligible.length > 0) {
+      const btn = el("button", "cct-btn cct-btn-primary", state.showOptimize ? "⚡ Hide Optimize" : `⚡ Optimize (${eligible.length})`);
+      btn.title = "Auto-build a what-if scenario from the FinOps recommendations below and simulate applying them — reuses the same what-if engine as a manual scenario.";
+      btn.onclick = () => {
+        if (!state.showOptimize) {
+          // Pre-check every fix safe to auto-apply; leave needs-review ones
+          // (Graviton, Multi-AZ, an inference-based CPU resize, ...)
+          // unchecked, same "offered, not assumed" posture --optimize's own
+          // CLI flag uses.
+          state.optimizeChecked = new Set(eligible.map((_, i) => i).filter((i) => !eligible[i].needs_review));
+        }
+        state.showOptimize = !state.showOptimize;
+        render();
+      };
+      actions.appendChild(btn);
+    }
+  }
+
+  if (state.whatIf) {
+    const reset = el("button", "cct-btn", "Reset What-If");
+    reset.onclick = () => vscode.postMessage({ type: "resetWhatIf" });
+    actions.appendChild(reset);
+
+    if (!state.isScenarioResult) {
+      const addToScenario = el("button", "cct-btn", "＋ Add to Scenario");
+      addToScenario.title = "Stage the change you just previewed, then pick another resource and repeat — Run Scenario applies them all together.";
+      addToScenario.onclick = () => vscode.postMessage({ type: "addToScenario" });
+      actions.appendChild(addToScenario);
+    }
+
+    const generate = el("button", "cct-btn", "Generate File");
+    generate.title = "Write this simulated change into a new folder next to the original. Your original input is never modified, and no dialog is needed.";
+    generate.onclick = () => vscode.postMessage({ type: "generateFile" });
+    actions.appendChild(generate);
+  }
+
+  const refresh = el("button", "cct-btn", "↻ Refresh");
+  refresh.onclick = () => vscode.postMessage({ type: "ready" });
+  actions.appendChild(refresh);
+
+  for (const format of ["md", "html"] as const) {
+    const btn = el("button", "cct-btn", `Export ${format.toUpperCase()}`);
+    btn.onclick = () => vscode.postMessage({ type: "exportReport", format });
+    actions.appendChild(btn);
+  }
+
+  const png = el("button", "cct-btn", "Export PNG");
+  png.onclick = () => exportPng();
+  actions.appendChild(png);
+
+  // Both buttons below only show for a plain analysis, not a comparison:
+  // IAM permissions has no single obvious target between a baseline and a
+  // current file yet (same reasoning "⚡ Optimize" above uses), and
+  // "history save" snapshots one file — a comparison view's baseline AND
+  // current file would be ambiguous which one this means.
+  if (!state.comparison) {
+    // "what IAM permissions does deploying this need" is orthogonal to any
+    // cost what-if simulation, always answered against the real input file
+    // — not gated on state.whatIf/state.isScenarioResult like "Generate
+    // File" above.
+    const iamBtn = el("button", "cct-btn", "🛡️ Generate IAM Policy");
+    iamBtn.title = "Generate the least-privilege IAM policy this deployment needs, without contacting AWS.";
+    iamBtn.onclick = () => vscode.postMessage({ type: "generateIAMPolicy" });
+    actions.appendChild(iamBtn);
+
+    // All outcome handling (the usage-data question, the name, success/
+    // collision/error) is native VS Code UI on the extension-host side
+    // (panel.ts's handleSaveSnapshot) — same fire-and-forget shape as the
+    // Export buttons above, nothing to await here.
+    const save = el("button", "cct-btn", "💾 Save Snapshot");
+    save.title = "Save this analysis as a history snapshot (cloudcosttree history save) — track cost changes over time with 'history compare'.";
+    save.onclick = () => vscode.postMessage({ type: "saveSnapshot" });
+    actions.appendChild(save);
+  }
+
+  bar.appendChild(actions);
+  return bar;
+}
+
+async function exportPng(): Promise<void> {
+  const target = document.getElementById("root");
+  if (!target) return;
+  try {
+    const dataUrl = await toPng(target, { backgroundColor: getComputedStyle(document.body).getPropertyValue("--vscode-editor-background") || "#1e1e1e" });
+    vscode.postMessage({ type: "exportPng", dataUrl });
+  } catch (err) {
+    state.error = `PNG export failed: ${err instanceof Error ? err.message : String(err)}`;
+    render();
+  }
+}
+
+function buildSummary(): HTMLElement {
+  const wrap = el("div", "cct-summary");
+
+  if (state.comparison) {
+    const c = state.comparison;
+    const tiles: [string, string][] = [
+      ["Baseline", usd(c.baseline_monthly_usd)],
+      ["Current", usd(c.current_monthly_usd)],
+    ];
+    for (const [label, value] of tiles) {
+      const tile = el("div", "cct-tile");
+      tile.appendChild(el("div", "cct-tile-label", label));
+      tile.appendChild(el("div", "cct-tile-value", value));
+      wrap.appendChild(tile);
+    }
+    const deltaTile = el("div", "cct-tile");
+    deltaTile.appendChild(el("div", "cct-tile-label", "Delta"));
+    deltaTile.appendChild(
+      el(
+        "div",
+        `cct-tile-value ${c.delta_monthly_usd > 0 ? "cct-node-delta-up" : c.delta_monthly_usd < 0 ? "cct-node-delta-down" : ""}`,
+        `${signedUsd(c.delta_monthly_usd)} (${c.delta_pct >= 0 ? "+" : ""}${c.delta_pct.toFixed(1)}%)`
+      )
+    );
+    wrap.appendChild(deltaTile);
+    appendScoreTile(wrap, c.score);
+    return wrap;
+  }
+
+  const monthly = state.whatIf ? state.whatIf.new_total_usd : state.analysis!.monthly_usd;
+  // Real measured ±1σ range on the total (--with-usage only, never invented);
+  // only present on a plain analysis, not a what-if projection.
+  const rLow = !state.whatIf ? state.analysis!.total_monthly_range_low_usd : undefined;
+  const rHigh = !state.whatIf ? state.analysis!.total_monthly_range_high_usd : undefined;
+  const monthlyValue = typeof rLow === "number" && typeof rHigh === "number" ? `${usd(monthly)}  (${usd(rLow)}–${usd(rHigh)})` : usd(monthly);
+  const stats: [string, string, string?][] = [
+    ["Monthly", monthlyValue, typeof rLow === "number" ? "±1σ measured usage variance (--with-usage)" : undefined],
+    ["Daily", usd(monthly / 30)],
+    ["Resources", `${state.analysis!.total_resources} (${state.analysis!.billable_resources} billable)`],
+    ["Provider", state.analysis!.provider],
+  ];
+
+  const cov = !state.whatIf ? state.analysis!.commitment_coverage : undefined;
+  if (cov && typeof cov.whole_stack_effective_monthly_usd === "number") {
+    stats.push([
+      "You pay",
+      usd(cov.whole_stack_effective_monthly_usd),
+      "list total minus your Savings Plan / RI commitment savings (uncovered resources stay at list)",
+    ]);
+  }
+
+  if (state.whatIf) {
+    stats.push(["Delta", `${signedUsd(state.whatIf.delta_total_usd)} (${state.whatIf.delta_pct >= 0 ? "+" : ""}${state.whatIf.delta_pct.toFixed(1)}%)`]);
+  }
+
+  for (const [label, value, hint] of stats) {
+    const tile = el("div", "cct-tile");
+    tile.appendChild(el("div", "cct-tile-label", label));
+    const v = el("div", "cct-tile-value", value);
+    if (hint) v.title = hint;
+    tile.appendChild(v);
+    wrap.appendChild(tile);
+  }
+  appendScoreTile(wrap, state.whatIf ? state.whatIf.score : state.analysis!.score);
+  return wrap;
+}
+
+// ---- commitment coverage (--with-usage: Savings Plan / RI) ----
+
+// buildCommitmentCoverage renders the CLI's commitment_coverage section: the
+// account's held Savings Plans / Reserved Instances matched against
+// steady-state EC2/RDS, shown as list vs. effective — separate figures,
+// never blended into the headline Monthly.
+function buildCommitmentCoverage(cov: CommitmentCoverage): HTMLElement {
+  const wrap = el("div", "cct-tree-section");
+  wrap.appendChild(el("div", "cct-section-title", "Commitment Coverage"));
+
+  const rows: [string, string][] = [
+    ["Steady-state EC2/RDS, list price", usd(cov.steady_state_list_monthly_usd)],
+    ["With your commitments applied", usd(cov.steady_state_effective_monthly_usd)],
+    ["Your Savings Plans / RIs save", usd(cov.commitment_savings_monthly_usd)],
+  ];
+  if (typeof cov.whole_stack_effective_monthly_usd === "number" && typeof cov.whole_stack_list_monthly_usd === "number") {
+    rows.push([
+      "Whole-stack effective total",
+      `${usd(cov.whole_stack_effective_monthly_usd)}  (list ${usd(cov.whole_stack_list_monthly_usd)} − ${usd(cov.commitment_savings_monthly_usd)} commitments)`,
+    ]);
+  }
+  const table = el("div", "cct-kv-table");
+  for (const [k, v] of rows) {
+    const line = el("div", "cct-field-row");
+    line.appendChild(el("span", "cct-field-label", k));
+    line.appendChild(el("span", "cct-node-cost", v));
+    table.appendChild(line);
+  }
+  wrap.appendChild(table);
+
+  if (typeof cov.whole_stack_effective_monthly_usd === "number") {
+    wrap.appendChild(
+      el(
+        "div",
+        "cct-note",
+        "Everything outside the covered EC2/RDS units (Lambda, S3, data transfer, autoscaled or uncovered capacity) stays at list price — this is the list total minus only the real commitment savings, not a full effective bill.",
+      ),
+    );
+  }
+
+  if (cov.covered && cov.covered.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", `Covered (${cov.covered.length})`));
+    for (const c of cov.covered) {
+      const row = el("div", "cct-field-row");
+      row.appendChild(el("span", "cct-field-label", `${c.resource}  ×${c.units_covered} of ${c.units_declared}`));
+      row.appendChild(el("span", "cct-node-cost", `list ${usd(c.list_monthly_usd)} → you pay ${usd(c.effective_monthly_usd)}  (${c.source})`));
+      wrap.appendChild(row);
+    }
+  }
+
+  if (cov.savings_plans && cov.savings_plans.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", "Active Savings Plans"));
+    for (const sp of cov.savings_plans) {
+      let line = `${sp.type} Savings Plan — ${usd(sp.commitment_monthly_usd)}/month committed`;
+      if (sp.ec2_instance_family) line += `, ${sp.ec2_instance_family} family`;
+      if (sp.expires) line += `, expires ${sp.expires}`;
+      wrap.appendChild(el("div", "cct-field-row", line));
+    }
+  }
+
+  return wrap;
+}
+
+// ---- reconciliation (--reconcile: estimate vs. real bill) ----
+
+function buildReconciliation(r: Reconciliation): HTMLElement {
+  const wrap = el("div", "cct-tree-section");
+  wrap.appendChild(el("div", "cct-section-title", "Reconciliation — estimate vs. actual"));
+
+  const resNote = r.resource_level_skipped
+    ? " · service resolution only (window longer than 14 days — per-instance data isn't retained that far back)"
+    : r.resource_level_available
+      ? ""
+      : " · service resolution only (Cost Explorer resource-level data not enabled)";
+  wrap.appendChild(
+    el(
+      "div",
+      "cct-note",
+      `Window: last ${r.window_days} days (${r.window_start} to ${r.window_end}), scaled to a monthly run-rate${r.from_cache ? " · cached" : ""}${resNote}`,
+    ),
+  );
+
+  const table = el("div", "cct-kv-table");
+  for (const [k, v] of [
+    ["IaC estimate (list price)", usd(r.iac_estimate_monthly_usd)],
+    ["AWS actually billed", usd(r.actual_monthly_usd)],
+    ["Delta", signedUsd(r.actual_monthly_usd - r.iac_estimate_monthly_usd)],
+  ] as [string, string][]) {
+    const line = el("div", "cct-field-row");
+    line.appendChild(el("span", "cct-field-label", k));
+    line.appendChild(el("span", "cct-node-cost", v));
+    table.appendChild(line);
+  }
+  wrap.appendChild(table);
+
+  if (r.per_resource && r.per_resource.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", `Per EC2 instance (${r.per_resource.length})`));
+    for (const n of r.per_resource) {
+      const row = el("div", "cct-field-row");
+      row.appendChild(el("span", "cct-field-label", n.resource));
+      row.appendChild(
+        el("span", "cct-node-cost", `est ${usd(n.estimate_monthly_usd)} → actual ${usd(n.actual_monthly_usd)}  (Δ ${signedUsd(n.delta_monthly_usd)})`),
+      );
+      wrap.appendChild(row);
+    }
+  }
+
+  if (r.by_service && r.by_service.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", `By service (${r.by_service.length})`));
+    for (const s of r.by_service) {
+      const row = el("div", "cct-field-row");
+      row.appendChild(el("span", "cct-field-label", s.service));
+      const est = s.in_iac ? usd(s.estimate_monthly_usd) : "—";
+      row.appendChild(el("span", "cct-node-cost", `est ${est} → actual ${usd(s.actual_monthly_usd)}  (Δ ${signedUsd(s.delta_monthly_usd)})`));
+      wrap.appendChild(row);
+    }
+  }
+
+  if (r.billed_not_in_iac && r.billed_not_in_iac.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", `Billed, not in your IaC (${r.billed_not_in_iac.length})`));
+    for (const s of r.billed_not_in_iac) {
+      const row = el("div", "cct-field-row");
+      row.appendChild(el("span", "cct-field-label", s.service));
+      row.appendChild(el("span", "cct-node-cost", `${usd(s.actual_monthly_usd)}/month`));
+      wrap.appendChild(row);
+    }
+  }
+
+  const d = r.drift;
+  if (d && ((d.by_service && d.by_service.length > 0) || (d.top_resources && d.top_resources.length > 0))) {
+    wrap.appendChild(el("div", "cct-section-title", "Drift breakdown — where the delta comes from"));
+
+    let head = `Total drift: ${signedUsd(d.total_drift_monthly_usd)}/month`;
+    if (d.direction !== "on_track" && r.iac_estimate_monthly_usd > 0) {
+      head += `  (actual is ${Math.abs(Math.round(d.drift_pct_of_estimate))}% ${d.total_drift_monthly_usd < 0 ? "below" : "above"} the estimate)`;
+    }
+    wrap.appendChild(el("div", "cct-note", head));
+
+    for (const s of d.by_service ?? []) {
+      const row = el("div", "cct-field-row");
+      row.appendChild(el("span", "cct-field-label", s.service));
+      const est = s.in_iac ? usd(s.estimate_monthly_usd) : "—";
+      row.appendChild(
+        el("span", "cct-node-cost", `est ${est} → actual ${usd(s.actual_monthly_usd)}  (Δ ${signedUsd(s.delta_monthly_usd)})  ${s.class}`),
+      );
+      wrap.appendChild(row);
+    }
+    if (d.on_track_service_count > 0) {
+      wrap.appendChild(
+        el(
+          "div",
+          "cct-note",
+          `${d.on_track_service_count} more service${d.on_track_service_count === 1 ? "" : "s"} within the noise threshold (net ${signedUsd(d.on_track_net_monthly_usd)})`,
+        ),
+      );
+    }
+
+    if (d.top_resources && d.top_resources.length > 0) {
+      wrap.appendChild(el("div", "cct-section-title", `Top resources by drift (${d.top_resources.length})`));
+      for (const n of d.top_resources) {
+        const row = el("div", "cct-field-row");
+        const label = n.resource_id && n.resource_id !== n.resource ? `${n.resource} / ${n.resource_id}` : n.resource;
+        row.appendChild(el("span", "cct-field-label", label));
+        row.appendChild(
+          el("span", "cct-node-cost", `est ${usd(n.estimate_monthly_usd)} → actual ${usd(n.actual_monthly_usd)}  (Δ ${signedUsd(n.delta_monthly_usd)})`),
+        );
+        wrap.appendChild(row);
+      }
+    }
+
+    wrap.appendChild(
+      el(
+        "div",
+        "cct-note",
+        "unmodeled-service = real charges your IaC doesn't describe · under-estimate = usage dimensions list price doesn't cover · over-estimate = usually Savings Plans / RIs / credits",
+      ),
+    );
+  }
+
+  if (r.tag_key) {
+    wrap.appendChild(el("div", "cct-section-title", `By cost-allocation tag: ${r.tag_key}`));
+    if (!r.by_tag || r.by_tag.length === 0) {
+      wrap.appendChild(
+        el("div", "cct-note", `Cost Explorer returned nothing for "${r.tag_key}" — activate it as a cost-allocation tag in the AWS billing console (can take ~24h to backfill).`),
+      );
+    } else {
+      for (const tg of r.by_tag) {
+        const row = el("div", "cct-field-row");
+        row.appendChild(el("span", "cct-field-label", tg.value || "(untagged)"));
+        const est = tg.in_iac ? usd(tg.estimate_monthly_usd) : "—";
+        row.appendChild(el("span", "cct-node-cost", `est ${est} → actual ${usd(tg.actual_monthly_usd)}  (Δ ${signedUsd(tg.delta_monthly_usd)})`));
+        wrap.appendChild(row);
+      }
+    }
+  }
+
+  return wrap;
+}
+
+// ---- cross-AZ data transfer (--flow-logs: measured from VPC Flow Logs) ----
+
+function buildMeasuredDataTransfer(m: MeasuredDataTransfer): HTMLElement {
+  const wrap = el("div", "cct-tree-section");
+  wrap.appendChild(el("div", "cct-section-title", "Measured data transfer — from VPC Flow Logs"));
+  wrap.appendChild(
+    el(
+      "div",
+      "cct-note",
+      `Window: last ${Math.round(m.window_days)} days, scaled to a monthly run-rate · folded into the headline total and its ±1σ range`,
+    ),
+  );
+
+  appendDTBucket(wrap, "Cross-AZ / inter-AZ (regional)", m.cross_az);
+  appendDTBucket(wrap, "Direct-to-internet via Internet Gateway", m.igw_egress);
+  appendDTBucket(wrap, "Inter-region egress", m.inter_region);
+
+  const grand =
+    (m.cross_az?.total_monthly_usd ?? 0) +
+    (m.igw_egress?.total_monthly_usd ?? 0) +
+    (m.inter_region?.total_monthly_usd ?? 0);
+  const total = el("div", "cct-field-row");
+  total.appendChild(el("span", "cct-field-label", "Total measured data transfer"));
+  total.appendChild(el("span", "cct-node-cost", `${usd(grand)}/month`));
+  wrap.appendChild(total);
+
+  for (const cav of m.caveats ?? []) {
+    wrap.appendChild(el("div", "cct-note", cav));
+  }
+  return wrap;
+}
+
+function appendDTBucket(wrap: HTMLElement, title: string, b: DTBucket | undefined): void {
+  if (!b) return;
+  wrap.appendChild(el("div", "cct-field-subtitle", title));
+  for (const n of b.per_resource ?? []) {
+    const row = el("div", "cct-field-row");
+    row.appendChild(el("span", "cct-field-label", n.resource));
+    row.appendChild(el("span", "cct-node-cost", `${gb(n.gb)} → ${usd(n.monthly_usd)}/month`));
+    wrap.appendChild(row);
+  }
+  for (const d of b.by_destination ?? []) {
+    const row = el("div", "cct-field-row");
+    row.appendChild(el("span", "cct-field-label", `→ ${d.region}`));
+    row.appendChild(el("span", "cct-node-cost", `${gb(d.gb)} → ${usd(d.monthly_usd)}/month`));
+    wrap.appendChild(row);
+  }
+  if ((b.unattributed_gb ?? 0) > 0) {
+    const row = el("div", "cct-field-row");
+    row.appendChild(el("span", "cct-field-label", "(unattributed — sending ENI not in this IaC)"));
+    row.appendChild(el("span", "cct-node-cost", `${gb(b.unattributed_gb ?? 0)} → ${usd(b.unattributed_monthly_usd ?? 0)}/month`));
+    wrap.appendChild(row);
+  }
+  const sub = el("div", "cct-field-row");
+  sub.appendChild(el("span", "cct-field-label", "Subtotal"));
+  sub.appendChild(el("span", "cct-node-cost", `${gb(b.total_gb)} → ${usd(b.total_monthly_usd)}/month`));
+  wrap.appendChild(sub);
+}
+
+function gb(v: number): string {
+  return v >= 1024 ? `${(v / 1024).toFixed(2)} TB` : `${v.toFixed(1)} GB`;
+}
+
+// ---- history compare (snapshot vs snapshot) ----
+
+function deltaClass(delta: number): string {
+  return delta > 0 ? "cct-node-delta-up" : delta < 0 ? "cct-node-delta-down" : "";
+}
+
+function buildHistoryComparisonView(data: HistoryCompareResult): HTMLElement {
+  const wrap = el("div", "cct-tree-section");
+  wrap.appendChild(buildHistoryComparisonSummary(data));
+
+  if (data.result.catalog_changed) {
+    const note = el("div", "cct-notice cct-notice-info");
+    note.appendChild(
+      el(
+        "div",
+        "cct-notice-line",
+        'ⓘ The AWS price catalog was also refreshed between these snapshots — some "Changed" deltas below may be a rate change, not a config change.'
+      )
+    );
+    wrap.appendChild(note);
+  }
+
+  appendHistoryTypeSection(wrap, data.result.by_type ?? []);
+  appendHistoryDeltaSection(wrap, "Added", data.result.added ?? []);
+  appendHistoryDeltaSection(wrap, "Removed", data.result.removed ?? []);
+  appendHistoryDeltaSection(wrap, "Changed", data.result.changed ?? []);
+
+  if (data.by_tag) {
+    wrap.appendChild(buildAllocationByTagSection(data.by_tag));
+  }
+
+  return wrap;
+}
+
+function buildHistoryComparisonSummary(data: HistoryCompareResult): HTMLElement {
+  const wrap = el("div", "cct-summary");
+  const r = data.result;
+
+  const beforeTile = el("div", "cct-tile");
+  beforeTile.appendChild(el("div", "cct-tile-label", `Before (${data.before.name})`));
+  beforeTile.appendChild(el("div", "cct-tile-value", usd(r.total_before)));
+  wrap.appendChild(beforeTile);
+
+  const afterTile = el("div", "cct-tile");
+  afterTile.appendChild(el("div", "cct-tile-label", `After (${data.after.name})`));
+  afterTile.appendChild(el("div", "cct-tile-value", usd(r.total_after)));
+  wrap.appendChild(afterTile);
+
+  const deltaTile = el("div", "cct-tile");
+  deltaTile.appendChild(el("div", "cct-tile-label", "Delta"));
+  deltaTile.appendChild(
+    el("div", `cct-tile-value ${deltaClass(r.total_delta)}`, `${signedUsd(r.total_delta)} (${r.total_delta_pct >= 0 ? "+" : ""}${r.total_delta_pct.toFixed(1)}%)`)
+  );
+  wrap.appendChild(deltaTile);
+
+  const scoreTile = el("div", "cct-tile");
+  scoreTile.appendChild(el("div", "cct-tile-label", "Cost Score"));
+  scoreTile.appendChild(
+    el("div", `cct-tile-value ${scoreClass(r.grade_after)}`, `${r.grade_before} (${r.score_before}) → ${r.grade_after} (${r.score_after})`)
+  );
+  wrap.appendChild(scoreTile);
+
+  return wrap;
+}
+
+function appendHistoryTypeSection(container: HTMLElement, byType: HistoryTypeDelta[]): void {
+  container.appendChild(el("div", "cct-section-title", `Cost by Type (${byType.length})`));
+  if (byType.length === 0) {
+    container.appendChild(el("div", "cct-muted", "None."));
+    return;
+  }
+  const list = el("div", "cct-list");
+  for (const t of byType) {
+    const card = el("div", "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", t.type));
+    header.appendChild(el("span", deltaClass(t.delta), signedUsd(t.delta)));
+    card.appendChild(header);
+    card.appendChild(el("div", "cct-card-body", `${usd(t.before)} → ${usd(t.after)}`));
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
+function appendHistoryDeltaSection(container: HTMLElement, title: string, entries: HistoryResourceDelta[]): void {
+  container.appendChild(el("div", "cct-section-title", `${title} (${entries.length})`));
+  if (entries.length === 0) {
+    container.appendChild(el("div", "cct-muted", "None."));
+    return;
+  }
+  const list = el("div", "cct-list");
+  for (const entry of entries) {
+    const card = el("div", "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", entry.path));
+    header.appendChild(el("span", deltaClass(entry.delta), signedUsd(entry.delta)));
+    card.appendChild(header);
+    const parts = [entry.type, `${usd(entry.before)} → ${usd(entry.after)}`];
+    if (entry.cause) parts.push(`cause: ${entry.cause}`);
+    card.appendChild(el("div", "cct-card-body", parts.join(" · ")));
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
+function buildAllocationByTagSection(byTag: TagGroupCompareResultData): HTMLElement {
+  const wrap = el("div", "cct-tree-section");
+  wrap.appendChild(el("div", "cct-section-title", `Allocation by Tag: ${byTag.tag_key}`));
+
+  const groups = byTag.groups ?? [];
+  wrap.appendChild(el("div", "cct-section-title", `Groups (${groups.length})`));
+  if (groups.length === 0) {
+    wrap.appendChild(el("div", "cct-muted", "None."));
+  } else {
+    const list = el("div", "cct-list");
+    for (const g of groups) {
+      const card = el("div", "cct-card");
+      const header = el("div", "cct-card-header");
+      header.appendChild(el("span", "cct-card-resource", g.group));
+      header.appendChild(el("span", deltaClass(g.delta), signedUsd(g.delta)));
+      card.appendChild(header);
+      card.appendChild(el("div", "cct-card-body", `${usd(g.before)} → ${usd(g.after)}`));
+      list.appendChild(card);
+    }
+    wrap.appendChild(list);
+  }
+
+  const moved = byTag.moved ?? [];
+  wrap.appendChild(el("div", "cct-section-title", `Moved (${moved.length})`));
+  if (moved.length === 0) {
+    wrap.appendChild(el("div", "cct-muted", "None."));
+  } else {
+    const list = el("div", "cct-list");
+    for (const m of moved) {
+      const card = el("div", "cct-card");
+      const header = el("div", "cct-card-header");
+      header.appendChild(el("span", "cct-card-resource", m.path));
+      header.appendChild(el("span", undefined, `${m.from_group} → ${m.to_group}`));
+      card.appendChild(header);
+      card.appendChild(el("div", "cct-card-body", `${m.type} · ${usd(m.before_monthly)} → ${usd(m.after_monthly)}`));
+      list.appendChild(card);
+    }
+    wrap.appendChild(list);
+  }
+
+  appendTagDeltaSection(wrap, "Added", byTag.added ?? []);
+  appendTagDeltaSection(wrap, "Removed", byTag.removed ?? []);
+  appendTagDeltaSection(wrap, "Changed", byTag.changed ?? []);
+
+  return wrap;
+}
+
+function appendTagDeltaSection(container: HTMLElement, title: string, entries: TagGroupResourceDelta[]): void {
+  container.appendChild(el("div", "cct-section-title", `${title} (${entries.length})`));
+  if (entries.length === 0) {
+    container.appendChild(el("div", "cct-muted", "None."));
+    return;
+  }
+  const list = el("div", "cct-list");
+  for (const entry of entries) {
+    const card = el("div", "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", `${entry.path} (${entry.group})`));
+    header.appendChild(el("span", deltaClass(entry.delta), signedUsd(entry.delta)));
+    card.appendChild(header);
+    const parts = [entry.type];
+    if (entry.before !== undefined && entry.after !== undefined) parts.push(`${usd(entry.before)} → ${usd(entry.after)}`);
+    if (entry.cause) parts.push(`cause: ${entry.cause}`);
+    card.appendChild(el("div", "cct-card-body", parts.join(" · ")));
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
+function buildComparisonChanges(result: ComparisonResult): HTMLElement {
+  const wrap = el("div", "cct-tree-section");
+  appendDiffSection(wrap, "Added", result.added);
+  appendDiffSection(wrap, "Modified", result.modified);
+  appendDiffSection(wrap, "Removed", result.removed);
+  return wrap;
+}
+
+function appendDiffSection(container: HTMLElement, title: string, entries: ComparisonDelta[]): void {
+  container.appendChild(el("div", "cct-section-title", `${title} (${entries.length})`));
+  if (entries.length === 0) {
+    container.appendChild(el("div", "cct-muted", "None."));
+    return;
+  }
+  const list = el("div", "cct-list");
+  for (const entry of entries) {
+    const card = el("div", "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", entry.resource));
+    header.appendChild(el("span", entry.delta_monthly_usd > 0 ? "cct-node-delta-up" : "cct-node-delta-down", signedUsd(entry.delta_monthly_usd)));
+    card.appendChild(header);
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
+// ---- charts ----
+
+// Chart.js's own tick layout clips long y-axis category labels from the
+// *start* when the label column is too narrow to fit them (e.g. a zoomed-in
+// or narrow-docked webview) instead of truncating — losing the most
+// identifying (leading) part of the resource type, e.g.
+// "cloudfront_distribution" rendering as "oudfront_distribution". Truncate
+// from the end ourselves so the label always degrades gracefully.
+export function truncateChartLabel(label: string, maxChars = 22): string {
+  return label.length > maxChars ? `${label.slice(0, maxChars - 1)}…` : label;
+}
+
+function buildCharts(): HTMLElement {
+  const wrap = el("div", "cct-charts");
+
+  const pieWrap = el("div", "cct-chart-box");
+  pieWrap.appendChild(el("div", "cct-chart-title", "Cost Distribution"));
+  const pieCanvas = el("canvas", "cct-chart-canvas");
+  pieCanvas.id = "cct-pie";
+  pieWrap.appendChild(pieCanvas);
+  wrap.appendChild(pieWrap);
+
+  const barWrap = el("div", "cct-chart-box");
+  barWrap.appendChild(el("div", "cct-chart-title", "Cost by Resource Type"));
+  const barCanvas = el("canvas", "cct-chart-canvas");
+  barCanvas.id = "cct-bar";
+  barWrap.appendChild(barCanvas);
+  wrap.appendChild(barWrap);
+
+  // Charts must be created after the canvases are attached to the DOM, so
+  // schedule it on the next tick.
+  setTimeout(() => renderCharts(), 0);
+  return wrap;
+}
+
+function renderCharts(): void {
+  const distribution: CostDistributionEntry[] = (state.comparison ?? state.analysis)?.cost_distribution ?? [];
+  const top = distribution.slice(0, 8);
+
+  const palette = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4", "#a855f7", "#84cc16", "#ec4899"];
+
+  const pieCanvas = document.getElementById("cct-pie") as HTMLCanvasElement | null;
+  if (pieCanvas) {
+    pieChart?.destroy();
+    pieChart = new Chart(pieCanvas, {
+      type: "doughnut",
+      data: {
+        labels: top.map((d) => d.resource),
+        datasets: [{ data: top.map((d) => d.monthly_usd), backgroundColor: palette }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { color: textColor(), boxWidth: 12, font: { size: 10 } } } },
+      },
+    });
+  }
+
+  const byType = new Map<string, number>();
+  for (const node of flatten(activeResources())) {
+    const monthly = "monthly_usd" in node ? node.monthly_usd : 0;
+    byType.set(node.type, (byType.get(node.type) ?? 0) + monthly);
+  }
+  const typeEntries = [...byType.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+
+  const barCanvas = document.getElementById("cct-bar") as HTMLCanvasElement | null;
+  if (barCanvas) {
+    barChart?.destroy();
+    barChart = new Chart(barCanvas, {
+      type: "bar",
+      data: {
+        labels: typeEntries.map(([type]) => type),
+        datasets: [{ label: "Monthly USD", data: typeEntries.map(([, v]) => v), backgroundColor: "#6366f1" }],
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: textColor() }, grid: { color: gridColor() } },
+          y: {
+            ticks: {
+              color: textColor(),
+              callback(this: { getLabelForValue(value: number): string }, value: number | string) {
+                return truncateChartLabel(this.getLabelForValue(Number(value)));
+              },
+            },
+            grid: { display: false },
+          },
+        },
+      },
+    });
+  }
+}
+
+function textColor(): string {
+  return getComputedStyle(document.body).getPropertyValue("--vscode-foreground") || "#ccc";
+}
+function gridColor(): string {
+  return getComputedStyle(document.body).getPropertyValue("--vscode-panel-border") || "rgba(128,128,128,0.2)";
+}
+
+function flatten(nodes: AnyResourceNode[]): AnyResourceNode[] {
+  const out: AnyResourceNode[] = [];
+  for (const node of nodes) {
+    out.push(node);
+    out.push(...flatten(node.children ?? []));
+  }
+  return out;
+}
+
+// ---- tree ----
+
+function buildTreeSection(): HTMLElement {
+  const section = el("div", "cct-tree-section");
+  section.appendChild(el("div", "cct-section-title", "Infrastructure Tree"));
+  const tree = el("div", "cct-tree");
+  for (const node of activeResources()) {
+    tree.appendChild(buildTreeNode(node, "", !!state.comparison));
+  }
+  section.appendChild(tree);
+  return section;
+}
+
+function buildTreeNode(node: AnyResourceNode, parentPath: string, readOnly = false): HTMLElement {
+  const path = nodePath(node, parentPath);
+  const children = node.children ?? [];
+  const hasChildren = children.length > 0;
+  const collapsed = state.collapsed.has(path);
+
+  const row = el("div", "cct-node");
+  if (state.selectedPath === path) row.classList.add("cct-node-selected");
+
+  const violations = violationsFor(node);
+  if (violations.length > 0) {
+    row.style.borderLeftColor = violationColor(violations[0].action);
+    row.classList.add("cct-node-flagged");
+  }
+
+  const toggle = el("span", "cct-node-toggle", hasChildren ? (collapsed ? "▸" : "▾") : "·");
+  if (hasChildren) {
+    toggle.onclick = (e) => {
+      e.stopPropagation();
+      if (state.collapsed.has(path)) state.collapsed.delete(path);
+      else state.collapsed.add(path);
+      render();
+    };
+  }
+  row.appendChild(toggle);
+
+  row.appendChild(el("span", "cct-node-name", nodeLabel(node)));
+  row.appendChild(el("span", "cct-node-type", node.type));
+
+  const monthly = "monthly_usd" in node ? node.monthly_usd : 0;
+  const notAvailable = "not_available" in node && node.not_available;
+  const costLabel = notAvailable ? "[Not available]" : monthly > 0 ? `${usd(monthly)}/mo` : "(free)";
+  const costEl = el("span", `cct-node-cost${notAvailable ? " cct-node-cost-unavailable" : ""}`, costLabel);
+  row.appendChild(costEl);
+
+  const range = monthlyRange(node);
+  if (range) {
+    const marker = el("span", "cct-node-range-marker", "±");
+    // No "click for detail" wording here: this same marker renders in
+    // diff mode's read-only tree too (readOnly, no onclick below), where
+    // there's no detail panel to click into — the tooltip is the only
+    // place diff mode ever shows the real range.
+    marker.title = `Real measured range: ${usd(range.low)}–${usd(range.high)}/mo`;
+    row.appendChild(marker);
+  }
+
+  if ("assumed_volume" in node && node.assumed_volume) {
+    const marker = el("span", "cct-node-assumed-marker", "≈");
+    const reason = node.assumed_volume_reason ?? "an assumed usage volume";
+    marker.title = `Priced from ${reason}, not your real usage. ${assumedVolumeTrailer()}`;
+    row.appendChild(marker);
+  }
+
+  if (isWhatIfNode(node) && node.delta_monthly_usd) {
+    row.appendChild(el("span", node.delta_monthly_usd > 0 ? "cct-node-delta-up" : "cct-node-delta-down", signedUsd(node.delta_monthly_usd)));
+  }
+
+  if (violations.length > 0) {
+    row.appendChild(el("span", "cct-node-badge", `⚠ ${violations.length}`));
+  }
+  const recs = recommendationsFor(node);
+  if (recs.length > 0) {
+    row.appendChild(el("span", "cct-node-badge cct-node-badge-savings", `💰 ${recs.length}`));
+  }
+
+  if (!readOnly) {
+    row.onclick = () => {
+      state.selectedPath = path;
+      state.instanceTypePickerValues = {};
+      render();
+    };
+  }
+
+  const wrap = el("div", "cct-node-wrap");
+  wrap.appendChild(row);
+
+  if (hasChildren && !collapsed) {
+    const childWrap = el("div", "cct-node-children");
+    for (const child of children) {
+      childWrap.appendChild(buildTreeNode(child, path, readOnly));
+    }
+    wrap.appendChild(childWrap);
+  }
+
+  return wrap;
+}
+
+// ---- right panel: overview (nothing selected) ----
+
+function buildOverviewPanel(): HTMLElement {
+  const wrap = el("div", "cct-panel");
+
+  wrap.appendChild(el("div", "cct-section-title", "FinOps Recommendations"));
+  const recs = activeFinOps();
+  if (recs.length === 0) {
+    wrap.appendChild(el("div", "cct-muted", "No recommendations."));
+  } else {
+    const list = el("div", "cct-list");
+    for (const rec of recs) {
+      list.appendChild(buildRecommendationCard(rec));
+    }
+    wrap.appendChild(list);
+  }
+
+  wrap.appendChild(el("div", "cct-section-title", "Policy Violations"));
+  const violations = activeViolations();
+  if (violations.length === 0) {
+    wrap.appendChild(el("div", "cct-muted", "No policy violations."));
+  } else {
+    const list = el("div", "cct-list");
+    for (const v of violations) {
+      list.appendChild(buildViolationCard(v));
+    }
+    wrap.appendChild(list);
+  }
+
+  // Unlike FinOps/Policy above, this section only appears when there's
+  // something to show — "priced from an assumed volume" is a situational
+  // caveat, not a section that's meaningful to show empty (mirrors the Go
+  // console renderer's own banner, which is likewise printed only when
+  // aggregateAssumedVolume(breakdown) is true).
+  const assumed = assumedVolumeResources();
+  if (assumed.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", "Assumed Usage Volume"));
+    const list = el("div", "cct-list");
+    for (const n of assumed) {
+      list.appendChild(buildAssumedVolumeCard(n));
+    }
+    wrap.appendChild(list);
+  }
+
+  return wrap;
+}
+
+function buildRecommendationCard(rec: FinOpsRecommendation): HTMLElement {
+  const card = el("div", "cct-card");
+  card.style.borderLeftColor = severityColor(rec.severity);
+  const header = el("div", "cct-card-header");
+  header.appendChild(el("span", "cct-badge-severity", rec.severity.toUpperCase()));
+  if (rec.resource) header.appendChild(el("span", "cct-card-resource", rec.resource));
+  card.appendChild(header);
+  card.appendChild(el("div", "cct-card-body", rec.recommendation));
+  if (rec.estimated_savings_usd > 0) {
+    card.appendChild(el("div", "cct-card-savings", `Save ${usd(rec.estimated_savings_usd)}/mo`));
+  }
+  return card;
+}
+
+function buildViolationCard(v: PolicyViolation): HTMLElement {
+  const card = el("div", "cct-card");
+  card.style.borderLeftColor = violationColor(v.action);
+  const header = el("div", "cct-card-header");
+  header.appendChild(el("span", "cct-badge-severity", v.action.toUpperCase()));
+  header.appendChild(el("span", "cct-card-resource", v.resource));
+  card.appendChild(header);
+  card.appendChild(el("div", "cct-card-body", `${v.policy}: ${v.detail}`));
+  return card;
+}
+
+function buildAssumedVolumeCard(node: AnyResourceNode): HTMLElement {
+  const card = el("div", "cct-card");
+  card.style.borderLeftColor = "var(--cct-severity-info)";
+  const header = el("div", "cct-card-header");
+  header.appendChild(el("span", "cct-card-resource", nodeLabel(node)));
+  card.appendChild(header);
+  const reason = "assumed_volume_reason" in node ? node.assumed_volume_reason : undefined;
+  card.appendChild(el("div", "cct-card-body", `Assumed ${reason ?? "usage volume"}. ${assumedVolumeTrailer()}`));
+  return card;
+}
+
+// ---- right panel: resource detail + what-if ----
+
+function buildDetailPanel(path: string): HTMLElement {
+  const wrap = el("div", "cct-panel");
+  const back = el("button", "cct-btn cct-back", "← Back to overview");
+  back.onclick = () => {
+    state.selectedPath = undefined;
+    state.instanceTypePickerValues = {};
+    render();
+  };
+  wrap.appendChild(back);
+
+  const node = findNode(activeResources(), path);
+  if (!node) {
+    wrap.appendChild(el("div", "cct-muted", "Resource not found (it may have changed)."));
+    return wrap;
+  }
+
+  wrap.appendChild(el("div", "cct-section-title", nodeLabel(node)));
+  const monthly = "monthly_usd" in node ? node.monthly_usd : 0;
+  const notAvailable = "not_available" in node && node.not_available;
+  const detailCostClass = `cct-detail-cost${notAvailable ? " cct-node-cost-unavailable" : ""}`;
+  wrap.appendChild(el("div", detailCostClass, notAvailable ? "[Not available]" : `${usd(monthly)}/month`));
+
+  const range = monthlyRange(node);
+  if (range) {
+    wrap.appendChild(el("div", "cct-detail-range", `Real measured range: ${usd(range.low)} – ${usd(range.high)}/mo`));
+  }
+
+  if ("assumed_volume" in node && node.assumed_volume) {
+    const reason = node.assumed_volume_reason ?? "an assumed usage volume";
+    wrap.appendChild(el("div", "cct-detail-assumed", `≈ Assumed ${reason}. ${assumedVolumeTrailer()}`));
+  }
+
+  const fields = el("div", "cct-fields");
+  const detailFields: [string, string | number | undefined][] = [
+    ["Type", node.type],
+    ["Instance type", node.instance_type],
+    ["OS", node.os],
+    ["Size (GB)", node.size_gb],
+    ["Volume type", node.volume_type],
+    ["IOPS", node.iops],
+    ["Module", node.module_path],
+    ["Stack", node.stack_path],
+  ];
+  for (const [label, value] of detailFields) {
+    if (value === undefined || value === "" || value === 0) continue;
+    const row = el("div", "cct-field-row");
+    row.appendChild(el("span", "cct-field-label", label));
+    row.appendChild(el("span", "cct-field-value", String(value)));
+    fields.appendChild(row);
+  }
+  wrap.appendChild(fields);
+
+  const recs = recommendationsFor(node);
+  if (recs.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", "Recommendations"));
+    const list = el("div", "cct-list");
+    for (const rec of recs) list.appendChild(buildRecommendationCard(rec));
+    wrap.appendChild(list);
+  }
+
+  const violations = violationsFor(node);
+  if (violations.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", "Policy Violations"));
+    const list = el("div", "cct-list");
+    for (const v of violations) list.appendChild(buildViolationCard(v));
+    wrap.appendChild(list);
+  }
+
+  wrap.appendChild(buildWhatIfForm(node));
+  return wrap;
+}
+
+function buildWhatIfForm(node: AnyResourceNode): HTMLElement {
+  const wrap = el("div", "cct-whatif");
+  wrap.appendChild(el("div", "cct-section-title", "What-If Simulator"));
+
+  const fields = state.whatIfFieldsByType[node.type];
+  if (!fields) {
+    vscode.postMessage({ type: "getWhatIfFields", resourceType: node.type });
+    wrap.appendChild(el("div", "cct-muted", "Loading available fields…"));
+    return wrap;
+  }
+
+  const form = el("form", "cct-whatif-form");
+  const inputs: Record<string, HTMLInputElement | HTMLSelectElement> = {};
+
+  for (const field of fields) {
+    const row = el("div", "cct-field-row");
+    row.appendChild(el("label", "cct-field-label", field.label));
+
+    if (field.kind === "select") {
+      const select = el("select", "cct-input");
+      const blank = el("option", undefined, "(unchanged)");
+      blank.value = "";
+      select.appendChild(blank);
+      for (const opt of field.options ?? []) {
+        const option = el("option", undefined, opt);
+        option.value = opt;
+        select.appendChild(option);
+      }
+      inputs[field.key] = select;
+      row.appendChild(select);
+    } else if (field.kind === "boolean") {
+      const select = el("select", "cct-input");
+      for (const opt of ["(unchanged)", "true"]) {
+        const option = el("option", undefined, opt);
+        option.value = opt === "(unchanged)" ? "" : opt;
+        select.appendChild(option);
+      }
+      inputs[field.key] = select;
+      row.appendChild(select);
+    } else if (field.kind === "searchable-select") {
+      // Backed by a hidden input (so collectFlags' generic
+      // Object.entries(inputs).value read below works unchanged for this
+      // field like every other kind) plus a button that opens a native
+      // QuickPick via panel.ts (see openInstanceTypePicker/
+      // instanceTypePicked) instead of a plain <select> — the real option
+      // list is 1,300+ EC2 types/250+ RDS classes, too many to dump into an
+      // HTML dropdown and impossible to fuzzy-filter without one.
+      const hidden = el("input");
+      hidden.type = "hidden";
+      hidden.value = state.instanceTypePickerValues[field.key] ?? "";
+      inputs[field.key] = hidden;
+
+      const button = el("button", "cct-btn cct-input", `${hidden.value || "(unchanged)"}  🔍`);
+      button.type = "button";
+      button.onclick = () => {
+        vscode.postMessage({ type: "openInstanceTypePicker", field: field.key, catalog: field.instanceCatalog ?? "ec2" });
+      };
+      row.appendChild(button);
+      row.appendChild(hidden);
+    } else {
+      // kind === "number": every non-select/boolean/searchable-select what-if field is a
+      // numeric CLI flag (pkg/tree/whatif.go's parseNumericOperand — an
+      // optional leading +/- delta sign, digits, and an optional decimal
+      // point for fields like throughput). A plain type="text" input let
+      // people type letters by mistake and only find out from the CLI's
+      // error after submitting; this restricts keystrokes live instead.
+      const input = el("input", "cct-input");
+      input.type = "text";
+      input.inputMode = "decimal";
+      input.placeholder = field.supportsDelta ? "e.g. 100 or +20 or -10" : "";
+      input.addEventListener("input", () => {
+        const cleaned = input.value.replace(/[^0-9+\-.]/g, "");
+        if (cleaned !== input.value) input.value = cleaned;
+      });
+      inputs[field.key] = input;
+      row.appendChild(input);
+    }
+
+    form.appendChild(row);
+  }
+
+  const submit = el("button", "cct-btn cct-btn-primary", "Apply What-If");
+  submit.type = "submit";
+  form.appendChild(submit);
+
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const flags = collectFlags(inputs);
+    if (flags.length === 0) return;
+    vscode.postMessage({ type: "whatIf", flags, target: resolveTarget(node) });
+  };
+
+  wrap.appendChild(form);
+  return wrap;
+}
+
+function collectFlags(inputs: Record<string, HTMLInputElement | HTMLSelectElement>): WhatIfFlag[] {
+  return Object.entries(inputs)
+    .map(([key, input]) => ({ key, value: input.value.trim() }))
+    .filter((f) => f.value !== "");
+}
+
+// Prefer the resource's own Terraform address (always globally unique) over
+// its bare display name — two resources can share a name (e.g. a security
+// group and an EC2 instance both named "web"), which the CLI then rejects
+// as ambiguous. address is only ever unset for non-Terraform input
+// (CloudFormation, Pulumi, this tool's own YAML/JSON schema), where the
+// name is the only identifier there is.
+function resolveTarget(node: AnyResourceNode): string {
+  return node.address?.trim() || nodeLabel(node);
+}
+
+function buildScenarioBar(): HTMLElement {
+  const wrap = el("div", "cct-whatif");
+  wrap.appendChild(el("div", "cct-section-title", `Scenario (${state.scenario.length} staged)`));
+
+  const list = el("div", "cct-list");
+  state.scenario.forEach((entry, index) => {
+    const card = el("div", "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", entry.target));
+    const remove = el("button", "cct-btn", "✕");
+    remove.title = "Remove from scenario";
+    remove.onclick = () => vscode.postMessage({ type: "removeFromScenario", index });
+    header.appendChild(remove);
+    card.appendChild(header);
+    const summary = entry.flags.map((f) => `${f.key}=${f.value}`).join(", ");
+    card.appendChild(el("div", "cct-card-body", summary));
+    list.appendChild(card);
+  });
+  wrap.appendChild(list);
+
+  const actions = el("div", "cct-actions");
+  const run = el("button", "cct-btn cct-btn-primary", `Run Scenario (${state.scenario.length})`);
+  run.onclick = () => vscode.postMessage({ type: "runScenario" });
+  actions.appendChild(run);
+
+  const clear = el("button", "cct-btn", "Clear");
+  clear.onclick = () => vscode.postMessage({ type: "clearScenario" });
+  actions.appendChild(clear);
+
+  wrap.appendChild(actions);
+  return wrap;
+}
+
+// buildOptimizePanel renders optimizeEligibleRecs() as a checkbox
+// checklist — pre-checked/unchecked state was decided once, when the
+// toolbar button opened the panel (see buildToolbar), so this only reflects
+// state.optimizeChecked, never re-decides it. "Apply Selected" builds one
+// ScenarioEntry per checked recommendation and hands it to panel.ts's
+// applyOptimize handler, which bulk-replaces the staged scenario and runs
+// it through the exact same pipeline "Run Scenario" already uses.
+function buildOptimizePanel(): HTMLElement {
+  const wrap = el("div", "cct-whatif");
+  wrap.appendChild(el("div", "cct-section-title", "Optimize"));
+
+  const eligible = optimizeEligibleRecs();
+  const list = el("div", "cct-list");
+  let totalSavings = 0;
+
+  eligible.forEach((rec, index) => {
+    const checked = state.optimizeChecked.has(index);
+    if (checked && rec.estimated_savings_usd > 0) totalSavings += rec.estimated_savings_usd;
+
+    const card = el("div", "cct-card");
+    card.style.borderLeftColor = severityColor(rec.severity);
+
+    const header = el("div", "cct-card-header");
+    const label = el("label", "cct-optimize-row");
+    const checkbox = el("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = checked;
+    // Also mirror onto the HTML attribute, not just the live IDL property:
+    // PNG export (html-to-image) serializes a clone of the DOM's attributes,
+    // which doesn't reflect a checkbox's live `.checked` property once it
+    // diverges from its default-checked attribute — without this, an
+    // actually-checked box exports as visually empty.
+    if (checked) checkbox.setAttribute("checked", "checked");
+    else checkbox.removeAttribute("checked");
+    checkbox.onchange = () => {
+      if (checkbox.checked) state.optimizeChecked.add(index);
+      else state.optimizeChecked.delete(index);
+      render();
+    };
+    label.appendChild(checkbox);
+    label.appendChild(document.createTextNode(rec.resource ?? (rec.remove ? "Remove resource" : "Change resource")));
+    header.appendChild(label);
+    if (rec.needs_review) {
+      const badge = el("span", "cct-badge-severity", "⚠ REVIEW FIRST");
+      badge.title = "This change needs your confirmation (architecture, high availability, or an inference-based estimate) — not pre-checked.";
+      header.appendChild(badge);
+    }
+    card.appendChild(header);
+    card.appendChild(el("div", "cct-card-body", rec.recommendation));
+    if (rec.estimated_savings_usd > 0) {
+      card.appendChild(el("div", "cct-card-savings", `Save ${usd(rec.estimated_savings_usd)}/mo`));
+    }
+    list.appendChild(card);
+  });
+  wrap.appendChild(list);
+
+  const actions = el("div", "cct-actions");
+  const checkedCount = state.optimizeChecked.size;
+  const apply = el("button", "cct-btn cct-btn-primary", `Apply Selected (${checkedCount})`);
+  apply.title = totalSavings > 0 ? `Estimated combined savings: ${usd(totalSavings)}/mo` : "Simulate the checked changes together.";
+  apply.disabled = checkedCount === 0;
+  apply.onclick = () => {
+    const entries: ScenarioEntry[] = eligible
+      .filter((_, i) => state.optimizeChecked.has(i))
+      .map((rec) =>
+        rec.remove
+          ? { target: rec.target!, flags: [], remove: true }
+          : { target: rec.target!, flags: Object.entries(rec.flags ?? {}).map(([key, value]) => ({ key, value })) },
+      );
+    if (entries.length === 0) return;
+    vscode.postMessage({ type: "applyOptimize", entries });
+  };
+  actions.appendChild(apply);
+
+  const cancel = el("button", "cct-btn", "Cancel");
+  cancel.onclick = () => {
+    state.showOptimize = false;
+    render();
+  };
+  actions.appendChild(cancel);
+
+  wrap.appendChild(actions);
+  return wrap;
+}
+
+render();

@@ -1,0 +1,45 @@
+vars:
+  stage: prod-eu-west-1
+
+import:
+  - catalog/sizing/prod
+  - catalog/network
+  - mixins/region/eu-west-1
+
+components:
+  terraform:
+    web:
+      vars:
+        instance_type: m5.xlarge
+        region: eu-west-1
+    database:
+      vars:
+        instance_class: db.m5.xlarge
+        allocated_storage: 300
+        storage_type: io2
+        multi_az: true
+        backup_retention_period: 30
+        region: eu-west-1
+    cache:
+      vars:
+        node_type: cache.m5.large
+        num_cache_clusters: 3
+        region: eu-west-1
+    api:
+      vars:
+        memory_size: 1024
+        billing_mode: PAY_PER_REQUEST
+        region: eu-west-1
+    messaging:
+      vars:
+        region: eu-west-1
+    edge:
+      vars:
+        region: eu-west-1
+    storage:
+      vars:
+        name_suffix: prod-eu-west-1
+        size_gb: 300
+        volume_type: io2
+        region: eu-west-1
+        availability_zone: eu-west-1a

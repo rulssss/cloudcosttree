@@ -1,0 +1,8 @@
+# Shared networking/edge defaults, imported by every stack regardless of
+# tier or region — the "edge" component's load balancer type is the same
+# everywhere in this fixture, unlike sizing (per-tier) or region (per-
+# region), a third independent axis of catalog reuse.
+components:
+  terraform:
+    edge:
+      vars: {}

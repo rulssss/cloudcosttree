@@ -1,0 +1,4 @@
+# The image needs only the Go core and the price catalog.
+*
+!cli/
+!data/prices.json

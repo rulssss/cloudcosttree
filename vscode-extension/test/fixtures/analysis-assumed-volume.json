@@ -1,0 +1,97 @@
+{
+  "title": "Infrastructure Cost Tree — infra.yaml",
+  "generated_at": "2026-09-21T19:52:40.60103-03:00",
+  "provider": "aws",
+  "environment": "assumed-vol-smoke",
+  "source_file": "infra.yaml",
+  "total_resources": 3,
+  "billable_resources": 3,
+  "monthly_usd": 9.44,
+  "daily_usd": 0.31,
+  "hourly_usd": 0.01,
+  "pricing_basis": "list_on_demand",
+  "resources": [
+    {
+      "type": "lambda_function",
+      "name": "handler",
+      "region": "us-east-1",
+      "hourly_usd": 0,
+      "weekly_usd": 0.33,
+      "monthly_usd": 1.45,
+      "free": false,
+      "assumed_volume": true,
+      "assumed_volume_reason": "1M invocations/month, 256 MB memory, 300 ms avg duration"
+    },
+    {
+      "type": "ec2",
+      "name": "web-server",
+      "instance_type": "t3.micro",
+      "region": "us-east-1",
+      "hourly_usd": 0.01,
+      "weekly_usd": 1.75,
+      "monthly_usd": 7.59,
+      "free": false
+    },
+    {
+      "type": "sqs",
+      "name": "jobs",
+      "region": "us-east-1",
+      "hourly_usd": 0,
+      "weekly_usd": 0.09,
+      "monthly_usd": 0.4,
+      "free": false,
+      "assumed_volume": true,
+      "assumed_volume_reason": "1M requests/month"
+    }
+  ],
+  "cost_distribution": [
+    {
+      "rank": 1,
+      "resource": "web-server",
+      "pct_of_total": 80.41,
+      "monthly_usd": 7.59
+    },
+    {
+      "rank": 2,
+      "resource": "handler",
+      "pct_of_total": 15.36,
+      "monthly_usd": 1.45
+    },
+    {
+      "rank": 3,
+      "resource": "jobs",
+      "pct_of_total": 4.24,
+      "monthly_usd": 0.4
+    }
+  ],
+  "score": {
+    "numeric": 92,
+    "grade": "A",
+    "breakdown": [
+      {
+        "label": "FinOps cost findings",
+        "points": 8,
+        "count": 1
+      }
+    ]
+  },
+  "tier": "free",
+  "with_usage": false,
+  "finops": {
+    "potential_savings_usd": 0,
+    "recommendations": [
+      {
+        "resource": "web-server [EC2]",
+        "recommendation": "Runs on x86 with a known AWS Graviton (ARM64) equivalent — migrating typically cuts compute cost 20-40% at the same size, if your AMI/container images and compiled dependencies support ARM64. Upgrade to CloudCostTree Roots for the real $/mo figure: cloudcosttree license buy",
+        "estimated_savings_usd": 0,
+        "category": "cost",
+        "severity": "info",
+        "target": "web-server",
+        "flags": {
+          "instance-type": "t4g.micro"
+        },
+        "needs_review": true
+      }
+    ]
+  }
+}

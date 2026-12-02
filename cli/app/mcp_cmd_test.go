@@ -1,0 +1,235 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const (
+	mcpTestPrices  = "../../data/prices.json"
+	mcpTestFixture = "../../examples/yaml/aws-basic.yaml"
+)
+
+// connectMCPTestClient runs newMCPServer over in-memory transports and
+// returns a connected client session, the same way a real assistant talks
+// to `cloudcosttree mcp` over stdio.
+func connectMCPTestClient(t *testing.T) *mcp.ClientSession {
+	t.Helper()
+	withTempHome(t)
+	setLicenseTier(t, false)
+
+	ctx := context.Background()
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	serverSession, err := newMCPServer(mcpTestPrices).Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatalf("server connect: %v", err)
+	}
+	t.Cleanup(func() { _ = serverSession.Close() })
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "0"}, nil)
+	session, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session
+}
+
+func callMCPTool(t *testing.T, session *mcp.ClientSession, name string, args any) (texts []string, isError bool) {
+	t.Helper()
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("CallTool(%s): %v", name, err)
+	}
+	for _, c := range res.Content {
+		tc, ok := c.(*mcp.TextContent)
+		if !ok {
+			t.Fatalf("CallTool(%s): unexpected content type %T", name, c)
+		}
+		texts = append(texts, tc.Text)
+	}
+	return texts, res.IsError
+}
+
+// mcpReportMonthly decodes the JSON report (the second content part) and
+// returns its top-level monthly_usd.
+func mcpReportMonthly(t *testing.T, texts []string) float64 {
+	t.Helper()
+	if len(texts) < 2 {
+		t.Fatalf("expected summary + JSON report, got %d part(s): %v", len(texts), texts)
+	}
+	var report struct {
+		MonthlyUSD float64 `json:"monthly_usd"`
+	}
+	if err := json.Unmarshal([]byte(texts[1]), &report); err != nil {
+		t.Fatalf("report is not JSON: %v\n%s", err, texts[1])
+	}
+	return report.MonthlyUSD
+}
+
+func writeMCPTestYAML(t *testing.T, instanceType string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "infra.yaml")
+	body := "name: mcp-test\nprovider: aws\nregion: us-east-1\nresources:\n  - type: ec2\n    name: web\n    instance_type: " + instanceType + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestMCPListsFourReadOnlyTools(t *testing.T) {
+	session := connectMCPTestClient(t)
+	res, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	want := map[string]bool{"estimate_cost": false, "compare_cost": false, "what_if": false, "iam_policy": false}
+	for _, tool := range res.Tools {
+		if _, ok := want[tool.Name]; !ok {
+			t.Errorf("unexpected tool %q", tool.Name)
+			continue
+		}
+		want[tool.Name] = true
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+			t.Errorf("tool %q must be annotated read-only", tool.Name)
+		}
+		if strings.TrimSpace(tool.Description) == "" {
+			t.Errorf("tool %q has no description", tool.Name)
+		}
+	}
+	for name, seen := range want {
+		if !seen {
+			t.Errorf("tool %q not listed", name)
+		}
+	}
+}
+
+func TestMCPEstimateCostMatchesEngine(t *testing.T) {
+	session := connectMCPTestClient(t)
+	_, breakdown, err := loadAndEstimate(mcpTestFixture, mcpTestPrices, "", "", "", nil)
+	if err != nil {
+		t.Fatalf("loadAndEstimate: %v", err)
+	}
+
+	texts, isError := callMCPTool(t, session, "estimate_cost", map[string]any{"path": mcpTestFixture})
+	if isError {
+		t.Fatalf("estimate_cost returned an error: %v", texts)
+	}
+	// The JSON export rounds to cents.
+	if got, want := mcpReportMonthly(t, texts), math.Round(breakdown.Monthly*100)/100; got != want {
+		t.Errorf("monthly_usd = %v, engine says %v", got, want)
+	}
+	if !strings.Contains(texts[0], "$") {
+		t.Errorf("summary should carry the total, got %q", texts[0])
+	}
+}
+
+func TestMCPWhatIfSmallerInstanceSaves(t *testing.T) {
+	session := connectMCPTestClient(t)
+	texts, isError := callMCPTool(t, session, "what_if", map[string]any{
+		"path":    mcpTestFixture,
+		"changes": []map[string]any{{"target": "web-server", "flags": map[string]string{"instance-type": "t3.small"}}},
+	})
+	if isError {
+		t.Fatalf("what_if returned an error: %v", texts)
+	}
+	if !strings.Contains(texts[0], "-$") {
+		t.Errorf("t3.medium -> t3.small should be a saving, summary: %q", texts[0])
+	}
+}
+
+func TestMCPWhatIfRejectsUnknownFlag(t *testing.T) {
+	session := connectMCPTestClient(t)
+	texts, isError := callMCPTool(t, session, "what_if", map[string]any{
+		"path":    mcpTestFixture,
+		"changes": []map[string]any{{"target": "web-server", "flags": map[string]string{"bogus": "1"}}},
+	})
+	if !isError || !strings.Contains(strings.Join(texts, " "), `unknown what-if flag "bogus"`) {
+		t.Fatalf("expected an unknown-flag tool error, got isError=%v %v", isError, texts)
+	}
+}
+
+func TestMCPCompareCostDelta(t *testing.T) {
+	session := connectMCPTestClient(t)
+	base := writeMCPTestYAML(t, "t3.medium")
+	cur := writeMCPTestYAML(t, "t3.large")
+	_, baseBreakdown, err := loadAndEstimate(base, mcpTestPrices, "", "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, curBreakdown, err := loadAndEstimate(cur, mcpTestPrices, "", "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	texts, isError := callMCPTool(t, session, "compare_cost", map[string]any{"baseline_path": base, "current_path": cur})
+	if isError {
+		t.Fatalf("compare_cost returned an error: %v", texts)
+	}
+	want := formatSignedDollars(curBreakdown.Monthly - baseBreakdown.Monthly)
+	if !strings.HasPrefix(want, "+$") || !strings.Contains(texts[0], want) {
+		t.Errorf("summary %q should contain the delta %s", texts[0], want)
+	}
+}
+
+func TestMCPIAMPolicyFreeIsWildcard(t *testing.T) {
+	session := connectMCPTestClient(t)
+	texts, isError := callMCPTool(t, session, "iam_policy", map[string]any{"path": "../../examples/iam/serverless"})
+	if isError {
+		t.Fatalf("iam_policy returned an error: %v", texts)
+	}
+	if len(texts) < 2 {
+		t.Fatalf("expected summary + policy, got %v", texts)
+	}
+	var policy struct {
+		Version   string
+		Statement []struct {
+			Resource any
+		}
+	}
+	if err := json.Unmarshal([]byte(texts[1]), &policy); err != nil {
+		t.Fatalf("policy is not JSON: %v\n%s", err, texts[1])
+	}
+	if policy.Version != "2012-10-17" || len(policy.Statement) != 1 || policy.Statement[0].Resource != "*" {
+		t.Errorf("Free policy should be one Resource:\"*\" statement, got %+v", policy)
+	}
+}
+
+func TestMCPMissingPathIsToolError(t *testing.T) {
+	session := connectMCPTestClient(t)
+	for _, name := range []string{"estimate_cost", "what_if", "iam_policy"} {
+		args := map[string]any{"path": "does/not/exist.yaml"}
+		if name == "what_if" {
+			args["changes"] = []map[string]any{{"target": "web", "flags": map[string]string{"instance-type": "t3.small"}}}
+		}
+		texts, isError := callMCPTool(t, session, name, args)
+		if !isError {
+			t.Errorf("%s on a missing path should be a tool error, got %v", name, texts)
+		}
+	}
+	texts, isError := callMCPTool(t, session, "compare_cost", map[string]any{"baseline_path": "nope.yaml", "current_path": mcpTestFixture})
+	if !isError || !strings.Contains(strings.Join(texts, " "), "baseline_path") {
+		t.Errorf("compare_cost with a missing baseline should name it, got isError=%v %v", isError, texts)
+	}
+}
+
+func TestParseMCPCLI(t *testing.T) {
+	cfg, ok := parseMCPCLI([]string{"-prices", "x.json"})
+	if !ok || cfg.mode != modeMCP || cfg.pricesPath != "x.json" {
+		t.Fatalf("got %+v ok=%v", cfg, ok)
+	}
+	cfg, ok = parseMCPCLI([]string{"--prices=y.json"})
+	if !ok || cfg.pricesPath != "y.json" {
+		t.Fatalf("got %+v ok=%v", cfg, ok)
+	}
+	if _, ok := parseMCPCLI([]string{"extra"}); ok {
+		t.Fatal("an unknown argument must be rejected")
+	}
+}

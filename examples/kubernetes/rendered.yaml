@@ -1,0 +1,69 @@
+# A stand-in for `helm template ./my-chart --namespace prod > rendered.yaml`
+# (or `kustomize build overlays/prod > rendered.yaml`) — CloudCostTree never
+# invokes helm/kustomize itself, it only reads the static output you already
+# rendered. Try it:
+#
+#   cloudcosttree examples/kubernetes/rendered.yaml
+#
+# Only Deployment/StatefulSet are priced (against real AWS Fargate
+# per-vCPU/per-GB rates); Service/ConfigMap are parsed and skipped, since
+# neither has a compute cost of its own.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/instance: my-release
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: app
+          image: my-registry/web:1.4.2
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: prod
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cache
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: cache
+    app.kubernetes.io/instance: my-release
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: redis
+          image: redis:7
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "1Gi"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-config
+  namespace: prod
+data:
+  LOG_LEVEL: info

@@ -1,0 +1,27 @@
+# Shared "prod-tier" sizing profile, imported by BOTH prod regions
+# (prod-us-east-1.yaml and prod-eu-west-1.yaml) — demonstrating that one
+# catalog fragment can be shared across multiple stacks at once. Region-
+# specific differences (storage volume type, region var itself) live in
+# stacks/mixins/region/*.yaml instead, imported alongside this one.
+components:
+  terraform:
+    web:
+      vars:
+        instance_type: m5.large
+    database:
+      vars:
+        instance_class: db.m5.large
+        allocated_storage: 200
+        multi_az: true
+        backup_retention_period: 30
+    cache:
+      vars:
+        node_type: cache.m5.large
+        num_cache_clusters: 3
+    api:
+      vars:
+        memory_size: 1024
+        billing_mode: PAY_PER_REQUEST
+    storage:
+      vars:
+        size_gb: 200

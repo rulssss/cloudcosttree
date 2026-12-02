@@ -1,0 +1,30 @@
+# Shared "dev-tier" sizing profile, pulled in via import: by stacks/dev.yaml.
+# Only visible to the LIVE path (atmos describe stacks resolves import:
+# chains itself) — CloudCostTree's static fallback does not follow import:,
+# so dev.yaml also sets these same values directly, exactly like
+# examples/atmos/basic/'s catalog/storage.yaml already does.
+components:
+  terraform:
+    web:
+      vars:
+        instance_type: t3.micro
+    database:
+      vars:
+        instance_class: db.t3.micro
+        allocated_storage: 20
+        storage_type: gp2
+        multi_az: false
+        backup_retention_period: 1
+    cache:
+      vars:
+        node_type: cache.t3.micro
+        num_cache_clusters: 1
+    api:
+      vars:
+        memory_size: 128
+        billing_mode: PROVISIONED
+        read_capacity: 5
+        write_capacity: 5
+    storage:
+      vars:
+        size_gb: 20
