@@ -1,0 +1,25 @@
+# A larger, more realistic Atmos fixture than examples/atmos/basic/: 7
+# Terraform components spanning 12 distinct billable AWS resource types,
+# 4 environment stacks (dev, staging, and two prod regions), and a real
+# multi-level import hierarchy (per-tier sizing catalog + per-region
+# mixins) — see README.md's "Input formats" section.
+base_path: "."
+
+components:
+  terraform:
+    base_path: "components/terraform"
+
+stacks:
+  base_path: "stacks"
+  # See examples/atmos/basic/atmos.yaml's comment on name_pattern — required
+  # by the real "atmos" binary. "{stage}" is enough here too: every stack
+  # file's own vars.stage is set to match its file name (including the two
+  # differently-named prod regions, "prod-us-east-1"/"prod-eu-west-1"),
+  # exactly what CloudCostTree's static fallback already assumes (stack
+  # name = file name).
+  name_pattern: "{stage}"
+  included_paths:
+    - "**/*.yaml"
+  excluded_paths:
+    - "**/catalog/**"
+    - "**/mixins/**"

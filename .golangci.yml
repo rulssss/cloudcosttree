@@ -1,0 +1,35 @@
+# Lint config for the Go source — run via `golangci-lint run ./...`, which
+# scripts/check.sh does as part of the local pre-push check (this repo has
+# no CI lint job; see scripts/README.md).
+#
+# Base is golangci-lint's default set (errcheck, govet, ineffassign,
+# staticcheck, unused, gosimple). Turning it on caught a real bug —
+# LooksLikeKubernetesManifest bailing on the first YAML document (SA4004) —
+# plus a batch of dead code and unchecked errors in tests.
+#
+# The extras below are all at zero findings on the current tree, so they're
+# pure future safety nets: misspell (comments/strings), unconvert (redundant
+# type conversions), bodyclose (unclosed HTTP response bodies — a real leak
+# class), errorlint (== / type-switch on errors that should use
+# errors.Is/As across a wrapped chain), copyloopvar (a `x := x` loop-var
+# copy left over from before Go 1.22 made it unnecessary — go.mod is 1.26).
+#
+# Deliberately NOT enabled: revive/gocritic (style opinions, dozens of
+# findings), nilerr (every hit here is a documented, intentional
+# degrade-don't-fail path). Add either in its own PR with the fixes.
+linters:
+  enable:
+    - misspell
+    - unconvert
+    - bodyclose
+    - errorlint
+    - copyloopvar
+
+run:
+  timeout: 5m
+
+issues:
+  # Show every finding. The defaults (3 of a kind, 50 per linter) hid real
+  # occurrences during the initial cleanup.
+  max-same-issues: 0
+  max-issues-per-linter: 0

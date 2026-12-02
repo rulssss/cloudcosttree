@@ -1,0 +1,126 @@
+package usagefile
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// DefaultTemplate is the commented, ready-to-edit usage.yaml "usage init"
+// writes — mirrors pkg/policy's DefaultTemplate/Init pattern exactly.
+const DefaultTemplate = `# CloudCostTree usage file.
+#
+# Some AWS services are billed purely by request/GB/event, with no fixed
+# capacity charge at all — there's nothing in a Terraform declaration that
+# says how much traffic they'll actually get, so CloudCostTree's cost tree
+# otherwise assumes a modest fixed volume (1,000,000 requests/month, etc.)
+# for all of them. This file lets you replace that guess with what you
+# actually expect, resource by resource. No entry for a resource (or no
+# file at all) means it keeps using the assumed default — this file only
+# ever makes an estimate more accurate, never less.
+#
+# Key each entry by the resource's full Terraform address (the same one
+# "terraform state list" or a plan's JSON output uses):
+#   aws_lambda_function.api                 (root module)
+#   module.orders.aws_sqs_queue.jobs        (inside a module)
+#   aws_lambda_function.worker[0]           (count/for_each instance)
+# For a CloudFormation or CDK template, use the resource's logical ID (the
+# key under "Resources", e.g. ApiF70053CD).
+#
+# To get entries for your own infrastructure instead of this sample, run:
+#   cloudcosttree usage init --for <your infra>
+#
+# A field set to 0 means no traffic: the usage part costs $0. A field that
+# is missing keeps the assumed default.
+#
+# Only the field matching that resource's actual type is meaningful:
+#   lambda_function          -> monthly_invocations (+ avg_duration_ms)
+#   sqs / sqs_fifo / sns / sns_fifo / api_gateway -> monthly_requests
+#   cloudfront(_distribution) -> monthly_gb
+#   kinesis_firehose          -> monthly_gb
+#   cloudwatch_log_group      -> monthly_gb (GB ingested)
+#   cognito_user_pool         -> monthly_active_users (the first 10,000 are
+#                                free on Lite/Essentials)
+#   service_discovery_service -> monthly_requests (Cloud Map API calls)
+#   cloudfront_function       -> monthly_invocations (the first 2,000,000
+#                                a month are free)
+#   amplify_app               -> monthly_build_minutes, monthly_stored_gb,
+#                                monthly_served_gb, monthly_requests (SSR)
+#   docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests
+#                                for I/Os on standard storage)
+#   redshiftserverless_namespace -> monthly_stored_gb (managed storage)
+#   guardduty / cloudtrail    -> monthly_events
+#   securityhub               -> monthly_checks
+#   config                    -> monthly_config_items
+#   alb / nlb / gwlb          -> avg_lcus (on top of the flat attachment fee)
+#   cloudfront(_distribution) -> monthly_origin_shield_requests (only with
+#                                origin_shield enabled -- on top of monthly_gb)
+#   s3_bucket_replication     -> monthly_replicated_gb (only bills when the
+#                                replication rule's RTC is enabled)
+#   dynamodb_table (on-demand) -> monthly_dynamo_read_request_units +
+#                                monthly_dynamo_write_request_units
+#   dynamodb_table            -> monthly_stream_read_request_units (only
+#                                with stream_enabled -- beyond the real
+#                                2.5M/month free tier)
+#
+# backup_vault is different from everything above: without an entry here it
+# has NO price at all (not even an assumed default) -- AWS's real per-GB
+# rate genuinely depends on what kind of resource the vault protects and
+# there's no single number to guess. Requires THREE fields together:
+#   backup_vault -> monthly_gb (real average stored GB)
+#                   backup_resource_type (one of: aurora_dsql, dynamodb,
+#                     efs, eks, s3, sap_hana, timestream, vmware -- the only
+#                     types AWS Backup bills through this per-GB path; e.g.
+#                     EBS/RDS are billed through their own native snapshot
+#                     pricing instead, not here)
+#                   backup_storage_tier (warm, the real AWS default, or cold
+#                     -- optional, defaults to warm)
+#
+# After editing this file, run any tree/analyze/diff command with
+# --usage <this file> to see it applied.
+
+version: "1.0"
+resources:
+  aws_lambda_function.api:
+    monthly_invocations: 5000000
+    avg_duration_ms: 250
+
+  aws_sqs_queue.jobs:
+    monthly_requests: 2000000
+
+  aws_cloudfront_distribution.cdn:
+    monthly_gb: 500
+    monthly_origin_shield_requests: 1000000
+
+  aws_lb.web:
+    avg_lcus: 25
+
+  aws_s3_bucket_replication_configuration.repl:
+    monthly_replicated_gb: 200
+
+  aws_dynamodb_table.events:
+    monthly_stream_read_request_units: 4000000
+
+  aws_backup_vault.main:
+    monthly_gb: 500
+    backup_resource_type: s3
+    backup_storage_tier: warm
+`
+
+// Init writes DefaultTemplate to path, refusing to overwrite an existing
+// file unless force is true — mirrors pkg/policy.Init exactly, for the
+// same reason: "usage init" should never silently clobber a usage file
+// someone has already customized.
+func Init(path string, force bool) error {
+	if !force {
+		if _, err := os.Stat(path); err == nil {
+			return fmt.Errorf("%s already exists (use --force to overwrite)", path)
+		}
+	}
+	if dir := filepath.Dir(path); dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("could not create directory %s: %w", dir, err)
+		}
+	}
+	return os.WriteFile(path, []byte(DefaultTemplate), 0o644)
+}

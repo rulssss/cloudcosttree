@@ -1,0 +1,11 @@
+# See examples/atmos/basic/.gitignore's comment — identical reasoning,
+# just duplicated here since this is a separate, self-contained fixture.
+**/.terraform/*
+.terraform.lock.hcl
+
+atmos-tfplan.binary
+*.terraform.tfvars.json
+
+*.tfstate
+*.tfstate.*
+crash.log

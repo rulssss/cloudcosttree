@@ -1,0 +1,15 @@
+vars:
+  stage: staging
+
+import:
+  - catalog/storage
+
+components:
+  terraform:
+    webapp:
+      vars:
+        instance_type: t3.small
+    storage:
+      vars:
+        size_gb: 50
+        volume_type: gp3

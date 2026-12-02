@@ -1,0 +1,33 @@
+# Bundled content for the "CloudCostTree: Run Demo" command (see
+# extension.ts). Keep in sync with cmd/cloudcosttree/demo.yaml in the CLI
+# source repo -- Go's go:embed can't reach outside cmd/cloudcosttree/, so
+# this extension ships its own identical copy for the "Run Demo" command.
+#
+# Deliberately curated, not arbitrary: web-server (t2.large, previous-gen +
+# a gp2 root volume) and orders-db (Multi-AZ + 35-day backup retention) each
+# trip real, quantified FinOps rules; staging-worker's name trips the
+# non-prod-always-on rule. Verified against the real pricing/rules engine
+# before shipping -- real $ figures, never guessed.
+name: cloudcosttree-demo
+provider: aws
+region: us-east-1
+
+resources:
+  - type: ec2
+    name: web-server
+    instance_type: t2.large
+    children:
+      - type: ebs
+        name: root-volume
+        volume_type: gp2
+        size_gb: 100
+
+  - type: rds
+    name: orders-db
+    instance_type: db.t3.micro
+    multi_az: true
+    rds_backup_retention_days: 35
+
+  - type: ec2
+    name: staging-worker
+    instance_type: t3.small

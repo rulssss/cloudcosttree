@@ -1,0 +1,14 @@
+# Change instance_type or size_gb and re-run the CLI to refresh the cost tree.
+name: aws-basic
+provider: aws
+region: us-east-1
+
+resources:
+  - type: ec2
+    name: web-server
+    instance_type: t3.medium
+    children:
+      - type: ebs
+        name: root-volume
+        volume_type: gp3
+        size_gb: 100

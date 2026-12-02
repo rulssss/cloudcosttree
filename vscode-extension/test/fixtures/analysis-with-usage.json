@@ -1,0 +1,121 @@
+{
+  "title": "Infrastructure Cost Tree — with-usage-test.yaml",
+  "generated_at": "2026-08-07T09:28:41.354302-03:00",
+  "provider": "aws",
+  "environment": "with-usage-test",
+  "source_file": "with-usage-test.yaml",
+  "total_resources": 3,
+  "billable_resources": 3,
+  "monthly_usd": 12.84,
+  "daily_usd": 0.43,
+  "hourly_usd": 0.02,
+  "resources": [
+    {
+      "type": "eip",
+      "name": "unused-eip",
+      "region": "us-east-1",
+      "resource_id": "eipalloc-0123456789abcdef0",
+      "hourly_usd": 0.01,
+      "weekly_usd": 0.84,
+      "monthly_usd": 3.65,
+      "free": false
+    },
+    {
+      "type": "ec2",
+      "name": "idle-instance",
+      "instance_type": "t3.micro",
+      "region": "us-east-1",
+      "resource_id": "i-0123456789abcdef0",
+      "hourly_usd": 0.01,
+      "weekly_usd": 1.75,
+      "monthly_usd": 7.59,
+      "free": false
+    },
+    {
+      "type": "ebs",
+      "name": "orphan-volume",
+      "size_gb": 20,
+      "volume_type": "gp3",
+      "region": "us-east-1",
+      "resource_id": "vol-0123456789abcdef0",
+      "hourly_usd": 0,
+      "weekly_usd": 0.37,
+      "monthly_usd": 1.6,
+      "free": false
+    }
+  ],
+  "cost_distribution": [
+    {
+      "rank": 1,
+      "resource": "idle-instance",
+      "pct_of_total": 59.12,
+      "monthly_usd": 7.59
+    },
+    {
+      "rank": 2,
+      "resource": "unused-eip",
+      "pct_of_total": 28.42,
+      "monthly_usd": 3.65
+    },
+    {
+      "rank": 3,
+      "resource": "orphan-volume",
+      "pct_of_total": 12.46,
+      "monthly_usd": 1.6
+    }
+  ],
+  "score": {
+    "numeric": 0,
+    "grade": "F"
+  },
+  "tier": "pro",
+  "finops": {
+    "potential_savings_usd": 9.85,
+    "recommendations": [
+      {
+        "resource": "idle-instance [EC2 t3.micro]",
+        "recommendation": "Current Spot price for t3.micro is $0.0041/hr vs. $0.0104/hr on-demand (live EC2 pricing, --with-usage). Spot capacity can be reclaimed with as little as two minutes' notice — only worth it for interruption-tolerant workloads (stateless, checkpointed, or behind an Auto Scaling Group).",
+        "estimated_savings_usd": 4.6,
+        "category": "cost",
+        "severity": "low"
+      },
+      {
+        "resource": "unused-eip [EIP]",
+        "recommendation": "Confirmed unassociated (ec2:DescribeAddresses, --with-usage) — not attached to a running instance or network interface. AWS bills public IPv4 addresses whether in use or not, so this is paying for zero value; release it.",
+        "estimated_savings_usd": 3.65,
+        "category": "cost",
+        "severity": "low"
+      },
+      {
+        "resource": "orphan-volume [EBS]",
+        "recommendation": "Confirmed unattached (ec2:DescribeVolumes, --with-usage) — no instance is using this volume. Delete it (after confirming it's not a deliberate standby/backup volume) to stop paying for it.",
+        "estimated_savings_usd": 1.6,
+        "category": "cost",
+        "severity": "low"
+      }
+    ]
+  },
+  "policy_violations": [
+    {
+      "policy": "Required tags",
+      "severity": "critical",
+      "action": "error",
+      "resource": "idle-instance",
+      "detail": "Missing: Environment, Owner tags"
+    },
+    {
+      "policy": "Required tags",
+      "severity": "critical",
+      "action": "error",
+      "resource": "orphan-volume",
+      "detail": "Missing: Environment, Owner tags"
+    },
+    {
+      "policy": "Required tags",
+      "severity": "critical",
+      "action": "error",
+      "resource": "unused-eip",
+      "detail": "Missing: Environment, Owner tags"
+    }
+  ]
+}

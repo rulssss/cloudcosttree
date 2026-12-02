@@ -1,0 +1,34 @@
+# "No traffic" scenario: every value set to 0.
+# Generated with: cloudcosttree usage init --for <template>, then edited.
+# CloudCostTree usage file for finanzas-d/cdk.out/FinanzasRosa-arq-d.template.json
+#
+# Every resource below is priced from an assumed volume today. Each value is
+# that assumption, so this file changes nothing until you edit it: replace
+# a number with the traffic you expect. 0 means no traffic (a real $0 for
+# the usage part). Deleting an entry, or a field, goes back to the
+# assumption.
+#
+# Then run: cloudcosttree finanzas-d/cdk.out/FinanzasRosa-arq-d.template.json --usage <this file>
+#
+# Also assumed; a usage file can't change these (see the report's note):
+#   BackendEC8447F5 (ecr_repository): 10 GB of images stored
+#   SiteE53D7754 (s3_bucket): 10 GB stored (S3 Standard); the configuration doesn't say how much the bucket holds
+
+version: "1.0"
+resources:
+  # cloudfront_distribution, assumed today: 1 GB transferred/month
+  Cdn9963B1AD:
+    monthly_gb: 0  # GB per month
+
+  # dynamodb_table, assumed today: 1M read and 1M write request units/month (on-demand)
+  Data666C94C7:
+    monthly_dynamo_read_request_units: 0  # read request units per month
+    monthly_dynamo_write_request_units: 0  # write request units per month
+
+  # api_gateway, assumed today: 1M requests/month
+  HttpApiF5A9A8A7:
+    monthly_requests: 0  # requests per month
+
+  # cloudwatch_log_group, assumed today: 1 GB of logs ingested/month
+  ServerLogsD9948953:
+    monthly_gb: 0  # GB ingested per month

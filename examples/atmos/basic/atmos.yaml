@@ -1,0 +1,27 @@
+# Minimal atmos.yaml for CloudCostTree's Atmos fixture (see README.md's
+# "Input Formats" section and cmd/cloudcosttree's "Atmos Notes" help text).
+# Only the two settings CloudCostTree actually reads are declared here —
+# everything else Atmos supports (providers, workflows, integrations, ...)
+# is irrelevant to cost estimation.
+base_path: "."
+
+components:
+  terraform:
+    base_path: "components/terraform"
+
+stacks:
+  base_path: "stacks"
+  # Required by the real "atmos" binary (confirmed by actually running it —
+  # "atmos describe stacks" refuses to run at all without this, even in
+  # read-only config-resolution mode). {stage} is enough for this fixture's
+  # flat dev/staging/prod layout; a real multi-tenant repo would typically
+  # use something like "{tenant}-{environment}-{stage}" instead. Every stack
+  # file below sets vars.stage to match its own file name so the resolved
+  # stack name equals the file name, exactly like CloudCostTree's static
+  # fallback (which just uses the file name — see atmos.go's
+  # discoverAtmosStaticStacks) already assumes.
+  name_pattern: "{stage}"
+  included_paths:
+    - "**/*.yaml"
+  excluded_paths:
+    - "**/catalog/**"

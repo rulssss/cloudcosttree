@@ -1,0 +1,33 @@
+# A copy-paste starting point for a production environment's --usage
+# file — the same resource shape as examples/yaml/usage-dev.yaml, at realistic
+# production traffic volumes instead of the assumed defaults
+# (1,000,000 requests/month, etc.) a --usage-less run would otherwise
+# apply uniformly to every request/GB/event-billed resource. Run
+# `cloudcosttree usage init` for the fully commented, field-by-field
+# version of this same schema; copy whichever entries below actually
+# match your own resource addresses (run `terraform state list` or check
+# a plan's JSON output to find them).
+#
+#   cloudcosttree ./my-infra.tf --usage examples/yaml/usage-prod.yaml
+
+version: "1.0"
+resources:
+  aws_lambda_function.api:
+    monthly_invocations: 15000000
+    avg_duration_ms: 220
+
+  aws_lambda_function.worker:
+    monthly_invocations: 3000000
+    avg_duration_ms: 800
+
+  aws_sqs_queue.jobs:
+    monthly_requests: 8000000
+
+  aws_sns_topic.notifications:
+    monthly_requests: 500000
+
+  aws_apigatewayv2_api.rest:
+    monthly_requests: 12000000
+
+  aws_cloudfront_distribution.cdn:
+    monthly_gb: 4000

@@ -1,0 +1,260 @@
+{
+  "name": "cloudcosttree",
+  "displayName": "CloudCostTree: AWS Cost Estimator for Terraform & IaC",
+  "description": "Estimate AWS costs from Terraform, CloudFormation, CDK, Pulumi, Terragrunt and Atmos before you apply. Runs locally, no AWS account needed: cost tree, what-if simulator, FinOps savings recommendations, policy checks and cost diffs.",
+  "version": "0.1.59",
+  "publisher": "cloudcosttree",
+  "private": true,
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "homepage": "https://cloudcosttree.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rulssss/cloudcosttree"
+  },
+  "bugs": {
+    "url": "mailto:cloudcosttree@gmail.com"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "terraform",
+    "aws",
+    "cost",
+    "cost estimation",
+    "aws pricing",
+    "pricing",
+    "cloud cost",
+    "finops",
+    "cost optimization",
+    "cloudformation",
+    "cdk",
+    "pulumi",
+    "terragrunt",
+    "atmos",
+    "iac",
+    "infrastructure as code",
+    "hcl",
+    "devops",
+    "budget",
+    "savings",
+    "what-if",
+    "iam policy",
+    "reserved instances"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "restrictedConfigurations": [
+        "cloudcosttree.binaryPath"
+      ]
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "cloudcosttree.analyzeFile",
+        "title": "CloudCostTree: Analyze Current File",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "cloudcosttree.refresh",
+        "title": "CloudCostTree: Refresh Analysis",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cloudcosttree.selectAsBaseline",
+        "title": "CloudCostTree: Select as Baseline for Compare"
+      },
+      {
+        "command": "cloudcosttree.compareWithBaseline",
+        "title": "CloudCostTree: Compare with Baseline",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "cloudcosttree.compareWithFile",
+        "title": "CloudCostTree: Compare with File...",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "cloudcosttree.compareSnapshots",
+        "title": "CloudCostTree: Compare History Snapshots",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "cloudcosttree.runDemo",
+        "title": "CloudCostTree: Run Demo"
+      },
+      {
+        "command": "cloudcosttree.generateIAMPolicy",
+        "title": "CloudCostTree: Generate IAM Policy",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "cloudcosttree.resetConsentPrompts",
+        "title": "CloudCostTree: Reset AWS Consent Prompts"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "cloudcosttree.analyzeFile",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/ || explorerResourceIsFolder",
+          "group": "navigation"
+        },
+        {
+          "command": "cloudcosttree.selectAsBaseline",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "group": "3_compare"
+        },
+        {
+          "command": "cloudcosttree.compareWithBaseline",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/ && cloudcosttree.hasBaseline",
+          "group": "3_compare"
+        },
+        {
+          "command": "cloudcosttree.compareWithFile",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "group": "3_compare"
+        },
+        {
+          "command": "cloudcosttree.generateIAMPolicy",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/ || explorerResourceIsFolder",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "cloudcosttree.analyzeFile",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "group": "navigation"
+        },
+        {
+          "command": "cloudcosttree.compareWithFile",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "group": "navigation"
+        },
+        {
+          "command": "cloudcosttree.generateIAMPolicy",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "cloudcosttree.analyzeFile",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "group": "navigation"
+        },
+        {
+          "command": "cloudcosttree.compareWithFile",
+          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CloudCostTree",
+      "properties": {
+        "cloudcosttree.binaryPath": {
+          "type": "string",
+          "default": "cloudcosttree",
+          "description": "Path to the cloudcosttree CLI binary. Defaults to looking it up on PATH."
+        },
+        "cloudcosttree.pricesPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to a price catalog JSON file. Leave empty to use the CLI's default (data/prices.json)."
+        },
+        "cloudcosttree.policiesPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to a policies.yaml file. Leave empty to let the CLI auto-detect (./policies.yaml, then ~/.cloudcosttree/policies.yaml)."
+        },
+        "cloudcosttree.includeGovernance": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also show governance-only FinOps recommendations (missing tags/naming) alongside real cost savings."
+        },
+        "cloudcosttree.withUsage": {
+          "type": "boolean",
+          "default": false,
+          "description": "CloudCostTree Roots: enrich Analyze/Compare with real AWS data (CloudWatch, EC2 Spot, EBS, Elastic IPs, load balancers, Lambda, measured NAT/Transit Gateway data transfer) plus your Savings Plan / Reserved Instance coverage, using your own default AWS credential chain (env vars, shared profile, SSO, or an instance role), read-only and free to call, but slower, and you'll be asked to confirm the first time. On Free this is accepted but ignored."
+        },
+        "cloudcosttree.reconcile": {
+          "type": "boolean",
+          "default": false,
+          "description": "CloudCostTree Roots: on Analyze, also read AWS Cost Explorer to show what AWS actually billed over the last 14 days next to the list-price estimate. Cost Explorer bills your account $0.01 per request (results are cached ~12h); you'll be asked to confirm the first time. On Free this is accepted but ignored."
+        },
+        "cloudcosttree.reconcileDays": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "With cloudcosttree.reconcile: lookback window in days (0 = the default 14). A window over 14 days drops to service-level resolution — per-instance Cost Explorer data isn't retained past 14 days."
+        },
+        "cloudcosttree.costAllocationTag": {
+          "type": "string",
+          "default": "",
+          "description": "With cloudcosttree.reconcile: also break the estimate-vs-actual comparison down by this cost-allocation tag key. The tag must be activated in the AWS billing console or Cost Explorer returns nothing for it."
+        },
+        "cloudcosttree.flowLogs": {
+          "type": "boolean",
+          "default": false,
+          "description": "CloudCostTree Roots: on Analyze, read your infrastructure's existing VPC Flow Logs (CloudWatch Logs destination) to measure cross-AZ / inter-AZ regional data transfer — the one data-transfer dimension usage-aware analysis can't isolate. Never enables Flow Logs (that's a change to your infra with its own cost); only reads what's already there, via CloudWatch Logs Insights, which AWS bills at about $0.005 per GB scanned. Implies cloudcosttree.withUsage; you'll be asked to confirm the first time. On Free this is accepted but ignored."
+        },
+        "cloudcosttree.iamAccountId": {
+          "type": "string",
+          "default": "",
+          "description": "CloudCostTree Roots: with Generate IAM Policy, narrow scoped Resource ARNs to this AWS account id instead of a wildcard account segment. Never makes an AWS call — purely fills in a literal you already know. Leave empty to wildcard the account. On Free this is accepted but ignored (Free always generates Resource: \"*\")."
+        },
+        "cloudcosttree.iamRegion": {
+          "type": "string",
+          "default": "",
+          "description": "CloudCostTree Roots: with Generate IAM Policy, narrow scoped Resource ARNs to this AWS region instead of a wildcard region segment (a scanned resource's own known region, when there is one, still wins). Leave empty to wildcard the region. On Free this is accepted but ignored (Free always generates Resource: \"*\")."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "vscode:prepublish": "node esbuild.js --production",
+    "typecheck": "tsc --noEmit -p ./",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "pretest:e2e": "npm run compile && tsc -p test-e2e/tsconfig.json && node test-e2e/write-ci-settings.mjs",
+    "test:e2e": "extest setup-and-run \"out-e2e/applyWhatIf.test.js\" \"out-e2e/scenario.test.js\" \"out-e2e/optimize.test.js\" \"out-e2e/generateFileFree.test.js\" \"out-e2e/compare.test.js\" \"out-e2e/compareWithUsage.test.js\" \"out-e2e/compareSnapshots.test.js\" \"out-e2e/costScore.test.js\" \"out-e2e/withUsageConsent.test.js\" \"out-e2e/reconcileConsent.test.js\" \"out-e2e/flowLogsConsent.test.js\" \"out-e2e/demo.test.js\" \"out-e2e/saveSnapshotFree.test.js\" \"out-e2e/generateIAMPolicy.test.js\" -m .mocharc-e2e.js -o test-e2e/settings.free.json -c 1.95.3",
+    "pretest:e2e:pro": "npm run compile && tsc -p test-e2e/tsconfig.json && node test-e2e/write-ci-settings.mjs",
+    "test:e2e:pro": "extest setup-and-run \"out-e2e/generateFilePro.test.js\" \"out-e2e/saveSnapshotPro.test.js\" \"out-e2e/generateIAMPolicyPro.test.js\" -m .mocharc-e2e.js -o test-e2e/settings.pro.json -c 1.95.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "chai": "^5.3.3",
+    "esbuild": "^0.28.1",
+    "eslint": "^9.39.5",
+    "jsdom": "^29.1.1",
+    "mocha": "^12.0.0",
+    "typescript": "^5.4.5",
+    "typescript-eslint": "^8.69.0",
+    "vitest": "^4.1.10",
+    "vscode-extension-tester": "^8.23.0"
+  },
+  "dependencies": {
+    "chart.js": "^4.4.3",
+    "html-to-image": "^1.11.11"
+  }
+}

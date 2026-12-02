@@ -1,0 +1,21 @@
+# Everything below is either source that esbuild already bundled into
+# dist/extension.js and media/main.js, or dev/build tooling the packaged
+# extension never runs — none of it belongs in the .vsix shipped to users.
+src/**
+media/*.ts
+media/*.map
+dist/*.map
+node_modules/**
+.gitignore
+esbuild.js
+tsconfig.json
+*.vsix
+.vscode-test/**
+test/**
+test-e2e/**
+out-e2e/**
+bin/**
+test-resources/**
+.mocharc-e2e.js
+vitest.config.ts
+eslint.config.js

@@ -1,0 +1,12 @@
+# Shared defaults pulled in via "import:" by every environment stack below.
+# CloudCostTree's static (credential-free) fallback does NOT follow import:
+# chains — this file's own components.terraform.storage.vars is only ever
+# seen by the "atmos describe stacks" live path, which asks Atmos itself to
+# resolve inheritance. That's a deliberate demo of the difference between
+# the two modes: in static mode, dev/staging/prod below already each set
+# their own volume_type directly, so nothing looks "broken" without it.
+components:
+  terraform:
+    storage:
+      vars:
+        volume_type: gp3

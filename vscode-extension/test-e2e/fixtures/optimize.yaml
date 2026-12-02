@@ -1,0 +1,36 @@
+# Fixture for test-e2e/optimize.test.ts — deliberately carries two
+# mechanically-safe FinOps fixes (a previous-generation instance, a gp2
+# volume) so the "⚡ Optimize" checklist has something real to pre-check and
+# apply, plus one needs-review fix (Multi-AZ) to confirm it stays unchecked.
+#
+# ha-db is deliberately db.t3.micro, not something larger: a bigger/pricier
+# instance also trips ruleReservedCapacityCandidate (Runs 24/7 ... $100+/mo
+# threshold) and/or ruleGravitonMigration at a dollar value exceeding the
+# two safe fixes below — since Free's top-3 FinOps cap ranks by each
+# recommendation's PRE-redaction dollar value (capReservedSavingsForTier/
+# capGravitonSavingsForTier zero the displayed figure but don't re-sort the
+# already-ranked list), a high-value redacted-to-$0 finding can still
+# occupy a top-3 slot ahead of a smaller real one. db.t3.micro keeps ha-db
+# under the Reserved Instance threshold entirely and gives its own Graviton
+# nudge the smallest of these three recommendations' real (pre-redaction)
+# dollar values, so it's the one the cap naturally excludes — leaving
+# exactly the 3 this test expects: 2 safe (pre-checked) + 1 needs-review
+# (Multi-AZ, unchecked).
+name: vscode-e2e-optimize
+provider: aws
+region: us-east-1
+
+resources:
+  - type: ec2
+    name: legacy-web
+    instance_type: t2.large
+    children:
+      - type: ebs
+        name: legacy-volume
+        volume_type: gp2
+        size_gb: 100
+
+  - type: rds
+    name: ha-db
+    instance_type: db.t3.micro
+    multi_az: true

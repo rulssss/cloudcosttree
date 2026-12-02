@@ -1,1 +1,9 @@
 .DS_Store
+
+# --- open-source core: local builds (scripts/build.sh writes bin/) ---
+/bin/
+/cli/cmd/cloudcosttree/cloudcosttree
+# Terraform/Terragrunt work dirs created by running the examples
+# (scripts/price-gaps.sh, the harness)
+.terraform/
+.terragrunt-cache/

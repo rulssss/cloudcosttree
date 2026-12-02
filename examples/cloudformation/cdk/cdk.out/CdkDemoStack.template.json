@@ -1,0 +1,1062 @@
+{
+ "Resources": {
+  "DemoVpc1AD7511C": {
+   "Type": "AWS::EC2::VPC",
+   "Properties": {
+    "CidrBlock": "10.0.0.0/16",
+    "EnableDnsHostnames": true,
+    "EnableDnsSupport": true,
+    "InstanceTenancy": "default",
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/Resource"
+   }
+  },
+  "DemoVpcPublicSubnet1Subnet7B8BDBCD": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.0.0/18",
+    "MapPublicIpOnLaunch": true,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Public"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Public"
+     },
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/PublicSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet1/Subnet"
+   }
+  },
+  "DemoVpcPublicSubnet1RouteTable793CEE44": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/PublicSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet1/RouteTable"
+   }
+  },
+  "DemoVpcPublicSubnet1RouteTableAssociation1C4D66E6": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "DemoVpcPublicSubnet1RouteTable793CEE44"
+    },
+    "SubnetId": {
+     "Ref": "DemoVpcPublicSubnet1Subnet7B8BDBCD"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet1/RouteTableAssociation"
+   }
+  },
+  "DemoVpcPublicSubnet1DefaultRouteB42E6062": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "GatewayId": {
+     "Ref": "DemoVpcIGWA39C3A20"
+    },
+    "RouteTableId": {
+     "Ref": "DemoVpcPublicSubnet1RouteTable793CEE44"
+    }
+   },
+   "DependsOn": [
+    "DemoVpcVPCGW49915943"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet1/DefaultRoute"
+   }
+  },
+  "DemoVpcPublicSubnet2Subnet2A5F92B4": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.64.0/18",
+    "MapPublicIpOnLaunch": true,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Public"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Public"
+     },
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/PublicSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet2/Subnet"
+   }
+  },
+  "DemoVpcPublicSubnet2RouteTable3AEDFD36": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/PublicSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet2/RouteTable"
+   }
+  },
+  "DemoVpcPublicSubnet2RouteTableAssociationE4DEB33C": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "DemoVpcPublicSubnet2RouteTable3AEDFD36"
+    },
+    "SubnetId": {
+     "Ref": "DemoVpcPublicSubnet2Subnet2A5F92B4"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet2/RouteTableAssociation"
+   }
+  },
+  "DemoVpcPublicSubnet2DefaultRoute793B6769": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "GatewayId": {
+     "Ref": "DemoVpcIGWA39C3A20"
+    },
+    "RouteTableId": {
+     "Ref": "DemoVpcPublicSubnet2RouteTable3AEDFD36"
+    }
+   },
+   "DependsOn": [
+    "DemoVpcVPCGW49915943"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/PublicSubnet2/DefaultRoute"
+   }
+  },
+  "DemoVpcIsolatedSubnet1SubnetD4DA3B89": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.128.0/18",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/IsolatedSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/IsolatedSubnet1/Subnet"
+   }
+  },
+  "DemoVpcIsolatedSubnet1RouteTableEBD20C67": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/IsolatedSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/IsolatedSubnet1/RouteTable"
+   }
+  },
+  "DemoVpcIsolatedSubnet1RouteTableAssociationC2A39EB1": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "DemoVpcIsolatedSubnet1RouteTableEBD20C67"
+    },
+    "SubnetId": {
+     "Ref": "DemoVpcIsolatedSubnet1SubnetD4DA3B89"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/IsolatedSubnet1/RouteTableAssociation"
+   }
+  },
+  "DemoVpcIsolatedSubnet2SubnetE825A91F": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.192.0/18",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/IsolatedSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/IsolatedSubnet2/Subnet"
+   }
+  },
+  "DemoVpcIsolatedSubnet2RouteTableBB46E92C": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc/IsolatedSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/IsolatedSubnet2/RouteTable"
+   }
+  },
+  "DemoVpcIsolatedSubnet2RouteTableAssociationD86890E6": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "DemoVpcIsolatedSubnet2RouteTableBB46E92C"
+    },
+    "SubnetId": {
+     "Ref": "DemoVpcIsolatedSubnet2SubnetE825A91F"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/IsolatedSubnet2/RouteTableAssociation"
+   }
+  },
+  "DemoVpcIGWA39C3A20": {
+   "Type": "AWS::EC2::InternetGateway",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/DemoVpc"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/IGW"
+   }
+  },
+  "DemoVpcVPCGW49915943": {
+   "Type": "AWS::EC2::VPCGatewayAttachment",
+   "Properties": {
+    "InternetGatewayId": {
+     "Ref": "DemoVpcIGWA39C3A20"
+    },
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/VPCGW"
+   }
+  },
+  "DemoVpcRestrictDefaultSecurityGroupCustomResource7BB7561F": {
+   "Type": "Custom::VpcRestrictDefaultSG",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E",
+      "Arn"
+     ]
+    },
+    "DefaultSecurityGroupId": {
+     "Fn::GetAtt": [
+      "DemoVpc1AD7511C",
+      "DefaultSecurityGroup"
+     ]
+    },
+    "Account": {
+     "Ref": "AWS::AccountId"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DemoVpc/RestrictDefaultSecurityGroupCustomResource/Default"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ]
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+     }
+    ],
+    "Policies": [
+     {
+      "PolicyName": "Inline",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "ec2:AuthorizeSecurityGroupIngress",
+          "ec2:AuthorizeSecurityGroupEgress",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupEgress"
+         ],
+         "Resource": [
+          {
+           "Fn::Join": [
+            "",
+            [
+             "arn:",
+             {
+              "Ref": "AWS::Partition"
+             },
+             ":ec2:",
+             {
+              "Ref": "AWS::Region"
+             },
+             ":",
+             {
+              "Ref": "AWS::AccountId"
+             },
+             ":security-group/",
+             {
+              "Fn::GetAtt": [
+               "DemoVpc1AD7511C",
+               "DefaultSecurityGroup"
+              ]
+             }
+            ]
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Role"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+     },
+     "S3Key": "02b51ab524e7bcf8f477de3e71e5f9a72e448301b26ba62e9e75a14f9c55a093.zip"
+    },
+    "Timeout": 900,
+    "MemorySize": 128,
+    "Handler": "__entrypoint__.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs24.x",
+    "Description": "Lambda function for removing all inbound/outbound rules from the VPC default security group"
+   },
+   "DependsOn": [
+    "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Handler",
+    "aws:asset:path": "asset.02b51ab524e7bcf8f477de3e71e5f9a72e448301b26ba62e9e75a14f9c55a093",
+    "aws:asset:property": "Code"
+   }
+  },
+  "DbSecurityGroupE9D701AD": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "CdkDemoStack/DbSecurityGroup",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DbSecurityGroup/Resource"
+   }
+  },
+  "WebServerInstanceSecurityGroup044089BE": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "CdkDemoStack/WebServer/InstanceSecurityGroup",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/WebServer"
+     }
+    ],
+    "VpcId": {
+     "Ref": "DemoVpc1AD7511C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/WebServer/InstanceSecurityGroup/Resource"
+   }
+  },
+  "WebServerInstanceRoleEEE3F4CD": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ec2.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/WebServer"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/WebServer/InstanceRole/Resource"
+   }
+  },
+  "WebServerInstanceProfile7A5DA8F6": {
+   "Type": "AWS::IAM::InstanceProfile",
+   "Properties": {
+    "Roles": [
+     {
+      "Ref": "WebServerInstanceRoleEEE3F4CD"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/WebServer/InstanceProfile"
+   }
+  },
+  "WebServer99EDD300": {
+   "Type": "AWS::EC2::Instance",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "IamInstanceProfile": {
+     "Ref": "WebServerInstanceProfile7A5DA8F6"
+    },
+    "ImageId": {
+     "Ref": "SsmParameterValueawsserviceamiamazonlinuxlatestal2023amikernel61x8664C96584B6F00A464EAD1953AFF4B05118Parameter"
+    },
+    "InstanceType": "m5.large",
+    "SecurityGroupIds": [
+     {
+      "Fn::GetAtt": [
+       "WebServerInstanceSecurityGroup044089BE",
+       "GroupId"
+      ]
+     }
+    ],
+    "SubnetId": {
+     "Ref": "DemoVpcIsolatedSubnet1SubnetD4DA3B89"
+    },
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "CdkDemoStack/WebServer"
+     }
+    ],
+    "UserData": {
+     "Fn::Base64": "#!/bin/bash"
+    }
+   },
+   "DependsOn": [
+    "WebServerInstanceRoleEEE3F4CD"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/WebServer/Resource"
+   }
+  },
+  "DatabaseSubnetGroup7D60F180": {
+   "Type": "AWS::RDS::DBSubnetGroup",
+   "Properties": {
+    "DBSubnetGroupDescription": "Subnet group for Database database",
+    "SubnetIds": [
+     {
+      "Ref": "DemoVpcPublicSubnet1Subnet7B8BDBCD"
+     },
+     {
+      "Ref": "DemoVpcPublicSubnet2Subnet2A5F92B4"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/Database/SubnetGroup/Default"
+   }
+  },
+  "DatabaseSecret3B817195": {
+   "Type": "AWS::SecretsManager::Secret",
+   "Properties": {
+    "Description": {
+     "Fn::Join": [
+      "",
+      [
+       "Generated by the CDK for stack: ",
+       {
+        "Ref": "AWS::StackName"
+       }
+      ]
+     ]
+    },
+    "GenerateSecretString": {
+     "ExcludeCharacters": " %+~`#$&*()|[]{}:;<>?!'/@\"\\",
+     "GenerateStringKey": "password",
+     "PasswordLength": 30,
+     "SecretStringTemplate": "{\"username\":\"postgres\"}"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/Database/Secret/Resource"
+   }
+  },
+  "DatabaseSecretAttachmentE5D1B020": {
+   "Type": "AWS::SecretsManager::SecretTargetAttachment",
+   "Properties": {
+    "SecretId": {
+     "Ref": "DatabaseSecret3B817195"
+    },
+    "TargetId": {
+     "Ref": "DatabaseB269D8BB"
+    },
+    "TargetType": "AWS::RDS::DBInstance"
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/Database/Secret/Attachment/Resource"
+   }
+  },
+  "DatabaseB269D8BB": {
+   "Type": "AWS::RDS::DBInstance",
+   "Properties": {
+    "AllocatedStorage": "100",
+    "CopyTagsToSnapshot": true,
+    "DBInstanceClass": "db.m5.large",
+    "DBSubnetGroupName": {
+     "Ref": "DatabaseSubnetGroup7D60F180"
+    },
+    "Engine": "postgres",
+    "EngineVersion": "16",
+    "MasterUserPassword": {
+     "Fn::Join": [
+      "",
+      [
+       "{{resolve:secretsmanager:",
+       {
+        "Ref": "DatabaseSecret3B817195"
+       },
+       ":SecretString:password::}}"
+      ]
+     ]
+    },
+    "MasterUsername": {
+     "Fn::Join": [
+      "",
+      [
+       "{{resolve:secretsmanager:",
+       {
+        "Ref": "DatabaseSecret3B817195"
+       },
+       ":SecretString:username::}}"
+      ]
+     ]
+    },
+    "PubliclyAccessible": true,
+    "StorageType": "gp2",
+    "VPCSecurityGroups": [
+     {
+      "Fn::GetAtt": [
+       "DbSecurityGroupE9D701AD",
+       "GroupId"
+      ]
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Snapshot",
+   "DeletionPolicy": "Snapshot",
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/Database/Resource"
+   }
+  },
+  "DataBucketE3889A50": {
+   "Type": "AWS::S3::Bucket",
+   "Properties": {
+    "VersioningConfiguration": {
+     "Status": "Enabled"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/DataBucket/Resource"
+   }
+  },
+  "ExtraVolume": {
+   "Type": "AWS::EC2::Volume",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "Size": 100,
+    "VolumeType": "gp3"
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/ExtraVolume"
+   }
+  },
+  "CDKMetadata": {
+   "Type": "AWS::CDK::Metadata",
+   "Properties": {
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/+1VwY7jNgz9ltVxoXGxKToo5uZk0UXQohMk0zlssCgYmXE0kSWDlJx1Df97YcuOPUWw2MMe5tCTKUokH8lHepEs7hfJh3dw4TuVne+MPiTNzoM6S7jw3w2qRdI8l2rfiAK+pv+weBDvhRQW/CfweIE6atovcnW0z5uV3ISD0WoXDhb9vhFQgTZw0Eb7+rOzONhXpVpng6x0Rkvj1Hk4F1BGJ+vy0f4BwaqTePAUUApdVver/zwHZp3bdVndp1lGyPxoV4TgtbMRmnwjKN4MkLeBIlImEqWTti54fIKDwUk/6VJmp3Tv4PpYbkhX4PGHk+0Iht9Aef+H8aNg9FRbW49kcVxcw8IaTqn3oE4FWi93qAJpX38iF8p90yG9JjPKUoAx7pIa8xj8wQWbjdMw6js0090VxCvncm3Zg1W4n3vWg/KpLvFaEHXSFtcF5Pgqo/iyT8WZUGArNRRJs3Wm8wnMocBsWYuHRpSkrdIlmFQpF6yfahcK7AxSNRUs+u+08zgbckdtsJWUcdJ8BA8HYLyZBNpcd71uBmmWTFQ8I3EfrhHHYMz1OOT74miuaqUogaBAj9SX7jcotKmH56xtbvAvRto637c9LUuj1cSAMeprs1CWjjxvEbIt9gZLUOdQjn+5DI8QjO8cWyhwRHKjQTxvK4uHvXgvvkQyKPCY7byjsXc99+PO4i597sXBWeR934D4ZGRhhqxIl7OMpmJ/hz8pCAtXgdk4o1U9I9HH5SyQHJu6Q0X9TkWrqO7D/o71lC2h/3MsSee7r94Wc+0sX6clzAt3w+yWb/yqTMhwdQIC5ZF4FgIUPtoNMF8cZSvSHknD6gQ2R/4GkiHNkaetjEC4AAs5UtLEuSTsZ5/QPwHl6KeVsG8G7EMQ39+/nuobZq3kn5NmGdS5r2QV+YzDqoiW8bZt5RbZBepmObB3xXiMROpm8fb9hlylM6QlMMqUGf3OQ65t3tlsxpFppXUZJi/8U7X4Jfk1+fDuhbW+o2C9LjDZxu+/p/wkLQ0KAAA="
+   },
+   "Metadata": {
+    "aws:cdk:path": "CdkDemoStack/CDKMetadata/Default"
+   },
+   "Condition": "CDKMetadataAvailable"
+  }
+ },
+ "Parameters": {
+  "SsmParameterValueawsserviceamiamazonlinuxlatestal2023amikernel61x8664C96584B6F00A464EAD1953AFF4B05118Parameter": {
+   "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+   "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.1-x86_64"
+  },
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Conditions": {
+  "CDKMetadataAvailable": {
+   "Fn::Or": [
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "af-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-3"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-south-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-3"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-4"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ca-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ca-west-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "cn-north-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "cn-northwest-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-central-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-north-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-south-2"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-3"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "il-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "me-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "me-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "sa-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-east-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-west-1"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Equals": [
+      {
+       "Ref": "AWS::Region"
+      },
+      "us-west-2"
+     ]
+    }
+   ]
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

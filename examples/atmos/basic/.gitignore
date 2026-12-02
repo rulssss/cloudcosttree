@@ -1,0 +1,16 @@
+# Local .terraform directories (provider plugin cache) and lock files,
+# generated the first time anyone (or CloudCostTree's own live-mode path)
+# runs a real "terraform"/"atmos terraform" command against this fixture.
+**/.terraform/*
+.terraform.lock.hcl
+
+# The plan file CloudCostTree's live Atmos path writes via
+# `atmos terraform plan ... -out=atmos-tfplan.binary` (see pkg/parser/
+# atmos.go's atmosPlanFile), and the per-stack/component tfvars file Atmos
+# itself generates from each stack's resolved vars.
+atmos-tfplan.binary
+*.terraform.tfvars.json
+
+*.tfstate
+*.tfstate.*
+crash.log

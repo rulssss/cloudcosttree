@@ -1,0 +1,223 @@
+{
+  "before": {
+    "name": "snap-before",
+    "saved_at": "2026-08-25T13:53:08.391695-03:00",
+    "source_path": "demo1.yaml",
+    "region": "us-east-1",
+    "provider": "aws",
+    "total_monthly": 117.77579,
+    "resource_count": 4,
+    "by_type": {
+      "ebs": 10,
+      "ec2": 82.928,
+      "rds": 24.84779
+    },
+    "resources": [
+      {
+        "path": "web-server",
+        "type": "ec2",
+        "monthly": 67.744,
+        "instance_type": "t2.large"
+      },
+      {
+        "path": "root-volume",
+        "type": "ebs",
+        "monthly": 10,
+        "size_gb": 100
+      },
+      {
+        "path": "orders-db",
+        "type": "rds",
+        "monthly": 24.84779,
+        "instance_type": "db.t3.micro"
+      },
+      {
+        "path": "staging-worker",
+        "type": "ec2",
+        "monthly": 15.184,
+        "instance_type": "t3.small"
+      }
+    ],
+    "potential_savings": 37.38757,
+    "recommendation_count": 7,
+    "policy_violations": 0,
+    "score_numeric": 58,
+    "score_grade": "F",
+    "catalog_last_updated": "2026-08-14T11:16:17Z"
+  },
+  "after": {
+    "name": "snap-after",
+    "saved_at": "2026-08-25T13:53:41.808854-03:00",
+    "source_path": "demo1.yaml",
+    "region": "us-east-1",
+    "provider": "aws",
+    "total_monthly": 110.76778999999999,
+    "resource_count": 4,
+    "by_type": {
+      "ebs": 10,
+      "ec2": 75.92,
+      "rds": 24.84779
+    },
+    "resources": [
+      {
+        "path": "web-server",
+        "type": "ec2",
+        "monthly": 60.736,
+        "instance_type": "t3.large",
+        "tags": {
+          "team": "platform"
+        }
+      },
+      {
+        "path": "root-volume",
+        "type": "ebs",
+        "monthly": 10,
+        "size_gb": 100
+      },
+      {
+        "path": "orders-db",
+        "type": "rds",
+        "monthly": 24.84779,
+        "instance_type": "db.t3.micro",
+        "tags": {
+          "team": "data"
+        }
+      },
+      {
+        "path": "batch-worker",
+        "type": "ec2",
+        "monthly": 15.184,
+        "instance_type": "t3.small",
+        "tags": {
+          "team": "platform"
+        }
+      }
+    ],
+    "potential_savings": 30.473969999999994,
+    "recommendation_count": 6,
+    "policy_violations": 0,
+    "score_numeric": 64,
+    "score_grade": "D",
+    "catalog_last_updated": "2026-08-14T11:16:17Z"
+  },
+  "result": {
+    "total_before": 117.77579,
+    "total_after": 110.76778999999999,
+    "total_delta": -7.00800000000001,
+    "total_delta_pct": -5.950289104407629,
+    "by_type": [
+      {
+        "type": "ec2",
+        "before": 82.928,
+        "after": 75.92,
+        "delta": -7.007999999999996
+      },
+      {
+        "type": "ebs",
+        "before": 10,
+        "after": 10,
+        "delta": 0
+      },
+      {
+        "type": "rds",
+        "before": 24.84779,
+        "after": 24.84779,
+        "delta": 0
+      }
+    ],
+    "added": [
+      {
+        "path": "batch-worker",
+        "type": "ec2",
+        "before": 0,
+        "after": 15.184,
+        "delta": 15.184
+      }
+    ],
+    "removed": [
+      {
+        "path": "staging-worker",
+        "type": "ec2",
+        "before": 15.184,
+        "after": 0,
+        "delta": -15.184
+      }
+    ],
+    "changed": [
+      {
+        "path": "web-server",
+        "type": "ec2",
+        "before": 67.744,
+        "after": 60.736,
+        "delta": -7.008000000000003,
+        "cause": "config"
+      }
+    ],
+    "score_before": 58,
+    "score_after": 64,
+    "score_delta": 6,
+    "grade_before": "F",
+    "grade_after": "D",
+    "catalog_changed": false
+  },
+  "by_tag": {
+    "tag_key": "team",
+    "groups": [
+      {
+        "group": "(untagged)",
+        "before": 117.77579,
+        "after": 10,
+        "delta": -107.77579
+      },
+      {
+        "group": "platform",
+        "before": 0,
+        "after": 75.92,
+        "delta": 75.92
+      },
+      {
+        "group": "data",
+        "before": 0,
+        "after": 24.84779,
+        "delta": 24.84779
+      }
+    ],
+    "moved": [
+      {
+        "path": "web-server",
+        "type": "ec2",
+        "from_group": "(untagged)",
+        "to_group": "platform",
+        "before_monthly": 67.744,
+        "after_monthly": 60.736
+      },
+      {
+        "path": "orders-db",
+        "type": "rds",
+        "from_group": "(untagged)",
+        "to_group": "data",
+        "before_monthly": 24.84779,
+        "after_monthly": 24.84779
+      }
+    ],
+    "added": [
+      {
+        "path": "batch-worker",
+        "type": "ec2",
+        "group": "platform",
+        "after": 15.184,
+        "delta": 15.184
+      }
+    ],
+    "removed": [
+      {
+        "path": "staging-worker",
+        "type": "ec2",
+        "group": "(untagged)",
+        "before": 15.184,
+        "delta": -15.184
+      }
+    ],
+    "changed": null
+  }
+}

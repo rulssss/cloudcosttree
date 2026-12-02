@@ -55,7 +55,7 @@ repository's `.github/workflows/`, then:
 1. Edit the `INFRA_PATH`/`POLICIES_PATH` env vars near the top of each to
    point at your infrastructure files. That's the only required edit.
 2. Optionally uncomment `license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }}`
-   if you have a Pro license (after adding it as a repo secret): confirmed
+   if you have a Roots license (after adding it as a repo secret): confirmed
    live on every run, no per-machine activation seat spent doing it (unlike
    `cloudcosttree license activate`). Leave it out to run as Free.
 
@@ -72,20 +72,16 @@ get:
   Summary, `cloudcosttree` writes it directly, nothing else to configure);
 - inline warning/error annotations on the PR's "Files changed" tab for any
   policy violation, if you have a `policies.yaml` (see `cloudcosttree policy
-  init`) **and** a CloudCostTree Pro license: cost guardrails and tag/FinOps
-  policy evaluation are a Pro feature (see the root README's
-  [Free vs Pro](README.md#free-vs-pro) table); on Free the report is
+  init`) **and** a CloudCostTree Roots license: cost guardrails and tag/FinOps
+  policy evaluation are a Roots feature (see the root README's
+  [Open source vs Roots](README.md#open-source-vs-roots) table); on Free the report is
   cost-only and never has violations to annotate;
 - a failed check, specifically for `cost-guard.yml`, if any violation is
-  blocking (`action: error` or `action: deny`), Pro only, for the same
+  blocking (`action: error` or `action: deny`), Roots only, for the same
   reason.
 
-Free-plan `ci report`/`ci check`/`ci diff`/`ci comment` calls also share a
-1,000-runs-per-month quota across a repo's pipelines (`cloudcosttree license
-status` shows current usage); Pro is unlimited. On GitHub Actions this is tracked
-server-side, keyed by the repository: a plain local counter can't do this
-job in CI, since every job runs on a fresh, disposable machine with nothing
-to accumulate against.
+`ci report`/`ci check`/`ci diff`/`ci comment` are unlimited on every plan;
+there is no run quota.
 
 ## The `ci` command group
 
@@ -109,8 +105,7 @@ Computes the cost report **and** evaluates your `policies.yaml` against it
 (resolved the same way as the rest of the CLI: the `-policies` flag, then
 `./policies.yaml`, then `~/.cloudcosttree/policies.yaml`; no policy file
 found just means "nothing to check", not an error). Policy evaluation itself
-requires a CloudCostTree Pro license: on Free, `ci check` still runs (and
-still counts against the CI-run quota below) but always reports zero
+requires a CloudCostTree Roots license: on Free, `ci check` still runs but always reports zero
 violations, exit `0`. Its exit code is the gate:
 
 | Exit code | Meaning                                              |
@@ -269,7 +264,7 @@ release, or `@main` to always track the latest:
     mode: "" # "report" | "check" | "diff"; inferred from baseline-path if empty
     comment-on-pr: "true" # post/update a PR comment when on a pull_request event
     fail-on-blocking: "true" # fail the step on exit code 2 (blocking violations)
-    license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }} # optional, Pro, omit to run as Free
+    license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }} # optional, Roots, omit to run as Free
 ```
 
 Outputs: `exit-code` (0/1/2, same convention as `ci check`/`ci diff`) and
@@ -357,8 +352,8 @@ cost-guard:
       curl -fsSL "https://github.com/rulssss/cloudcosttree/releases/download/${tag}/cloudcosttree-linux-amd64" -o /usr/local/bin/cloudcosttree
       chmod +x /usr/local/bin/cloudcosttree
       curl -fsSL "https://github.com/rulssss/cloudcosttree/releases/download/${tag}/prices.json" -o prices.json
-    # Optional, Pro: set CLOUDCOSTTREE_LICENSE_KEY as a masked CI/CD
-    # variable to get Pro entitlement confirmed live on every run, no
+    # Optional, Roots: set CLOUDCOSTTREE_LICENSE_KEY as a masked CI/CD
+    # variable to get Roots entitlement confirmed live on every run, no
     # per-machine activation seat spent doing it.
     #
     # Required for the merge request comment below: a project access token
@@ -417,8 +412,8 @@ steps:
       echo "##vso[task.prependpath]$(Agent.TempDirectory)"
     displayName: "Install CloudCostTree"
 
-  # Optional, Pro: set CLOUDCOSTTREE_LICENSE_KEY as a secret pipeline
-  # variable to get Pro entitlement confirmed live on every run, no
+  # Optional, Roots: set CLOUDCOSTTREE_LICENSE_KEY as a secret pipeline
+  # variable to get Roots entitlement confirmed live on every run, no
   # per-machine activation seat spent doing it.
   - script: |
       set +e
@@ -480,8 +475,8 @@ pipelines:
               curl -fsSL "https://github.com/rulssss/cloudcosttree/releases/download/${tag}/cloudcosttree-linux-amd64" -o /usr/local/bin/cloudcosttree
               chmod +x /usr/local/bin/cloudcosttree
               curl -fsSL "https://github.com/rulssss/cloudcosttree/releases/download/${tag}/prices.json" -o prices.json
-            # Optional, Pro: set CLOUDCOSTTREE_LICENSE_KEY as a secured
-            # repository variable to get Pro entitlement confirmed live on
+            # Optional, Roots: set CLOUDCOSTTREE_LICENSE_KEY as a secured
+            # repository variable to get Roots entitlement confirmed live on
             # every run, no per-machine activation seat spent doing it.
             - set +e
             - cloudcosttree ci comment bitbucket infra -policies policies.yaml -prices prices.json > cost-report.json

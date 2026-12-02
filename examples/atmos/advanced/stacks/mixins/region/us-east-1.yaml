@@ -1,0 +1,29 @@
+# Region mixin — imported by dev.yaml, staging.yaml, and prod-us-east-1.yaml.
+# Only the "region" var (read by every component, see each module's
+# region = var.region) and the region-flavored storage defaults live here;
+# sizing stays in stacks/catalog/sizing/*.yaml, an orthogonal axis.
+components:
+  terraform:
+    web:
+      vars:
+        region: us-east-1
+    database:
+      vars:
+        region: us-east-1
+    cache:
+      vars:
+        region: us-east-1
+    api:
+      vars:
+        region: us-east-1
+    messaging:
+      vars:
+        region: us-east-1
+    edge:
+      vars:
+        region: us-east-1
+    storage:
+      vars:
+        region: us-east-1
+        availability_zone: us-east-1a
+        volume_type: gp3

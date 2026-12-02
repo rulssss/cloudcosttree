@@ -1,0 +1,75 @@
+# CloudCostTree policy file.
+#
+# Each policy's "condition" is a boolean expression that must evaluate to
+# true for a resource to COMPLY with it — a violation is reported whenever
+# it evaluates to false. After editing this file, check your syntax with:
+#   cloudcosttree policy validate policies.yaml
+#
+# Condition language:
+#   Fields:      any resource attribute (instance_type, monthly_cost,
+#                region, size_gb, multi_az, is_generic_name, ...) or a tag
+#                via "tags.<Key>"
+#   Logic:       and, or, not
+#   Comparisons: ==  !=  <  <=  >  >=
+#   Membership:  in [...]   /   not in [...]
+#   Presence:    <field> exists   (e.g. tags.Owner exists)
+#
+# "resource_type" (optional) restricts a policy to one resource type
+# (ec2, rds, ebs, nat_gateway, ...); omit it to check every resource.
+#
+# "action" is warn | error | deny — error/deny fail "policy check" (and any
+# tree/analyze/diff run made with --policies) with a non-zero exit code;
+# warn is informational only and never fails the run.
+#
+# "severity" is critical | high | medium | low — controls display order and
+# which icon is shown in the POLICY VIOLATIONS section.
+#
+# "scope" (optional) is resource (default) | aggregate. A resource-scoped
+# policy is checked against every matching resource individually. An
+# aggregate-scoped policy is checked exactly once against
+# whole-infrastructure facts (total_monthly_cost, resource_count) instead —
+# it cannot also declare resource_type, since there's no single resource to
+# match a type against. An aggregate condition can also use
+# count(<condition>) to count how many resources match an otherwise
+# per-resource condition, e.g. count(not (tags.Owner exists)) <= 5.
+
+version: "1.0"
+policies:
+  - name: "Required tags"
+    description: "All resources must have Environment and Owner tags"
+    condition: "tags.Environment exists and tags.Owner exists"
+    action: "error"
+    severity: "critical"
+
+  - name: "No expensive instances"
+    description: "EC2 instances should stay at t3.large or smaller"
+    resource_type: "ec2"
+    condition: "instance_type in ['t3.nano', 't3.micro', 't3.small', 't3.medium', 't3.large']"
+    action: "warn"
+    severity: "high"
+
+  - name: "Max cost per resource"
+    description: "No single resource should cost more than $150/month"
+    condition: "monthly_cost <= 150"
+    action: "warn"
+    severity: "medium"
+
+  - name: "NAT Gateway low traffic"
+    description: "Alert if a NAT Gateway processes less than 15GB/month (rarely worth its fixed cost vs. a NAT instance)"
+    resource_type: "nat_gateway"
+    condition: "monthly_data_processed_gb >= 15"
+    action: "warn"
+    severity: "medium"
+
+  - name: "No generic resource names"
+    description: "Resources should have a real name, not a leftover default (empty, or same as the resource type) — starts as a warning; promote to \"error\" once your team is used to naming things"
+    condition: "not is_generic_name"
+    action: "warn"
+    severity: "low"
+
+  - name: "Total infrastructure cost cap"
+    description: "Whole-infrastructure monthly cost should stay under $10,000 — adjust to your own budget"
+    scope: "aggregate"
+    condition: "total_monthly_cost < 10000"
+    action: "warn"
+    severity: "high"

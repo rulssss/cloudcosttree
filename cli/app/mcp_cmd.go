@@ -1,0 +1,334 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/rulssss/cloudcosttree/cli/internal/buildinfo"
+	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
+	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
+)
+
+// This file implements "cloudcosttree mcp": a Model Context Protocol server
+// over stdio, so AI assistants (Claude Code/Desktop, Cursor, Copilot agent
+// mode, ...) can ask this tool what a piece of infrastructure-as-code costs
+// instead of guessing. Every number comes from the same engine and price
+// catalog the CLI uses; the assistant only relays it. All four tools are
+// read-only: none writes a file, applies a change, or reads the user's AWS
+// account (no --with-usage / --reconcile / --flow-logs here).
+
+func printMCPHelp() {
+	fmt.Fprintf(os.Stdout, `%sMCP server%s - let AI assistants price your infrastructure with CloudCostTree.
+Speaks the Model Context Protocol over stdio. Your assistant starts it; you
+don't run it by hand. Tools: estimate_cost, compare_cost, what_if,
+iam_policy. All read-only: nothing is written, applied, or read from your
+AWS account.
+
+%sUsage:%s
+	cloudcosttree mcp [-prices <path>]
+
+%sSetup:%s
+	Claude Code:     claude mcp add cloudcosttree -- cloudcosttree mcp
+	Cursor:          .cursor/mcp.json
+	VS Code/Copilot: .vscode/mcp.json
+	Claude Desktop:  claude_desktop_config.json
+
+	The JSON configs all take the same entry:
+	  "cloudcosttree": { "command": "cloudcosttree", "args": ["mcp"] }
+	(VS Code nests it under "servers", the others under "mcpServers".)
+`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+}
+
+func parseMCPCLI(args []string) (cfg cliConfig, ok bool) {
+	pricesPath := cost.DefaultPricesPath()
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case isHelpFlag(arg):
+			printMCPHelp()
+			return cliConfig{mode: modeHelp}, true
+		case arg == "-prices" || arg == "--prices":
+			if i+1 >= len(args) {
+				printError("%s requires a path", arg)
+				return cliConfig{}, false
+			}
+			i++
+			pricesPath = args[i]
+		case strings.HasPrefix(arg, "-prices=") || strings.HasPrefix(arg, "--prices="):
+			pricesPath = arg[strings.Index(arg, "=")+1:]
+		default:
+			printError("unknown argument %q for 'mcp'", arg)
+			printMCPHelp()
+			return cliConfig{}, false
+		}
+	}
+	return cliConfig{mode: modeMCP, pricesPath: pricesPath}, true
+}
+
+// runMCP serves MCP over stdin/stdout until the client disconnects.
+//
+// stdout is the protocol channel: a single stray line on it corrupts the
+// JSON-RPC stream. The real stdout is kept for the transport, and os.Stdout
+// is pointed at stderr for the rest of the process, so every notice the
+// engine's callers print (usage notes, catalog refresh, upgrade nudges)
+// lands on stderr, which MCP clients treat as a log.
+func runMCP(cfg cliConfig) {
+	protocolOut := os.Stdout
+	os.Stdout = os.Stderr
+
+	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
+
+	server := newMCPServer(cfg.pricesPath)
+	transport := &mcp.IOTransport{Reader: os.Stdin, Writer: protocolOut}
+	if err := server.Run(context.Background(), transport); err != nil {
+		printError("mcp server: %v", err)
+		os.Exit(1)
+	}
+}
+
+const mcpServerInstructions = `CloudCostTree prices AWS infrastructure-as-code (Terraform, Terragrunt, CloudFormation, CDK output, Pulumi stack exports, Terraform state) from its own AWS price catalog, without deploying anything.
+
+Use estimate_cost after writing or editing infrastructure code, compare_cost to show what a change adds or saves, what_if to price a hypothetical change (instance type, count, storage, region...) without editing files, and iam_policy for the least-privilege IAM policy needed to deploy it.
+
+Never estimate AWS prices yourself. Report the totals these tools return, and pass along their notes (resources that couldn't be priced, assumed usage volumes, on-demand list prices) instead of presenting the numbers as more exact than they are.`
+
+type mcpServer struct {
+	pricesPath string
+	// mu serializes tool calls: a .tf input runs `terraform plan` in the
+	// user's directory, and two plans of the same root at once would fight
+	// over its lock and .terraform directory.
+	mu sync.Mutex
+}
+
+func newMCPServer(pricesPath string) *mcp.Server {
+	version := buildinfo.Resolved()
+	server := mcp.NewServer(&mcp.Implementation{
+		Name:       "cloudcosttree",
+		Title:      "CloudCostTree",
+		Version:    version,
+		WebsiteURL: "https://cloudcosttree.com",
+	}, &mcp.ServerOptions{Instructions: mcpServerInstructions})
+
+	s := &mcpServer{pricesPath: pricesPath}
+	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "estimate_cost",
+		Title:       "Estimate infrastructure cost",
+		Description: "Monthly AWS cost of an infrastructure-as-code input, per resource, with FinOps savings recommendations and a Cost Score. Use it after writing or editing Terraform/CloudFormation/Pulumi. A .tf directory runs a read-only `terraform plan`. Report the returned total and its notes as-is.",
+		Annotations: readOnly,
+	}, s.estimateCost)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "compare_cost",
+		Title:       "Compare cost of two versions",
+		Description: "Cost difference between two versions of the same infrastructure (e.g. a copy of the original vs. the edited one), per resource. Use it to show what a change adds or saves per month.",
+		Annotations: readOnly,
+	}, s.compareCost)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "what_if",
+		Title:       "Price a hypothetical change",
+		Description: "Prices a hypothetical change without editing any file: resize, re-count, change storage, move region, or remove resources, and get the before/after monthly cost. Each change is {target, flags} or {target, remove: true}. target is the exact resource name as the report shows it (e.g. aws_instance.web). Flag values are strings; boolean flags take \"true\". Valid flags: " + strings.Join(sortedWhatIfFlags(), ", ") + ".",
+		Annotations: readOnly,
+	}, s.whatIf)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "iam_policy",
+		Title:       "Least-privilege IAM deploy policy",
+		Description: "Least-privilege IAM policy (JSON) with the actions needed to deploy an infrastructure-as-code input, plus a privilege-escalation review. On Free the Resource is \"*\"; Roots scopes it to the declared ARNs.",
+		Annotations: readOnly,
+	}, s.iamPolicy)
+
+	return server
+}
+
+func sortedWhatIfFlags() []string {
+	flags := make([]string, 0, len(whatIfBooleanFlags)+len(whatIfValueFlags))
+	for f := range whatIfBooleanFlags {
+		flags = append(flags, f)
+	}
+	for f := range whatIfValueFlags {
+		flags = append(flags, f)
+	}
+	sort.Strings(flags)
+	return flags
+}
+
+type mcpPathInput struct {
+	Path string `json:"path" jsonschema:"Infrastructure to analyze: a Terraform or Terragrunt directory, a .tfstate, a CloudFormation template, a Pulumi stack export, or a CloudCostTree YAML/JSON file. Relative to the directory the assistant started the server in."`
+}
+
+type mcpCompareInput struct {
+	BaselinePath string `json:"baseline_path" jsonschema:"The original version (same kinds of input as estimate_cost's path)."`
+	CurrentPath  string `json:"current_path" jsonschema:"The changed version."`
+}
+
+type mcpWhatIfChange struct {
+	Target string            `json:"target" jsonschema:"Exact resource name as the cost report shows it."`
+	Flags  map[string]string `json:"flags,omitempty" jsonschema:"What-if flags to apply to target, e.g. {\"instance-type\": \"t3.small\"}."`
+	Remove bool              `json:"remove,omitempty" jsonschema:"Simulate deleting target instead of changing it."`
+}
+
+type mcpWhatIfInput struct {
+	Path    string            `json:"path" jsonschema:"Infrastructure to simulate on (same kinds of input as estimate_cost's path)."`
+	Changes []mcpWhatIfChange `json:"changes" jsonschema:"Changes applied in order against the same evolving infrastructure."`
+}
+
+type mcpIAMInput struct {
+	Path      string `json:"path" jsonschema:"Infrastructure to generate the deploy policy for."`
+	PlanPath  string `json:"plan_path,omitempty" jsonschema:"Optional terraform show -json plan file for real resolved values."`
+	StatePath string `json:"state_path,omitempty" jsonschema:"Optional .tfstate overlay for real identifiers (more precise ARNs on Roots)."`
+}
+
+func (s *mcpServer) estimateCost(_ context.Context, _ *mcp.CallToolRequest, in mcpPathInput) (*mcp.CallToolResult, any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := validateConfigPath(in.Path); err != nil {
+		return nil, nil, err
+	}
+	infra, breakdown, err := loadAndEstimate(in.Path, s.pricesPath, "", "", "", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	sel, recs := computeFinOpsSelection(infra, s.pricesPath, "", false, false, "")
+	doc := tree.BuildTreeDocument(infra, breakdown, false, in.Path, sel, recs, nil, isPro(), false)
+	summary := fmt.Sprintf("Estimated monthly cost of %s: $%.2f (CloudCostTree engine, AWS on-demand list prices unless noted).", in.Path, mcpCents(breakdown.Monthly))
+	return mcpDocumentResult(summary, doc)
+}
+
+func (s *mcpServer) compareCost(_ context.Context, _ *mcp.CallToolRequest, in mcpCompareInput) (*mcp.CallToolResult, any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := validateConfigPath(in.BaselinePath); err != nil {
+		return nil, nil, fmt.Errorf("invalid baseline_path: %w", err)
+	}
+	if err := validateConfigPath(in.CurrentPath); err != nil {
+		return nil, nil, fmt.Errorf("invalid current_path: %w", err)
+	}
+	baseInfra, baseBreakdown, err := loadAndEstimate(in.BaselinePath, s.pricesPath, "", "", "", nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not compute baseline: %w", err)
+	}
+	curInfra, curBreakdown, err := loadAndEstimate(in.CurrentPath, s.pricesPath, "", "", "", nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not compute current: %w", err)
+	}
+	sel, recs := computeFinOpsSelection(curInfra, s.pricesPath, "", false, false, "")
+	doc := tree.BuildComparisonDocument(baseInfra, baseBreakdown, curInfra, curBreakdown, in.BaselinePath, in.CurrentPath, sel, recs, nil, isPro())
+	delta := curBreakdown.Monthly - baseBreakdown.Monthly
+	summary := fmt.Sprintf("Monthly cost: $%.2f (baseline) -> $%.2f (current), %s/month.", mcpCents(baseBreakdown.Monthly), mcpCents(curBreakdown.Monthly), formatSignedDollars(delta))
+	return mcpDocumentResult(summary, doc)
+}
+
+func (s *mcpServer) whatIf(_ context.Context, _ *mcp.CallToolRequest, in mcpWhatIfInput) (*mcp.CallToolResult, any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if len(in.Changes) == 0 {
+		return nil, nil, fmt.Errorf("what_if needs at least one change")
+	}
+	entries := make([]scenarioEntry, 0, len(in.Changes))
+	for _, c := range in.Changes {
+		entries = append(entries, scenarioEntry{Target: c.Target, Flags: c.Flags, Remove: c.Remove})
+	}
+	// Validated before loading the infrastructure, same as --scenario: a
+	// bad flag fails fast instead of after a possibly slow terraform plan.
+	changes, err := scenarioEntriesToChanges("what_if", entries)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := validateConfigPath(in.Path); err != nil {
+		return nil, nil, err
+	}
+	infra, err := parser.LoadInfrastructure(in.Path, "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not read the configuration: %w", err)
+	}
+	report, err := tree.RunWhatIfScenario(infra, changes, s.pricesPath, "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not run what-if: %w", err)
+	}
+	sel, recs := computeFinOpsSelection(report.SimulatedInfra, s.pricesPath, "", false, false, "")
+	doc := tree.BuildWhatIfDocument(report, in.Path, sel, recs, nil, isPro())
+	summary := fmt.Sprintf("Monthly cost: $%.2f now -> $%.2f with these changes, %s/month.", mcpCents(report.OriginalTotal), mcpCents(report.NewTotal), formatSignedDollars(report.DeltaTotal))
+	if report.SomeNotAvailable {
+		summary += " Some resources couldn't be priced after the change, so the new total is incomplete (see notes)."
+	}
+	return mcpDocumentResult(summary, doc)
+}
+
+func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpIAMInput) (*mcp.CallToolResult, any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	b, err := buildIAMPolicy(in.Path, in.PlanPath, in.StatePath, "", "")
+	if err != nil {
+		return nil, nil, err
+	}
+	policy, err := json.MarshalIndent(b.doc, "", "  ")
+	if err != nil {
+		return nil, nil, fmt.Errorf("encoding policy JSON: %w", err)
+	}
+
+	var review bytes.Buffer
+	iam.RenderPrivesc(&review, b.privesc)
+	renderScopeStatus(&review, b.scopeNotes, b.scopableCount)
+	if len(b.result.Unmapped) > 0 {
+		fmt.Fprintf(&review, "\nnote: no IAM mapping for these resource types, so their actions are not in the policy: %s\n", strings.Join(b.result.Unmapped, ", "))
+	}
+
+	summary := fmt.Sprintf("Least-privilege deploy policy for %s: %d action(s).", in.Path, len(b.result.Actions))
+	content := []mcp.Content{
+		&mcp.TextContent{Text: summary},
+		&mcp.TextContent{Text: string(policy)},
+	}
+	if text := strings.TrimSpace(review.String()); text != "" {
+		content = append(content, &mcp.TextContent{Text: text})
+	}
+	return &mcp.CallToolResult{Content: content}, nil, nil
+}
+
+// mcpDocumentResult returns summary plus doc rendered exactly as
+// `--export json` renders it, so an assistant sees the same per-resource
+// breakdown, notes and recommendations the CLI exports.
+func mcpDocumentResult(summary string, doc export.Document) (*mcp.CallToolResult, any, error) {
+	var buf bytes.Buffer
+	if err := export.Render(doc, export.FormatJSON, io.Writer(&buf)); err != nil {
+		return nil, nil, fmt.Errorf("rendering the report: %w", err)
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{
+		&mcp.TextContent{Text: summary},
+		&mcp.TextContent{Text: buf.String()},
+	}}, nil, nil
+}
+
+// mcpCents rounds a dollar amount exactly the way the JSON export does
+// (pkg/tree round2), so a tool's summary line and the report beside it can
+// never disagree by a cent.
+func mcpCents(v float64) float64 {
+	return math.Round(v*100) / 100
+}
+
+func formatSignedDollars(v float64) string {
+	v = mcpCents(v)
+	if v < 0 {
+		return fmt.Sprintf("-$%.2f", -v)
+	}
+	return fmt.Sprintf("+$%.2f", v)
+}

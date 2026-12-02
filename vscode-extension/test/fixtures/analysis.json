@@ -1,0 +1,284 @@
+{
+  "title": "Infrastructure Cost Tree \u2014 main.tf",
+  "generated_at": "2026-07-24T16:49:41.168415-03:00",
+  "provider": "aws",
+  "environment": "terraform",
+  "source_file": "main.tf",
+  "total_resources": 16,
+  "billable_resources": 11,
+  "monthly_usd": 214.28,
+  "daily_usd": 7.14,
+  "hourly_usd": 0.29,
+  "resources": [
+    {
+      "type": "vpc",
+      "name": "main",
+      "region": "us-east-1",
+      "tags": {
+        "Name": "cloudcosttree-demo"
+      },
+      "address": "aws_vpc.main",
+      "hourly_usd": 0,
+      "weekly_usd": 0,
+      "monthly_usd": 0,
+      "free": true,
+      "children": [
+        {
+          "type": "nat_gateway",
+          "name": "main",
+          "region": "us-east-1",
+          "address": "aws_nat_gateway.main",
+          "hourly_usd": 0.05,
+          "weekly_usd": 7.56,
+          "monthly_usd": 32.85,
+          "free": false
+        },
+        {
+          "type": "subnet",
+          "name": "private",
+          "region": "us-east-1",
+          "address": "aws_subnet.private",
+          "hourly_usd": 0,
+          "weekly_usd": 0,
+          "monthly_usd": 0,
+          "free": true
+        },
+        {
+          "type": "subnet",
+          "name": "public",
+          "region": "us-east-1",
+          "address": "aws_subnet.public",
+          "hourly_usd": 0,
+          "weekly_usd": 0,
+          "monthly_usd": 0,
+          "free": true
+        },
+        {
+          "type": "security_group",
+          "name": "web",
+          "region": "us-east-1",
+          "address": "aws_security_group.web",
+          "hourly_usd": 0,
+          "weekly_usd": 0,
+          "monthly_usd": 0,
+          "free": true
+        }
+      ]
+    },
+    {
+      "type": "alb",
+      "name": "app",
+      "region": "us-east-1",
+      "address": "aws_lb.app",
+      "hourly_usd": 0.02,
+      "weekly_usd": 3.78,
+      "monthly_usd": 16.43,
+      "free": false
+    },
+    {
+      "type": "lambda_function",
+      "name": "api",
+      "region": "us-east-1",
+      "address": "aws_lambda_function.api",
+      "lambda_memory_mb": 512,
+      "hourly_usd": 0,
+      "weekly_usd": 0.62,
+      "monthly_usd": 2.7,
+      "free": false
+    },
+    {
+      "type": "ec2",
+      "name": "web",
+      "instance_type": "t3.medium",
+      "region": "us-east-1",
+      "tags": {
+        "Name": "cloudcosttree-demo-web"
+      },
+      "address": "aws_instance.web",
+      "hourly_usd": 0.04,
+      "weekly_usd": 6.99,
+      "monthly_usd": 30.37,
+      "free": false
+    },
+    {
+      "type": "s3_bucket",
+      "name": "assets",
+      "region": "us-east-1",
+      "address": "aws_s3_bucket.assets",
+      "hourly_usd": 0,
+      "weekly_usd": 0.05,
+      "monthly_usd": 0.23,
+      "free": false
+    },
+    {
+      "type": "cloudfront_distribution",
+      "name": "cdn",
+      "region": "us-east-1",
+      "address": "aws_cloudfront_distribution.cdn",
+      "hourly_usd": 0,
+      "weekly_usd": 0.02,
+      "monthly_usd": 0.09,
+      "free": false
+    },
+    {
+      "type": "ebs",
+      "name": "data",
+      "size_gb": 100,
+      "volume_type": "gp3",
+      "region": "us-east-1",
+      "address": "aws_ebs_volume.data",
+      "hourly_usd": 0.01,
+      "weekly_usd": 1.84,
+      "monthly_usd": 8,
+      "free": false
+    },
+    {
+      "type": "efs_file_system",
+      "name": "shared",
+      "region": "us-east-1",
+      "address": "aws_efs_file_system.shared",
+      "hourly_usd": 0,
+      "weekly_usd": 0.69,
+      "monthly_usd": 3,
+      "free": false
+    },
+    {
+      "type": "elasticache_cluster",
+      "name": "cache",
+      "region": "us-east-1",
+      "address": "aws_elasticache_cluster.cache",
+      "hourly_usd": 0.01,
+      "weekly_usd": 2.35,
+      "monthly_usd": 10.22,
+      "free": false
+    },
+    {
+      "type": "rds",
+      "name": "primary",
+      "instance_type": "db.t3.medium",
+      "size_gb": 50,
+      "volume_type": "gp3",
+      "multi_az": true,
+      "rds_backup_retention_days": 7,
+      "region": "us-east-1",
+      "address": "aws_db_instance.primary",
+      "hourly_usd": 0.15,
+      "weekly_usd": 24.75,
+      "monthly_usd": 107.56,
+      "free": false
+    },
+    {
+      "type": "dynamodb_table",
+      "name": "sessions",
+      "dynamo_mode": "on-demand",
+      "region": "us-east-1",
+      "address": "aws_dynamodb_table.sessions",
+      "hourly_usd": 0,
+      "weekly_usd": 0.66,
+      "monthly_usd": 2.85,
+      "free": false
+    },
+    {
+      "type": "iam_role",
+      "name": "lambda_exec",
+      "region": "us-east-1",
+      "address": "aws_iam_role.lambda_exec",
+      "hourly_usd": 0,
+      "weekly_usd": 0,
+      "monthly_usd": 0,
+      "free": true
+    }
+  ],
+  "cost_distribution": [
+    {
+      "rank": 1,
+      "resource": "primary",
+      "pct_of_total": 50.19,
+      "monthly_usd": 107.56
+    },
+    {
+      "rank": 2,
+      "resource": "main",
+      "pct_of_total": 15.33,
+      "monthly_usd": 32.85
+    },
+    {
+      "rank": 3,
+      "resource": "web",
+      "pct_of_total": 14.17,
+      "monthly_usd": 30.37
+    },
+    {
+      "rank": 4,
+      "resource": "app",
+      "pct_of_total": 7.67,
+      "monthly_usd": 16.43
+    },
+    {
+      "rank": 5,
+      "resource": "cache",
+      "pct_of_total": 4.77,
+      "monthly_usd": 10.22
+    },
+    {
+      "rank": 6,
+      "resource": "data",
+      "pct_of_total": 3.73,
+      "monthly_usd": 8
+    },
+    {
+      "rank": 7,
+      "resource": "shared",
+      "pct_of_total": 1.4,
+      "monthly_usd": 3
+    },
+    {
+      "rank": 8,
+      "resource": "sessions",
+      "pct_of_total": 1.33,
+      "monthly_usd": 2.85
+    },
+    {
+      "rank": 9,
+      "resource": "api",
+      "pct_of_total": 1.26,
+      "monthly_usd": 2.7
+    },
+    {
+      "rank": 10,
+      "resource": "assets",
+      "pct_of_total": 0.11,
+      "monthly_usd": 0.23
+    },
+    {
+      "rank": 11,
+      "resource": "cdn",
+      "pct_of_total": 0.04,
+      "monthly_usd": 0.09
+    }
+  ],
+  "finops": {
+    "potential_savings_usd": 53.64,
+    "recommendations": [
+      {
+        "resource": "primary [RDS]",
+        "recommendation": "Multi-AZ is enabled and doubles the compute cost. Confirm this workload genuinely needs multi-AZ high availability; if not, Single-AZ reduces the cost.",
+        "estimated_savings_usd": 53.64,
+        "category": "cost",
+        "severity": "high"
+      },
+      {
+        "resource": "primary [RDS]",
+        "recommendation": "Runs 24/7 with no autoscaling and a significant monthly cost. A Savings Plan or Reserved Instance likely reduces this if the workload is genuinely steady-state. Upgrade to CloudCostTree Roots for the real $/mo figure: cloudcosttree license buy",
+        "estimated_savings_usd": 0,
+        "category": "cost",
+        "severity": "info"
+      }
+    ]
+  },
+  "score": {
+    "numeric": 82,
+    "grade": "B"
+  },
+  "tier": "free"
+}

@@ -1,0 +1,27 @@
+# "No traffic" scenario: every value set to 0.
+# Generated with: cloudcosttree usage init --for <template>, then edited.
+# CloudCostTree usage file for finanzas-a/cdk.out/FinanzasRosa-arq-a.template.json
+#
+# Every resource below is priced from an assumed volume today. Each value is
+# that assumption, so this file changes nothing until you edit it: replace
+# a number with the traffic you expect. 0 means no traffic (a real $0 for
+# the usage part). Deleting an entry, or a field, goes back to the
+# assumption.
+#
+# Then run: cloudcosttree finanzas-a/cdk.out/FinanzasRosa-arq-a.template.json --usage <this file>
+
+version: "1.0"
+resources:
+  # lambda_function, assumed today: 1M invocations/month, 256 MB memory, 300 ms avg duration
+  ApiF70053CD:
+    monthly_invocations: 0  # invocations per month
+    avg_duration_ms: 0  # average duration in milliseconds
+
+  # dynamodb_table, assumed today: 1M read and 1M write request units/month (on-demand)
+  Data666C94C7:
+    monthly_dynamo_read_request_units: 0  # read request units per month
+    monthly_dynamo_write_request_units: 0  # write request units per month
+
+  # api_gateway, assumed today: 1M requests/month
+  HttpApiF5A9A8A7:
+    monthly_requests: 0  # requests per month

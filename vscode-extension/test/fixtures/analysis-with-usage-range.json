@@ -1,0 +1,39 @@
+{
+  "title": "Infrastructure Cost Tree — with-usage-range-test.yaml",
+  "generated_at": "2026-08-25T12:00:00.000000-03:00",
+  "provider": "aws",
+  "environment": "with-usage-range-test",
+  "source_file": "with-usage-range-test.yaml",
+  "total_resources": 1,
+  "billable_resources": 1,
+  "monthly_usd": 2.27,
+  "daily_usd": 0.07,
+  "hourly_usd": 0,
+  "resources": [
+    {
+      "type": "sqs",
+      "name": "orders-queue",
+      "region": "us-east-1",
+      "resource_id": "https://sqs.us-east-1.amazonaws.com/123456789012/orders-queue",
+      "hourly_usd": 0,
+      "weekly_usd": 0.52,
+      "monthly_usd": 2.27,
+      "monthly_range_low_usd": 1.8,
+      "monthly_range_high_usd": 2.75,
+      "free": false
+    }
+  ],
+  "cost_distribution": [
+    {
+      "rank": 1,
+      "resource": "orders-queue",
+      "pct_of_total": 100,
+      "monthly_usd": 2.27
+    }
+  ],
+  "score": {
+    "numeric": 100,
+    "grade": "A"
+  },
+  "tier": "pro"
+}

@@ -9,6 +9,14 @@ simulator for testing changes before they hit your cloud bill. AWS-only by
 design, CLI-only by design: no multi-cloud, no hosted dashboard, no account
 required to see a cost tree.
 
+**Open source.** The CLI core, the VS Code extension and the price-catalog
+generator are open source under the Apache License 2.0; the CLI's code is in
+[`cli/`](cli/). Everything that works from your own files is in it. Reading
+your live AWS account, enforcing cost guardrails and policies, and scoping
+IAM policies to exact ARNs make up **CloudCostTree Roots**, the plan for
+teams, built into the official binaries (see [Open source vs
+Roots](#open-source-vs-roots)).
+
 **CloudCostTree never applies infrastructure changes.** Every simulated
 change (a what-if, `--optimize`, a scenario) is written to a new file or
 directory (`--write-changes`), never to your original source, and never
@@ -49,9 +57,10 @@ before committing to it, not just see a number after the fact. That
 fits an individual estimating their own AWS bill just as well as it fits
 a company's platform, DevOps, or FinOps team checking infrastructure-as-code
 as part of their normal review workflow, backed by real breadth of
-coverage, not a narrow calculator. Today that means AWS, where it prices
-~118 resource types with real, fetched-from-AWS rates (see [Supported AWS
-resources](#supported-aws-resources) below).
+coverage, not a narrow calculator. Today that means AWS: its Terraform
+reader recognises 147 AWS resource types and prices them with real,
+fetched-from-AWS rates (see [Supported AWS resources](#supported-aws-resources)
+below).
 
 For context: AWS itself has 240+ services; everything this tool doesn't
 price is either not a fixed-capacity "resource" a cost tree can represent
@@ -77,7 +86,7 @@ price is either genuinely free
 full, honest list of what that covers and why. The [IAM policy
 generator](#iam-policy-generator) has its own, separate coverage: 1706
 resource types today, each with a real, correctly scoped `Action` list.
-`Resource` is `"*"` on Free; Pro narrows it to the real per-instance ARNs a
+`Resource` is `"*"` on Free; Roots narrows it to the real per-instance ARNs a
 deployment declares wherever a static scan can resolve them (88.8% of
 mapped types today — the rest are AWS-assigned identifiers no static scan
 can know ahead of a real deploy, and correctly stay wildcarded with a
@@ -96,15 +105,15 @@ clearly labeled warning, never a silent gap.
 - [FinOps recommendations](#finops-recommendations)
 - [Real usage volume (`--usage` file, every plan)](#real-usage-volume---usage-file)
 - [Custom price books (every plan)](#custom-price-books)
-- [Real Reserved Instance savings (Pro)](#real-reserved-instance-savings)
-- [Usage-aware FinOps (`--with-usage`, Pro)](#usage-aware-finops---with-usage)
-- [Measured data transfer (`--flow-logs`, Pro)](#measured-data-transfer---flow-logs)
-- [Reconcile with your real bill (`--reconcile`, Pro)](#reconcile-with-your-real-bill)
+- [Real Reserved Instance savings](#real-reserved-instance-savings)
+- [Usage-aware FinOps (`--with-usage`, Roots)](#usage-aware-finops---with-usage)
+- [Measured data transfer (`--flow-logs`, Roots)](#measured-data-transfer---flow-logs)
+- [Reconcile with your real bill (`--reconcile`, Roots)](#reconcile-with-your-real-bill)
 - [What CloudCostTree does not claim](#what-cloudcosttree-does-not-claim)
 - [What-if simulator](#what-if-simulator)
 - [Optimize (`--optimize`)](#optimize)
 - [Policies](#policies)
-- [Local apply guard (`guard`, Pro)](#local-apply-guard-guard)
+- [Local apply guard (`guard`, Roots)](#local-apply-guard-guard)
 - [Cost Score](#cost-score)
 - [History](#history)
 - [Exports](#exports)
@@ -112,7 +121,7 @@ clearly labeled warning, never a silent gap.
 - [IAM policy generator (`iam`)](#iam-policy-generator)
 - [AI assistants (MCP server)](#ai-assistants-mcp-server)
 - [VS Code extension](#vs-code-extension)
-- [Free vs Pro](#free-vs-pro)
+- [Open source vs Roots](#open-source-vs-roots)
 - [Architecture](#architecture)
 - [License](#license)
 
@@ -120,7 +129,7 @@ clearly labeled warning, never a silent gap.
 
 CloudCostTree is meant to be installed as the **VS Code extension** (see
 [VS Code extension](#vs-code-extension) below) or via the `cloudcosttree`
-CLI binary directly, not by cloning this repository.
+CLI binary directly (or [built from source](#build-from-source)).
 
 ```sh
 # macOS / Linux
@@ -187,11 +196,26 @@ sudo apt update && sudo apt install cloudcosttree
 pip install cloudcosttree
 ```
 
+### Build from source
+
+The open-source core builds with Go (the version in
+[`cli/go.mod`](cli/go.mod)), no AWS account needed:
+
+```sh
+go install github.com/rulssss/cloudcosttree/cli/cmd/cloudcosttree@latest
+```
+
+or, from a clone of this repository, `./scripts/build.sh` (writes
+`bin/cloudcosttree`). A source build is the open-source edition: every
+command that works from your own files, the MCP server and the price
+catalog generator. The [Roots](#open-source-vs-roots) features need the
+official binaries above; `cloudcosttree version` says which one you have.
+
 The CLI is fully self-contained: `data/prices.json` (the bundled price
 catalog) travels with it, so a plain `analyze`/`tree`/`diff` run needs no
 AWS account or credentials, and touches no network at all. The commands
 that do touch the network, each opt-in: `update-prices` (fetches the
-project's published catalog over HTTPS), the Pro `--with-usage` flag
+project's published catalog over HTTPS), the Roots `--with-usage` flag
 (your own AWS credentials), `license buy`/`activate`/`status` (the
 license service), and `--export slack:<https://...>` (POSTs to your own
 Slack webhook URL, if you pass one).
@@ -215,7 +239,7 @@ cloudcosttree policy init|check|list|validate                        # governanc
 cloudcosttree usage init                                             # scaffold a --usage volume-override file
 cloudcosttree ci report|check|diff|comment                           # CI/CD-friendly output (see CI.md)
 cloudcosttree history save|list|trend|compare|delete|export|import   # track cost over time
-cloudcosttree license buy|activate|status                            # CloudCostTree Pro
+cloudcosttree license buy|activate|status                            # CloudCostTree Roots
 cloudcosttree guard -- terraform apply                               # local apply-time policy gate (not the CI Cost Guard workflow)
 cloudcosttree iam <path> [--plan <planfile>] [--output text|json]    # least-privilege IAM policy this deployment needs, no AWS account
 ```
@@ -236,17 +260,17 @@ all share the same general options:
 | `--usage <path>` | Declare real expected monthly traffic for request/GB/event-billed resources (Lambda, SQS, ...); see below. Every plan, no AWS account needed |
 | `--price-overrides <path>` | Apply your own negotiated/EDP discount on top of the published catalog; see [Custom price books](#custom-price-books) below. Every plan, no AWS account needed |
 | `--include-governance` | Also show governance-only FinOps findings (naming/tags) alongside real savings |
-| `--with-usage` | (`analyze` and `diff`, **Pro**) enrich with real CloudWatch utilization + live Spot pricing; see below. On `diff`, applied to the baseline and current file independently |
-| `--stack-name <name>` | (`analyze` and `diff`, with `--with-usage`, CloudFormation input only, **Pro**) the deployed stack name, needed to resolve real resource IDs for a CloudFormation template; see below. On `diff`, the same value is used for both files |
+| `--with-usage` | (`analyze` and `diff`, **Roots**) enrich with real CloudWatch utilization + live Spot pricing; see below. On `diff`, applied to the baseline and current file independently |
+| `--stack-name <name>` | (`analyze` and `diff`, with `--with-usage`, CloudFormation input only, **Roots**) the deployed stack name, needed to resolve real resource IDs for a CloudFormation template; see below. On `diff`, the same value is used for both files |
 | `--accounts <path>` | (`analyze` and `diff`, with `--with-usage`) multi-account role mapping; see [Multi-region and multi-account](#multi-region-and-multi-account---accounts) below |
-| `--reconcile` | (`analyze` and `diff`, **Pro**) read what AWS actually billed over the last 14 days (Cost Explorer, your own read-only credentials) and show it next to the list-price estimate; see [Reconcile with your real bill](#reconcile-with-your-real-bill) below. Cost Explorer bills you $0.01/request, so results are cached ~12h. With `--accounts`, reads every distinct role and merges |
+| `--reconcile` | (`analyze` and `diff`, **Roots**) read what AWS actually billed over the last 14 days (Cost Explorer, your own read-only credentials) and show it next to the list-price estimate; see [Reconcile with your real bill](#reconcile-with-your-real-bill) below. Cost Explorer bills you $0.01/request, so results are cached ~12h. With `--accounts`, reads every distinct role and merges |
 | `--reconcile-refresh` | (with `--reconcile`) ignore the cache and re-query Cost Explorer now |
 | `--reconcile-days <n>` | (with `--reconcile`) lookback window, default 14. A window over 14 days drops to service-level resolution — per-instance data isn't kept past 14 days |
 | `--cost-allocation-tag <key>` | (with `--reconcile`) also break the comparison down by this cost-allocation tag key. The tag must be activated in the AWS billing console or Cost Explorer returns nothing for it |
-| `--flow-logs` | (`analyze`, **Pro**, implies `--with-usage`) read your existing VPC Flow Logs (CloudWatch Logs destination) to price the data transfer CloudWatch can't isolate: cross-AZ / inter-AZ, direct-to-internet egress from public-subnet instances, and inter-region egress; see [Measured data transfer](#measured-data-transfer---flow-logs) below. Never enables Flow Logs; the Logs Insights scan is billed by AWS at ~$0.005/GB |
+| `--flow-logs` | (`analyze`, **Roots**, implies `--with-usage`) read your existing VPC Flow Logs (CloudWatch Logs destination) to price the data transfer CloudWatch can't isolate: cross-AZ / inter-AZ, direct-to-internet egress from public-subnet instances, and inter-region egress; see [Measured data transfer](#measured-data-transfer---flow-logs) below. Never enables Flow Logs; the Logs Insights scan is billed by AWS at ~$0.005/GB |
 | `--scenario <path>` | (`analyze` only) Simulate changes to several resources at once from a YAML file; see [What-if simulator](#what-if-simulator) below |
 | `--optimize` | (`analyze` only) Auto-build and simulate a what-if scenario from the FinOps recommendations already shown, applying only the ones safe to apply mechanically; see [Optimize](#optimize) below |
-| `--write-changes <dir>` | (`analyze` only, **Pro**) Write a what-if simulation's result to a new file/directory, never the original; see [What-if simulator](#what-if-simulator) below |
+| `--write-changes <dir>` | (`analyze` only) Write a what-if simulation's result to a new file/directory, never the original; see [What-if simulator](#what-if-simulator) below |
 | `--export <format>[:path]` | Write a report in `md`/`csv`/`json`/`html`/`pr-comment`/`slack` (omit `:path` to print to stdout; a `slack:https://...` webhook URL posts directly instead) |
 
 `--dry-parse` (`cloudcosttree <file> --dry-parse`) skips pricing entirely:
@@ -267,7 +291,7 @@ $ cloudcosttree ./my-infra.tf --dry-parse
 
 Auto-detected regardless of file extension:
 
-- This tool's own YAML/JSON schema (see `examples/aws-basic.yaml`), the
+- This tool's own YAML/JSON schema (see `examples/yaml/aws-basic.yaml`), the
   only format that can carry `resource_id`/`arn` by hand for `--with-usage`
   testing without a real Terraform state.
 - Terraform (`.tf`, evaluated via a live `terraform plan` against whatever
@@ -287,7 +311,7 @@ Auto-detected regardless of file extension:
   exists or is needed: CDK emits standard CloudFormation, read through the
   exact same converter as a hand-written template; CDK's extra `Metadata`/
   `Transform`/`Outputs` keys and the synthetic `AWS::CDK::Metadata` resource
-  it always injects are all handled already. See `examples/cdk-demo/`. One
+  it always injects are all handled already. See `examples/cloudformation/cdk/`. One
   limitation carries over unchanged from plain CloudFormation: a property
   set via `Fn::GetAtt` (common in CDK's L2 constructs for cross-resource
   references, e.g. a security group ID from another construct) isn't
@@ -305,11 +329,11 @@ Auto-detected regardless of file extension:
   client already use, so a shell or CI job already configured for the
   `terraform` CLI needs no new secret. The workspace's current state version
   is fetched and priced exactly like a local `.tfstate` file: no new
-  parsing, just a new byte source. See `pkg/parser/tfc.go`.
+  parsing, just a new byte source. See `cli/pkg/parser/tfc.go`.
 - A Terragrunt root directory: every runnable unit (a `terragrunt.hcl` with
   its own `terraform { source = ... }` block) is discovered and the output
   is grouped by stack automatically (tree/diff/what-if/CSV all render one
-  heading per unit); see `examples/terragrunt-demo/`. When the `terragrunt`
+  heading per unit); see `examples/terragrunt/terragrunt-demo/`. When the `terragrunt`
   binary is in PATH and cloud credentials are available, a real
   `terragrunt run-all plan` is evaluated; otherwise it falls back to a
   static, credential-free scan of each unit's `inputs` merged over its
@@ -322,18 +346,16 @@ Auto-detected regardless of file extension:
 - An Atmos (Cloud Posse) stack directory: a root containing
   `atmos.yaml`/`atmos.yml`, with per-stack YAML under `stacks/` declaring
   `components.terraform.<name>.vars` for one or more real Terraform
-  component modules under `components/terraform/<name>/`. **Requires
-  CloudCostTree Pro**: on Free, pointing this tool at an Atmos root exits
-  with an upgrade message before any parsing happens (a hard stop, not a
-  degraded report, unlike every other Pro feature). When the `atmos` binary
+  component modules under `components/terraform/<name>/`. Available on
+  every plan. When the `atmos` binary
   is in PATH, every stack/component pair's real `atmos terraform plan` is
   evaluated (Atmos's own config resolution correctly handles `import:`
   catalog/mixin inheritance) and grouped into stack sections exactly like
   Terragrunt; without the binary, falls back to a static, credential-free
   scan of each stack YAML file's own directly-declared vars (`import:` is
   not followed in this mode) merged over each component module's variable
-  defaults. See `examples/atmos-demo/` for a minimal dev/staging/prod
-  fixture, or `examples/atmos-demo-advanced/` for a larger, more realistic
+  defaults. See `examples/atmos/basic/` for a minimal dev/staging/prod
+  fixture, or `examples/atmos/advanced/` for a larger, more realistic
   one: 7 components spanning 12 distinct billable AWS resource types
   across 4 stacks (dev, staging, and two prod regions), with a real
   multi-level `import:` hierarchy (a per-tier sizing catalog shared across
@@ -365,8 +387,8 @@ Auto-detected regardless of file extension:
   this tool has no way to reproduce without guessing, so it's out of scope
   entirely rather than a guessed approximation. Grouped by namespace
   (`metadata.namespace`, falling back to `default`) the same way
-  Terragrunt/Atmos group by unit/stack. **Free**: no Pro gate, same tier
-  as Terraform/Terragrunt.
+  Terragrunt/Atmos group by unit/stack. Available on every plan,
+  same as Terraform/Terragrunt.
 
 ## Supported AWS resources
 
@@ -715,7 +737,7 @@ CloudFormation / Pulumi equivalents). The real Spot price is per-AZ and
 time-varying — not in the bundled catalog — so without `--with-usage` a
 Spot resource's compute line is `[Not available]` rather than billed at the
 much higher on-demand rate (storage / EBS still price normally). With
-`--with-usage` (Pro) a live `ec2:DescribeSpotPriceHistory` quote is folded
+`--with-usage` (Roots) a live `ec2:DescribeSpotPriceHistory` quote is folded
 into the headline number; see [Usage-aware
 FinOps](#usage-aware-finops---with-usage). `aws_spot_fleet_request` and
 `aws_ec2_fleet` (+ CFN / Pulumi) are recognized too: a fleet whose
@@ -813,7 +835,7 @@ deliberately shows **`[Not available]`** rather than a guessed default
 volume when no real usage figure is declared: it's a brand-new resource
 type with no established "typical monthly transfer" to assume one from,
 so a bare number would just be invented. Declare a real `monthly_gb` via
-a [--usage file](#real-usage-volume---usage-file) or, on Pro, let
+a [--usage file](#real-usage-volume---usage-file) or, on Roots, let
 [`--with-usage`](#usage-aware-finops---with-usage) pull the real transferred-bytes
 figure from CloudWatch. Enhanced mode isn't priced at all yet (its
 separate per-task-execution charge has no usage input modeled).
@@ -837,7 +859,7 @@ Aurora DSQL (`aws_dsql_cluster`/`AWS::DSQL::Cluster`) gets the same
 cost (`monthly_requests` in a `--usage` file, or `--with-usage`'s real
 CloudWatch `TotalDPU`), AWS's single normalized billing unit covering
 all query processing, reads, and writes. Storage is priced on top when
-available, but **`--with-usage`/Pro only**, no `--usage`-file equivalent:
+available, but **`--with-usage`/Roots only**, no `--usage`-file equivalent:
 it's a live snapshot of the cluster's actual current size
 (`ClusterStorageSize`), not a monthly volume you could sensibly declare
 in advance for a not-yet-existing cluster the way expected traffic can
@@ -1031,8 +1053,8 @@ telemetry needed, no AWS account needed):
   Also applied to an x86_64 `aws_lambda_function` (`architectures = ["arm64"]`)
   — cheaper at the same `memory_size`, same "confirm compiled/native
   dependencies build for arm64 first" caveat, and held back from
-  `--optimize` for explicit review; quantified on **Pro** when the catalog
-  has a real arm64 rate for the region, silent otherwise.
+  `--optimize` for explicit review; quantified when the catalog has a
+  real arm64 rate for the region, silent otherwise.
 - **API Gateway fronting a single Lambda → Lambda Function URL**: when an
   `api_gateway` resource is confirmed to be a pure single-Lambda
   pass-through (exactly one Lambda backend wired with a real
@@ -1069,8 +1091,8 @@ telemetry needed, no AWS account needed):
   ElastiCache / Redshift / OpenSearch / MemoryDB (Reserved Cache Nodes /
   Reserved Nodes / Reserved Instances — a $3k/mo Redshift warehouse
   running 24/7 gets the nudge now too). Quantified with a real $/mo figure
-  on **Pro** when the catalog has a matching Reserved rate;
-  Free/no-catalog-match sees the unquantified nudge. See
+  when the catalog has a matching Reserved rate; with no catalog match it
+  stays an unquantified nudge. See
   [below](#real-reserved-instance-savings).
 - **Non-production resource running 24/7**: an EC2/RDS/RDS Cluster
   resource tagged or named as dev/staging/test/qa/sandbox (an `Environment`-
@@ -1105,7 +1127,7 @@ telemetry needed, no AWS account needed):
   there's no real cost saving elsewhere (condensed, one line per issue),
   or always alongside cost recommendations with `--include-governance`.
 
-Only shown when `--with-usage` (**Pro**) actually fetched real telemetry;
+Only shown when `--with-usage` (**Roots**) actually fetched real telemetry;
 never a guess: **real CPU-based right-sizing**, **live Spot pricing**,
 **confirmed orphaned EBS volumes/snapshots**, **confirmed empty-target-group
 load balancers**, **confirmed unassociated Elastic IPs**, **real Lambda
@@ -1188,12 +1210,12 @@ json` carry it per-row as `assumed_volume`/`assumed_volume_reason`,
 plus `with_usage`/`tier` at the JSON's top level), and the VS Code
 extension (a `≈` marker on the tree row, a line in the detail panel,
 and its own "Assumed Usage Volume" section). The trailing nudge is
-tier/flag-aware: Free is told to upgrade, Pro without `--with-usage` is
-told to pass it on this run, and Pro that already passed it is told no
+tier/flag-aware: Free is told to upgrade, Roots without `--with-usage` is
+told to pass it on this run, and Roots that already passed it is told no
 real usage data landed for that specific resource this run — never a
 nudge to add a flag that's already on.
 
-On **Pro**, `--with-usage` (below) goes one step further for Lambda,
+On **Roots**, `--with-usage` (below) goes one step further for Lambda,
 DataSync, API Gateway, Kinesis Video Streams, Aurora DSQL, Direct-PUT
 Kinesis Firehose, SQS, CloudFront, SNS, GuardDuty, and on-demand DynamoDB
 tables specifically: it replaces even a
@@ -1244,7 +1266,7 @@ resource's EC2 instance type or RDS instance class (refreshed by the same
 account or credentials needed to see it, since the rate ships in the
 public, published catalog).
 
-**Savings Plans** are no longer just a nudge under `--with-usage` (Pro): the
+**Savings Plans** are no longer just a nudge under `--with-usage` (Roots): the
 tool reads your account's active plans (`savingsplans:DescribeSavingsPlans`)
 and their real discounted per-usage-type rates
 (`savingsplans:DescribeSavingsPlanRates` — AWS's own numbers, not inferred),
@@ -1255,8 +1277,9 @@ prints a **commitment coverage**
 section: list price, your effective rate, and what the commitment saves, as
 separate figures. See [Usage-aware FinOps](#usage-aware-finops---with-usage).
 
-This is a **CloudCostTree Pro** feature: Free always sees the original,
-unquantified nudge, even when the catalog does have a matching rate.
+The Reserved Instance figure is on every plan. The commitment coverage
+section reads your own account, so it needs `--with-usage`, part of
+CloudCostTree Roots.
 
 ## Usage-aware FinOps (`--with-usage`)
 
@@ -1264,7 +1287,7 @@ unquantified nudge, even when the catalog does have a matching rate.
 cloudcosttree analyze ./my-infra.tf --with-usage
 ```
 
-A **CloudCostTree Pro**, opt-in flag that calls your own read-only AWS
+A **CloudCostTree Roots**, opt-in flag that calls your own read-only AWS
 credentials (the default credential chain: env vars, a shared profile, SSO,
 or an EC2/ECS/Lambda instance role, independent of any `profile` argument
 on the input `.tf` file's own `provider "aws"` block, which only Terraform
@@ -1289,7 +1312,7 @@ actually deployed as (`aws cloudformation create-stack --stack-name <name>
 `cloudformation:DescribeStackResources` call to resolve every resource's
 real physical ID from its logical ID (matched the same way this tool's own
 CloudFormation parser already keys resources by logical ID, see
-`pkg/parser/cloudformation.go`), then every enrichment below runs exactly as
+`cli/pkg/parser/cloudformation.go`), then every enrichment below runs exactly as
 it would for a Terraform/Pulumi resource with a real ID. Without
 `--stack-name`, CloudFormation input is skipped for `--with-usage` exactly
 as before (a printed note, never a failure).
@@ -1625,7 +1648,7 @@ never a fabricated ±X% band. Per-resource spreads are in `--export json`
 cloudcosttree analyze ./my-infra.tf --flow-logs
 ```
 
-`--flow-logs` (**Pro**, implies `--with-usage`) prices the data-transfer
+`--flow-logs` (**Roots**, implies `--with-usage`) prices the data-transfer
 dimensions CloudWatch metrics can't isolate, from your infrastructure's
 **existing** VPC Flow Logs (CloudWatch Logs destination) read via CloudWatch
 Logs Insights:
@@ -1648,6 +1671,10 @@ Logs Insights:
   disclosed, not guessed. Inter-region traffic over VPC peering / Transit
   Gateway / PrivateLink uses private addresses and is not visible to Flow
   Logs — disclosed too.
+
+Traffic is measured over the last 14 days, or since the Flow Log was
+enabled when that is more recent (the monthly figure is then labeled an
+early estimate until 14 days of data exist).
 
 Public destinations are classified using AWS's public `ip-ranges.json`,
 fetched once and cached ~7 days under `~/.cloudcosttree/`.
@@ -1680,7 +1707,7 @@ a measured eliminable amount.
 cloudcosttree analyze ./my-infra.tf --reconcile
 ```
 
-`--reconcile` (**Pro**) is the backward-looking companion to `--with-usage`.
+`--reconcile` (**Roots**) is the backward-looking companion to `--with-usage`.
 Where `--with-usage` asks *"what would the observed usage cost at list
 price"*, `--reconcile` asks *"what did AWS actually charge"* — and lays that
 next to the IaC estimate:
@@ -1774,7 +1801,7 @@ of reach. The tool frames these rather than guessing at them:
   not a fact. Shared cost is shown as its own line, never split silently.
 - **Cross-AZ / inter-AZ, direct-to-internet and inter-region data transfer**:
   no CloudWatch metric separates the billable portion from free traffic.
-  `--flow-logs` (Pro) prices all three from your existing VPC Flow Logs;
+  `--flow-logs` (Roots) prices all three from your existing VPC Flow Logs;
   without them they're left unpriced, and said so. Inter-region transfer over
   VPC peering / Transit Gateway / PrivateLink uses private addresses and stays
   unpriced even with `--flow-logs`.
@@ -1866,7 +1893,7 @@ format: this tool's own YAML/JSON schema (splicing the matching resource
 out, including one nested under another's `children:`) and Terraform/
 Terragrunt HCL (deleting the whole `resource` block, resolved and
 disambiguated across the source tree the exact same way a flag change is,
-see [above](#writing-simulated-changes-to-disk---write-changes-pro)), except
+see [above](#writing-simulated-changes-to-disk---write-changes)), except
 a `count`/`for_each` resource, since one block backs every instance there
 and deleting it would remove all of them, not just the one a `remove:` entry
 names; that case is refused with a clear reason instead of guessed at.
@@ -1874,7 +1901,7 @@ names; that case is refused with a clear reason instead of guessed at.
 in `WHATIF_CHANGES.md`, the same way an unmapped flag or a non-literal
 expression already is.
 
-### Writing simulated changes to disk (`--write-changes`, Pro)
+### Writing simulated changes to disk (`--write-changes`)
 
 ```
 cloudcosttree analyze ./my-infra.tf --target aws_instance.web --instance-type m5.large --write-changes ./out
@@ -1937,10 +1964,7 @@ within a supported format, not every change can be:
   still required to already be a plain literal too, or this declines the
   whole fallback rather than guess.
 
-This is a **CloudCostTree Pro** feature: see [Free vs Pro](#free-vs-pro).
-On Free, `--write-changes` is accepted but writes nothing: the report
-renders exactly as it would without the flag, plus an explicit upgrade
-note.
+Available on every plan, including a build from source.
 
 ## Optimize
 
@@ -1968,7 +1992,7 @@ already confirmed is unused:
   provisioned IOPS (io1/io2) → gp3, previous-generation instance type →
   current generation, RDS backup retention capped at 30 days,
   non-production resources rescheduled to business hours, and, under
-  `--with-usage` (Pro), confirmed orphaned EBS volumes/snapshots, confirmed
+  `--with-usage` (Roots), confirmed orphaned EBS volumes/snapshots, confirmed
   empty-target-group load balancers, and confirmed unassociated Elastic IPs
   (deleted, at their full cost).
 - **Offered, never auto-applied** (shown, but excluded from what
@@ -1997,19 +2021,19 @@ the same way an empty or no-match `--scenario` already does, never a
 silent no-op. Mutually exclusive with `-t`/`--target`, an individual what-if
 flag, and `--scenario`: put every other combination the what-if
 [flags](#what-if-simulator)/[`--with-usage`](#usage-aware-finops---with-usage)/
-[`--write-changes`](#writing-simulated-changes-to-disk---write-changes-pro)
+[`--write-changes`](#writing-simulated-changes-to-disk---write-changes)
 sections already document on top of it exactly as you would for a manual
 scenario run.
 
 **Free**, like every what-if simulation: `--optimize` only ever draws from
 the recommendations the report already discloses for your plan, so it can
 never apply more than a Free account can already see. `--write-changes` on
-top stays **Pro**-gated exactly as it already is; a confirmed-orphan
+top works exactly as it does for a manual scenario; a confirmed-orphan
 deletion previews, simulates, and now materializes to disk correctly under
 `--optimize` for every supported input format, the same
 `count`/`for_each` exception a hand-written `remove: true` scenario entry
 has applies here too (see
-[above](#writing-simulated-changes-to-disk---write-changes-pro)).
+[above](#writing-simulated-changes-to-disk---write-changes)).
 
 The VS Code extension's what-if panel exposes the same thing as an
 "⚡ Optimize" button; see [VS Code extension](#vs-code-extension) below.
@@ -2096,7 +2120,7 @@ only meaningful inside an aggregate condition (evaluating it in a
 returning 0).
 
 Policy evaluation (cost guardrails, tag/FinOps rules) is a **CloudCostTree
-Pro** feature: see [Free vs Pro](#free-vs-pro). On Free, `policy check`
+Roots** feature: see [Open source vs Roots](#open-source-vs-roots). On Free, `policy check`
 requires an upgrade, and policy checks embedded in tree/analyze/diff/ci
 silently evaluate zero policies (the cost report stays informational;
 nothing can fail a build).
@@ -2106,7 +2130,7 @@ cap above, without writing a `policies.yaml` at all: `tree`/`analyze`/`diff`
 and `ci report`/`check`/`diff`/`comment` all accept it, folding a synthetic
 `total_monthly_cost <= <n>` (`action: error`) policy into the same
 evaluation as `--policies`, so it fails the run the same way any other
-blocking policy does. Same **Pro** gate as every other policy check above:
+blocking policy does. Same **Roots** gate as every other policy check above:
 unlike a `policies.yaml` violation, which just silently evaluates to
 nothing on Free, passing `--max-monthly-cost` on Free prints an explicit
 note that it wasn't enforced, so the flag never *looks* like it worked when
@@ -2137,8 +2161,8 @@ than one appearing in a report, so blocking is opt-in, never the default:
 cloudcosttree guard --block -- terraform apply
 ```
 
-Same **CloudCostTree Pro** gate as `policy check`: `guard`'s only value is
-policy enforcement, which is Pro-only on every other command too. The
+Same **CloudCostTree Roots** gate as `policy check`: `guard`'s only value is
+policy enforcement, which is Roots-only on every other command too. The
 wrapped command after `--` must be exactly `terraform apply`; this isn't a
 generic subprocess wrapper.
 
@@ -2198,9 +2222,9 @@ cloudcosttree history import <path>
 Snapshots a cost tree locally (no account, no upload) so you can compare
 cost (and [Cost Score](#cost-score)) over time the same way `diff`
 compares two files. 180-day retention, auto-pruned, disk hygiene, not a
-plan limit; identical on Free and Pro. Saving with `--usage <path>` (see
+plan limit; identical on Free and Roots. Saving with `--usage <path>` (see
 [Real usage volume](#real-usage-volume---usage-file) above) or `--with-usage`
-(live CloudWatch data, Pro — see [Usage-aware
+(live CloudWatch data, Roots — see [Usage-aware
 FinOps](#usage-aware-finops---with-usage) above) also records each
 usage-billed resource's real consumption in the snapshot, which `compare`
 can later attribute a delta to directly — see [Cost delta
@@ -2247,7 +2271,7 @@ Changed (1):
   snapshots enough to explain the delta on its own, with no config or
   catalog change in play. Requires both snapshots to have been saved with
   `history save --usage <path>` (see [Real usage
-  volume](#real-usage-volume---usage-file) above) or `--with-usage` (Pro) —
+  volume](#real-usage-volume---usage-file) above) or `--with-usage` (Roots) —
   without one of those, these resources have no usage fingerprint recorded
   and a real consumption
   change falls back to unlabeled, same as before this bucket existed. When
@@ -2421,7 +2445,7 @@ jobs:
 | `fail-on-blocking` | `"true"` | Fail the step on a blocking (`error`/`deny`) policy violation (exit code 2). Non-blocking `warn` violations (exit code 1) never fail the step. |
 | `release-version` | `latest` | Which `cloudcosttree` release tag to download the binary + price catalog from. |
 | `terraform-version` | `1.9.8` | Terraform version to install when `infra-path` needs a live `terraform plan` and the runner has no `terraform` on `PATH`. Ignored if Terraform is already installed (e.g. via `hashicorp/setup-terraform`). |
-| `license-key` | `""` | CloudCostTree Pro license key (pass a GitHub secret, never a literal value). Confirmed live on every run, no local state, no per-machine activation seat consumed. Omit to run as Free. |
+| `license-key` | `""` | CloudCostTree Roots license key (pass a GitHub secret, never a literal value). Confirmed live on every run, no local state, no per-machine activation seat consumed. Omit to run as Free. |
 | `github-token` | `${{ github.token }}` | Token used to download the release asset and post the PR comment. |
 
 **Outputs:**
@@ -2437,21 +2461,20 @@ example and for branching a downstream step on the outputs.
 The dedicated `ci` command group (`report` never fails the build;
 `check`/`diff` fail on a blocking policy violation; `comment` posts the
 same report straight to the PR/MR on GitHub, GitLab, Azure Repos, or
-Bitbucket — see [CI.md](CI.md)'s `ci comment` section) shares Free's
-1,000-runs/month quota across a repo's pipelines (tracked per-repo
-server-side on GitHub Actions, since a fresh runner every job has nothing
-local to count against); Pro is unlimited, confirmed live on every run via
-a `license-key` input, no per-machine activation seat is spent doing this,
-unlike the normal desktop `license activate` flow.
+Bitbucket — see [CI.md](CI.md)'s `ci comment` section) is unlimited on
+every plan, with no run quota. With CloudCostTree Roots, a `license-key`
+input turns on policy enforcement and the AWS-reading features in CI; the
+key is confirmed live on every run and no per-machine activation seat is
+spent doing this, unlike the normal desktop `license activate` flow.
 
 ## IAM policy generator
 
 ```
 cloudcosttree iam ./infra/                          # Terraform directory (static scan, no init/plan/credentials)
 cloudcosttree iam ./infra/ --plan plan.json          # + a real terraform show -json plan for precise per-resource actions
-cloudcosttree iam ./infra/ --state terraform.tfstate # + an already-deployed state for the exact ARNs (Pro)
+cloudcosttree iam ./infra/ --state terraform.tfstate # + an already-deployed state for the exact ARNs (Roots)
 cloudcosttree iam ./infra/ --output json -o policy.json
-cloudcosttree iam ./infra/ --account-id 111122223333 --region us-east-1  # fill the account/region ARN segments (Pro)
+cloudcosttree iam ./infra/ --account-id 111122223333 --region us-east-1  # fill the account/region ARN segments (Roots)
 cloudcosttree iam cfn-template.json                  # CloudFormation
 cloudcosttree iam pulumi-export.json                 # `pulumi stack export > pulumi-export.json`
 ```
@@ -2472,10 +2495,10 @@ CloudFormation and Pulumi input are always scanned statically (a template
 alone, or a stack export, carries no plan-level action detail the way a
 Terraform plan does).
 
-**`Resource` scoping (Pro):** the `Action` list is real and correctly
+**`Resource` scoping (Roots):** the `Action` list is real and correctly
 scoped to the specific IAM API calls each resource type needs, on both
 tiers. On Free, `Resource` stays `"*"` (an `s3:DeleteBucket` grant works
-against any bucket in the account, not just this one). On Pro, `Resource`
+against any bucket in the account, not just this one). On Roots, `Resource`
 narrows to the real ARN each declared instance resolves to — every ARN
 format is transcribed from the AWS Service Authorization Reference, never
 guessed; a format that can't be confirmed there just stays `"*"` with a
@@ -2537,11 +2560,11 @@ disclosure. The technique list is curated from public, citable catalogs —
 [Rhino Security Labs' IAM privilege-escalation research](https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation-part-1/)
 and [NCC Group's PMapper](https://github.com/nccgroup/PMapper) — and every
 action in it is cross-checked against this tool's own mapping table. This
-is a safety disclosure, not a Pro feature: it runs identically on both
+is a safety disclosure, not a Roots feature: it runs identically on both
 tiers. It's expected output for a deployer that manages IAM or hands roles
 to compute — the point is that you attach such a policy knowing it, having
 restricted who can assume the deployer identity (`Resource` narrowing
-above helps here on Pro, but doesn't replace it — a privesc technique
+above helps here on Roots, but doesn't replace it — a privesc technique
 lives in the `Action` combination, not the `Resource` scope).
 
 ## AI assistants (MCP server)
@@ -2585,8 +2608,13 @@ does):
 | `what_if` | Before/after cost of a hypothetical change (instance type, count, storage, region, removing a resource) without editing files; same flags and validation as `analyze --scenario` |
 | `iam_policy` | The least-privilege deploy policy plus its privilege-escalation review (same as `iam`) |
 
+To run it in a container instead, build the image from this repository
+(`docker build -t cloudcosttree-mcp .`, then `docker run -i --rm -v
+"$PWD:/workspace" cloudcosttree-mcp`); it carries Terraform and the price
+catalog, and prices whatever you mount at `/workspace`.
+
 The MCP server is free. Each tool follows your plan the same way the CLI
-does: Pro adds the Reserved Instance $ figure and ARN-scoped IAM policies.
+does: Roots adds ARN-scoped IAM policies.
 The live-AWS features (`--with-usage`, `--reconcile`, `--flow-logs`), policy
 enforcement and `--write-changes` are not exposed over MCP. Pass
 `-prices <path>` to use a specific price catalog.
@@ -2621,7 +2649,7 @@ list itself comes from a small internal `cloudcosttree list-instance-types`
 CLI command that reads the real, currently-priced set straight out of your
 resolved price catalog, never a hardcoded subset.
 
-"Generate File (Pro)" materializes whichever what-if (single or scenario)
+"Generate File" materializes whichever what-if (single or scenario)
 is currently showing as real file(s) via `--write-changes`: a new,
 uniquely-named folder next to the original input, never the original
 itself; see [What-if simulator](#what-if-simulator) for exactly which
@@ -2634,12 +2662,12 @@ recommendation, pre-checked for the ones safe to apply mechanically and
 left unchecked (with a "⚠ REVIEW FIRST" badge) for the ones that still ask
 for your confirmation first (Graviton, Multi-AZ, an inference-based CPU
 resize). "Apply Selected" builds a scenario from exactly what's checked and
-runs it through the same "Run Scenario" pipeline above: "Generate File
-(Pro)" then works on the result exactly as it would for a manually-staged
+runs it through the same "Run Scenario" pipeline above: "Generate File" then
+works on the result exactly as it would for a manually-staged
 scenario.
 
 The `cloudcosttree.withUsage` setting is the extension's opt-in bridge to
-[`--with-usage`](#usage-aware-finops---with-usage) (Pro): turning it on
+[`--with-usage`](#usage-aware-finops---with-usage) (Roots): turning it on
 shows a one-time confirmation dialog (this is the one feature that calls
 your own AWS account), then enriches Analyze/Compare the same way the CLI
 flag does; see the extension's own README for the consent/credential
@@ -2660,95 +2688,101 @@ all (it's a fully standalone command); a click writes
 `<name>_cct-iam-policy.json` next to the input and opens it, no save
 dialog. Free on both tiers.
 
-## Free vs Pro
+## Open source vs Roots
 
-Free is a generous, unlimited cost-visibility tool for local use: Pro adds
-CI/CD scale, the ability to actually enforce governance, real-dollar
-Reserved Instance/Spot pricing, and usage-aware right-sizing.
+Everything that works from your own files is open source and free, with no
+usage limits, in a build from source and in the official binaries alike.
+**CloudCostTree Roots** is the plan for teams: it connects the estimate to
+your real AWS account, enforces your cost guardrails and policies (it can
+fail a build), and scopes IAM policies to the exact ARNs a deployment
+declares. See [cloudcosttree.com](https://cloudcosttree.com/#pricing) for
+the price and the free trial.
 
-| | Free | Pro ($14.99/mo) |
+| | Open source (free) | CloudCostTree Roots (teams) |
 |---|---|---|
-| Analyses (tree/analyze/diff) | Unlimited | Unlimited |
-| What-if simulations | Unlimited | Unlimited |
+| Analyses (tree/analyze/diff), what-if simulations, `--optimize` | Unlimited | Unlimited |
 | Exports (md/csv/json/html/pr-comment/slack) | Unlimited | Unlimited |
 | History (`history save`/`list`/`trend`/`compare`) | Unlimited, 180-day retention | Unlimited, 180-day retention |
 | Cost Score (health grade rolling up FinOps + policy findings) | Included | Included |
-| FinOps recommendations shown (with real $/mo savings, Graviton included) | Top 15 by impact | Top 15 by impact |
+| FinOps recommendations (real $/mo savings, Graviton and Reserved Instance included) | Top 15 by impact | Top 15 by impact |
 | Real usage volume for request/GB/event-billed resources (`--usage` file: Lambda, SQS, SNS, ...) | Included | Included |
-| Real Reserved Instance $ savings | Unquantified nudge only | Real 1yr-no-upfront $/mo figure |
-| Usage-aware FinOps (`--with-usage`: CloudWatch right-sizing + live Spot pricing + real Lambda cost correction) | Not included | Included |
-| Measured data transfer (`--with-usage`: NAT / Transit Gateway processing + NAT internet egress from CloudWatch bytes) | Not included | Included |
-| Commitment coverage (`--with-usage`: Savings Plan / Reserved Instance list-vs-effective, read from your account) | Not included | Included |
-| Confidence range on the total (`--with-usage`: ±1σ measured usage variance) | Not included | Included |
-| Reconcile against your real bill (`--reconcile`: Cost Explorer estimate-vs-actual delta) | Not included | Included |
-| CI/CD runs (`ci report`/`check`/`diff`/`comment`) | 1,000/month | Unlimited |
-| Cost guardrails & tag/FinOps policies (`policy check`, and policy enforcement inside tree/analyze/diff/ci) | Not included: cost data stays informational | Unlimited, can fail a build on violation |
-| Write simulated what-if changes to a new file/directory (`--write-changes`) | Not included | Included |
-| Input format: Atmos (Cloud Posse) stacks | Not included | Included |
-| IAM policy generator (`iam`, 1706 resource types) | Full policy, `Resource: "*"` | Full policy, `Resource` scoped to the real per-instance ARNs (88.8% of mapped types; `--state`/`--account-id`/`--region` for full precision) |
-| Cloud provider support | AWS | AWS |
+| Write simulated what-if changes to a new file/directory (`--write-changes`) | Included | Included |
+| Input formats (Terraform, Terragrunt, Atmos, CloudFormation/CDK, Pulumi, Kubernetes, YAML/JSON) | All | All |
+| CI/CD (`ci report`/`check`/`diff`/`comment`, GitHub Action) | Unlimited | Unlimited |
 | MCP server for AI assistants (`mcp`: estimate, compare, what-if, IAM policy) | Included | Included |
 | VS Code extension | Included | Included |
+| IAM policy generator (`iam`, 1706 resource types) | Full policy, `Resource: "*"` | `Resource` scoped to the real per-instance ARNs (88.8% of mapped types; `--state`/`--account-id`/`--region` for full precision) |
+| Usage-aware FinOps (`--with-usage`: CloudWatch right-sizing, live Spot pricing, real Lambda cost correction) | Not included | Included |
+| Measured data transfer (`--with-usage`, `--flow-logs`) | Not included | Included |
+| Commitment coverage (`--with-usage`: Savings Plan / Reserved Instance list-vs-effective, read from your account) | Not included | Included |
+| Confidence range on the total (`--with-usage`: ±1σ measured usage variance) | Not included | Included |
+| Reconcile against your real bill (`--reconcile`: Cost Explorer estimate-vs-actual) | Not included | Included |
+| Multiple AWS accounts (`--accounts`) | Not included | Included |
+| Cost guardrails & tag/FinOps policies (`policy check`, `--max-monthly-cost`, `guard`, enforcement inside tree/analyze/diff/ci) | Not included: cost data stays informational | Included, can fail a build on violation |
+| Cloud provider support | AWS | AWS |
 
-History's 180-day retention (auto-pruned locally, see `pkg/history`) is disk
-hygiene, not a plan limit: it's the same on both tiers. Custom/negotiated
-[price books](#custom-price-books) (`--price-overrides`) are available on
-both tiers too: a flat %-discount MVP, not a full purchase-type-aware
-model. [`--optimize`](#optimize) is a what-if simulation like any other, so
-it's Free too: it just never applies more than the top-15 FinOps list the
-report already shows; writing its result to disk
-still needs `--write-changes` (Pro), same as a manual scenario.
+History's 180-day retention (auto-pruned locally, see `cli/pkg/history`) is
+disk hygiene, not a plan limit. Custom/negotiated [price
+books](#custom-price-books) (`--price-overrides`) are available on every
+plan too: a flat %-discount MVP, not a full purchase-type-aware model.
 
 ```
-cloudcosttree license status     # see your current plan and usage
-cloudcosttree license buy        # upgrade
+cloudcosttree license status     # see your current plan
+cloudcosttree license buy        # start CloudCostTree Roots
 cloudcosttree license activate <key>
 ```
 
-Licensing is a signed, local usage record (HMAC, a tamper *deterrent*, not
-a defense against a determined binary patch) plus a small Cloudflare Worker
-(`paddle-license-worker/`) that fronts Paddle for activation/validation:
-Paddle has no public, unauthenticated License API of its own, so the Worker
-holds the Paddle secret key and exposes the same activate/validate/
-deactivate JSON envelope. See `pkg/license`.
+A Roots license belongs to an organization: one key, active on up to 10
+machines at a time, plus unlimited CI runs (which never use a machine
+slot). The license check is part of the official binaries, not of this
+repository.
 
 ## Architecture
 
 ```
-cmd/cloudcosttree/   CLI entrypoint, flag parsing, Free/Pro gating (license_gate.go)
-pkg/parser/          Terraform (plan + state), Terragrunt, Atmos, CloudFormation, Pulumi, rendered K8s manifests → model.Infrastructure
-pkg/model/           The shared Resource/Infrastructure schema every parser/renderer speaks
-pkg/cost/            PriceCatalog + Calculator: prices.json → a resource's/tree's $/mo
-pkg/pricing/         update-prices/generate-prices: AWS Price List Bulk API → prices.json
-pkg/usagefile/       --usage file: local, declarative volume overrides (every plan)
-pkg/usage/           --with-usage: live CloudWatch/EC2 Spot/EBS/EIP/ELBv2/Savings Plan calls (Pro)
-pkg/actuals/         --reconcile: Cost Explorer reads, disk cache, estimate-vs-actual matching (Pro)
-pkg/finops/          Savings-recommendation rules (declared-config rules + usage-aware rules),
-                    each optionally carrying a machine-actionable Fix --optimize consumes
-pkg/policy/          Governance/cost policy DSL: parsing, condition evaluation, templates
-pkg/score/           Cost Score: FinOps + policy findings → a 0-100/A-F health grade (every plan)
-pkg/resourcespec/    Per-resource-type registry: which what-if flags apply to which
-                    resource type, and their Terraform HCL attribute path
-pkg/tree/            Rendering: tree/comparison/what-if views, every export format
-pkg/writeback/       --write-changes (Pro): patches a copy of the source with a
-                    what-if simulation's result, never the original
-pkg/history/         Local cost-snapshot storage + comparison (including Cost Score trend)
-pkg/ci/              CI/CD-shaped report/check/diff output
-pkg/license/         Free/Pro state, quotas, license Worker client
-paddle-license-worker/ Cloudflare Worker fronting Paddle for activation/validation (see above)
+cli/                 The open-source core: one Go module, github.com/rulssss/cloudcosttree/cli
+  cmd/cloudcosttree/   Entrypoint of a build from source (calls app.Main)
+  app/               CLI: flag parsing, commands, help, the MCP server
+  pkg/edition/       The seam between the core and the Roots features (a no-op in a build from source)
+  pkg/parser/        Terraform (plan + state), Terragrunt, Atmos, CloudFormation, Pulumi, rendered K8s manifests → model.Infrastructure
+  pkg/model/         The shared Resource/Infrastructure schema every parser/renderer speaks
+  pkg/cost/          PriceCatalog + Calculator: prices.json → a resource's/tree's $/mo
+  pkg/pricing/       update-prices/generate-prices: AWS Price List Bulk API → prices.json
+  pkg/usagefile/     --usage file: local, declarative volume overrides
+  pkg/finops/        Savings-recommendation rules, each optionally carrying a
+                     machine-actionable Fix --optimize consumes
+  pkg/policy/        Policy and violation types (the result shapes reports render)
+  pkg/reconcile/     Estimate-vs-actual result types (the result shapes reports render)
+  pkg/score/         Cost Score: FinOps + policy findings → a 0-100/A-F health grade
+  pkg/resourcespec/  Per-resource-type registry: which what-if flags apply to which
+                     resource type, and their Terraform HCL attribute path
+  pkg/tree/          Rendering: tree/comparison/what-if views, every export format
+  pkg/writeback/     --write-changes: patches a copy of the source with a
+                     what-if simulation's result, never the original
+  pkg/history/       Local cost-snapshot storage + comparison (including Cost Score trend)
+  pkg/ci/            CI/CD-shaped report/check/diff output
+  pkg/iam/           IAM policy generator: scanners, action mappings, privesc review
 vscode-extension/    Thin UI layer over the CLI (no duplicated pricing/parsing logic)
+examples/            Sample inputs by format, with the expected total of each (examples/README.md)
+data/prices.json     The published price catalog
 ```
 
-`data/prices.json` is the one artifact that ties `pkg/pricing` (writer) and
-`pkg/cost` (reader) together: a per-region snapshot of on-demand + (Pro)
+The Roots features (reading your AWS account, the policy engine, ARN
+scoping, licensing) plug into `cli/pkg/edition` and ship in the official
+binaries; they are not part of this repository. `scripts/check-core-purity.sh`
+checks that `cli/` builds and passes its tests on its own and imports no
+AWS SDK service client.
+
+`data/prices.json` is the one artifact that ties `cli/pkg/pricing` (writer) and
+`cli/pkg/cost` (reader) together: a per-region snapshot of on-demand +
 Reserved Instance rates, refreshed periodically by this project's own
 automation and fetched by end users as a plain public file: the only
 CloudCostTree capability that needs an AWS account of its own is
 `--with-usage`, and that account is always the end user's, never this
 project's.
 
-That automation itself (`generate-prices`, run by
-`.github/workflows/update-prices.yml`, not exposed to end users) fetches
+That automation itself (`generate-prices`, run on a schedule by this
+project's own release automation) fetches
 the entire catalog (EC2 included) from AWS's public, unauthenticated
 **Price List Bulk API**: static per-region JSON files with no per-account
 rate limit, in place of AWS's rate-limited `pricing:GetProducts` Query API
@@ -2757,7 +2791,7 @@ AWS account/credentials of its own at all. EC2's bulk file (47-480MB per
 region, it also covers EBS, NAT Gateway, and Dedicated Hosts, since those
 bill under the same `AmazonEC2` service code AWS-side) is large enough that
 fetching every region's copy at once would spike memory well past what a
-CI runner should need, so `pkg/pricing/bulk.go`'s `ec2BulkGate` serializes
+CI runner should need, so `cli/pkg/pricing/bulk.go`'s `ec2BulkGate` serializes
 just that one service's downloads across regions; every other service
 still fetches fully concurrently.
 
@@ -2766,8 +2800,8 @@ than only the specific types this project happened to query for, instance
 coverage widened across the board at no extra fetch cost, replacing
 hand-curated lists with real discovery
 (`effectiveRDSInstanceClasses`/`effectiveEC2InstanceTypes` in
-`pkg/pricing/service_rds.go`/`service_ec2.go`, `emrEligibleInstanceTypes`
-in `pkg/pricing/regions.go`):
+`cli/pkg/pricing/service_rds.go`/`service_ec2.go`, `emrEligibleInstanceTypes`
+in `cli/pkg/pricing/regions.go`):
 
 | | Before | Now (us-east-1) |
 |---|---|---|
@@ -2775,6 +2809,15 @@ in `pkg/pricing/regions.go`):
 | EC2 instance types | ~53 curated | 1,300+ discovered |
 | EMR instance types | 10 curated | 42 (every current-gen, non-burstable, ≥.xlarge EC2 type, EMR's own real minimum) |
 
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md)
+(contributions are signed off under the Developer Certificate of Origin).
+Security issues: see [SECURITY.md](SECURITY.md).
+
 ## License
 
-Proprietary, not open source. See [LICENSE](LICENSE).
+Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Copyright The CloudCostTree Authors. The official binaries also contain the
+CloudCostTree Roots features, which are not open source; using them is
+covered by the [Terms of Service](https://cloudcosttree.com/terms.html).

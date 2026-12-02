@@ -1,0 +1,26 @@
+# Fixture for the vscode-extension-tester E2E suite (test-e2e/*.test.ts) —
+# needs an ec2 resource named "web-server" (t3.medium, selectable to
+# m5.large in the what-if <select>) and an rds resource named "primary-db"
+# (for the scenario spec's second staged target). Kept minimal on purpose:
+# these tests only click through the UI, they don't assert on FinOps rule
+# coverage the way pkg/finops's own tests do.
+name: vscode-e2e-webapp
+provider: aws
+region: us-east-1
+
+resources:
+  - type: ec2
+    name: web-server
+    instance_type: t3.medium
+    children:
+      - type: ebs
+        name: root-volume
+        volume_type: gp3
+        size_gb: 50
+
+  - type: rds
+    name: primary-db
+    instance_type: db.t3.large
+    size_gb: 100
+    volume_type: gp3
+    multi_az: false
