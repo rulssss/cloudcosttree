@@ -121,7 +121,7 @@ var freeResourceTypes = map[string]bool{
 var billedByUsageNotPriced = map[string]string{
 	"cognito_user_pool":                   "monthly active users",
 	"cognito_userpool":                    "monthly active users",
-	"cloudfront_function":                 "function invocations: the first 2,000,000 a month are free, then $0.10 per million",
+	"cloudfront_function":                 "function invocations",
 	"amplify_app":                         "build minutes, stored GB and GB served",
 	"servicediscovery_service":            "registered instances: $0.10 per instance per month",
 	"service_discovery_service":           "registered instances: $0.10 per instance per month",

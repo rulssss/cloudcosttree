@@ -1403,7 +1403,7 @@ func formatMonthlyRangeUSD(low, high float64) string {
 // own, with no hedging). Once
 // account-level Savings Plan / RI coverage is shown alongside list price,
 // this text is superseded by a version that names the effective rate.
-const pricingBasisDisclosure = "List price · AWS on-demand · before Savings Plans / Reserved Instances / credits / tax."
+const pricingBasisDisclosure = "List price · AWS on-demand · before Savings Plans / Reserved Instances / free tier / credits / tax."
 
 // printPricingBasisDisclosure writes pricingBasisDisclosure word-wrapped to
 // the tree width, so it lines up with the rest of the Current Total block

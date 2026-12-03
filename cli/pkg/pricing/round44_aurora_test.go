@@ -26,21 +26,29 @@ func TestAuroraInstancePricesBinsStandardAndIOOptimized(t *testing.T) {
 		inst("db.r6g.large", "Aurora MySQL", "InstanceUsageIOOptimized:db.r6g.large", "0.338"),
 		inst("db.r6g.large", "Aurora PostgreSQL", "InstanceUsage:db.r6g.large", "0.26"), // dup class, other engine
 		inst("db.t4g.medium", "Aurora PostgreSQL", "USE1-InstanceUsage:db.t4g.medium", "0.073"),
+		// af-south-1 2026-12-02: the engines differ for db.t3.large.
+		inst("db.t3.large", "Aurora PostgreSQL", "InstanceUsage:db.t3.large", "0.21"),
+		inst("db.t3.large", "Aurora MySQL", "InstanceUsage:db.t3.large", "0.208"),
 		inst("db.t4g.medium", "Aurora PostgreSQL", "USE1-InstanceUsageIOOptimized:db.t4g.medium", "0.095"),
 		// A non-Aurora RDS row must not leak in.
 		inst("db.m5.large", "MySQL", "InstanceUsage:db.m5.large", "0.171"),
 	)
 	bc := newTestBulkClient("AmazonRDS", "us-east-1", f)
 
-	std, iopt, err := auroraInstancePrices(context.Background(), bc, "us-east-1")
+	std, iopt, pgStd, pgIopt, err := auroraInstancePrices(context.Background(), bc, "us-east-1")
 	if err != nil {
 		t.Fatalf("auroraInstancePrices: %v", err)
 	}
-	if std["db.r6g.large"] != 0.26 || std["db.t4g.medium"] != 0.073 {
-		t.Errorf("standard map = %v, want r6g.large=0.26 t4g.medium=0.073", std)
+	// Each engine keeps its own rates (Aurora MySQL in std/iopt, Aurora
+	// PostgreSQL in pgStd/pgIopt); db.t3.large is priced differently.
+	if std["db.r6g.large"] != 0.26 || std["db.t3.large"] != 0.208 || pgStd["db.t4g.medium"] != 0.073 || pgStd["db.r6g.large"] != 0.26 || pgStd["db.t3.large"] != 0.21 {
+		t.Errorf("standard maps = mysql %v / postgresql %v", std, pgStd)
 	}
-	if iopt["db.r6g.large"] != 0.338 || iopt["db.t4g.medium"] != 0.095 {
-		t.Errorf("io-optimized map = %v, want r6g.large=0.338 t4g.medium=0.095", iopt)
+	if _, ok := std["db.t4g.medium"]; ok {
+		t.Errorf("a PostgreSQL-only row leaked into the Aurora MySQL map")
+	}
+	if iopt["db.r6g.large"] != 0.338 || pgIopt["db.t4g.medium"] != 0.095 {
+		t.Errorf("io-optimized maps = mysql %v / postgresql %v", iopt, pgIopt)
 	}
 	if _, leaked := std["db.m5.large"]; leaked {
 		t.Errorf("non-Aurora db.m5.large leaked into the Aurora map")

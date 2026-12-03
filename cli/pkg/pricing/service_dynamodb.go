@@ -3,21 +3,29 @@ package pricing
 import (
 	"context"
 	"fmt"
+	"math"
+	"sort"
+	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 )
 
-// dynamoUnitPriceMonthly fetches the provisioned-capacity per-unit monthly
-// price for group ("DDB-ReadUnits" or "DDB-WriteUnits"): AWS bills the first
-// 25 units/month free and a flat hourly rate beyond that, so
-// maxBeginRangeDimension picks the real (non-free-tier) rate.
-func dynamoUnitPriceMonthly(ctx context.Context, bc *bulkClient, region, group string) (float64, error) {
+// dynamoCapacityPriceMonthly fetches the provisioned-capacity per-unit
+// monthly price for group ("DDB-ReadUnits", "DDB-WriteUnitsIA", ...) and
+// its capacity usagetype: AWS bills Standard's first 25 units/month free
+// and a flat hourly rate beyond that, so maxBeginRangeDimension picks the
+// real (non-free-tier) rate. The usagetype matters because a group also
+// holds the on-demand request row ("DDB-ReadUnitsIA" has both
+// IA-ReadCapacityUnit-Hrs and IA-ReadRequestUnits, both starting at 0);
+// without it the per-request price was taken as the capacity price
+// (2026-12-02).
+func dynamoCapacityPriceMonthly(ctx context.Context, bc *bulkClient, region, group, usageTypeSuffix string) (float64, error) {
 	f, err := bc.region(ctx, "AmazonDynamoDB", region)
 	if err != nil {
 		return 0, err
 	}
 	products := f.products(func(a map[string]string) bool {
-		return a["regionCode"] == region && a["group"] == group
+		return a["regionCode"] == region && a["group"] == group && hasUsageTypeSuffix(a["usagetype"], usageTypeSuffix)
 	})
 	hourly, ok := maxBeginRangeDimension(products)
 	if !ok {
@@ -27,11 +35,11 @@ func dynamoUnitPriceMonthly(ctx context.Context, bc *bulkClient, region, group s
 }
 
 func dynamoRCUPriceMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
-	return dynamoUnitPriceMonthly(ctx, bc, region, "DDB-ReadUnits")
+	return dynamoCapacityPriceMonthly(ctx, bc, region, "DDB-ReadUnits", "ReadCapacityUnit-Hrs")
 }
 
 func dynamoWCUPriceMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
-	return dynamoUnitPriceMonthly(ctx, bc, region, "DDB-WriteUnits")
+	return dynamoCapacityPriceMonthly(ctx, bc, region, "DDB-WriteUnits", "WriteCapacityUnit-Hrs")
 }
 
 // dynamoRWCUPriceMonthly fetches Global Tables' provisioned replicated
@@ -41,7 +49,7 @@ func dynamoWCUPriceMonthly(ctx context.Context, bc *bulkClient, region string) (
 // DDB-ReadUnits/DDB-WriteUnits: a zero-cost free-tier dimension plus the
 // real per-unit rate beyond it.
 func dynamoRWCUPriceMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
-	return dynamoUnitPriceMonthly(ctx, bc, region, "DDB-ReplicatedWriteUnits")
+	return dynamoCapacityPriceMonthly(ctx, bc, region, "DDB-ReplicatedWriteUnits", "ReplWriteCapacityUnit-Hrs")
 }
 
 // dynamoOnDemandRequestUnitPrice fetches the real per-request-unit price for
@@ -90,7 +98,7 @@ func dynamoOnDemandWriteRequestUnitPrice(ctx context.Context, bc *bulkClient, re
 // per-read-request-unit rate (GetRecords API, usagetype "Streams-Requests",
 // group "DDB-StreamsReadRequests") beyond AWS's real 2.5M-request/month
 // free tier — maxBeginRangeDimension picks the real (non-free-tier) rate,
-// same tiered-pricing pattern dynamoUnitPriceMonthly already uses for
+// same tiered-pricing pattern dynamoCapacityPriceMonthly already uses for
 // provisioned capacity's own free tier.
 func dynamoDBStreamsReadRequestUnitPrice(ctx context.Context, bc *bulkClient, region string) (float64, error) {
 	f, err := bc.region(ctx, "AmazonDynamoDB", region)
@@ -105,4 +113,73 @@ func dynamoDBStreamsReadRequestUnitPrice(ctx context.Context, bc *bulkClient, re
 		return 0, fmt.Errorf("DynamoDB Streams read request unit price not found in %s", region)
 	}
 	return price, nil
+}
+
+// Standard-Infrequent-Access table class: its own AWS groups
+// (DDB-ReadUnitsIA, DDB-WriteUnitsIA, DDB-ReplicatedWriteUnitsIA), one flat
+// rate each, no free tier. These replace the fixed 1.25 multiplier the
+// catalog applied to the Standard rates (2026-12-02: the real ratios are
+// 1.23 to 1.25 and differ by unit and region).
+func dynamoIARCUPriceMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	return dynamoCapacityPriceMonthly(ctx, bc, region, "DDB-ReadUnitsIA", "IA-ReadCapacityUnit-Hrs")
+}
+
+func dynamoIAWCUPriceMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	return dynamoCapacityPriceMonthly(ctx, bc, region, "DDB-WriteUnitsIA", "IA-WriteCapacityUnit-Hrs")
+}
+
+func dynamoIARWCUPriceMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	return dynamoCapacityPriceMonthly(ctx, bc, region, "DDB-ReplicatedWriteUnitsIA", "IA-ReplWriteCapacityUnit-Hrs")
+}
+
+func dynamoIAOnDemandReadRequestUnitPrice(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	return dynamoOnDemandRequestUnitPrice(ctx, bc, region, "DDB-ReadUnitsIA", "IA-ReadRequestUnits")
+}
+
+func dynamoIAOnDemandWriteRequestUnitPrice(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	return dynamoOnDemandRequestUnitPrice(ctx, bc, region, "DDB-WriteUnitsIA", "IA-WriteRequestUnits")
+}
+
+// dynamoStorageTiers fetches table storage per GB-month by table class, as
+// AWS publishes it: Standard's first 25 GB-month at $0 then the paid rate,
+// Standard-IA one flat rate. The class is told apart by volumeType ("Amazon
+// DynamoDB - Indexed DataStore" vs "... - IA"), not the usagetype: the IA
+// usagetype ("EU-IA-TimedStorage-ByteHrs") also ends in
+// "-TimedStorage-ByteHrs".
+func dynamoStorageTiers(ctx context.Context, bc *bulkClient, region string) (map[string][]cost.DataTransferTier, error) {
+	f, err := bc.region(ctx, "AmazonDynamoDB", region)
+	if err != nil {
+		return nil, err
+	}
+	classes := map[string]string{
+		"standard":                   "Amazon DynamoDB - Indexed DataStore",
+		"standard-infrequent-access": "Amazon DynamoDB - Indexed DataStore - IA",
+	}
+	out := map[string][]cost.DataTransferTier{}
+	for class, volumeType := range classes {
+		var dims []dimension
+		for _, p := range f.products(func(a map[string]string) bool {
+			return a["regionCode"] == region && a["productFamily"] == "Database Storage" &&
+				a["volumeType"] == volumeType && strings.HasSuffix(a["usagetype"], "TimedStorage-ByteHrs")
+		}) {
+			dims = append(dims, p.Dimensions...)
+		}
+		if len(dims) == 0 {
+			continue
+		}
+		sort.Slice(dims, func(i, j int) bool { return dims[i].BeginRange < dims[j].BeginRange })
+		var ladder []cost.DataTransferTier
+		for _, d := range dims {
+			end := d.EndRange
+			if math.IsInf(end, 1) {
+				end = 0 // last rung: JSON can't hold +Inf (same convention as DataOutTiersPerGB)
+			}
+			ladder = append(ladder, cost.DataTransferTier{UpToGB: end, PricePerGB: d.USD})
+		}
+		out[class] = ladder
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("DynamoDB storage prices not found in %s", region)
+	}
+	return out, nil
 }

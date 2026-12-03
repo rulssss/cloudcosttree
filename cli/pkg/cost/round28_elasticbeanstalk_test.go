@@ -149,9 +149,9 @@ func TestEstimateElasticBeanstalkSingleInstanceNoLoadBalancer(t *testing.T) {
 // "elastic_beanstalk_environment_unresolved" fallback pkg/parser produces
 // when no real instance-type option is declared at all (no citable AWS
 // default exists to guess from) -- the resource must still appear in the
-// breakdown (visible, honestly $0) rather than erroring out or being
-// silently dropped, mirroring aws_autoscaling_group's identical
-// "autoscaling_group_unresolved" handling.
+// breakdown, marked not priced (since 2026-12-02; it used to read as
+// "(free)"), rather than erroring out or being silently dropped, mirroring
+// aws_autoscaling_group's identical "autoscaling_group_unresolved" handling.
 func TestEstimateElasticBeanstalkUnresolvedInstanceTypeStaysZero(t *testing.T) {
 	const fixture = `{
   "metadata": {"region": "us-east-1"},
@@ -199,8 +199,8 @@ func TestEstimateElasticBeanstalkUnresolvedInstanceTypeStaysZero(t *testing.T) {
 	if len(breakdown.Children) != 1 {
 		t.Fatalf("breakdown children = %d, want 1 (resource stays visible even fully unresolved)", len(breakdown.Children))
 	}
-	if breakdown.Children[0].Hourly != 0 {
-		t.Errorf("unresolved compute Hourly = %v, want 0 (no confirmed real rate for an unknown type)", breakdown.Children[0].Hourly)
+	if breakdown.Children[0].Hourly != 0 || !breakdown.Children[0].Unavailable {
+		t.Errorf("unresolved compute Hourly = %v, Unavailable = %v; want 0 and not priced (it runs instances, just of an unknown type)", breakdown.Children[0].Hourly, breakdown.Children[0].Unavailable)
 	}
 	// The load balancer's own real, independently-derivable cost still
 	// applies even though the compute side is unresolved -- these are two

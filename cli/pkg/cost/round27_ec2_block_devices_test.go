@@ -64,7 +64,7 @@ func TestHourlyRateEC2RootVolumeAndDataVolumeChildren(t *testing.T) {
 	}
 	instance := model.Resource{
 		Type: "ec2", InstanceType: "t3.micro", OS: "linux",
-		SizeGB: 100, VolumeType: "gp3", IOPS: 1000, Throughput: 75,
+		SizeGB: 100, VolumeType: "gp3", IOPS: 4000, Throughput: 200, // 1,000 / 75 billed
 	}
 	got, err := catalog.HourlyRate(instance)
 	if err != nil {

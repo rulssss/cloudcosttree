@@ -207,6 +207,11 @@ type pulumiCrossRefIndex struct {
 	// an exact +30% over Standard, so a member
 	// aws:rds/clusterInstance:ClusterInstance's rate is looked up via this.
 	rdsClusterStorageType map[string]string
+	// rdsClusterEngine maps an aws:rds/cluster:Cluster's resolved
+	// clusterIdentifier/id to its engine, engineVersion and
+	// engineLifecycleSupport, inherited by member cluster instances for the
+	// Extended Support surcharge.
+	rdsClusterEngine map[string]clusterEngineAttrs
 	// s3BucketLifecycleConfigured maps a bucket's real resolved bucket
 	// name/id (from an aws:s3/bucketLifecycleConfigurationV2:
 	// BucketLifecycleConfigurationV2's own "bucket" input, once resolved)
@@ -306,6 +311,7 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 		docdbClusterStorageType:          map[string]string{},
 		neptuneClusterStorageType:        map[string]string{},
 		rdsClusterStorageType:            map[string]string{},
+		rdsClusterEngine:                 map[string]clusterEngineAttrs{},
 		lambdaFunctionArchitecture:       map[string]string{},
 		blockDevicesByLaunchTemplateID:   map[string][]blockDeviceSpec{},
 		blockDevicesByLaunchTemplateName: map[string][]blockDeviceSpec{},
@@ -345,6 +351,8 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 				sizeGB:        pulumiInt(r.Inputs, "allocatedStorage"),
 				rawIOPS:       pulumiInt(r.Inputs, "iops"),
 				rawThroughput: pulumiFloat(r.Inputs, "storageThroughput"),
+				engineVersion: pulumiString(r.Inputs, "engineVersion"),
+				esDisabled:    extendedSupportDisabled(pulumiString(r.Inputs, "engineLifecycleSupport")),
 			}
 			for _, key := range []string{
 				pulumiString(r.Inputs, "identifier"),
@@ -393,6 +401,18 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 			// cluster level); Aurora also needs it at the instance, for the
 			// exact +30% *compute* rate (round 44) — Aurora's storage still
 			// bills off the rds_cluster resource directly.
+			if r.Type == "aws:rds/cluster:Cluster" {
+				attrs := clusterEngineAttrs{
+					engine:     pulumiString(r.Inputs, "engine"),
+					version:    pulumiString(r.Inputs, "engineVersion"),
+					esDisabled: extendedSupportDisabled(pulumiString(r.Inputs, "engineLifecycleSupport")),
+				}
+				for _, id := range ids {
+					if id != "" {
+						idx.rdsClusterEngine[id] = attrs
+					}
+				}
+			}
 			if storageType := pulumiString(r.Inputs, "storageType"); storageType != "" {
 				dst := idx.rdsClusterStorageType
 				if r.Type == "aws:neptune/cluster:Cluster" {
@@ -451,8 +471,8 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 					deviceName: pulumiString(bdm, "deviceName"),
 					sizeGB:     pulumiInt(ebs, "volumeSize"),
 					volumeType: volumeType,
-					iops:       billedEBSIOPS(volumeType, pulumiInt(ebs, "iops")),
-					throughput: billedEBSThroughput(volumeType, pulumiFloat(ebs, "throughput")),
+					iops:       pulumiInt(ebs, "iops"),
+					throughput: pulumiFloat(ebs, "throughput"),
 				})
 			}
 			if len(ltSpecs) > 0 {
@@ -485,8 +505,8 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 				lcSpecs = append(lcSpecs, blockDeviceSpec{
 					sizeGB:     pulumiInt(root, "volumeSize"),
 					volumeType: volumeType,
-					iops:       billedEBSIOPS(volumeType, pulumiInt(root, "iops")),
-					throughput: billedEBSThroughput(volumeType, pulumiFloat(root, "throughput")),
+					iops:       pulumiInt(root, "iops"),
+					throughput: pulumiFloat(root, "throughput"),
 				})
 			}
 			for _, ebd := range pulumiMapList(r.Inputs, "ebsBlockDevices") {
@@ -495,8 +515,8 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 					deviceName: pulumiString(ebd, "deviceName"),
 					sizeGB:     pulumiInt(ebd, "volumeSize"),
 					volumeType: volumeType,
-					iops:       billedEBSIOPS(volumeType, pulumiInt(ebd, "iops")),
-					throughput: billedEBSThroughput(volumeType, pulumiFloat(ebd, "throughput")),
+					iops:       pulumiInt(ebd, "iops"),
+					throughput: pulumiFloat(ebd, "throughput"),
 				})
 			}
 			if len(lcSpecs) > 0 && name != "" {
@@ -839,8 +859,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			volumeType := pulumiString(root, "volumeType")
 			r.SizeGB = pulumiInt(root, "volumeSize")
 			r.VolumeType = volumeType
-			r.IOPS = billedEBSIOPS(volumeType, pulumiInt(root, "iops"))
-			r.Throughput = billedEBSThroughput(volumeType, pulumiFloat(root, "throughput"))
+			r.IOPS = pulumiInt(root, "iops")
+			r.Throughput = pulumiFloat(root, "throughput")
 		}
 		for i, ebd := range pulumiMapList(inputs, "ebsBlockDevices") {
 			volumeType := pulumiString(ebd, "volumeType")
@@ -853,8 +873,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 				Name:       childName,
 				SizeGB:     pulumiInt(ebd, "volumeSize"),
 				VolumeType: volumeType,
-				IOPS:       billedEBSIOPS(volumeType, pulumiInt(ebd, "iops")),
-				Throughput: billedEBSThroughput(volumeType, pulumiFloat(ebd, "throughput")),
+				IOPS:       pulumiInt(ebd, "iops"),
+				Throughput: pulumiFloat(ebd, "throughput"),
 			})
 		}
 		return r
@@ -917,8 +937,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			Name:       name,
 			SizeGB:     pulumiInt(inputs, "size"),
 			VolumeType: volumeType,
-			IOPS:       billedEBSIOPS(volumeType, pulumiInt(inputs, "iops")),
-			Throughput: billedEBSThroughput(volumeType, pulumiFloat(inputs, "throughput")),
+			IOPS:       pulumiInt(inputs, "iops"),
+			Throughput: pulumiFloat(inputs, "throughput"),
 		}
 	// aws:s3/bucketReplicationConfig:BucketReplicationConfig mirrors
 	// aws_s3_bucket_replication_configuration (pkg/parser/parser.go) — had
@@ -979,6 +999,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		volumeType := pulumiString(inputs, "storageType")
 		allocatedStorage := pulumiInt(inputs, "allocatedStorage")
 		licenseModel := pulumiString(inputs, "licenseModel")
+		engineVersion := pulumiString(inputs, "engineVersion")
+		esDisabled := extendedSupportDisabled(pulumiString(inputs, "engineLifecycleSupport"))
 		iops := pulumiInt(inputs, "iops")
 		throughput := pulumiFloat(inputs, "storageThroughput")
 		// A read replica (replicateSourceDb input) provisions its own full
@@ -993,6 +1015,10 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 				}
 				if licenseModel == "" {
 					licenseModel = a.licenseModel
+				}
+				if engineVersion == "" {
+					engineVersion = a.engineVersion
+					esDisabled = esDisabled || a.esDisabled
 				}
 				if volumeType == "" {
 					volumeType = a.volumeType
@@ -1014,14 +1040,16 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			InstanceType: pulumiString(inputs, "instanceClass"),
 			SizeGB:       allocatedStorage,
 			VolumeType:   volumeType,
-			IOPS:         billedRDSIOPS(engine, volumeType, allocatedStorage, iops),
-			Throughput:   billedRDSThroughput(engine, volumeType, allocatedStorage, throughput),
+			IOPS:         iops,
+			Throughput:   throughput,
 			MultiAZ:      pulumiBool(inputs, "multiAz"),
 			BackupDays:   pulumiInt(inputs, "backupRetentionPeriod"),
 			// Engine/LicenseModel: see parser.go's "aws_db_instance" case --
 			// same real per-engine/edition Multi-AZ premium lookup.
-			Engine:       engine,
-			LicenseModel: licenseModel,
+			Engine:                    engine,
+			LicenseModel:              licenseModel,
+			DBEngineVersion:           engineVersion,
+			DBExtendedSupportDisabled: esDisabled,
 			// A cross-region replica's replicateSourceDb is a full ARN, so
 			// rdsInstanceSourceAttrs never resolved above -- see parser.go's
 			// "aws_db_instance" case.
@@ -1038,13 +1066,15 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		// for Aurora), read only by the Aurora cluster-storage surcharge in
 		// prices.go's "rds_cluster" case for the I/O-Optimized premium.
 		cluster := &model.Resource{
-			Type:        "rds_cluster",
-			Name:        name,
-			EngineMode:  pulumiString(inputs, "engineMode"),
-			MinCapacity: pulumiFloat(pulumiNestedMap(inputs, "scalingConfiguration"), "minCapacity"),
-			BackupDays:  pulumiInt(inputs, "backupRetentionPeriod"),
-			Engine:      pulumiString(inputs, "engine"),
-			VolumeType:  pulumiString(inputs, "storageType"),
+			Type:                      "rds_cluster",
+			Name:                      name,
+			EngineMode:                pulumiString(inputs, "engineMode"),
+			MinCapacity:               pulumiFloat(pulumiNestedMap(inputs, "scalingConfiguration"), "minCapacity"),
+			BackupDays:                pulumiInt(inputs, "backupRetentionPeriod"),
+			Engine:                    pulumiString(inputs, "engine"),
+			VolumeType:                pulumiString(inputs, "storageType"),
+			DBEngineVersion:           pulumiString(inputs, "engineVersion"),
+			DBExtendedSupportDisabled: extendedSupportDisabled(pulumiString(inputs, "engineLifecycleSupport")),
 		}
 		// dbClusterInstanceClass present => non-Aurora "Multi-AZ DB cluster"
 		// (see parser.go's aws_rds_cluster case + prices.go's multiAZDBCluster).
@@ -1052,8 +1082,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			allocated := pulumiInt(inputs, "allocatedStorage")
 			cluster.InstanceType = instanceClass
 			cluster.SizeGB = allocated
-			cluster.IOPS = billedRDSIOPS(cluster.Engine, cluster.VolumeType, allocated, pulumiInt(inputs, "iops"))
-			cluster.Throughput = billedRDSThroughput(cluster.Engine, cluster.VolumeType, allocated, pulumiFloat(inputs, "storageThroughput"))
+			cluster.IOPS = pulumiInt(inputs, "iops")
+			cluster.Throughput = pulumiFloat(inputs, "storageThroughput")
 			cluster.MultiAZ = true
 		}
 		return cluster
@@ -1064,9 +1094,11 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 	// aws_rds_cluster_instance case).
 	case "aws:rds/clusterInstance:ClusterInstance":
 		r := &model.Resource{
-			Type:         "rds_cluster_instance",
-			Name:         name,
-			InstanceType: pulumiString(inputs, "instanceClass"),
+			Type:            "rds_cluster_instance",
+			Name:            name,
+			InstanceType:    pulumiString(inputs, "instanceClass"),
+			Engine:          pulumiString(inputs, "engine"),
+			DBEngineVersion: pulumiString(inputs, "engineVersion"),
 		}
 		// Aurora Serverless v2's real min ACU floor lives on the separate
 		// aws:rds/cluster:Cluster resource this instance belongs to (see
@@ -1083,6 +1115,15 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			// "aurora-iopt1") — a +30% per-instance compute rate.
 			if storageType, ok := crossRefs.rdsClusterStorageType[clusterID]; ok {
 				r.ClusterStorageType = storageType
+			}
+			if a, ok := crossRefs.rdsClusterEngine[clusterID]; ok {
+				if r.Engine == "" {
+					r.Engine = a.engine
+				}
+				if r.DBEngineVersion == "" {
+					r.DBEngineVersion = a.version
+				}
+				r.DBExtendedSupportDisabled = a.esDisabled
 			}
 		}
 		return r
@@ -1222,10 +1263,12 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			}
 		}
 		return &model.Resource{
-			Type:         "elasticache_cluster",
-			Name:         name,
-			InstanceType: strings.ToLower(pulumiString(inputs, "nodeType")) + "_" + engine,
-			Count:        count,
+			Type:            "elasticache_cluster",
+			Name:            name,
+			InstanceType:    strings.ToLower(pulumiString(inputs, "nodeType")) + "_" + engine,
+			Count:           count,
+			Engine:          engine,
+			DBEngineVersion: pulumiString(inputs, "engineVersion"),
 		}
 	// aws:autoscaling/group:Group: same cross-reference launchTemplateIndex
 	// resolves for Terraform (see its doc comment in parser.go) — this
@@ -1783,6 +1826,7 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			Type:                               "route53_health_check",
 			Name:                               name,
 			Route53HealthCheckOptionalFeatures: route53HealthCheckOptionalFeatureCount(pulumiString(inputs, "type"), pulumiBool(inputs, "measureLatency"), pulumiInt(inputs, "requestInterval")),
+			Route53HealthCheckEndpoint:         route53HealthCheckEndpoint(pulumiString(inputs, "type"), pulumiString(inputs, "fqdn"), pulumiString(inputs, "ipAddress")),
 		}
 	// options.export/certificateAuthorityArn/domainName/
 	// subjectAlternativeNames feed acmCertificateExportDomainCounts' real
@@ -1830,6 +1874,7 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			Count:                         pulumiInt(inputs, "numberOfBrokerNodes"),
 			SizeGB:                        pulumiInt(ebsStorage, "volumeSize"),
 			MSKProvisionedThroughputMibps: provThroughput,
+			MSKStorageMode:                strings.ToUpper(pulumiString(inputs, "storageMode")),
 		}
 	case "aws:msk/serverlessCluster:ServerlessCluster":
 		return &model.Resource{Type: "msk_serverless_cluster", Name: name}
@@ -1849,11 +1894,17 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 	// name for both the current and legacy resource types.
 	case "aws:opensearch/domain:Domain", "aws:elasticsearch/domain:Domain":
 		clusterConfig := pulumiNestedMap(inputs, "clusterConfig")
+		version := pulumiString(inputs, "engineVersion")
+		if res.Type == "aws:elasticsearch/domain:Domain" {
+			_, present := inputs["elasticsearchVersion"]
+			version = legacyElasticsearchVersion(pulumiString(inputs, "elasticsearchVersion"), present)
+		}
 		domain := &model.Resource{
-			Type:         "opensearch_domain",
-			Name:         name,
-			InstanceType: pulumiString(clusterConfig, "instanceType"),
-			Count:        pulumiInt(clusterConfig, "instanceCount"),
+			Type:                    "opensearch_domain",
+			Name:                    name,
+			InstanceType:            pulumiString(clusterConfig, "instanceType"),
+			Count:                   pulumiInt(clusterConfig, "instanceCount"),
+			OpenSearchEngineVersion: version,
 		}
 		// ebsOptions/dedicated master/warm mirror
 		// aws_opensearch_domain/aws_elasticsearch_domain's
@@ -1866,21 +1917,25 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		if pulumiBool(ebsOptions, "ebsEnabled") {
 			domain.VolumeType = pulumiString(ebsOptions, "volumeType")
 			domain.SizeGB = pulumiInt(ebsOptions, "volumeSize")
+			domain.OpenSearchIOPS = pulumiInt(ebsOptions, "iops")
+			domain.OpenSearchThroughput = pulumiInt(ebsOptions, "throughput")
 		}
 		if pulumiBool(clusterConfig, "dedicatedMasterEnabled") {
 			domain.Children = append(domain.Children, model.Resource{
-				Type:         "opensearch_domain_master",
-				Name:         name + "-master",
-				InstanceType: pulumiString(clusterConfig, "dedicatedMasterType"),
-				Count:        pulumiInt(clusterConfig, "dedicatedMasterCount"),
+				Type:                    "opensearch_domain_master",
+				Name:                    name + "-master",
+				InstanceType:            pulumiString(clusterConfig, "dedicatedMasterType"),
+				Count:                   pulumiInt(clusterConfig, "dedicatedMasterCount"),
+				OpenSearchEngineVersion: version,
 			})
 		}
 		if pulumiBool(clusterConfig, "warmEnabled") {
 			domain.Children = append(domain.Children, model.Resource{
-				Type:         "opensearch_domain_warm",
-				Name:         name + "-warm",
-				InstanceType: pulumiString(clusterConfig, "warmType"),
-				Count:        pulumiInt(clusterConfig, "warmCount"),
+				Type:                    "opensearch_domain_warm",
+				Name:                    name + "-warm",
+				InstanceType:            pulumiString(clusterConfig, "warmType"),
+				Count:                   pulumiInt(clusterConfig, "warmCount"),
+				OpenSearchEngineVersion: version,
 			})
 		}
 		return domain
@@ -2405,7 +2460,12 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		if provisionedMemory <= 0 {
 			provisionedMemory = 16
 		}
-		return &model.Resource{Type: "neptune_analytics_graph", Name: name, Count: provisionedMemory}
+		r := &model.Resource{Type: "neptune_analytics_graph", Name: name, Count: provisionedMemory}
+		if _, ok := inputs["replicaCount"]; ok {
+			n := pulumiInt(inputs, "replicaCount")
+			r.NeptuneGraphReplicas = &n
+		}
+		return r
 	// aws:qbusiness/index:Index: same edition/units dispatch as
 	// aws_qbusiness_index in parser.go (see its doc comment).
 	case "aws:qbusiness/index:Index":

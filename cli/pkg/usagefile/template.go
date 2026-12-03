@@ -39,11 +39,9 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #   cloudfront(_distribution) -> monthly_gb
 #   kinesis_firehose          -> monthly_gb
 #   cloudwatch_log_group      -> monthly_gb (GB ingested)
-#   cognito_user_pool         -> monthly_active_users (the first 10,000 are
-#                                free on Lite/Essentials)
+#   cognito_user_pool         -> monthly_active_users
 #   service_discovery_service -> monthly_requests (Cloud Map API calls)
-#   cloudfront_function       -> monthly_invocations (the first 2,000,000
-#                                a month are free)
+#   cloudfront_function       -> monthly_invocations
 #   amplify_app               -> monthly_build_minutes, monthly_stored_gb,
 #                                monthly_served_gb, monthly_requests (SSR)
 #   docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests
@@ -53,6 +51,10 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #   securityhub               -> monthly_checks
 #   config                    -> monthly_config_items
 #   alb / nlb / gwlb          -> avg_lcus (on top of the flat attachment fee)
+#   elb (Classic)             -> monthly_data_processed_gb
+#   vpc_endpoint (Interface / Resource / GatewayLoadBalancer) ->
+#                                monthly_data_processed_gb (on top of the
+#                                hourly fee; Gateway endpoints are free)
 #   cloudfront(_distribution) -> monthly_origin_shield_requests (only with
 #                                origin_shield enabled -- on top of monthly_gb)
 #   s3_bucket_replication     -> monthly_replicated_gb (only bills when the
@@ -60,8 +62,42 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #   dynamodb_table (on-demand) -> monthly_dynamo_read_request_units +
 #                                monthly_dynamo_write_request_units
 #   dynamodb_table            -> monthly_stream_read_request_units (only
-#                                with stream_enabled -- beyond the real
-#                                2.5M/month free tier)
+#                                with stream_enabled)
+#   step_functions (EXPRESS)  -> monthly_requests (executions) +
+#                                avg_duration_ms, optional memory_mb (billed in
+#                                64 MB chunks; default 64, AWS's minimum)
+#   dynamodb_table            -> monthly_stored_gb (table storage, priced by
+#                                its table_class: Standard or Standard-IA)
+#   kinesis_stream (ON_DEMAND) -> monthly_gb (GB written) + monthly_read_gb
+#                                (GB read with GetRecords), on top of the
+#                                stream-hour fee
+#   kinesis_stream (PROVISIONED) -> monthly_put_payload_units (one unit per
+#                                started 25 KB of each record), on top of
+#                                the shard-hours
+#   kinesis_stream (retention_period over 24h) -> monthly_retained_gb
+#                                (average GB kept past 24 hours; without it,
+#                                derived from monthly_gb assuming a steady
+#                                write rate) + monthly_long_term_read_gb
+#                                (PROVISIONED: GB read from data older than
+#                                7 days)
+#   kinesis_stream            -> monthly_efo_read_gb (GB read by enhanced
+#                                fan-out consumers)
+#   msk_cluster (express.* brokers) -> monthly_gb (GB written) +
+#                                monthly_stored_gb (GB stored), for the whole
+#                                cluster
+#   msk_cluster (storage_mode TIERED) -> monthly_tiered_stored_gb (average GB
+#                                in the low-cost tier) + monthly_tiered_read_gb
+#                                (GB read back from it), for the whole cluster
+#   route53_health_check      -> endpoint: non_aws for a check of an endpoint
+#                                outside AWS (higher rates); aws otherwise
+#   s3_bucket                 -> monthly_stored_gb (priced at S3 Standard)
+#   ecr_repository / ecr_public_repository -> monthly_stored_gb
+#   efs_file_system           -> monthly_stored_gb
+#   opensearch_domain         -> monthly_managed_storage_gb (UltraWarm, cold
+#                                and OR1 remote store data, for the domain)
+#   msk_serverless_cluster    -> partitions, monthly_gb (data in),
+#                                monthly_read_gb (data out),
+#                                monthly_stored_gb, on top of the cluster-hour
 #
 # backup_vault is different from everything above: without an entry here it
 # has NO price at all (not even an assumed default) -- AWS's real per-GB

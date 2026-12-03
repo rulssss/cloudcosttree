@@ -691,6 +691,32 @@ func route53HealthCheckOptionMonthly(ctx context.Context, bc *bulkClient, region
 	return price, nil
 }
 
+// route53NonAWSHealthCheckMonthly and route53NonAWSHealthCheckOptionMonthly
+// are the same two charges for a health check of an endpoint outside AWS
+// ($0.75 a check, $2.00 an optional feature; global, "aws-other").
+func route53NonAWSHealthCheckMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	return route53GlobalMonthly(ctx, bc, "Health-Check-Non-AWS")
+}
+
+func route53NonAWSHealthCheckOptionMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	return route53GlobalMonthly(ctx, bc, "Health-Check-Option-Non-AWS")
+}
+
+func route53GlobalMonthly(ctx context.Context, bc *bulkClient, usageType string) (float64, error) {
+	f, err := bc.region(ctx, "AmazonRoute53", "aws-other")
+	if err != nil {
+		return 0, err
+	}
+	products := f.products(func(a map[string]string) bool {
+		return a["usagetype"] == usageType
+	})
+	price, ok := firstPrice(products)
+	if !ok {
+		return 0, fmt.Errorf("Route53 %s price not found", usageType)
+	}
+	return price, nil
+}
+
 // fmsPolicyMonthly fetches AWS Firewall Manager's per-policy-per-Region
 // monthly rate — confirmed real and identical ($100.00/mo) across every
 // protection type (Security Group, WAF, Network ACL, Network Firewall,
@@ -1023,7 +1049,12 @@ func openSearchInstanceHourlyPrices(ctx context.Context, bc *bulkClient, region 
 		return nil, err
 	}
 	products := f.products(func(a map[string]string) bool {
-		return a["regionCode"] == region && a["productFamily"] == "Amazon OpenSearch Service Instance"
+		// The same productFamily and instanceType also carry each type's
+		// Extended Support row (usagetype EnhancedOSExtendedSupport:<type>,
+		// see openSearchExtendedSupportHourlyPrices): only the ESInstance
+		// rows are the instance rate.
+		return a["regionCode"] == region && a["productFamily"] == "Amazon OpenSearch Service Instance" &&
+			strings.Contains(a["usagetype"], "ESInstance:")
 	})
 
 	prices := map[string]float64{}
@@ -1040,6 +1071,41 @@ func openSearchInstanceHourlyPrices(ctx context.Context, bc *bulkClient, region 
 	}
 	if len(prices) == 0 {
 		return nil, fmt.Errorf("no OpenSearch instance prices found in %s", region)
+	}
+	return prices, nil
+}
+
+// openSearchExtendedSupportHourlyPrices fetches the per-instance-hour
+// Extended Support surcharge of every OpenSearch/Elasticsearch instance type
+// (usagetype EnhancedOSExtendedSupport:<type>, productFamily "Amazon
+// OpenSearch Service Instance"), keyed like openSearchInstanceHourlyPrices
+// (e.g. "r6g.large.search"). It bills the engine versions whose Extended
+// Support "charges are equal to your instance pricing for the extension
+// period" (OpenSearch pricing page, read 2026-12-02); in us-east-1 all 237
+// rows equal their ESInstance rate. The per-NIH rate (usagetype
+// OpenSearchExtendedSupport) is not fetched: AWS doesn't publish the
+// normalization factors for OpenSearch, so those versions stay unpriced.
+func openSearchExtendedSupportHourlyPrices(ctx context.Context, bc *bulkClient, region string) (map[string]float64, error) {
+	f, err := bc.region(ctx, "AmazonES", region)
+	if err != nil {
+		return nil, err
+	}
+	products := f.products(func(a map[string]string) bool {
+		return a["regionCode"] == region && a["productFamily"] == "Amazon OpenSearch Service Instance" &&
+			strings.Contains(a["usagetype"], "EnhancedOSExtendedSupport:")
+	})
+	prices := map[string]float64{}
+	for _, p := range products {
+		instanceType := strings.ToLower(p.Attributes["instanceType"])
+		if instanceType == "" {
+			continue
+		}
+		if price, ok := firstPrice([]product{p}); ok {
+			setPrice(prices, instanceType, price)
+		}
+	}
+	if len(prices) == 0 {
+		return nil, fmt.Errorf("no OpenSearch Extended Support prices found in %s", region)
 	}
 	return prices, nil
 }
@@ -3976,12 +4042,41 @@ func neptuneAnalyticsGraphNCUHourly(ctx context.Context, bc *bulkClient, region 
 	return price / smallestTierNCU, nil
 }
 
+// neptuneAnalyticsGraphHourlyPrices fetches the hourly price of every
+// Neptune Analytics graph size, keyed by its m-NCU ("16" for usagetype
+// MemoryOptimizedGraphUsage:16-m-NCU).
+func neptuneAnalyticsGraphHourlyPrices(ctx context.Context, bc *bulkClient, region string) (map[string]float64, error) {
+	f, err := bc.region(ctx, "AmazonNeptune", region)
+	if err != nil {
+		return nil, err
+	}
+	products := f.products(func(a map[string]string) bool {
+		return a["regionCode"] == region && a["operation"] == "CreateGraph"
+	})
+	prices := map[string]float64{}
+	for _, p := range products {
+		_, rest, ok := strings.Cut(p.Attributes["usagetype"], "MemoryOptimizedGraphUsage:")
+		if !ok {
+			continue
+		}
+		ncu, ok := strings.CutSuffix(rest, "-m-NCU")
+		if !ok || ncu == "" {
+			continue
+		}
+		if price, ok := firstPrice([]product{p}); ok {
+			setPrice(prices, ncu, price)
+		}
+	}
+	if len(prices) == 0 {
+		return nil, fmt.Errorf("no Neptune Analytics graph prices found in %s", region)
+	}
+	return prices, nil
+}
+
 // mskServerlessClusterHourly fetches MSK Serverless's flat per-cluster
 // hourly fee — confirmed against the real bulk offer file: a clean single
-// "KafkaServerless-ClusterHours" usagetype, $0.75/hr in us-east-1. Separate
-// per-GB ingress/egress/storage and per-partition-hour usagetypes exist too
-// but aren't fetched — this catalog doesn't model MSK Serverless's usage
-// components, same scope limit as MSK Connect above.
+// "KafkaServerless-ClusterHours" usagetype, $0.75/hr in us-east-1. Its
+// partition-hour, data and storage rates are usagePerUnitRateSpecs.
 func mskServerlessClusterHourly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
 	f, err := bc.region(ctx, "AmazonMSK", region)
 	if err != nil {

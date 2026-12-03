@@ -21,6 +21,7 @@ package usagefile
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -63,6 +64,36 @@ type ResourceUsage struct {
 	MonthlyStoredGB     float64 `yaml:"monthly_stored_gb,omitempty"`
 	MonthlyServedGB     float64 `yaml:"monthly_served_gb,omitempty"`
 	AvgDurationMs       float64 `yaml:"avg_duration_ms,omitempty"`
+	// MemoryMB is a Step Functions Express workflow's memory, billed in
+	// 64 MB chunks (default: one chunk, AWS's minimum, since every
+	// execution uses at least 50 MB).
+	MemoryMB float64 `yaml:"memory_mb,omitempty"`
+	// MonthlyReadGB is the GB consumers read: a kinesis_stream's GetRecords
+	// reads (ON_DEMAND mode; monthly_gb is the GB written) and an
+	// msk_serverless_cluster's data out. MonthlyPutPayloadUnits is a
+	// PROVISIONED kinesis_stream's PUT payload units (one per started 25 KB
+	// of each record). Partitions is an msk_serverless_cluster's partition
+	// count.
+	MonthlyReadGB          float64 `yaml:"monthly_read_gb,omitempty"`
+	MonthlyPutPayloadUnits float64 `yaml:"monthly_put_payload_units,omitempty"`
+	Partitions             float64 `yaml:"partitions,omitempty"`
+	// Kinesis retention and enhanced fan-out (kinesis_stream):
+	// MonthlyRetainedGB is the average GB kept past 24 hours (otherwise
+	// derived from monthly_gb), MonthlyLongTermReadGB the GB read from data
+	// older than 7 days (PROVISIONED), MonthlyEFOReadGB the GB enhanced
+	// fan-out consumers read.
+	MonthlyRetainedGB     float64 `yaml:"monthly_retained_gb,omitempty"`
+	MonthlyLongTermReadGB float64 `yaml:"monthly_long_term_read_gb,omitempty"`
+	MonthlyEFOReadGB      float64 `yaml:"monthly_efo_read_gb,omitempty"`
+	// MSK tiered storage (msk_cluster with storage_mode TIERED): average GB
+	// in the low-cost tier and GB read back from it.
+	MonthlyTieredStoredGB float64 `yaml:"monthly_tiered_stored_gb,omitempty"`
+	MonthlyTieredReadGB   float64 `yaml:"monthly_tiered_read_gb,omitempty"`
+	// MonthlyManagedStorageGB is an opensearch_domain's average GB in
+	// managed storage (UltraWarm, cold, OR1 remote store).
+	MonthlyManagedStorageGB float64 `yaml:"monthly_managed_storage_gb,omitempty"`
+	// Endpoint is a route53_health_check's endpoint: "aws" or "non_aws".
+	Endpoint string `yaml:"endpoint,omitempty"`
 	// MonthlyDynamoReadRequestUnits/WriteRequestUnits are dynamodb_table-
 	// specific (on-demand mode only — see
 	// model.Resource.DynamoDBOnDemandReadRequestUnits' doc comment): unlike
@@ -76,8 +107,8 @@ type ResourceUsage struct {
 	// above is (AWS bills Load Balancer Capacity Units per hour, not per
 	// month), so it deliberately doesn't go through quantity().
 	AvgLCUs float64 `yaml:"avg_lcus,omitempty"`
-	// MonthlyDataProcessedGB is elb (Classic Load Balancer)-specific
-	// (model.Resource.ELBDataProcessedGB) — a real monthly GB total, unlike
+	// MonthlyDataProcessedGB is the GB a Classic Load Balancer (elb) or a
+	// VPC endpoint processes (model.Resource.ELBDataProcessedGB) — a real monthly GB total, unlike
 	// AvgLCUs above (Classic ELB bills data processing per-GB, not per-hour
 	// capacity unit), so it deliberately doesn't go through quantity()
 	// either — sharing MonthlyGB there would ambiguously collide with the
@@ -166,6 +197,9 @@ func Load(path string) (File, error) {
 var zeroableVolumeFields = map[string]bool{
 	"monthly_invocations": true, "monthly_requests": true, "monthly_gb": true,
 	"monthly_events": true, "monthly_checks": true, "monthly_config_items": true, "monthly_active_users": true, "monthly_build_minutes": true, "monthly_stored_gb": true, "monthly_served_gb": true,
+	"monthly_read_gb": true, "monthly_put_payload_units": true, "partitions": true, "monthly_managed_storage_gb": true,
+	"monthly_retained_gb": true, "monthly_long_term_read_gb": true, "monthly_efo_read_gb": true,
+	"monthly_tiered_stored_gb": true, "monthly_tiered_read_gb": true,
 	"monthly_dynamo_read_request_units": true, "monthly_dynamo_write_request_units": true,
 }
 
@@ -242,6 +276,32 @@ func applyResources(resources []model.Resource, file File) []model.Resource {
 				r.AmplifyServedGB = usage.MonthlyServedGB
 				if usage.AvgDurationMs > 0 {
 					r.LambdaAvgDurationMs = usage.AvgDurationMs
+				}
+				switch strings.ToLower(r.Type) {
+				case "kinesis_stream":
+					r.ReadGB = usage.MonthlyReadGB
+					r.KinesisPutPayloadUnits = usage.MonthlyPutPayloadUnits
+					r.KinesisRetainedGB = usage.MonthlyRetainedGB
+					r.KinesisLongTermReadGB = usage.MonthlyLongTermReadGB
+					r.KinesisEFOReadGB = usage.MonthlyEFOReadGB
+				case "route53_health_check":
+					switch strings.ToLower(strings.TrimSpace(usage.Endpoint)) {
+					case "aws":
+						r.Route53HealthCheckEndpoint = "aws"
+					case "non_aws", "non-aws", "nonaws":
+						r.Route53HealthCheckEndpoint = "non_aws"
+					}
+				case "opensearch_domain":
+					r.OpenSearchManagedStorageGB = usage.MonthlyManagedStorageGB
+				case "msk_cluster":
+					r.MSKTieredStoredGB = usage.MonthlyTieredStoredGB
+					r.MSKTieredReadGB = usage.MonthlyTieredReadGB
+				case "msk_serverless_cluster":
+					r.ReadGB = usage.MonthlyReadGB
+					r.MSKPartitions = usage.Partitions
+				}
+				if usage.MemoryMB > 0 && strings.EqualFold(r.Type, "step_functions") {
+					r.StepFunctionsMemoryMB = usage.MemoryMB
 				}
 				if usage.MonthlyDynamoReadRequestUnits > 0 {
 					r.DynamoDBOnDemandReadRequestUnits = usage.MonthlyDynamoReadRequestUnits

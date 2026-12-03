@@ -107,6 +107,89 @@ func kinesisEnhancedFanoutConsumerShardHourly(ctx context.Context, bc *bulkClien
 	return price, nil
 }
 
+// usagePerUnitRateSpecs are per-unit rates read by one usagetype each,
+// keyed as stored in UsageBasedPerUnitRates (checked against the us-east-1
+// offer files 2026-12-02):
+//   - Kinesis Data Streams: ON_DEMAND (standard) data written $0.08/GB,
+//     read with GetRecords $0.04/GB; PROVISIONED PUT payload units
+//     $0.014 per million.
+//   - Kinesis retention and enhanced fan-out: on-demand retention
+//     $0.10/GB-month (1-7 days) and $0.023/GB-month (beyond 7 days),
+//     on-demand EFO reads $0.05/GB; provisioned long-term retention
+//     $0.023/GB-month storage + $0.021/GB retrieval, EFO reads $0.013/GB.
+//   - MSK tiered storage (storage_mode TIERED, standard brokers): stored
+//     $0.06/GB-month, data retrieval $0.0015/GB.
+//   - MSK Express brokers: data written $0.01/GB, stored data
+//     $0.10/GB-month.
+//   - MSK Serverless: partition-hour $0.0015, data in $0.10/GB, data out
+//     $0.05/GB, storage $0.10/GB-month.
+//   - Gateway Load Balancer endpoints: data processed $0.0035/GB.
+//   - OpenSearch: managed storage (UltraWarm, cold, OR1 remote store)
+//     $0.024/GB-month; io1 provisioned IOPS $0.088 per IOPS-month.
+var usagePerUnitRateSpecs = []struct{ key, service, usageType string }{
+	{"kinesis_stream_ondemand_ingest", "AmazonKinesis", "OnDemand-BilledIncomingBytes"},
+	{"kinesis_stream_ondemand_read", "AmazonKinesis", "OnDemand-BilledOutgoingBytes"},
+	{"kinesis_stream_put_payload_unit", "AmazonKinesis", "PutRequestPayloadUnits"},
+	{"kinesis_ondemand_extended_retention", "AmazonKinesis", "OnDemand-ExtendedRetention-ByteHrs"},
+	{"kinesis_ondemand_long_term_retention", "AmazonKinesis", "OnDemand-LongTermRetention-ByteHrs"},
+	{"kinesis_ondemand_efo_read", "AmazonKinesis", "OnDemand-BilledOutgoingEFOBytes"},
+	{"kinesis_long_term_retention", "AmazonKinesis", "LongTermRetention-ByteHrs"},
+	{"kinesis_long_term_read", "AmazonKinesis", "LongTermRetention-ReadBytes"},
+	{"kinesis_efo_read", "AmazonKinesis", "ReadBytes"},
+	{"msk_express_ingest", "AmazonMSK", "Express.In-Bytes"},
+	{"msk_tiered_storage", "AmazonMSK", "Kafka.Storage.Tiered"},
+	{"msk_tiered_read", "AmazonMSK", "Kafka.DataRetrieval.Tiered"},
+	{"msk_express_storage", "AmazonMSK", "Express.Storage"},
+	{"msk_serverless_partition_hour", "AmazonMSK", "KafkaServerless-PartitionHours"},
+	{"msk_serverless_ingest", "AmazonMSK", "KafkaServerless-In-Bytes"},
+	{"msk_serverless_read", "AmazonMSK", "KafkaServerless-Out-Bytes"},
+	{"msk_serverless_storage", "AmazonMSK", "KafkaServerless-StorageHours"},
+	{"vpc_endpoint_gwlbe_data", "AmazonVPC", "VpcEndpoint-GWLBE-Bytes"},
+	{"opensearch_managed_storage", "AmazonES", "ES:Managed-Storage"},
+	{"opensearch_io1_iops", "AmazonES", "ES:PIOPS"},
+}
+
+// usagePerUnitRate fetches the rate of one usagetype in a region.
+func usagePerUnitRate(ctx context.Context, bc *bulkClient, region, service, usageType string) (float64, error) {
+	f, err := bc.region(ctx, service, region)
+	if err != nil {
+		return 0, err
+	}
+	products := f.products(func(a map[string]string) bool {
+		return a["regionCode"] == region
+	})
+	price, ok := findProduct(products, func(p product) bool {
+		return regionPrefixedUsageType(p.Attributes["usagetype"], usageType)
+	})
+	if !ok {
+		return 0, fmt.Errorf("%s %s price not found in %s", service, usageType, region)
+	}
+	return price, nil
+}
+
+// regionPrefixedUsageType reports whether usageType is canonical itself or
+// canonical behind a region-code prefix ("EU-", "USE1-", "APN1-": upper-case
+// letters and digits). Stricter than hasUsageTypeSuffix, whose plain
+// "-"+canonical suffix also matches a different usagetype that merely ends
+// the same way: Kinesis "ReadBytes" (enhanced fan-out reads) inside
+// "LongTermRetention-ReadBytes", and "LongTermRetention-ByteHrs"
+// (provisioned) inside "OnDemand-LongTermRetention-ByteHrs".
+func regionPrefixedUsageType(usageType, canonical string) bool {
+	if usageType == canonical {
+		return true
+	}
+	prefix, ok := strings.CutSuffix(usageType, "-"+canonical)
+	if !ok || prefix == "" {
+		return false
+	}
+	for _, r := range prefix {
+		if (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+			return false
+		}
+	}
+	return true
+}
+
 // fargateTaskHourly fetches Fargate's Linux/x86 vCPU-hour and GB-hour
 // rates and combines them for an assumed 0.25 vCPU / 0.5 GB task (Fargate's
 // smallest supported size) running continuously — a fixed hourly rate

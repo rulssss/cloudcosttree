@@ -664,6 +664,7 @@ func buildTerraformInfrastructure(data []byte) (model.Infrastructure, error) {
 	applyRDSReplicaSourceAttributes(resources, rdsReplicaSourceAttributes(show))
 	applyRDSProxyTargets(resources, rdsProxyTargetInstanceClasses(show))
 	applyRDSClusterInstanceStorageType(resources, rdsClusterInstanceStorageTypes(show))
+	applyRDSClusterInstanceEngines(resources, rdsClusterInstanceEngines(show))
 	applyClientVPNAssociationCounts(resources, clientVPNAssociationCounts(show))
 	applyCloudMapRegisteredInstances(resources, cloudMapRegisteredInstances(show))
 
@@ -1854,9 +1855,8 @@ func applyClientVPNAssociationCounts(resources []model.Resource, counts map[stri
 // rdsReplicaSourceAttrs carries the storage/engine attributes a read
 // replica inherits from its source DB instance and that idiomatic Terraform
 // never repeats on the replica itself. rawIOPS/rawThroughput are the
-// source's *declared* values (before billedRDSIOPS/billedRDSThroughput strips
-// the free baseline) — the baseline math is re-run at the inheritance site
-// against the now-known engine/volumeType/sizeGB.
+// source's declared values, copied as-is (the free gp3 baseline is
+// subtracted when pricing, pkg/cost/storage_baseline.go).
 type rdsReplicaSourceAttrs struct {
 	engine        string
 	licenseModel  string
@@ -1864,6 +1864,8 @@ type rdsReplicaSourceAttrs struct {
 	sizeGB        int
 	rawIOPS       int
 	rawThroughput float64
+	engineVersion string
+	esDisabled    bool
 }
 
 // rdsReplicaSourceAttributes resolves, for every aws_db_instance that is a
@@ -1942,6 +1944,8 @@ func rdsReplicaSourceAttributes(show terraformShow) map[string]rdsReplicaSourceA
 			sizeGB:        getInt(src.Values, "allocated_storage"),
 			rawIOPS:       getInt(src.Values, "iops"),
 			rawThroughput: getFloat(src.Values, "storage_throughput"),
+			engineVersion: getString(src.Values, "engine_version"),
+			esDisabled:    extendedSupportDisabled(getString(src.Values, "engine_lifecycle_support")),
 		}
 	}
 	return out
@@ -1967,6 +1971,11 @@ func applyRDSReplicaSourceAttributes(resources []model.Resource, replicaAttrs ma
 					if rs[i].LicenseModel == "" {
 						rs[i].LicenseModel = a.licenseModel
 					}
+					// A replica runs the source's major version.
+					if rs[i].DBEngineVersion == "" {
+						rs[i].DBEngineVersion = a.engineVersion
+						rs[i].DBExtendedSupportDisabled = rs[i].DBExtendedSupportDisabled || a.esDisabled
+					}
 					if rs[i].SizeGB == 0 {
 						// The replica declared no storage of its own → inherit
 						// the source's whole storage spec and re-run the free-
@@ -1975,8 +1984,8 @@ func applyRDSReplicaSourceAttributes(resources []model.Resource, replicaAttrs ma
 							rs[i].VolumeType = a.volumeType
 						}
 						rs[i].SizeGB = a.sizeGB
-						rs[i].IOPS = billedRDSIOPS(rs[i].Engine, rs[i].VolumeType, rs[i].SizeGB, a.rawIOPS)
-						rs[i].Throughput = billedRDSThroughput(rs[i].Engine, rs[i].VolumeType, rs[i].SizeGB, a.rawThroughput)
+						rs[i].IOPS = a.rawIOPS
+						rs[i].Throughput = a.rawThroughput
 					} else if rs[i].VolumeType == "" {
 						rs[i].VolumeType = a.volumeType
 					}
@@ -2440,8 +2449,8 @@ func launchTemplateBlockDevices(values map[string]interface{}) []blockDeviceSpec
 			deviceName: getString(bdm, "device_name"),
 			sizeGB:     getInt(ebs, "volume_size"),
 			volumeType: volumeType,
-			iops:       billedEBSIOPS(volumeType, getInt(ebs, "iops")),
-			throughput: billedEBSThroughput(volumeType, getFloat(ebs, "throughput")),
+			iops:       getInt(ebs, "iops"),
+			throughput: getFloat(ebs, "throughput"),
 		})
 	}
 	return specs
@@ -2475,11 +2484,8 @@ func buildLaunchTemplateIndex(all []terraformResource) launchTemplateIndex {
 			// aws_instance's separate root_block_device/ebs_block_device (see
 			// ebsChildrenFromBlockDevices' doc comment), each entry's "ebs"
 			// nested block carries the same volume_size/volume_type/iops/
-			// throughput fields aws_instance's blocks expose. billedEBSIOPS/
-			// billedEBSThroughput applied here (index-build time) rather than
-			// at the eventual ASG/node group use site, since blockDeviceSpec
-			// stores the already-billed value, same convention as every other
-			// use of those two helpers.
+			// throughput fields aws_instance's blocks expose, stored as
+			// declared (the free gp3 baseline is subtracted when pricing).
 			specs := launchTemplateBlockDevices(r.Values)
 			if len(specs) > 0 {
 				if id != "" {
@@ -2513,8 +2519,8 @@ func buildLaunchTemplateIndex(all []terraformResource) launchTemplateIndex {
 				specs = append(specs, blockDeviceSpec{
 					sizeGB:     getInt(root, "volume_size"),
 					volumeType: volumeType,
-					iops:       billedEBSIOPS(volumeType, getInt(root, "iops")),
-					throughput: billedEBSThroughput(volumeType, getFloat(root, "throughput")),
+					iops:       getInt(root, "iops"),
+					throughput: getFloat(root, "throughput"),
 				})
 			}
 			for _, ebd := range getBlockList(r.Values, "ebs_block_device") {
@@ -2523,8 +2529,8 @@ func buildLaunchTemplateIndex(all []terraformResource) launchTemplateIndex {
 					deviceName: getString(ebd, "device_name"),
 					sizeGB:     getInt(ebd, "volume_size"),
 					volumeType: volumeType,
-					iops:       billedEBSIOPS(volumeType, getInt(ebd, "iops")),
-					throughput: billedEBSThroughput(volumeType, getFloat(ebd, "throughput")),
+					iops:       getInt(ebd, "iops"),
+					throughput: getFloat(ebd, "throughput"),
 				})
 			}
 			if len(specs) > 0 {
@@ -3219,8 +3225,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			volumeType := getString(root, "volume_type")
 			r.SizeGB = getInt(root, "volume_size")
 			r.VolumeType = volumeType
-			r.IOPS = billedEBSIOPS(volumeType, getInt(root, "iops"))
-			r.Throughput = billedEBSThroughput(volumeType, getFloat(root, "throughput"))
+			r.IOPS = getInt(root, "iops")
+			r.Throughput = getFloat(root, "throughput")
 		}
 		for i, ebd := range getBlockList(res.Values, "ebs_block_device") {
 			volumeType := getString(ebd, "volume_type")
@@ -3233,8 +3239,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 				Name:       childName,
 				SizeGB:     getInt(ebd, "volume_size"),
 				VolumeType: volumeType,
-				IOPS:       billedEBSIOPS(volumeType, getInt(ebd, "iops")),
-				Throughput: billedEBSThroughput(volumeType, getFloat(ebd, "throughput")),
+				IOPS:       getInt(ebd, "iops"),
+				Throughput: getFloat(ebd, "throughput"),
 				Region:     region,
 			})
 		}
@@ -3415,8 +3421,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			Name:       name,
 			SizeGB:     getInt(res.Values, "size"),
 			VolumeType: volumeType,
-			IOPS:       billedEBSIOPS(volumeType, getInt(res.Values, "iops")),
-			Throughput: billedEBSThroughput(volumeType, getFloat(res.Values, "throughput")),
+			IOPS:       getInt(res.Values, "iops"),
+			Throughput: getFloat(res.Values, "throughput"),
 			Region:     region,
 		}, nil
 	case "aws_ebs_block_device":
@@ -3426,8 +3432,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			Name:       name,
 			SizeGB:     getInt(res.Values, "volume_size"),
 			VolumeType: volumeType,
-			IOPS:       billedEBSIOPS(volumeType, getInt(res.Values, "iops")),
-			Throughput: billedEBSThroughput(volumeType, getFloat(res.Values, "throughput")),
+			IOPS:       getInt(res.Values, "iops"),
+			Throughput: getFloat(res.Values, "throughput"),
 			Region:     region,
 		}, nil
 	// LifecycleConfigured checks both ways the AWS provider expresses a
@@ -3497,8 +3503,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			InstanceType: getString(res.Values, "instance_class"),
 			SizeGB:       allocatedStorage,
 			VolumeType:   volumeType,
-			IOPS:         billedRDSIOPS(engine, volumeType, allocatedStorage, getInt(res.Values, "iops")),
-			Throughput:   billedRDSThroughput(engine, volumeType, allocatedStorage, getFloat(res.Values, "storage_throughput")),
+			IOPS:         getInt(res.Values, "iops"),
+			Throughput:   getFloat(res.Values, "storage_throughput"),
 			MultiAZ:      getBool(res.Values, "multi_az"),
 			BackupDays:   getInt(res.Values, "backup_retention_period"),
 			Region:       region,
@@ -3516,8 +3522,10 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			// per-engine/edition Multi-AZ premium instead of the flat
 			// region-wide fallback every engine used to get regardless of
 			// its real SQL Server/Oracle edition.
-			Engine:       engine,
-			LicenseModel: getString(res.Values, "license_model"),
+			Engine:                    engine,
+			LicenseModel:              getString(res.Values, "license_model"),
+			DBEngineVersion:           getString(res.Values, "engine_version"),
+			DBExtendedSupportDisabled: extendedSupportDisabled(getString(res.Values, "engine_lifecycle_support")),
 		}, nil
 	case "aws_rds_cluster":
 		// engine_mode/scaling_configuration.min_capacity are Aurora
@@ -3536,6 +3544,11 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			MinCapacity: getFloat(getNestedBlock(res.Values, "scaling_configuration"), "min_capacity"),
 			Engine:      getString(res.Values, "engine"),
 			VolumeType:  getString(res.Values, "storage_type"),
+			// Only a Multi-AZ DB cluster (below) bills compute here; an
+			// Aurora cluster's instances inherit these
+			// (rdsClusterInstanceEngines).
+			DBEngineVersion:           getString(res.Values, "engine_version"),
+			DBExtendedSupportDisabled: extendedSupportDisabled(getString(res.Values, "engine_lifecycle_support")),
 		}
 		// db_cluster_instance_class present => this is a non-Aurora "Multi-AZ
 		// DB cluster" (MySQL/PostgreSQL, 1 writer + 2 readable standbys), which
@@ -3547,8 +3560,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			allocated := getInt(res.Values, "allocated_storage")
 			r.InstanceType = instanceClass
 			r.SizeGB = allocated
-			r.IOPS = billedRDSIOPS(r.Engine, r.VolumeType, allocated, getInt(res.Values, "iops"))
-			r.Throughput = billedRDSThroughput(r.Engine, r.VolumeType, allocated, getFloat(res.Values, "storage_throughput"))
+			r.IOPS = getInt(res.Values, "iops")
+			r.Throughput = getFloat(res.Values, "storage_throughput")
 			r.MultiAZ = true
 		}
 		return r, nil
@@ -3561,10 +3574,12 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 	// the tree entirely instead of showing as an unpriced resource).
 	case "aws_rds_cluster_instance":
 		r := &model.Resource{
-			Type:         "rds_cluster_instance",
-			Name:         name,
-			InstanceType: getString(res.Values, "instance_class"),
-			Region:       region,
+			Type:            "rds_cluster_instance",
+			Name:            name,
+			InstanceType:    getString(res.Values, "instance_class"),
+			Region:          region,
+			Engine:          getString(res.Values, "engine"),
+			DBEngineVersion: getString(res.Values, "engine_version"),
 		}
 		// Aurora Serverless v2's real min ACU floor lives on the separate
 		// aws_rds_cluster resource this instance belongs to (see
@@ -3743,11 +3758,13 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			engine = "redis"
 		}
 		return &model.Resource{
-			Type:         "elasticache_cluster",
-			Name:         name,
-			InstanceType: strings.ToLower(getString(res.Values, "node_type")) + "_" + engine,
-			Count:        getInt(res.Values, "num_cache_nodes"),
-			Region:       region,
+			Type:            "elasticache_cluster",
+			Name:            name,
+			InstanceType:    strings.ToLower(getString(res.Values, "node_type")) + "_" + engine,
+			Count:           getInt(res.Values, "num_cache_nodes"),
+			Region:          region,
+			Engine:          engine,
+			DBEngineVersion: getString(res.Values, "engine_version"),
 		}, nil
 	// aws_elasticache_replication_group is Redis/Valkey in replication/
 	// cluster mode — far more commonly declared in real Terraform than the
@@ -3780,11 +3797,13 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			}
 		}
 		return &model.Resource{
-			Type:         "elasticache_cluster",
-			Name:         name,
-			InstanceType: strings.ToLower(getString(res.Values, "node_type")) + "_" + engine,
-			Count:        count,
-			Region:       region,
+			Type:            "elasticache_cluster",
+			Name:            name,
+			InstanceType:    strings.ToLower(getString(res.Values, "node_type")) + "_" + engine,
+			Count:           count,
+			Region:          region,
+			Engine:          engine,
+			DBEngineVersion: getString(res.Values, "engine_version"),
 		}, nil
 	// aws_elasticache_serverless_cache reuses InstanceType for engine
 	// ("redis"/"memcached"/"valkey" — each has a genuinely distinct
@@ -3844,6 +3863,7 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			Count:                         getInt(res.Values, "number_of_broker_nodes"),
 			SizeGB:                        getInt(ebsStorage, "volume_size"),
 			MSKProvisionedThroughputMibps: provThroughput,
+			MSKStorageMode:                strings.ToUpper(getString(res.Values, "storage_mode")),
 			Region:                        region,
 		}, nil
 	// instance_type/engine_type mirror pkg/pricing.m2InstanceEngineHourlyPrices'
@@ -3867,15 +3887,12 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 	// ebs_options.volume_size/volume_type (per-data-node EBS storage —
 	// SizeGB/VolumeType reused, same fields "ebs" itself uses) — see
 	// pkg/cost/prices.go's "opensearch_domain" case for how these price.
-	// iops/throughput are deliberately NOT read into the shared IOPS/
-	// Throughput fields: unlike "ebs"/"rds", this catalog doesn't fetch
-	// OpenSearch's real, separate per-IOPS/per-throughput SKUs
-	// ("ES:PIOPS"/"ES:GP3-Provisioned-ThroughPut" — see
-	// pkg/pricing.openSearchStorageGBMonthly's doc comment for why), and
-	// HourlyRate's generic non-RDS IOPS/Throughput surcharge (below this
-	// switch) would otherwise silently charge this domain at EC2/EBS's
-	// unrelated per-unit rate instead — a confirmed wrong number, not
-	// just an unpriced gap. dedicated_master_*/warm_* become synthetic
+	// iops goes to its own field (OpenSearchIOPS, priced for io1 at
+	// OpenSearch's own ES:PIOPS rate), never to the shared IOPS/Throughput
+	// fields: HourlyRate's generic non-RDS surcharge would charge them at
+	// EC2/EBS's unrelated per-unit rate. gp3 IOPS/throughput above the
+	// included amount aren't priced: AWS doesn't state OpenSearch's gp3
+	// baseline on any page read (2026-12-02). dedicated_master_*/warm_* become synthetic
 	// "opensearch_domain_master"/"opensearch_domain_warm" Children (real,
 	// separately-billed node pools with their own count, so they can't
 	// just add to this resource's own Count the way msk_cluster's broker
@@ -3883,34 +3900,43 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 	// aws_medialive_channel's video outputs.
 	case "aws_opensearch_domain", "aws_elasticsearch_domain":
 		clusterConfig := getNestedBlock(res.Values, "cluster_config")
+		version := getString(res.Values, "engine_version")
+		if res.Type == "aws_elasticsearch_domain" {
+			version = legacyElasticsearchVersion(getString(res.Values, "elasticsearch_version"), hasKey(res.Values, "elasticsearch_version"))
+		}
 		domain := &model.Resource{
-			Type:         "opensearch_domain",
-			Name:         name,
-			InstanceType: getString(clusterConfig, "instance_type"),
-			Count:        getInt(clusterConfig, "instance_count"),
-			Region:       region,
+			Type:                    "opensearch_domain",
+			Name:                    name,
+			InstanceType:            getString(clusterConfig, "instance_type"),
+			Count:                   getInt(clusterConfig, "instance_count"),
+			Region:                  region,
+			OpenSearchEngineVersion: version,
 		}
 		ebsOptions := getNestedBlock(res.Values, "ebs_options")
 		if getBool(ebsOptions, "ebs_enabled") {
 			domain.VolumeType = getString(ebsOptions, "volume_type")
 			domain.SizeGB = getInt(ebsOptions, "volume_size")
+			domain.OpenSearchIOPS = getInt(ebsOptions, "iops")
+			domain.OpenSearchThroughput = getInt(ebsOptions, "throughput")
 		}
 		if getBool(clusterConfig, "dedicated_master_enabled") {
 			domain.Children = append(domain.Children, model.Resource{
-				Type:         "opensearch_domain_master",
-				Name:         name + "-master",
-				InstanceType: getString(clusterConfig, "dedicated_master_type"),
-				Count:        getInt(clusterConfig, "dedicated_master_count"),
-				Region:       region,
+				Type:                    "opensearch_domain_master",
+				Name:                    name + "-master",
+				InstanceType:            getString(clusterConfig, "dedicated_master_type"),
+				Count:                   getInt(clusterConfig, "dedicated_master_count"),
+				Region:                  region,
+				OpenSearchEngineVersion: version,
 			})
 		}
 		if getBool(clusterConfig, "warm_enabled") {
 			domain.Children = append(domain.Children, model.Resource{
-				Type:         "opensearch_domain_warm",
-				Name:         name + "-warm",
-				InstanceType: getString(clusterConfig, "warm_type"),
-				Count:        getInt(clusterConfig, "warm_count"),
-				Region:       region,
+				Type:                    "opensearch_domain_warm",
+				Name:                    name + "-warm",
+				InstanceType:            getString(clusterConfig, "warm_type"),
+				Count:                   getInt(clusterConfig, "warm_count"),
+				Region:                  region,
+				OpenSearchEngineVersion: version,
 			})
 		}
 		return domain, nil
@@ -4590,12 +4616,17 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 		if provisionedMemory <= 0 {
 			provisionedMemory = 16
 		}
-		return &model.Resource{
+		r := &model.Resource{
 			Type:   "neptune_analytics_graph",
 			Name:   name,
 			Count:  provisionedMemory,
 			Region: region,
-		}, nil
+		}
+		if hasKey(res.Values, "replica_count") {
+			n := getInt(res.Values, "replica_count")
+			r.NeptuneGraphReplicas = &n
+		}
+		return r, nil
 	// aws_qbusiness_index reuses InstanceType/Count to carry type
 	// ("starter"/"enterprise", normalized from Terraform's STARTER/
 	// ENTERPRISE default)/capacity_configuration.units.
@@ -5280,6 +5311,7 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			Name:                               name,
 			Region:                             region,
 			Route53HealthCheckOptionalFeatures: route53HealthCheckOptionalFeatureCount(getString(res.Values, "type"), getBool(res.Values, "measure_latency"), getInt(res.Values, "request_interval")),
+			Route53HealthCheckEndpoint:         route53HealthCheckEndpoint(getString(res.Values, "type"), getString(res.Values, "fqdn"), getString(res.Values, "ip_address")),
 		}, nil
 	// options.export/certificate_authority_arn/domain_name/
 	// subject_alternative_names feed acmCertificateExportDomainCounts' real
@@ -5757,6 +5789,38 @@ func route53HealthCheckOptionalFeatureCount(checkType string, measureLatency boo
 	return count
 }
 
+// route53HealthCheckEndpoint classifies a health check's endpoint for
+// pricing (see model.Resource.Route53HealthCheckEndpoint): "aws" when it
+// has no endpoint (CALCULATED, CLOUDWATCH_METRIC, RECOVERY_CONTROL), when
+// the endpoint is empty here (computed from another resource, e.g. a load
+// balancer's dns_name, unknown until apply), or when it's an AWS hostname;
+// "" for a domain or IP written by hand, which can't be told apart.
+func route53HealthCheckEndpoint(checkType, fqdn, ip string) string {
+	switch strings.ToUpper(strings.TrimSpace(checkType)) {
+	case "CALCULATED", "CLOUDWATCH_METRIC", "RECOVERY_CONTROL":
+		return "aws"
+	}
+	fqdn = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(fqdn), "."))
+	ip = strings.TrimSpace(ip)
+	if fqdn == "" && ip == "" {
+		return "aws"
+	}
+	for _, suffix := range awsHostnameSuffixes {
+		if strings.HasSuffix(fqdn, suffix) {
+			return "aws"
+		}
+	}
+	return ""
+}
+
+// awsHostnameSuffixes are hostnames only AWS resources have (load
+// balancers, API Gateway, S3 websites, CloudFront, Global Accelerator,
+// Elastic Beanstalk, Lambda function URLs, App Runner, Amplify).
+var awsHostnameSuffixes = []string{
+	".amazonaws.com", ".amazonaws.com.cn", ".cloudfront.net", ".awsglobalaccelerator.com",
+	".elasticbeanstalk.com", ".on.aws", ".awsapprunner.com", ".amplifyapp.com",
+}
+
 // getStringList reads a top-level list-of-strings attribute (e.g.
 // aws_acm_certificate's subject_alternative_names) out of values, keeping
 // every element — unlike getString, which only ever returns the first.
@@ -6198,9 +6262,9 @@ func terraformDynamoMode(billingMode string) string {
 // captured once, at cross-reference-index-build time, by each of this
 // package's three parsers (round 28) so the eventual aws_autoscaling_group/
 // aws_eks_node_group join (see launchTemplateIndex's doc comment) doesn't
-// need a second, format-specific re-read. iops/throughput are already the
-// real *billed* excess (billedEBSIOPS/billedEBSThroughput already applied at
-// capture time), not the raw declared value.
+// need a second, format-specific re-read. iops/throughput are the declared
+// values; the free gp3 baseline is subtracted when pricing
+// (pkg/cost/storage_baseline.go).
 type blockDeviceSpec struct {
 	deviceName string
 	sizeGB     int
@@ -6415,109 +6479,6 @@ func elasticBeanstalkEnvironmentResource(settings []beanstalkSetting, name, regi
 	})
 
 	return r
-}
-
-// billedEBSIOPS/billedEBSThroughput compute the real, already-billable
-// portion of a declared EBS iops/throughput value — shared by all three
-// input formats (Terraform/CloudFormation/Pulumi) so the free-baseline math
-// lives in one place rather than being duplicated per format. Confirmed
-// against AWS's own EBS docs: gp3 volumes include 3,000 IOPS / 125 MiB/s at
-// no extra charge, and AWS only bills the excess above that baseline (see
-// ebsIOPSPricePerUnitMonthly/ebsThroughputPricePerMBpsMonthly in
-// pkg/pricing/service_ebs.go for the real per-unit rate this excess is
-// priced at). io1/io2 have no free baseline at all — Provisioned IOPS
-// storage bills 100% of the declared amount regardless of use (AWS's own
-// wording: "you are charged for the provisioned resources whether or not
-// you use them"). gp2/st1/sc1 don't expose iops/throughput as separately
-// billed dimensions on EBS at all (already folded into their per-GB rate),
-// so any declared value for those volume types is ignored here.
-func billedEBSIOPS(volumeType string, declaredIOPS int) int {
-	switch strings.ToLower(strings.TrimSpace(volumeType)) {
-	case "io1", "io2":
-		return declaredIOPS
-	case "gp3":
-		if declaredIOPS > ebsGP3BaselineIOPS {
-			return declaredIOPS - ebsGP3BaselineIOPS
-		}
-	}
-	return 0
-}
-
-func billedEBSThroughput(volumeType string, declaredThroughput float64) float64 {
-	if strings.EqualFold(strings.TrimSpace(volumeType), "gp3") && declaredThroughput > ebsGP3BaselineThroughputMBps {
-		return declaredThroughput - ebsGP3BaselineThroughputMBps
-	}
-	// io1/io2 have no separately billed throughput dimension (their
-	// throughput scales with provisioned IOPS instead, already captured by
-	// billedEBSIOPS above); gp2/st1/sc1 don't expose one either.
-	return 0
-}
-
-const (
-	ebsGP3BaselineIOPS           = 3000
-	ebsGP3BaselineThroughputMBps = 125
-)
-
-// billedRDSIOPS/billedRDSThroughput mirror billedEBSIOPS/billedEBSThroughput
-// for RDS storage, which is genuinely more complex than plain EBS: gp3's
-// free baseline depends on BOTH the declared engine AND the allocated
-// storage size (confirmed against AWS's RDS storage docs). For Db2/MariaDB/
-// MySQL/PostgreSQL the baseline jumps from 3,000 IOPS/125 MiB/s to 12,000
-// IOPS/500 MiB/s once allocated storage reaches 400 GiB (AWS stripes the
-// volume across 4 disks at that point); for Oracle the same jump happens at
-// 200 GiB; SQL Server never stripes and always uses the 3,000/125 baseline
-// regardless of size. io1/io2 have no free baseline on RDS either (same
-// "billed whether used or not" real pricing as plain EBS Provisioned IOPS).
-// An unrecognized/empty engine conservatively assumes the low, always-safe
-// 3,000/125 baseline (never the higher one) — the higher baseline is a
-// system-specific carve-out this project won't grant to a resource it can't
-// positively identify the engine of, per the project's standing rule
-// against guessing in a direction that could produce a confidently wrong
-// number (here: silently undercharging by assuming a 400/200 GiB engine
-// when the resource's real engine actually stripes lower).
-func billedRDSIOPS(engine, volumeType string, allocatedStorageGB, declaredIOPS int) int {
-	switch strings.ToLower(strings.TrimSpace(volumeType)) {
-	case "io1", "io2":
-		return declaredIOPS
-	case "gp3":
-		baseline, _ := rdsGP3Baseline(engine, allocatedStorageGB)
-		if declaredIOPS > baseline {
-			return declaredIOPS - baseline
-		}
-	}
-	return 0
-}
-
-func billedRDSThroughput(engine, volumeType string, allocatedStorageGB int, declaredThroughput float64) float64 {
-	if strings.EqualFold(strings.TrimSpace(volumeType), "gp3") {
-		_, baselineThroughput := rdsGP3Baseline(engine, allocatedStorageGB)
-		if declaredThroughput > baselineThroughput {
-			return declaredThroughput - baselineThroughput
-		}
-	}
-	return 0
-}
-
-// rdsGP3Baseline returns the free IOPS/throughput baseline for a gp3 RDS
-// volume of the given engine and allocated storage size.
-func rdsGP3Baseline(engine string, allocatedStorageGB int) (iops int, throughputMBps float64) {
-	engine = strings.ToLower(strings.TrimSpace(engine))
-	switch {
-	case strings.HasPrefix(engine, "sqlserver"):
-		return 3000, 125
-	case strings.HasPrefix(engine, "oracle"):
-		if allocatedStorageGB >= 200 {
-			return 12000, 500
-		}
-		return 3000, 125
-	case engine == "mysql", engine == "mariadb", strings.HasPrefix(engine, "postgres"), strings.HasPrefix(engine, "db2"):
-		if allocatedStorageGB >= 400 {
-			return 12000, 500
-		}
-		return 3000, 125
-	default:
-		return 3000, 125
-	}
 }
 
 // getBool reads a plain boolean attribute out of a Terraform resource's raw

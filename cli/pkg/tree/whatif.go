@@ -1383,6 +1383,16 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		}
 
 		if target != "" {
+			// An Auto Scaling group whose instance type isn't in the
+			// configuration (a mixed_instances_policy, or a launch template
+			// from elsewhere) is reported as not priced, with a tip to try
+			// one of its types here: the simulated type resolves it into
+			// the same fleet the parser builds when the type is known.
+			if ref, err := FindResourceByNameExact(infra.Resources, target); err == nil && ref.Type == "autoscaling_group_unresolved" {
+				ref.Type = "ec2"
+				ref.InstanceType = instanceType
+				return true, targetName(*ref), false, nil
+			}
 			ref, err := resolveExplicitTarget(infra, "instance-type", target)
 			if err != nil {
 				return false, "", false, err

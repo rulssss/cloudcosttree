@@ -7,8 +7,6 @@ regions/*/resource_hourly/vpc_endpoint_gateway | gateway VPC endpoints (S3/Dynam
 regions/*/sagemaker_app_instance_hourly/rstudioserverpro:ml.t3.medium | AWS publishes $0.00 for RStudio:RServer on ml.t3.medium (verified eu-west-1, 2026-12-01); RSession rows are priced
 retention_price_per_day_monthly | legacy YAML-only field (model.Resource.RetentionDays): no AWS rate behind it, never filled by the generator
 regions/*/retention_price_per_day_monthly | legacy YAML-only field (model.Resource.RetentionDays): no AWS rate behind it, never filled by the generator
-regions/*/resource_hourly/ecr_public_repository | the assumed 10 GB is inside ECR Public's 50 GB-month always-free allowance (AmazonECRPublic TimedStorage tiers)
-resource_hourly/ecr_public_repository | same: 10 GB assumed, 50 GB free
 regions/*/resource_hourly/acm_certificate_export_standard | AWS no longer charges for exportable public certificates ("No additional charge", ACM pricing page, and $0.00 IssueExportablePublicCertificateDomain rows, verified 2026-12-01)
 regions/*/resource_hourly/acm_certificate_export_wildcard | same, wildcard domain names ($0.00 IssueExportablePublicCertificateWildcardDomain)
 resource_hourly/acm_certificate_export_standard | top-level default copy of the same verified $0 (exportable public certificates are free)

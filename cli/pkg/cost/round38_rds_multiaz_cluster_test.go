@@ -57,7 +57,7 @@ func TestMultiAZDBClusterDoesNotDoubleChargeIOPS(t *testing.T) {
 
 	gp3 := model.Resource{
 		Type: "rds_cluster", Name: "c", InstanceType: "db.r6gd.xlarge", Engine: "mysql",
-		VolumeType: "gp3", SizeGB: 400, IOPS: 12000, Throughput: 500, MultiAZ: true,
+		VolumeType: "gp3", SizeGB: 400, IOPS: 24000, Throughput: 1000, MultiAZ: true, // MySQL >= 400 GiB: 12,000 / 500 free
 	}
 	got, err = catalog.HourlyRate(gp3)
 	if err != nil {

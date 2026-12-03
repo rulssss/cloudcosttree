@@ -196,6 +196,19 @@ type RegionalPrices struct {
 	// class absent here (a catalog written before this pair existed).
 	AuroraInstanceHourly            map[string]float64 `json:"aurora_instance_hourly,omitempty"`
 	AuroraInstanceHourlyIOOptimized map[string]float64 `json:"aurora_instance_hourly_io_optimized,omitempty"`
+	// AuroraPostgreSQLInstanceHourly(IOOptimized) are Aurora PostgreSQL's own
+	// rates. AWS prices the two engines differently for some classes (e.g.
+	// db.t3 in af-south-1 and ap-east-1), so since 2026-12-02 the two maps
+	// above hold Aurora MySQL only. A catalog without these maps predates
+	// the split; its maps above are then the old union of both engines.
+	AuroraPostgreSQLInstanceHourly            map[string]float64 `json:"aurora_postgresql_instance_hourly,omitempty"`
+	AuroraPostgreSQLInstanceHourlyIOOptimized map[string]float64 `json:"aurora_postgresql_instance_hourly_io_optimized,omitempty"`
+	// AuroraInstanceReservedHourly / AuroraPostgreSQLInstanceReservedHourly
+	// are Aurora's own 1-year no-upfront standard RI rates per engine (the
+	// Standard storage basis), compared against the Aurora on-demand rate
+	// for the Reserved Instance savings.
+	AuroraInstanceReservedHourly           map[string]float64 `json:"aurora_instance_reserved_1yr_no_upfront_hourly,omitempty"`
+	AuroraPostgreSQLInstanceReservedHourly map[string]float64 `json:"aurora_postgresql_instance_reserved_1yr_no_upfront_hourly,omitempty"`
 
 	// EC2InstanceVCPU maps each EC2 instance type to its real declared vCPU
 	// count — used only to convert AWS Batch's compute_resources budget
@@ -371,9 +384,24 @@ type RegionalPrices struct {
 	// capacity unit rate — billed per replica region on top of the origin
 	// region's own WCU (see pkg/cost.HourlyRate's "dynamodb_table" case for
 	// how resource.DynamoReplicaCount combines with this).
-	DynamoRWCUPricePerUnitMonthly float64            `json:"dynamo_rwcu_price_per_unit_monthly"`
-	DynamoTableClassMultiplier    map[string]float64 `json:"dynamo_table_class_multiplier"`
-	OSHourlyMultiplier            map[string]float64 `json:"os_hourly_multiplier"`
+	DynamoRWCUPricePerUnitMonthly float64 `json:"dynamo_rwcu_price_per_unit_monthly"`
+	// DynamoTableClassMultiplier is a fixed ratio that isn't fetched from
+	// AWS; kept only for binaries up to v0.2.32, which read it. Newer ones
+	// use the Standard-IA rates below.
+	DynamoTableClassMultiplier map[string]float64 `json:"dynamo_table_class_multiplier"`
+	// Standard-Infrequent-Access table class rates (see
+	// pkg/pricing.dynamoIARCUPriceMonthly).
+	DynamoIARCUPricePerUnitMonthly  float64 `json:"dynamo_ia_rcu_price_per_unit_monthly,omitempty"`
+	DynamoIAWCUPricePerUnitMonthly  float64 `json:"dynamo_ia_wcu_price_per_unit_monthly,omitempty"`
+	DynamoIARWCUPricePerUnitMonthly float64 `json:"dynamo_ia_rwcu_price_per_unit_monthly,omitempty"`
+	// UsageRateTiers holds AWS's volume ladder for the per-unit rates in
+	// UsageBasedPerUnitRates that have one (same keys: "api_gateway",
+	// "sqs", "kinesis_firehose", ...). A rate without an entry is flat.
+	UsageRateTiers map[string][]DataTransferTier `json:"usage_rate_tiers,omitempty"`
+	// DynamoStorageTiers is table storage per GB-month by table class
+	// ("standard", "standard-infrequent-access"), as AWS publishes it.
+	DynamoStorageTiers map[string][]DataTransferTier `json:"dynamo_storage_gb_month_tiers,omitempty"`
+	OSHourlyMultiplier map[string]float64            `json:"os_hourly_multiplier"`
 	// LCUHourlyRate is Load Balancer Capacity Units' real per-LCU-hour rate
 	// keyed by load balancer family ("alb"/"nlb"/"gwlb") -- see
 	// model.Resource.ConsumedLCUs' doc comment.
@@ -797,6 +825,21 @@ type RegionalPrices struct {
 	// real, separate AWS charge this catalog doesn't model. Replaces the
 	// old flat m5.large.search-only representative rate.
 	OpenSearchInstanceHourly map[string]float64 `json:"opensearch_instance_hourly,omitempty"`
+	// OpenSearchExtendedSupportHourly is the per-instance-hour Extended
+	// Support surcharge (usagetype EnhancedOSExtendedSupport:<type>), keyed
+	// like OpenSearchInstanceHourly. Applied on top of the instance rate for
+	// engine versions in an instance-priced Extended Support window (see
+	// pkg/cost's openSearchExtendedSupport).
+	OpenSearchExtendedSupportHourly map[string]float64 `json:"opensearch_extended_support_hourly,omitempty"`
+	// RDSExtendedSupportHourly is RDS / Aurora Extended Support, keyed by
+	// the usagetype part after "ExtendedSupport:" ("Yr1-Yr2:MySQL5.7",
+	// "Yr3:ASv2:AuroraPostgreSQL13"): $ per vCPU-hour for provisioned
+	// instances, per ACU-hour for Aurora Serverless v2 (ASv2 keys).
+	RDSExtendedSupportHourly map[string]float64 `json:"rds_extended_support_hourly,omitempty"`
+	// ElastiCacheExtendedSupportHourly is ElastiCache (Redis OSS) Extended
+	// Support per node-hour, keyed "Yr1_Yr2:cache.m5.large" /
+	// "Yr3:cache.m5.large".
+	ElastiCacheExtendedSupportHourly map[string]float64 `json:"elasticache_extended_support_hourly,omitempty"`
 
 	// OpenSearchInstanceReservedHourly is the 1-year no-upfront Reserved
 	// Instance rate, keyed identically to OpenSearchInstanceHourly — feeds
@@ -1011,6 +1054,11 @@ type RegionalPrices struct {
 	// HourlyRate time (see pkg/pricing.neptuneAnalyticsGraphNCUHourly's doc
 	// comment).
 	NeptuneAnalyticsGraphNCUHourly float64 `json:"neptune_analytics_graph_ncu_hourly,omitempty"`
+	// NeptuneAnalyticsGraphHourly is the hourly price of each graph size
+	// AWS sells, keyed by its provisioned memory in m-NCU ("16", "32", ...;
+	// usagetype MemoryOptimizedGraphUsage:<N>-m-NCU). Used instead of the
+	// per-NCU rate above when present (that one stays for older binaries).
+	NeptuneAnalyticsGraphHourly map[string]float64 `json:"neptune_analytics_graph_hourly,omitempty"`
 
 	// QBusinessIndexEditionHourly is Amazon Q Business's per-index-capacity-
 	// unit hourly rate keyed "starter"/"enterprise" — multiplied by the
@@ -1300,25 +1348,31 @@ func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 	}
 
 	catalog := &PriceCatalog{
-		ec2HourlyUSD:                     normalizePriceMap(regional.EC2Hourly),
-		ec2DedicatedHourlyUSD:            normalizePriceMap(regional.EC2DedicatedHourly),
-		ec2NonLinuxHourly:                normalizeNestedPriceMap(regional.EC2NonLinuxHourly),
-		ebsMonthlyPerGB:                  normalizePriceMap(regional.EBSMonthlyPerGB),
-		s3MonthlyPerGB:                   normalizePriceMap(regional.S3MonthlyPerGB),
-		efsMonthlyPerGB:                  normalizePriceMap(regional.EFSMonthlyPerGB),
-		resourceHourly:                   normalizePriceMap(regional.ResourceHourly),
-		rdsInstanceHourly:                normalizePriceMap(regional.RDSInstanceHourly),
-		docdbInstanceHourly:              normalizePriceMap(regional.DocDBInstanceHourly),
-		neptuneInstanceHourly:            normalizePriceMap(regional.NeptuneInstanceHourly),
-		docdbInstanceHourlyIOOptimized:   normalizePriceMap(regional.DocDBInstanceHourlyIOOptimized),
-		neptuneInstanceHourlyIOOptimized: normalizePriceMap(regional.NeptuneInstanceHourlyIOOptimized),
-		auroraInstanceHourly:             normalizePriceMap(regional.AuroraInstanceHourly),
-		auroraInstanceHourlyIOOptimized:  normalizePriceMap(regional.AuroraInstanceHourlyIOOptimized),
-		ec2InstanceVCPU:                  normalizePriceMap(regional.EC2InstanceVCPU),
-		rdsInstanceVCPU:                  normalizePriceMap(regional.RDSInstanceVCPU),
-		rdsProxyPerVCPUHourly:            regional.RDSProxyPerVCPUHourly,
+		ec2HourlyUSD:                                      normalizePriceMap(regional.EC2Hourly),
+		ec2DedicatedHourlyUSD:                             normalizePriceMap(regional.EC2DedicatedHourly),
+		ec2NonLinuxHourly:                                 normalizeNestedPriceMap(regional.EC2NonLinuxHourly),
+		ebsMonthlyPerGB:                                   normalizePriceMap(regional.EBSMonthlyPerGB),
+		s3MonthlyPerGB:                                    normalizePriceMap(regional.S3MonthlyPerGB),
+		ecrPerGBMonthly:                                   regional.ECRPerGBMonthly,
+		ecrPublicPerGBMonthly:                             regional.ECRPublicPerGBMonthly,
+		efsMonthlyPerGB:                                   normalizePriceMap(regional.EFSMonthlyPerGB),
+		resourceHourly:                                    normalizePriceMap(regional.ResourceHourly),
+		rdsInstanceHourly:                                 normalizePriceMap(regional.RDSInstanceHourly),
+		docdbInstanceHourly:                               normalizePriceMap(regional.DocDBInstanceHourly),
+		neptuneInstanceHourly:                             normalizePriceMap(regional.NeptuneInstanceHourly),
+		docdbInstanceHourlyIOOptimized:                    normalizePriceMap(regional.DocDBInstanceHourlyIOOptimized),
+		neptuneInstanceHourlyIOOptimized:                  normalizePriceMap(regional.NeptuneInstanceHourlyIOOptimized),
+		auroraInstanceHourly:                              normalizePriceMap(regional.AuroraInstanceHourly),
+		auroraInstanceHourlyIOOptimized:                   normalizePriceMap(regional.AuroraInstanceHourlyIOOptimized),
+		auroraPGInstanceHourly:                            normalizePriceMap(regional.AuroraPostgreSQLInstanceHourly),
+		auroraPGInstanceHourlyIOOptimized:                 normalizePriceMap(regional.AuroraPostgreSQLInstanceHourlyIOOptimized),
+		auroraInstanceReservedHourly:                      normalizePriceMap(regional.AuroraInstanceReservedHourly),
+		auroraPGInstanceReservedHourly:                    normalizePriceMap(regional.AuroraPostgreSQLInstanceReservedHourly),
+		ec2InstanceVCPU:                                   normalizePriceMap(regional.EC2InstanceVCPU),
+		rdsInstanceVCPU:                                   normalizePriceMap(regional.RDSInstanceVCPU),
+		rdsProxyPerVCPUHourly:                             regional.RDSProxyPerVCPUHourly,
 		s3IntelligentTieringMonitoringPer1kObjectsMonthly: regional.S3IntelligentTieringMonitoringPer1kObjectsMonthly,
-		ec2ReservedHourly: normalizePriceMap(regional.EC2ReservedHourly),
+		ec2ReservedHourly:                                 normalizePriceMap(regional.EC2ReservedHourly),
 
 		lightsailBundleMonthly:                        normalizePriceMap(regional.LightsailBundleMonthly),
 		lightsailWindowsBundleMonthly:                 normalizePriceMap(regional.LightsailWindowsBundleMonthly),
@@ -1360,6 +1414,9 @@ func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 		redshiftNodeInstanceHourly:                    normalizePriceMap(regional.RedshiftNodeInstanceHourly),
 		redshiftNodeInstanceReservedHourly:            normalizePriceMap(regional.RedshiftNodeInstanceReservedHourly),
 		openSearchInstanceHourly:                      normalizePriceMap(regional.OpenSearchInstanceHourly),
+		openSearchExtendedSupportHourly:               normalizePriceMap(regional.OpenSearchExtendedSupportHourly),
+		rdsExtendedSupportHourly:                      normalizePriceMap(regional.RDSExtendedSupportHourly),
+		elastiCacheExtendedSupportHourly:              normalizePriceMap(regional.ElastiCacheExtendedSupportHourly),
 		openSearchInstanceReservedHourly:              normalizePriceMap(regional.OpenSearchInstanceReservedHourly),
 		openSearchStorageGBMonthly:                    normalizePriceMap(regional.OpenSearchStorageGBMonthly),
 		elastiCacheNodeEngineHourly:                   normalizePriceMap(regional.ElastiCacheNodeEngineHourly),
@@ -1382,6 +1439,7 @@ func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 		appStreamFleetInstanceHourly:                  normalizePriceMap(regional.AppStreamFleetInstanceHourly),
 		ec2DedicatedHostFamilyHourly:                  normalizePriceMap(regional.EC2DedicatedHostFamilyHourly),
 		neptuneAnalyticsGraphNCUHourly:                regional.NeptuneAnalyticsGraphNCUHourly,
+		neptuneAnalyticsGraphHourly:                   regional.NeptuneAnalyticsGraphHourly,
 		qBusinessIndexEditionHourly:                   normalizePriceMap(regional.QBusinessIndexEditionHourly),
 		bedrockProvisionedThroughputModelHourly:       normalizePriceMap(regional.BedrockProvisionedThroughputModelHourly),
 		lambdaProvisionedConcurrencyGBSecondHourly:    regional.LambdaProvisionedConcurrencyGBSecondHourly,
@@ -1446,7 +1504,6 @@ func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 		dataOutTiersPerGB:                       regional.DataOutTiersPerGB,
 		cognitoMAUTiers:                         regional.CognitoMAUTiers,
 		cognitoFreeMAU:                          regional.CognitoFreeMAU,
-		cloudFrontFunctionFreeExecutions:        regional.CloudFrontFunctionFreeExecutions,
 		dataInPricePerGB:                        regional.DataInPricePerGB,
 		crossAZDataPricePerGB:                   regional.CrossAZDataPricePerGB,
 		interRegionDataOutPerGB:                 normalizePriceMap(regional.InterRegionDataOutPerGB),
@@ -1467,7 +1524,11 @@ func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 		dynamoRCUPricePerUnitMonthly:            regional.DynamoRCUPricePerUnitMonthly,
 		dynamoWCUPricePerUnitMonthly:            regional.DynamoWCUPricePerUnitMonthly,
 		dynamoRWCUPricePerUnitMonthly:           regional.DynamoRWCUPricePerUnitMonthly,
-		dynamoTableClassMultiplier:              normalizePriceMap(regional.DynamoTableClassMultiplier),
+		dynamoIARCUPricePerUnitMonthly:          regional.DynamoIARCUPricePerUnitMonthly,
+		dynamoIAWCUPricePerUnitMonthly:          regional.DynamoIAWCUPricePerUnitMonthly,
+		dynamoIARWCUPricePerUnitMonthly:         regional.DynamoIARWCUPricePerUnitMonthly,
+		dynamoStorageTiers:                      regional.DynamoStorageTiers,
+		usageRateTiers:                          regional.UsageRateTiers,
 		osHourlyMultiplier:                      normalizePriceMap(regional.OSHourlyMultiplier),
 		lcuHourlyRate:                           normalizePriceMap(regional.LCUHourlyRate),
 		elbDataProcessedPerGB:                   regional.ELBDataProcessedPerGB,

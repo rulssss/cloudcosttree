@@ -38,6 +38,14 @@ func fieldsForType(r cost.Breakdown) []field {
 		return []field{{"monthly_gb", cost.AssumedMonthlyGB, "GB per month"}}
 	case "cloudwatch_log_group":
 		return []field{{"monthly_gb", cost.AssumedLogGBPerMonth, "GB ingested per month"}}
+	case "s3_bucket":
+		return []field{{"monthly_stored_gb", cost.AssumedBucketGB, "GB stored (S3 Standard)"}}
+	case "ecr_repository":
+		return []field{{"monthly_stored_gb", cost.AssumedECRGB, "GB of images stored"}}
+	case "ecr_public_repository":
+		return []field{{"monthly_stored_gb", cost.AssumedECRPublicGB, "GB of images stored"}}
+	case "efs_file_system":
+		return []field{{"monthly_stored_gb", cost.AssumedFileSystemGB, "GB stored"}}
 	case "guardduty", "cloudtrail":
 		return []field{{"monthly_events", cost.AssumedMonthlyEvents, "events per month"}}
 	case "securityhub":

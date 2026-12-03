@@ -5,7 +5,7 @@ One folder per input format. Every example runs with no AWS account: point
 the Cost Score.
 
 The totals below were measured with the bundled price catalog of
-**2026-12-01**, with no AWS credentials. They move when AWS prices change
+**2026-12-02**, with no AWS credentials. They move when AWS prices change
 (`cloudcosttree update-prices`), so treat them as a sanity check, not a
 contract.
 
@@ -16,7 +16,7 @@ contract.
 | [`yaml/usage-dev.yaml`](yaml/usage-dev.yaml), [`yaml/usage-prod.yaml`](yaml/usage-prod.yaml) | `--usage` files: your real traffic volumes instead of the default assumptions | `cloudcosttree <your-infra> --usage examples/yaml/usage-prod.yaml` | — |
 | [`terraform/webapp`](terraform/webapp) | A typical web app in Terraform (EC2, RDS, ElastiCache, DynamoDB, S3, CloudWatch Logs) plus a `policies.yaml` | `cloudcosttree examples/terraform/webapp` | $1,645.86 |
 | [`terraform/full-stack`](terraform/full-stack) | A full stack: VPC/NAT, ALB, EC2, Lambda, RDS, ElastiCache, DynamoDB, EFS, S3, CloudFront | `cloudcosttree examples/terraform/full-stack` | $263.07 |
-| [`terraform/complex-full-stack`](terraform/complex-full-stack) | A large, multi-service stack (150+ resources) | `cloudcosttree examples/terraform/complex-full-stack` | $129,172.02 |
+| [`terraform/complex-full-stack`](terraform/complex-full-stack) | A large, multi-service stack (150+ resources) | `cloudcosttree examples/terraform/complex-full-stack` | $131,976.15 |
 | [`terraform/learn-terraform-outputs`](terraform/learn-terraform-outputs) | HashiCorp's "learn" tutorial (MPL-2.0, see its LICENSE), with registry modules | `cloudcosttree examples/terraform/learn-terraform-outputs` | needs network to download its registry modules |
 | [`terragrunt/terragrunt-demo`](terragrunt/terragrunt-demo) | A Terragrunt root with several units (dev/prod); costs grouped per unit | `cloudcosttree examples/terragrunt/terragrunt-demo` | $0.46 |
 | [`atmos/basic`](atmos/basic) | An Atmos (Cloud Posse) root: dev/staging/prod stacks | `cloudcosttree examples/atmos/basic` | $123.46 |

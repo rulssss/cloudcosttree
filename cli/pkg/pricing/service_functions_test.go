@@ -103,14 +103,14 @@ func TestEBSMonthlyPerGBErrorsWhenAVolumeTypeIsMissing(t *testing.T) {
 
 func TestDynamoRCUPriceMonthlyPicksPostFreeTierRate(t *testing.T) {
 	// AWS bills the first 25 units/month free (BeginRange 0) and a real
-	// rate beyond that (BeginRange 25) -- dynamoUnitPriceMonthly must pick
+	// rate beyond that (BeginRange 25) -- dynamoCapacityPriceMonthly must pick
 	// the latter via maxBeginRangeDimension, not the free-tier dimension.
 	// A decoy DDB-WriteUnits product (same region) is included too, so the
 	// "group" predicate is exercised, not just the tier logic.
 	f := newBulkFileFixture(
 		bulkFixtureProduct{
 			sku: "RCU", productFamily: "Provisioned IOPS",
-			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-ReadUnits"},
+			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-ReadUnits", "usagetype": "ReadCapacityUnit-Hrs"},
 			onDemand: []fixtureDimension{
 				{unit: "ReadCapacityUnit-Hrs", beginRange: "0", endRange: "25", usd: "0"},
 				{unit: "ReadCapacityUnit-Hrs", beginRange: "25", endRange: "Inf", usd: "0.00013"},
@@ -118,7 +118,7 @@ func TestDynamoRCUPriceMonthlyPicksPostFreeTierRate(t *testing.T) {
 		},
 		bulkFixtureProduct{
 			sku: "WCU_DECOY", productFamily: "Provisioned IOPS",
-			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-WriteUnits"},
+			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-WriteUnits", "usagetype": "WriteCapacityUnit-Hrs"},
 			onDemand:   []fixtureDimension{{unit: "WriteCapacityUnit-Hrs", beginRange: "0", endRange: "Inf", usd: "999"}},
 		},
 	)
@@ -137,7 +137,7 @@ func TestDynamoRCUPriceMonthlyPicksPostFreeTierRate(t *testing.T) {
 func TestDynamoWCUPriceMonthlyUsesWriteUnitsGroup(t *testing.T) {
 	f := newBulkFileFixture(bulkFixtureProduct{
 		productFamily: "Provisioned IOPS",
-		attributes:    map[string]string{"regionCode": "us-east-1", "group": "DDB-WriteUnits"},
+		attributes:    map[string]string{"regionCode": "us-east-1", "group": "DDB-WriteUnits", "usagetype": "WriteCapacityUnit-Hrs"},
 		onDemand:      []fixtureDimension{{unit: "WriteCapacityUnit-Hrs", beginRange: "0", endRange: "Inf", usd: "0.00065"}},
 	})
 	bc := newTestBulkClient("AmazonDynamoDB", "us-east-1", f)
@@ -156,7 +156,7 @@ func TestDynamoRWCUPriceMonthlyUsesReplicatedWriteUnitsGroup(t *testing.T) {
 	f := newBulkFileFixture(
 		bulkFixtureProduct{
 			sku: "RWCU", productFamily: "DDB-Operation-ReplicatedWrite",
-			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-ReplicatedWriteUnits"},
+			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-ReplicatedWriteUnits", "usagetype": "ReplWriteCapacityUnit-Hrs"},
 			onDemand: []fixtureDimension{
 				{unit: "ReplWriteCapacityUnit-Hrs", beginRange: "0", endRange: "25", usd: "0"},
 				{unit: "ReplWriteCapacityUnit-Hrs", beginRange: "25", endRange: "Inf", usd: "0.00065"},
@@ -164,7 +164,7 @@ func TestDynamoRWCUPriceMonthlyUsesReplicatedWriteUnitsGroup(t *testing.T) {
 		},
 		bulkFixtureProduct{
 			sku: "WCU_DECOY", productFamily: "Provisioned IOPS",
-			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-WriteUnits"},
+			attributes: map[string]string{"regionCode": "us-east-1", "group": "DDB-WriteUnits", "usagetype": "WriteCapacityUnit-Hrs"},
 			onDemand:   []fixtureDimension{{unit: "WriteCapacityUnit-Hrs", beginRange: "0", endRange: "Inf", usd: "999"}},
 		},
 	)

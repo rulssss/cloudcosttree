@@ -32,13 +32,13 @@ func TestRenderForInfrastructure(t *testing.T) {
 	if got := f.Resources["aws_dynamodb_table.data"].MonthlyDynamoWriteRequestUnits; got != cost.AssumedMonthlyRequests {
 		t.Errorf("dynamo write units = %v", got)
 	}
-	for _, absent := range []string{"DeployHandler", "Site", "Vpc"} {
+	if got := f.Resources["Site"].MonthlyStoredGB; got != cost.AssumedBucketGB {
+		t.Errorf("S3 monthly_stored_gb = %v, want the assumption %v", got, cost.AssumedBucketGB)
+	}
+	for _, absent := range []string{"DeployHandler", "Vpc"} {
 		if _, ok := f.Resources[absent]; ok {
 			t.Errorf("%s must not be an entry", absent)
 		}
-	}
-	if !strings.Contains(out, "#   Site (s3_bucket): 10 GB stored") {
-		t.Errorf("the S3 size assumption should be listed as a comment:\n%s", out)
 	}
 	if !strings.Contains(out, "cloudcosttree template.json --usage") {
 		t.Errorf("the run hint should name the infrastructure:\n%s", out)

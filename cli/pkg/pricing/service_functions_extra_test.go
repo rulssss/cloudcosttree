@@ -677,13 +677,21 @@ func TestOpenSearchInstanceHourlyPricesReturnsDistinctRatesPerType(t *testing.T)
 	f := newBulkFileFixture(
 		bulkFixtureProduct{
 			sku: "M5_LARGE", productFamily: "Amazon OpenSearch Service Instance",
-			attributes: map[string]string{"regionCode": "us-east-1", "instanceType": "m5.large.search"},
+			attributes: map[string]string{"regionCode": "us-east-1", "instanceType": "m5.large.search", "usagetype": "ESInstance:m5.large"},
 			onDemand:   []fixtureDimension{{unit: "Hrs", beginRange: "0", endRange: "Inf", usd: "0.142"}},
 		},
 		bulkFixtureProduct{
 			sku: "R6G_LARGE", productFamily: "Amazon OpenSearch Service Instance",
-			attributes: map[string]string{"regionCode": "us-east-1", "instanceType": "r6g.large.search"},
+			attributes: map[string]string{"regionCode": "us-east-1", "instanceType": "r6g.large.search", "usagetype": "ESInstance:r6g.large"},
 			onDemand:   []fixtureDimension{{unit: "Hrs", beginRange: "0", endRange: "Inf", usd: "0.167"}},
+		},
+		// Same family and instanceType: the Extended Support surcharge row
+		// (real usagetype shape), given a different price so picking it
+		// would show.
+		bulkFixtureProduct{
+			sku: "R6G_LARGE_EXT", productFamily: "Amazon OpenSearch Service Instance",
+			attributes: map[string]string{"regionCode": "us-east-1", "instanceType": "r6g.large.search", "usagetype": "EnhancedOSExtendedSupport:r6g.large"},
+			onDemand:   []fixtureDimension{{unit: "Hrs", beginRange: "0", endRange: "Inf", usd: "0.99"}},
 		},
 		bulkFixtureProduct{
 			sku: "VOLUME_DECOY", productFamily: "Amazon OpenSearch Service Volume",
@@ -701,7 +709,14 @@ func TestOpenSearchInstanceHourlyPricesReturnsDistinctRatesPerType(t *testing.T)
 		t.Errorf("prices[m5.large.search] = %v, want 0.142 (must not pick the Volume decoy's 0.135)", prices["m5.large.search"])
 	}
 	if prices["r6g.large.search"] != 0.167 {
-		t.Errorf("prices[r6g.large.search] = %v, want 0.167", prices["r6g.large.search"])
+		t.Errorf("prices[r6g.large.search] = %v, want 0.167 (not the Extended Support row's 0.99)", prices["r6g.large.search"])
+	}
+	ext, err := openSearchExtendedSupportHourlyPrices(context.Background(), bc, "us-east-1")
+	if err != nil {
+		t.Fatalf("openSearchExtendedSupportHourlyPrices: %v", err)
+	}
+	if len(ext) != 1 || ext["r6g.large.search"] != 0.99 {
+		t.Errorf("extended support = %v, want only r6g.large.search 0.99", ext)
 	}
 }
 
@@ -989,5 +1004,30 @@ func TestRDSBackupStoragePricePerGBMonthPicksGenericEngineNotDecoy(t *testing.T)
 	}
 	if price != 0.095 {
 		t.Errorf("price = %v, want 0.095 (the generic databaseEngine=Any rate, not the MySQL-specific decoy's 0.999)", price)
+	}
+}
+
+// A per-unit usagetype must match only itself or itself behind a region
+// code: Kinesis "ReadBytes" (enhanced fan-out) must not pick
+// "LongTermRetention-ReadBytes", nor "LongTermRetention-ByteHrs" pick
+// "OnDemand-LongTermRetention-ByteHrs" (found 2026-12-02).
+func TestRegionPrefixedUsageType(t *testing.T) {
+	for _, c := range []struct {
+		ut, canonical string
+		want          bool
+	}{
+		{"ReadBytes", "ReadBytes", true},
+		{"EU-ReadBytes", "ReadBytes", true},
+		{"USW2-ReadBytes", "ReadBytes", true},
+		{"LongTermRetention-ReadBytes", "ReadBytes", false},
+		{"EU-LongTermRetention-ReadBytes", "ReadBytes", false},
+		{"OnDemand-LongTermRetention-ByteHrs", "LongTermRetention-ByteHrs", false},
+		{"EU-OnDemand-LongTermRetention-ByteHrs", "LongTermRetention-ByteHrs", false},
+		{"APN1-KafkaServerless-PartitionHours", "KafkaServerless-PartitionHours", true},
+		{"-ReadBytes", "ReadBytes", false},
+	} {
+		if got := regionPrefixedUsageType(c.ut, c.canonical); got != c.want {
+			t.Errorf("regionPrefixedUsageType(%q, %q) = %v, want %v", c.ut, c.canonical, got, c.want)
+		}
 	}
 }

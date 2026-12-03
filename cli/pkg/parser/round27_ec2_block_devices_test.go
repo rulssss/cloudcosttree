@@ -100,13 +100,10 @@ func TestBuildTerraformInfrastructureReadsEC2BlockDevices(t *testing.T) {
 	if web.SizeGB != 100 || web.VolumeType != "gp3" {
 		t.Errorf("web root volume = SizeGB=%d VolumeType=%q, want SizeGB=100 VolumeType=gp3", web.SizeGB, web.VolumeType)
 	}
-	// gp3's real free baseline is 3,000 IOPS/125 MiB/s (billedEBSIOPS/
-	// billedEBSThroughput) -- only the excess above that is billable.
-	if web.IOPS != 1000 {
-		t.Errorf("web root IOPS = %d, want 1000 (4000 declared - 3000 free baseline)", web.IOPS)
-	}
-	if web.Throughput != 75 {
-		t.Errorf("web root Throughput = %v, want 75 (200 declared - 125 free baseline)", web.Throughput)
+	// Declared values; gp3's free 3,000 IOPS/125 MiB/s is subtracted when
+	// pricing (pkg/cost/storage_baseline.go).
+	if web.IOPS != 4000 || web.Throughput != 200 {
+		t.Errorf("web root IOPS/Throughput = %d/%v, want 4000/200 (as declared)", web.IOPS, web.Throughput)
 	}
 
 	// Regression: an aws_instance with no root_block_device at all (AWS's
@@ -194,8 +191,8 @@ func TestLoadPulumiReadsEC2BlockDevices(t *testing.T) {
 		t.Fatalf("len(infra.Resources) = %d, want 1", len(infra.Resources))
 	}
 	r := infra.Resources[0]
-	if r.SizeGB != 100 || r.VolumeType != "gp3" || r.IOPS != 1000 || r.Throughput != 75 {
-		t.Errorf("web root volume = SizeGB=%d VolumeType=%q IOPS=%d Throughput=%v, want SizeGB=100 VolumeType=gp3 IOPS=1000 Throughput=75", r.SizeGB, r.VolumeType, r.IOPS, r.Throughput)
+	if r.SizeGB != 100 || r.VolumeType != "gp3" || r.IOPS != 4000 || r.Throughput != 200 {
+		t.Errorf("web root volume = SizeGB=%d VolumeType=%q IOPS=%d Throughput=%v, want SizeGB=100 VolumeType=gp3 IOPS=4000 Throughput=200 (as declared)", r.SizeGB, r.VolumeType, r.IOPS, r.Throughput)
 	}
 	if len(r.Children) != 1 {
 		t.Fatalf("children = %d, want 1", len(r.Children))

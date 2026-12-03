@@ -98,7 +98,7 @@ func (p *PriceCatalog) assumedVolumeInfo(resource model.Resource) (reason string
 			}
 		} else if _, ok := p.UsageBasedMonthly(resource); ok {
 			return "", false
-		} else if _, _, ok := p.dynamoOnDemandRates(); ok {
+		} else if _, _, ok := p.dynamoOnDemandRates(resource.TableClass); ok {
 			return fmt.Sprintf("%s read and %s write request units/month (on-demand)", humanCount(AssumedMonthlyRequests), humanCount(AssumedMonthlyRequests)), true
 		}
 		if _, ok := p.resourceHourly["dynamodb_table"]; !ok {
@@ -142,13 +142,20 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 	if resource.DeployTimeOnly {
 		return "0 invocations/month: it only runs while CloudFormation deploys the stack (a custom-resource handler)", true
 	}
+	declaredSize := resource.StoredGB > 0 || resource.DeclaredZeroUsage
+	switch t {
+	case "s3_bucket", "ecr_repository", "ecr_public_repository", "efs_file_system":
+		if declaredSize {
+			return "", false // usage file monthly_stored_gb
+		}
+	}
 	switch t {
 	case "s3_bucket":
-		return flat(fmt.Sprintf("%s GB stored (S3 Standard); the configuration doesn't say how much the bucket holds", humanCount(AssumedBucketGB)))
+		return flat(fmt.Sprintf("%s GB stored (S3 Standard); the configuration doesn't say how much the bucket holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedBucketGB)))
 	case "ecr_repository":
-		return flat(fmt.Sprintf("%s GB of images stored", humanCount(AssumedECRGB)))
+		return flat(fmt.Sprintf("%s GB of images stored (declare monthly_stored_gb in a --usage file)", humanCount(AssumedECRGB)))
 	case "ecr_public_repository":
-		return flat(fmt.Sprintf("%s GB of images stored", humanCount(AssumedECRPublicGB)))
+		return flat(fmt.Sprintf("%s GB of images stored (declare monthly_stored_gb in a --usage file)", humanCount(AssumedECRPublicGB)))
 	case "cloudwatch_log_group":
 		return flat(fmt.Sprintf("%s GB of logs ingested/month", humanCount(AssumedLogGBPerMonth)))
 	case "securityhub":
@@ -159,7 +166,34 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 		return flat(fmt.Sprintf("%s events/month (declare monthly_events in a --usage file)", humanCount(AssumedMonthlyEvents)))
 	case "efs_file_system":
 		// Always the assumed size (HourlyRate's own efs_file_system case).
-		return fmt.Sprintf("%s GB stored; the configuration doesn't say how much the file system holds", humanCount(AssumedFileSystemGB)), true
+		return fmt.Sprintf("%s GB stored; the configuration doesn't say how much the file system holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedFileSystemGB)), true
+	case "route53_health_check":
+		if resource.Route53HealthCheckEndpoint == "" {
+			return "an endpoint in AWS; one outside AWS costs more (declare endpoint: non_aws in a --usage file)", true
+		}
+	case "msk_cluster":
+		if resource.MSKStorageMode == "TIERED" && resource.MSKTieredStoredGB <= 0 && resource.MSKTieredReadGB <= 0 && !resource.DeclaredZeroUsage {
+			return "no charge for tiered storage: AWS bills the GB kept in the low-cost tier and the GB read back from it (declare monthly_tiered_stored_gb and monthly_tiered_read_gb in a --usage file)", true
+		}
+	case "kinesis_stream":
+		if note := kinesisRetentionNote(resource); note != "" {
+			return note, true
+		}
+	case "opensearch_domain", "opensearch_domain_master", "opensearch_domain_warm":
+		var notes []string
+		if n := openSearchExtendedSupportNote(resource.OpenSearchEngineVersion); n != "" {
+			notes = append(notes, n)
+		}
+		if t == "opensearch_domain" && strings.EqualFold(resource.VolumeType, "gp3") && (resource.OpenSearchIOPS > 0 || resource.OpenSearchThroughput > 0) {
+			notes = append(notes, "no charge for the declared gp3 IOPS/throughput: AWS bills what exceeds the amount included with storage but doesn't publish how much OpenSearch includes")
+		}
+		if len(notes) > 0 {
+			return strings.Join(notes, "; "), true
+		}
+	case "rds", "rds_cluster", "rds_cluster_instance", "elasticache_cluster":
+		if note := dbExtendedSupportNote(resource); note != "" {
+			return note, true
+		}
 	case "rds_proxy":
 		if len(resource.RDSProxyTargetInstanceClasses) == 0 {
 			return "2 vCPUs (AWS's per-proxy minimum; the target database isn't in the configuration)", true
@@ -169,9 +203,29 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 }
 
 // dynamoOnDemandRates are DynamoDB's real on-demand per-request-unit rates
-// (read, write), when the catalog carries them.
-func (p *PriceCatalog) dynamoOnDemandRates() (read, write float64, ok bool) {
-	read, ok1 := p.usageBasedPerUnitRates["dynamodb_table"]
-	write, ok2 := p.usageBasedPerUnitRates["dynamodb_table_write"]
+// (read, write) for the table's class, when the catalog carries them.
+// Standard-Infrequent-Access has its own, higher request rates.
+func (p *PriceCatalog) dynamoOnDemandRates(tableClass string) (read, write float64, ok bool) {
+	key := "dynamodb_table"
+	switch dynamoTableClass(tableClass) {
+	case "standard":
+	case "standard-infrequent-access":
+		key = "dynamodb_table_ia"
+	default:
+		return 0, 0, false
+	}
+	read, ok1 := p.usageBasedPerUnitRates[key]
+	write, ok2 := p.usageBasedPerUnitRates[key+"_write"]
 	return read, write, ok1 && ok2 && read > 0 && write > 0
+}
+
+// dynamoTableClass normalizes a declared table_class to the catalog's key:
+// "" means STANDARD (AWS's default); AWS's enum is underscore-separated
+// ("STANDARD_INFREQUENT_ACCESS"), the catalog's keys hyphenated.
+func dynamoTableClass(declared string) string {
+	c := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(declared)), "_", "-")
+	if c == "" {
+		return "standard"
+	}
+	return c
 }
