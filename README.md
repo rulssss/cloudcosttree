@@ -2577,6 +2577,8 @@ comes from the same engine and price catalog as the CLI; the assistant only
 relays it, along with the same notes (unpriced resources, assumed usage
 volumes, on-demand list prices).
 
+[![rulssss/cloudcosttree MCP server](https://glama.ai/mcp/servers/rulssss/cloudcosttree/badges/score.svg)](https://glama.ai/mcp/servers/rulssss/cloudcosttree)
+
 The assistant starts the server itself. Add it once:
 
 ```sh
