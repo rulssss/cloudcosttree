@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
 
@@ -57,6 +58,16 @@ func printIAMUsage() {
 	                     instead of wildcarding it.
 	--region <region>    (Roots) Fill the region segment of every scoped ARN
 	                     instead of wildcarding it.
+	--usage <file>       (Roots) A usage file: monthly_stored_gb of a DynamoDB
+	                     table lets the cost review say what one full Scan
+	                     costs; scan_intended: true on a table or a policy
+	                     marks a Scan you want.
+	--prices <file>      Price catalog for that figure (default: the bundled one).
+
+	Terraform data sources (data blocks) are read on every plan and apply, so
+	their read permissions are included. On Roots, the IAM policies the
+	configuration declares for its application are also reviewed for
+	cost-heavy permissions (a DynamoDB Scan over a whole table).
 
 	On Roots, Resource is scoped to the exact ARNs the deployment declares; on
 	Free it is "*". A resource whose real identifier AWS only assigns on
@@ -72,6 +83,7 @@ func printIAMUsage() {
 	cloudcosttree iam cfn-template.json
 	cloudcosttree iam pulumi-export.json
 	cloudcosttree iam terraform.tfstate
+	cloudcosttree iam ./infra/ --usage usage.yaml
 `, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
 }
 
@@ -87,6 +99,8 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 	outputFile := ""
 	accountID := ""
 	region := ""
+	usagePath := ""
+	pricesPath := cost.DefaultPricesPath()
 	positionals := make([]string, 0, 1)
 
 	rest := normalizeLongFlags(args)
@@ -159,6 +173,28 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 		case strings.HasPrefix(arg, "-region="):
 			region = strings.TrimPrefix(arg, "-region=")
 
+		case arg == "-usage":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			usagePath = rest[i]
+
+		case strings.HasPrefix(arg, "-usage="):
+			usagePath = strings.TrimPrefix(arg, "-usage=")
+
+		case arg == "-prices":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			pricesPath = rest[i]
+
+		case strings.HasPrefix(arg, "-prices="):
+			pricesPath = strings.TrimPrefix(arg, "-prices=")
+
 		case strings.HasPrefix(arg, "-"):
 			printError("unknown flag for 'iam': %s", arg)
 			printIAMUsage()
@@ -187,6 +223,8 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 		iamOutputFile:   outputFile,
 		iamAccountID:    accountID,
 		iamRegion:       region,
+		usagePath:       usagePath,
+		pricesPath:      pricesPath,
 	}, true
 }
 
@@ -238,6 +276,7 @@ func runIAM(cfg cliConfig) {
 		os.Exit(1)
 	}
 	result, doc, scopeNotes, privesc, scopableCount := b.result, b.doc, b.scopeNotes, b.privesc, b.scopableCount
+	costReview := iamCostReview(cfg, result)
 
 	w := os.Stdout
 	if cfg.iamOutputFile != "" {
@@ -276,6 +315,14 @@ func runIAM(cfg cliConfig) {
 				fmt.Fprintf(os.Stderr, "privilege-escalation review (%d finding(s)) written to %s\n", len(privesc), p)
 			}
 		}
+		iam.RenderCostReview(os.Stderr, costReview)
+		if cfg.iamOutputFile != "" && len(costReview) > 0 {
+			if p, err := writeCostReviewSidecar(cfg.iamOutputFile, costReview); err != nil {
+				printError("writing the cost review: %v", err)
+			} else {
+				fmt.Fprintf(os.Stderr, "cost review (%d finding(s)) written to %s\n", len(costReview), p)
+			}
+		}
 		renderScopeStatus(os.Stderr, scopeNotes, scopableCount)
 		if cfg.iamOutputFile != "" && len(scopeNotes) > 0 {
 			if p, err := writeScopeNotesSidecar(cfg.iamOutputFile, scopeNotes); err != nil {
@@ -287,6 +334,7 @@ func runIAM(cfg cliConfig) {
 	default:
 		iam.RenderText(w, result, cfg.configPath)
 		iam.RenderPrivesc(w, privesc)
+		iam.RenderCostReview(w, costReview)
 		renderScopeStatus(w, scopeNotes, scopableCount)
 	}
 }
@@ -465,13 +513,13 @@ func looksLikeCloudCostTreeFile(data []byte) bool {
 func mergeOverlayInstances(base, overlay []iam.ResourceInstance) []iam.ResourceInstance {
 	overlayByKey := make(map[string]iam.ResourceInstance, len(overlay))
 	for _, p := range overlay {
-		overlayByKey[p.Type+"."+p.Name] = p
+		overlayByKey[instanceKey(p)] = p
 	}
 
 	out := make([]iam.ResourceInstance, 0, len(base)+len(overlay))
 	usedFromOverlay := make(map[string]bool, len(overlay))
 	for _, h := range base {
-		key := h.Type + "." + h.Name
+		key := instanceKey(h)
 		if p, ok := overlayByKey[key]; ok {
 			out = append(out, p)
 			usedFromOverlay[key] = true
@@ -480,11 +528,20 @@ func mergeOverlayInstances(base, overlay []iam.ResourceInstance) []iam.ResourceI
 		out = append(out, h)
 	}
 	for _, p := range overlay {
-		if !usedFromOverlay[p.Type+"."+p.Name] {
+		if !usedFromOverlay[instanceKey(p)] {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// instanceKey identifies a scanned instance across scans; a `data` block is
+// kept apart from the managed resource of the same type and name.
+func instanceKey(i iam.ResourceInstance) string {
+	if i.DataSource {
+		return "data." + i.Type + "." + i.Name
+	}
+	return i.Type + "." + i.Name
 }
 
 type iamInputFormat int

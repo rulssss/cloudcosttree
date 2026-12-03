@@ -71,6 +71,15 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, visited map[string]b
 		})
 	}
 
+	for _, ds := range module.DataResources {
+		out.Instances = append(out.Instances, ResourceInstance{
+			Type:       ds.Type,
+			Name:       ds.Name,
+			Action:     ActionAll,
+			DataSource: true,
+		})
+	}
+
 	for _, mc := range module.ModuleCalls {
 		if !isLocalTerraformModuleSource(mc.Source) {
 			continue

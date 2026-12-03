@@ -51,8 +51,13 @@ func TestScanTerraformStateRaw(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScanTerraformState: %v", err)
 	}
-	if len(scan.Instances) != 2 {
-		t.Fatalf("expected 2 managed instances (data source skipped), got %d: %v", len(scan.Instances), scan.Instances)
+	// 2 managed instances + the data source, which the deployer reads on
+	// every plan/apply (it used to be skipped: the 2026-12-02 bug).
+	if len(scan.Instances) != 3 {
+		t.Fatalf("expected 2 managed instances + 1 data source, got %d: %v", len(scan.Instances), scan.Instances)
+	}
+	if ds := dataSources(scan); len(ds) != 1 || ds[0] != "aws_ami.latest" {
+		t.Errorf("data sources = %v, want [aws_ami.latest]", ds)
 	}
 
 	inst := mustInstance(t, scan, "aws_instance.web")

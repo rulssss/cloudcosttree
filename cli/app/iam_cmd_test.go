@@ -231,6 +231,10 @@ func (r *recordingScoper) Scope(_ iam.Result, opts iam.ARNOptions) (iam.Document
 
 func (r *recordingScoper) Scopable(iam.Result) int { return 0 }
 
+func (r *recordingScoper) Review([]iam.DeclaredPolicy, iam.ReviewOptions) []iam.CostFinding {
+	return nil
+}
+
 // TestIAMRejectsCostFilesClearly: pointing iam at CloudCostTree's own cost
 // YAML says what it is and what iam reads instead; any other unknown file
 // lists the accepted inputs.
