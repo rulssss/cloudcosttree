@@ -74,8 +74,14 @@ func scanRawTFState(data []byte) (ScanResult, error) {
 
 	var out ScanResult
 	for _, r := range state.Resources {
+		if r.Mode == "data" {
+			// Read again on every plan/apply: the deployer needs its read
+			// permissions (see ResourceInstance.DataSource).
+			out.Instances = append(out.Instances, ResourceInstance{Type: r.Type, Name: r.Name, Action: ActionAll, DataSource: true})
+			continue
+		}
 		if r.Mode != "managed" {
-			continue // skip data sources — nothing for a deployer policy to act on
+			continue
 		}
 		for _, inst := range r.Instances {
 			var attrs map[string]interface{}
@@ -124,6 +130,10 @@ func scanTerraformShowState(data []byte) (ScanResult, error) {
 
 func collectShowStateModule(m tfShowStateModule, out *ScanResult) {
 	for _, r := range m.Resources {
+		if r.Mode == "data" {
+			out.Instances = append(out.Instances, ResourceInstance{Type: r.Type, Name: r.Name, Action: ActionAll, DataSource: true})
+			continue
+		}
 		if r.Mode != "managed" {
 			continue
 		}

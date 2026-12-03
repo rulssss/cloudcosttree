@@ -68,6 +68,8 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #                                64 MB chunks; default 64, AWS's minimum)
 #   dynamodb_table            -> monthly_stored_gb (table storage, priced by
 #                                its table_class: Standard or Standard-IA)
+#   dynamodb_table or an IAM  -> scan_intended: true (Roots iam cost review:
+#   policy (its address)         a DynamoDB Scan you want stops being flagged)
 #   kinesis_stream (ON_DEMAND) -> monthly_gb (GB written) + monthly_read_gb
 #                                (GB read with GetRecords), on top of the
 #                                stream-hour fee

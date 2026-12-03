@@ -102,3 +102,5 @@ func (openIAM) Scope(result iam.Result, _ iam.ARNOptions) (iam.Document, []iam.S
 }
 
 func (openIAM) Scopable(iam.Result) int { return -1 }
+
+func (openIAM) Review([]iam.DeclaredPolicy, iam.ReviewOptions) []iam.CostFinding { return nil }

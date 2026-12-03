@@ -233,3 +233,41 @@ func TestParseMCPCLI(t *testing.T) {
 		t.Fatal("an unknown argument must be rejected")
 	}
 }
+
+// The cost review is Roots-only: Free's iam_policy shows none even for a
+// policy that grants Scan, and a bad usage_path is a tool error.
+func TestMCPIAMPolicyFreeHasNoCostReview(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(`
+resource "aws_dynamodb_table" "orders" {
+  name         = "orders"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "id"
+  attribute {
+    name = "id"
+    type = "S"
+  }
+}
+resource "aws_iam_role_policy" "api" {
+  role   = "api"
+  policy = jsonencode({Statement = [{Effect = "Allow", Action = ["dynamodb:Scan", "dynamodb:PartiQLSelect"], Resource = aws_dynamodb_table.orders.arn}]})
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	usage := filepath.Join(dir, "usage.yaml")
+	if err := os.WriteFile(usage, []byte("version: \"1\"\nresources:\n  aws_dynamodb_table.orders:\n    monthly_stored_gb: 50\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	session := connectMCPTestClient(t)
+	texts, isError := callMCPTool(t, session, "iam_policy", map[string]any{"path": dir, "usage_path": usage})
+	if isError {
+		t.Fatalf("iam_policy returned an error: %v", texts)
+	}
+	if strings.Contains(strings.Join(texts, "\n"), "Cost review") {
+		t.Errorf("Free must not show the cost review: %v", texts)
+	}
+	if _, isError := callMCPTool(t, session, "iam_policy", map[string]any{"path": dir, "usage_path": filepath.Join(dir, "missing.yaml")}); !isError {
+		t.Error("a missing usage_path should be a tool error")
+	}
+}

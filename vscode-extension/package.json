@@ -2,7 +2,7 @@
   "name": "cloudcosttree",
   "displayName": "CloudCostTree: AWS Cost Estimator for Terraform & IaC",
   "description": "Estimate AWS costs from Terraform, CloudFormation, CDK, Pulumi, Terragrunt and Atmos before you apply. Runs locally, no AWS account needed: cost tree, what-if simulator, FinOps savings recommendations, policy checks and cost diffs.",
-  "version": "0.1.59",
+  "version": "0.1.60",
   "publisher": "cloudcosttree",
   "private": true,
   "license": "Apache-2.0",

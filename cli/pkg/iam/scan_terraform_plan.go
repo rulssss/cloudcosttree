@@ -61,7 +61,33 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 		})
 	}
 
+	if plan.Config != nil {
+		collectPlanDataSources(plan.Config.RootModule, &out)
+	}
+
 	return out, nil
+}
+
+// collectPlanDataSources adds one DataSource instance per `data` block in the
+// plan's configuration (root and every child module). The configuration is
+// used, not resource_changes: data sources Terraform could read at plan time
+// never appear as changes, yet they're read again on every plan and apply,
+// so the deployer needs their read permissions all the same.
+func collectPlanDataSources(m *tfjson.ConfigModule, out *ScanResult) {
+	if m == nil {
+		return
+	}
+	for _, r := range m.Resources {
+		if r == nil || r.Mode != tfjson.DataResourceMode {
+			continue
+		}
+		out.Instances = append(out.Instances, ResourceInstance{Type: r.Type, Name: r.Name, Action: ActionAll, DataSource: true})
+	}
+	for _, mc := range m.ModuleCalls {
+		if mc != nil {
+			collectPlanDataSources(mc.Module, out)
+		}
+	}
 }
 
 // planChangeAttrs flattens the top-level scalar attributes of a plan

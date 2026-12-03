@@ -28,7 +28,7 @@ func RenderText(w io.Writer, result Result, source string) {
 	}
 
 	if len(result.Unmapped) > 0 {
-		fmt.Fprintln(w, "Unmapped resource types (no known IAM actions — review manually):")
+		fmt.Fprintln(w, "Unmapped resource and data source types (no known IAM actions — review manually):")
 		for _, t := range result.Unmapped {
 			fmt.Fprintf(w, "  - %s\n", t)
 		}

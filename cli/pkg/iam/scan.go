@@ -40,6 +40,13 @@ type ResourceInstance struct {
 	// provider alias, an explicit attribute, or parsed from a resolved ARN);
 	// usually "". Overrides ARNOptions.Region for this instance.
 	Region string
+	// DataSource marks a Terraform `data` block rather than a managed
+	// resource. Terraform reads every data source during plan and apply, so
+	// the deployer needs that data source's read permissions (looked up in
+	// DataSourceMappings, never in Mappings: a data source can call
+	// different APIs than the resource type of the same name). Action is
+	// ignored for these.
+	DataSource bool
 }
 
 // ScanResult is what every scanner returns: the per-instance list plus the

@@ -62,8 +62,11 @@ type ResourceUsage struct {
 	// Amplify Hosting (amplify_app) monthly volumes.
 	MonthlyBuildMinutes float64 `yaml:"monthly_build_minutes,omitempty"`
 	MonthlyStoredGB     float64 `yaml:"monthly_stored_gb,omitempty"`
-	MonthlyServedGB     float64 `yaml:"monthly_served_gb,omitempty"`
-	AvgDurationMs       float64 `yaml:"avg_duration_ms,omitempty"`
+	// ScanIntended says a DynamoDB Scan this table (or this IAM policy)
+	// allows is wanted: the Roots `iam` cost review stops flagging it.
+	ScanIntended    bool    `yaml:"scan_intended,omitempty"`
+	MonthlyServedGB float64 `yaml:"monthly_served_gb,omitempty"`
+	AvgDurationMs   float64 `yaml:"avg_duration_ms,omitempty"`
 	// MemoryMB is a Step Functions Express workflow's memory, billed in
 	// 64 MB chunks (default: one chunk, AWS's minimum, since every
 	// execution uses at least 50 MB).

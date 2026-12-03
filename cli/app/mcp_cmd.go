@@ -20,6 +20,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
+	"github.com/rulssss/cloudcosttree/cli/pkg/usagefile"
 )
 
 // This file implements "cloudcosttree mcp": a Model Context Protocol server
@@ -149,7 +150,7 @@ func newMCPServer(pricesPath string) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "iam_policy",
 		Title:       "Least-privilege IAM deploy policy",
-		Description: "Least-privilege IAM policy (JSON) with the actions needed to deploy an infrastructure-as-code input, plus a privilege-escalation review. On Free the Resource is \"*\"; Roots scopes it to the declared ARNs.",
+		Description: "Least-privilege IAM policy (JSON) with the actions needed to deploy an infrastructure-as-code input, plus a privilege-escalation review. On Free the Resource is \"*\"; Roots scopes it to the declared ARNs and adds a cost review of the policies the configuration declares (DynamoDB Scan / PartiQL SELECT that can read a whole table).",
 		Annotations: readOnly,
 	}, s.iamPolicy)
 
@@ -192,6 +193,7 @@ type mcpIAMInput struct {
 	Path      string `json:"path" jsonschema:"Infrastructure to generate the deploy policy for."`
 	PlanPath  string `json:"plan_path,omitempty" jsonschema:"Optional terraform show -json plan file for real resolved values."`
 	StatePath string `json:"state_path,omitempty" jsonschema:"Optional .tfstate overlay for real identifiers (more precise ARNs on Roots)."`
+	UsagePath string `json:"usage_path,omitempty" jsonschema:"Optional usage file (YAML). On Roots, monthly_stored_gb per DynamoDB table prices one full Scan in the cost review, and scan_intended: true silences a Scan the app really needs."`
 }
 
 func (s *mcpServer) estimateCost(_ context.Context, _ *mcp.CallToolRequest, in mcpPathInput) (*mcp.CallToolResult, any, error) {
@@ -277,6 +279,11 @@ func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpI
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if in.UsagePath != "" {
+		if _, err := usagefile.Load(in.UsagePath); err != nil {
+			return nil, nil, fmt.Errorf("reading usage_path: %w", err)
+		}
+	}
 	b, err := buildIAMPolicy(in.Path, in.PlanPath, in.StatePath, "", "")
 	if err != nil {
 		return nil, nil, err
@@ -292,6 +299,15 @@ func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpI
 	if len(b.result.Unmapped) > 0 {
 		fmt.Fprintf(&review, "\nnote: no IAM mapping for these resource types, so their actions are not in the policy: %s\n", strings.Join(b.result.Unmapped, ", "))
 	}
+	// Roots only (the open-source edition returns no findings). No region
+	// input: the review prices at us-east-1 and says so.
+	iam.RenderCostReview(&review, iamCostReview(cliConfig{
+		configPath:   in.Path,
+		iamPlanPath:  in.PlanPath,
+		iamStatePath: in.StatePath,
+		usagePath:    in.UsagePath,
+		pricesPath:   s.pricesPath,
+	}, b.result))
 
 	summary := fmt.Sprintf("Least-privilege deploy policy for %s: %d action(s).", in.Path, len(b.result.Actions))
 	content := []mcp.Content{

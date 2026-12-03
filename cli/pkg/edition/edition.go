@@ -100,6 +100,11 @@ type IAMScoper interface {
 	// Scopable is how many mapped instances scoping could narrow, or -1
 	// when this edition can't tell.
 	Scopable(result iam.Result) int
+	// Review flags cost-heavy permissions in the IAM policies the
+	// configuration itself declares for its application (e.g. a DynamoDB
+	// Scan over a whole table). Only called when the edition is Active; the
+	// open-source edition returns nothing.
+	Review(policies []iam.DeclaredPolicy, opts iam.ReviewOptions) []iam.CostFinding
 }
 
 // Command is an edition-provided command group.

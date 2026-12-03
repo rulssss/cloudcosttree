@@ -79,6 +79,30 @@ func LookupInstances(instances []ResourceInstance) Result {
 	var perInstance []InstanceActions
 
 	for _, inst := range instances {
+		if inst.DataSource {
+			key := "data." + inst.Type
+			reads, known := DataSourceMappings[inst.Type]
+			if !known {
+				if _, dup := unmappedSeen[key]; !dup {
+					unmappedSeen[key] = struct{}{}
+					unmapped = append(unmapped, key)
+				}
+				continue
+			}
+			forInst := append([]string(nil), reads.Actions...)
+			for _, p := range forInst {
+				if _, dup := seen[p]; !dup {
+					seen[p] = struct{}{}
+					actions = append(actions, p)
+				}
+			}
+			sort.Strings(forInst)
+			perInstance = append(perInstance, InstanceActions{Instance: inst, Actions: forInst})
+			if len(forInst) > 0 {
+				perResource[key] = mergeSorted(perResource[key], forInst)
+			}
+			continue
+		}
 		entry, ok := Mappings[inst.Type]
 		if !ok {
 			if _, dup := unmappedSeen[inst.Type]; !dup {

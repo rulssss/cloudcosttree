@@ -229,3 +229,11 @@ func dynamoTableClass(declared string) string {
 	}
 	return c
 }
+
+// DynamoOnDemandReadRate is the on-demand $ per read request unit for a
+// table class ("" / STANDARD or STANDARD_INFREQUENT_ACCESS), from the
+// catalog; ok is false when the catalog doesn't carry it.
+func (p *PriceCatalog) DynamoOnDemandReadRate(tableClass string) (float64, bool) {
+	read, _, ok := p.dynamoOnDemandRates(tableClass)
+	return read, ok
+}
