@@ -24,7 +24,7 @@ func TestNoRateTypeIsZeroAndGoesToTheDevLog(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "dev.log")
 	t.Setenv(devLogEnv, logPath)
 	c := realCatalog(t)
-	for _, typ := range []string{"made_up_service_widget", "ebs_snapshot", "autoscaling_group_unresolved"} {
+	for _, typ := range []string{"made_up_service_widget", "ebs_snapshot"} {
 		rate, err := c.HourlyRate(model.Resource{Type: typ, Name: "x"})
 		if err != nil || rate != 0 {
 			t.Errorf("%s: rate = %v, err = %v; want $0 and no error", typ, rate, err)
@@ -38,7 +38,7 @@ func TestNoRateTypeIsZeroAndGoesToTheDevLog(t *testing.T) {
 		t.Fatalf("dev log not written: %v", err)
 	}
 	log := string(data)
-	for _, want := range []string{"made_up_service_widget\tx\tno rate in the catalog", "ebs_snapshot\tx\tbilled by usage, no rate model: stored snapshot GB per month", "autoscaling_group_unresolved\tx\tcapacity not resolvable"} {
+	for _, want := range []string{"made_up_service_widget\tx\tno rate in the catalog", "ebs_snapshot\tx\tbilled by usage, no rate model: stored snapshot GB per month"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("dev log missing %q:\n%s", want, log)
 		}

@@ -25,11 +25,13 @@ func TestCognitoUserPoolPricedPerMAU(t *testing.T) {
 		r    model.Resource
 		want float64
 	}{
+		// List price (2026-12-02): the 10,000 free MAUs are per account and
+		// aren't subtracted; Lite's rungs are AWS's own total-MAU bounds.
 		{"no MAU declared", model.Resource{Type: "cognito_userpool"}, 0},
-		{"inside the 10,000 free", model.Resource{Type: "cognito_userpool", MonthlyUsageQuantity: 8000}, 0},
-		{"essentials by default: (15,000-10,000) x $0.015", model.Resource{Type: "cognito_user_pool", MonthlyUsageQuantity: 15000}, 75},
-		{"lite: 90,000 x $0.0055 + 100,000 x $0.0046", model.Resource{Type: "cognito_userpool", CognitoUserPoolTier: "LITE", MonthlyUsageQuantity: 200000}, 495 + 460},
-		{"plus has no free tier: 1,000 x $0.02", model.Resource{Type: "cognito_userpool", CognitoUserPoolTier: "PLUS", MonthlyUsageQuantity: 1000}, 20},
+		{"8,000 MAUs at the essentials rate", model.Resource{Type: "cognito_userpool", MonthlyUsageQuantity: 8000}, 120},
+		{"essentials by default: 15,000 x $0.015", model.Resource{Type: "cognito_user_pool", MonthlyUsageQuantity: 15000}, 225},
+		{"lite: 100,000 x $0.0055 + 100,000 x $0.0046", model.Resource{Type: "cognito_userpool", CognitoUserPoolTier: "LITE", MonthlyUsageQuantity: 200000}, 550 + 460},
+		{"plus: 1,000 x $0.02", model.Resource{Type: "cognito_userpool", CognitoUserPoolTier: "PLUS", MonthlyUsageQuantity: 1000}, 20},
 	} {
 		h, err := c.HourlyRate(tc.r)
 		if err != nil || math.Abs(h*HoursPerMonth-tc.want) > 1e-6 {

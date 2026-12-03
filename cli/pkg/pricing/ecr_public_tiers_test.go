@@ -22,10 +22,12 @@ func TestECRPublicStorageRateTakesThePaidTierAndFreeAllowance(t *testing.T) {
 	}
 }
 
-func TestECRPublicAssumedSizeInsideFreeAllowanceIsZero(t *testing.T) {
+// List price (2026-12-02): the always-free 50 GB is per account and isn't
+// subtracted, so the assumed 10 GB costs 10 x $0.10.
+func TestECRPublicAssumedSizeIsAtListPrice(t *testing.T) {
 	out := &cost.RegionalPrices{ResourceHourly: map[string]float64{}, ECRPublicPerGBMonthly: 0.10, ECRPublicFreeGBMonthly: 50}
 	fetchFallbackResourceHourly(out)
-	if rate, ok := out.ResourceHourly["ecr_public_repository"]; !ok || rate != 0 {
-		t.Errorf("rate = %v (present %v); want a stored real $0 (10 GB < 50 GB free)", rate, ok)
+	if rate := out.ResourceHourly["ecr_public_repository"]; !samePrice(rate*cost.HoursPerMonth, 1.0) {
+		t.Errorf("monthly = %v; want $1.00 (10 GB x $0.10, no free allowance)", rate*cost.HoursPerMonth)
 	}
 }

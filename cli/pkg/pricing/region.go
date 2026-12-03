@@ -3,7 +3,7 @@ package pricing
 import (
 	"context"
 	"fmt"
-	"math"
+	"reflect"
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
@@ -98,6 +98,13 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 	warn := func(format string, args ...any) {
 		warnings = append(warnings, fmt.Sprintf(format, args...))
 	}
+	// Per-key price tables are rebuilt from what AWS publishes today, not
+	// patched on top of the previous catalog: patching kept prices AWS no
+	// longer publishes (found 2026-12-02: Reserved rates for g4ad, which AWS
+	// stopped selling as RIs, survived every regeneration). A table that
+	// comes back empty (a download that failed) keeps its previous values
+	// below, with a warning.
+	resetPerKeyMaps(&out)
 
 	// EC2 (Linux baseline + OS multiplier). ec2Types widens opts.EC2InstanceTypes
 	// with every current-generation type AWS actually sells here (see
@@ -497,6 +504,26 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 		warn("%s: rds proxy per-vcpu rate: %v", region, err)
 	}
 	if err := l.do(ctx, func() error {
+		prices, err := rdsExtendedSupportHourlyPrices(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.RDSExtendedSupportHourly = prices
+		return nil
+	}); err != nil {
+		warn("%s: rds extended support prices: %v", region, err)
+	}
+	if err := l.do(ctx, func() error {
+		prices, err := elastiCacheExtendedSupportHourlyPrices(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.ElastiCacheExtendedSupportHourly = prices
+		return nil
+	}); err != nil {
+		warn("%s: elasticache extended support prices: %v", region, err)
+	}
+	if err := l.do(ctx, func() error {
 		vcpu, err := rdsInstanceVCPU(ctx, bc, region)
 		if err != nil {
 			return err
@@ -599,15 +626,28 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 	// RDS-MySQL rate it used to fall through to. One pass over the
 	// AmazonRDS region file; non-fatal.
 	if err := l.do(ctx, func() error {
-		standard, ioOptimized, err := auroraInstancePrices(ctx, bc, region)
+		standard, ioOptimized, pgStandard, pgIOOptimized, err := auroraInstancePrices(ctx, bc, region)
 		if err != nil {
 			return err
 		}
 		out.AuroraInstanceHourly = standard
 		out.AuroraInstanceHourlyIOOptimized = ioOptimized
+		out.AuroraPostgreSQLInstanceHourly = pgStandard
+		out.AuroraPostgreSQLInstanceHourlyIOOptimized = pgIOOptimized
 		return nil
 	}); err != nil {
 		warn("%s: aurora instance rates: %v", region, err)
+	}
+	if err := l.do(ctx, func() error {
+		mysql, postgresql, err := auroraInstanceReservedPrices(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.AuroraInstanceReservedHourly = mysql
+		out.AuroraPostgreSQLInstanceReservedHourly = postgresql
+		return nil
+	}); err != nil {
+		warn("%s: aurora reserved rates: %v", region, err)
 	}
 	// generate-prices updates an existing catalog in place (clones `base`,
 	// only overwrites what it successfully re-fetches) rather than
@@ -822,6 +862,38 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 		return nil
 	}); err != nil {
 		warn("%s: dynamodb rwcu: %v", region, err)
+	}
+	// Standard-Infrequent-Access table class and table storage (see
+	// dynamoIARCUPriceMonthly, dynamoStorageTiers).
+	for _, f := range []struct {
+		name  string
+		fetch func(context.Context, *bulkClient, string) (float64, error)
+		dst   *float64
+	}{
+		{"dynamodb ia rcu", dynamoIARCUPriceMonthly, &out.DynamoIARCUPricePerUnitMonthly},
+		{"dynamodb ia wcu", dynamoIAWCUPriceMonthly, &out.DynamoIAWCUPricePerUnitMonthly},
+		{"dynamodb ia rwcu", dynamoIARWCUPriceMonthly, &out.DynamoIARWCUPricePerUnitMonthly},
+	} {
+		if err := l.do(ctx, func() error {
+			price, err := f.fetch(ctx, bc, region)
+			if err != nil {
+				return err
+			}
+			*f.dst = price
+			return nil
+		}); err != nil {
+			warn("%s: %s: %v", region, f.name, err)
+		}
+	}
+	if err := l.do(ctx, func() error {
+		tiers, err := dynamoStorageTiers(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.DynamoStorageTiers = tiers
+		return nil
+	}); err != nil {
+		warn("%s: dynamodb storage: %v", region, err)
 	}
 
 	// S3 and EFS storage classes.
@@ -1537,6 +1609,16 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 		warn("%s: opensearch instance prices: %v", region, err)
 	}
 	if err := l.do(ctx, func() error {
+		prices, err := openSearchExtendedSupportHourlyPrices(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.OpenSearchExtendedSupportHourly = prices
+		return nil
+	}); err != nil {
+		warn("%s: opensearch extended support prices: %v", region, err)
+	}
+	if err := l.do(ctx, func() error {
 		prices, err := openSearchInstanceReservedPrices(ctx, bc, region)
 		if err != nil {
 			return err
@@ -1883,6 +1965,16 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 		warn("%s: neptune analytics: %v", region, err)
 	}
 	if err := l.do(ctx, func() error {
+		prices, err := neptuneAnalyticsGraphHourlyPrices(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.NeptuneAnalyticsGraphHourly = prices
+		return nil
+	}); err != nil {
+		warn("%s: neptune analytics sizes: %v", region, err)
+	}
+	if err := l.do(ctx, func() error {
 		prices, err := qBusinessIndexEditionHourlyPrices(ctx, bc, region)
 		if err != nil {
 			return err
@@ -1931,9 +2023,69 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 	// price (no assumed usage volume needed) — see fetchMiscResourceHourly.
 	fetchMiscResourceHourly(ctx, bc, l, region, &out, warn)
 	fetchUsageBasedResourceHourly(ctx, bc, l, region, &out, warn)
+	// Before the fallbacks, which derive values from these tables.
+	for _, field := range restoreEmptyMaps(&out, base) {
+		warn("%s: %s: nothing fetched this run, previous prices kept", region, field)
+	}
 	fetchFallbackResourceHourly(&out)
 
 	return out, warnings
+}
+
+// sharedRateMaps aren't rebuilt wholesale. ResourceHourly and
+// UsageBasedPerUnitRates are filled by many independent fetchers, each of
+// which removes its own key when AWS confirms it absent
+// (markResourceUnavailable) and keeps it on a transient failure.
+// DynamoTableClassMultiplier isn't fetched at all; it's carried over.
+var sharedRateMaps = map[string]bool{"ResourceHourly": true, "UsageBasedPerUnitRates": true, "DynamoTableClassMultiplier": true}
+
+// resetPerKeyMaps empties every per-key price table of out (every map field
+// except sharedRateMaps), so it's rebuilt only from this run's AWS rows.
+func resetPerKeyMaps(out *cost.RegionalPrices) {
+	v := reflect.ValueOf(out).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Field(i)
+		if f.Kind() == reflect.Map && !sharedRateMaps[v.Type().Field(i).Name] {
+			f.Set(reflect.MakeMap(f.Type()))
+		}
+	}
+}
+
+// restoreEmptyMaps puts back base's values for every per-key table this run
+// left empty: nothing fetched means the file couldn't be read (or the table
+// isn't fetched at all), not that AWS stopped selling everything in it.
+// Returns the JSON names of the tables it restored.
+func restoreEmptyMaps(out *cost.RegionalPrices, base cost.RegionalPrices) []string {
+	ov, bv := reflect.ValueOf(out).Elem(), reflect.ValueOf(base)
+	var restored []string
+	for i := 0; i < ov.NumField(); i++ {
+		f, field := ov.Field(i), ov.Type().Field(i)
+		if f.Kind() != reflect.Map || sharedRateMaps[field.Name] || f.Len() > 0 || bv.Field(i).Len() == 0 {
+			continue
+		}
+		f.Set(deepCopyValue(bv.Field(i)))
+		restored = append(restored, strings.Split(field.Tag.Get("json"), ",")[0])
+	}
+	return restored
+}
+
+// deepCopyValue copies maps and slices recursively, so the restored table
+// never shares memory with base.
+func deepCopyValue(v reflect.Value) reflect.Value {
+	switch v.Kind() {
+	case reflect.Map:
+		c := reflect.MakeMapWithSize(v.Type(), v.Len())
+		for _, k := range v.MapKeys() {
+			c.SetMapIndex(k, deepCopyValue(v.MapIndex(k)))
+		}
+		return c
+	case reflect.Slice:
+		c := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		reflect.Copy(c, v)
+		return c
+	default:
+		return v
+	}
 }
 
 // fetchMiscResourceHourly refreshes the subset of resource_hourly entries
@@ -2024,6 +2176,8 @@ func fetchMiscResourceHourly(ctx context.Context, bc *bulkClient, l *limiter, re
 		// declared health check's feature count multiplies this on top of
 		// the flat rate above.
 		{"route53_health_check_option", true, route53HealthCheckOptionMonthly},
+		{"route53_health_check_nonaws", true, route53NonAWSHealthCheckMonthly},
+		{"route53_health_check_option_nonaws", true, route53NonAWSHealthCheckOptionMonthly},
 		// fms_policy is real and identical across every protection type
 		// (Round 7 sweep) — see fmsPolicyMonthly's doc comment for the one
 		// documented exception (Shield Advanced subscribers) this can't
@@ -2191,6 +2345,24 @@ func fetchUsageBasedResourceHourly(ctx context.Context, bc *bulkClient, l *limit
 		{"sns_fifo", cost.AssumedMonthlyRequests, snsFifoPerRequest},
 	}
 
+	if out.UsageRateTiers == nil {
+		out.UsageRateTiers = map[string][]cost.DataTransferTier{}
+	}
+	for _, spec := range usageTierSpecs {
+		if err := l.do(ctx, func() error {
+			ladder, err := usageRateTiers(ctx, bc, region, spec)
+			if err != nil {
+				return err
+			}
+			if ladder != nil {
+				out.UsageRateTiers[spec.key] = ladder
+			}
+			return nil
+		}); err != nil {
+			warn("%s: %v", region, err)
+		}
+	}
+
 	for _, c := range []struct{ service, prefix string }{{"AmazonDocDB", "docdb_cluster"}, {"AmazonNeptune", "neptune_cluster"}} {
 		if err := l.do(ctx, func() error {
 			rates, err := clusterStorageRates(ctx, bc, region, c.service, c.prefix)
@@ -2337,6 +2509,21 @@ func fetchUsageBasedResourceHourly(ctx context.Context, bc *bulkClient, l *limit
 		return nil
 	}); err != nil {
 		warn("%s: kinesis_video_stream storage: %v", region, err)
+	}
+
+	// Per-unit rates of declared usage (Kinesis Data Streams traffic, MSK
+	// Express and Serverless data, storage and partitions).
+	for _, spec := range usagePerUnitRateSpecs {
+		if err := l.do(ctx, func() error {
+			rate, err := usagePerUnitRate(ctx, bc, region, spec.service, spec.usageType)
+			if err != nil {
+				return err
+			}
+			out.UsageBasedPerUnitRates[spec.key] = rate
+			return nil
+		}); err != nil {
+			warn("%s: %s: %v", region, spec.key, err)
+		}
 	}
 
 	// step_functions: same "no ResourceHourly heuristic" posture as
@@ -2509,6 +2696,24 @@ func fetchUsageBasedResourceHourly(ctx context.Context, bc *bulkClient, l *limit
 	}); err != nil {
 		warn("%s: dynamodb_table on-demand write: %v", region, err)
 	}
+	for key, fetch := range map[string]func(context.Context, *bulkClient, string) (float64, error){
+		"dynamodb_table_ia":       dynamoIAOnDemandReadRequestUnitPrice,
+		"dynamodb_table_ia_write": dynamoIAOnDemandWriteRequestUnitPrice,
+	} {
+		if err := l.do(ctx, func() error {
+			price, err := fetch(ctx, bc, region)
+			if err != nil {
+				return err
+			}
+			out.UsageBasedPerUnitRates[key] = price
+			return nil
+		}); err != nil {
+			if isConfirmedUnavailable(err) {
+				delete(out.UsageBasedPerUnitRates, key)
+			}
+			warn("%s: %s on-demand: %v", region, key, err)
+		}
+	}
 
 	if err := l.do(ctx, func() error {
 		perGB, err := cloudFrontPerGBOut(ctx, bc, region)
@@ -2656,7 +2861,9 @@ func fetchFallbackResourceHourly(out *cost.RegionalPrices) {
 	if out.ECRPublicPerGBMonthly > 0 {
 		// The assumed size minus the always-free allowance (10 GB is
 		// inside the 50 GB free tier: a real $0).
-		out.ResourceHourly["ecr_public_repository"] = monthlyToHourly(out.ECRPublicPerGBMonthly * math.Max(0, assumedECRPublicGB-out.ECRPublicFreeGBMonthly))
+		// List price: the always-free 50 GB is per account and isn't
+		// subtracted (see pkg/cost.listPriceTiers).
+		out.ResourceHourly["ecr_public_repository"] = monthlyToHourly(out.ECRPublicPerGBMonthly * assumedECRPublicGB)
 	}
 	if out.FSxOpenZFSPerGBMonthly > 0 {
 		out.ResourceHourly["fsx_openzfs_file_system"] = monthlyToHourly(out.FSxOpenZFSPerGBMonthly * assumedFSxOpenZFSGB)
@@ -2716,6 +2923,10 @@ func cloneRegionalPrices(base cost.RegionalPrices) cost.RegionalPrices {
 	clone.NeptuneInstanceHourlyIOOptimized = cloneMap(base.NeptuneInstanceHourlyIOOptimized)
 	clone.AuroraInstanceHourly = cloneMap(base.AuroraInstanceHourly)
 	clone.AuroraInstanceHourlyIOOptimized = cloneMap(base.AuroraInstanceHourlyIOOptimized)
+	clone.AuroraPostgreSQLInstanceHourly = cloneMap(base.AuroraPostgreSQLInstanceHourly)
+	clone.AuroraPostgreSQLInstanceHourlyIOOptimized = cloneMap(base.AuroraPostgreSQLInstanceHourlyIOOptimized)
+	clone.AuroraInstanceReservedHourly = cloneMap(base.AuroraInstanceReservedHourly)
+	clone.AuroraPostgreSQLInstanceReservedHourly = cloneMap(base.AuroraPostgreSQLInstanceReservedHourly)
 	clone.EC2InstanceVCPU = cloneMap(base.EC2InstanceVCPU)
 	clone.RDSInstanceVCPU = cloneMap(base.RDSInstanceVCPU)
 	clone.LightsailBundleMonthly = cloneMap(base.LightsailBundleMonthly)

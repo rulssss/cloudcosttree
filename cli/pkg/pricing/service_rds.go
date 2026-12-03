@@ -84,10 +84,17 @@ func rdsMultiAZClusterInstancePrices(ctx context.Context, bc *bulkClient, region
 // undercharged every provisioned Aurora deployment by ~17-21% (Standard)
 // or ~36-57% (I/O-Optimized). Both engines are scanned and unioned to
 // maximise class coverage; the first price seen for a class wins.
-func auroraInstancePrices(ctx context.Context, bc *bulkClient, region string) (standard, ioOptimized map[string]float64, err error) {
+//
+// 2026-12-02: the two engines are NOT always priced identically (af-south-1
+// db.t3.large: Aurora MySQL $0.208, Aurora PostgreSQL $0.210; several db.t3
+// classes in ap-east-1), and the old union kept whichever row came first,
+// so the rate flipped between regens. Each engine now has its own maps:
+// standard/ioOptimized are Aurora MySQL, pgStandard/pgIOOptimized Aurora
+// PostgreSQL.
+func auroraInstancePrices(ctx context.Context, bc *bulkClient, region string) (standard, ioOptimized, pgStandard, pgIOOptimized map[string]float64, err error) {
 	f, err := bc.region(ctx, "AmazonRDS", region)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	products := f.products(func(a map[string]string) bool {
 		return a["regionCode"] == region &&
@@ -96,18 +103,25 @@ func auroraInstancePrices(ctx context.Context, bc *bulkClient, region string) (s
 			a["deploymentModel"] != "Custom" &&
 			a["instanceType"] != ""
 	})
-	standard = map[string]float64{}
-	ioOptimized = map[string]float64{}
+	standard, ioOptimized = map[string]float64{}, map[string]float64{}
+	pgStandard, pgIOOptimized = map[string]float64{}, map[string]float64{}
 	for _, p := range products {
 		a := p.Attributes
 		class := strings.ToLower(a["instanceType"])
 		ut := a["usagetype"]
+		pg := a["databaseEngine"] == "Aurora PostgreSQL"
 		var target map[string]float64
 		switch {
 		case strings.Contains(ut, "InstanceUsageIOOptimized"):
 			target = ioOptimized
+			if pg {
+				target = pgIOOptimized
+			}
 		case strings.Contains(ut, "InstanceUsage"):
 			target = standard
+			if pg {
+				target = pgStandard
+			}
 		default:
 			continue
 		}
@@ -118,10 +132,45 @@ func auroraInstancePrices(ctx context.Context, bc *bulkClient, region string) (s
 			target[class] = price
 		}
 	}
-	if len(standard) == 0 {
-		return nil, nil, fmt.Errorf("no Aurora provisioned instance prices found in %s", region)
+	if len(standard) == 0 && len(pgStandard) == 0 {
+		return nil, nil, nil, nil, fmt.Errorf("no Aurora provisioned instance prices found in %s", region)
 	}
-	return standard, ioOptimized, nil
+	return standard, ioOptimized, pgStandard, pgIOOptimized, nil
+}
+
+// auroraInstanceReservedPrices fetches provisioned Aurora's own 1-year,
+// no-upfront, standard Reserved Instance hourly rate per class, one map per
+// engine (Aurora MySQL, Aurora PostgreSQL), from the "InstanceUsage" rows
+// (the Standard storage basis; AWS publishes no separate I/O-Optimized
+// reserved row). Before 2026-12-02 an Aurora instance's reserved rate was
+// read from the RDS for MySQL table, which overstated the RI savings
+// (db.r6g.large us-east-1: Aurora $0.26 on demand vs $0.17 reserved, but
+// the RDS MySQL reserved rate is $0.124).
+func auroraInstanceReservedPrices(ctx context.Context, bc *bulkClient, region string) (mysql, postgresql map[string]float64, err error) {
+	f, err := bc.region(ctx, "AmazonRDS", region)
+	if err != nil {
+		return nil, nil, err
+	}
+	products := f.reservedProducts(func(a map[string]string) bool {
+		return a["regionCode"] == region &&
+			(a["databaseEngine"] == "Aurora MySQL" || a["databaseEngine"] == "Aurora PostgreSQL") &&
+			a["deploymentOption"] == "Single-AZ" && a["deploymentModel"] != "Custom" &&
+			a["instanceType"] != "" && regionPrefixedUsageType(a["usagetype"], "InstanceUsage:"+a["instanceType"])
+	}, "1yr", "standard", "No Upfront")
+	mysql, postgresql = map[string]float64{}, map[string]float64{}
+	for _, p := range products {
+		target := mysql
+		if p.Attributes["databaseEngine"] == "Aurora PostgreSQL" {
+			target = postgresql
+		}
+		if price, ok := firstPrice([]product{p}); ok && price > 0 {
+			setPrice(target, strings.ToLower(p.Attributes["instanceType"]), price)
+		}
+	}
+	if len(mysql) == 0 && len(postgresql) == 0 {
+		return nil, nil, fmt.Errorf("no Aurora reserved instance prices found in %s", region)
+	}
+	return mysql, postgresql, nil
 }
 
 // rdsInstanceReservedPrice fetches instanceClass's 1-year, no-upfront,

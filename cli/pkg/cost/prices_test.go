@@ -284,16 +284,17 @@ func TestHourlyRateDynamoDBAddsGSICapacityOnTopOfTable(t *testing.T) {
 // regression test for a real, silently-unpriced bug: Terraform,
 // CloudFormation, and Pulumi all parse table_class verbatim as AWS's own
 // enum value, which is underscore-separated ("STANDARD_INFREQUENT_ACCESS"),
-// while the price catalog's dynamo_table_class_multiplier keys are
-// hyphenated ("standard-infrequent-access") -- an unnormalized lookup made
-// every real STANDARD_INFREQUENT_ACCESS table hit the "unsupported
-// dynamo table-class" error path and render as "[Not available]" instead of
-// being priced at its real discounted multiplier.
+// while the price catalog's class keys are hyphenated
+// ("standard-infrequent-access") -- an unnormalized lookup made every real
+// STANDARD_INFREQUENT_ACCESS table hit the "unsupported dynamo table-class"
+// error path and render as "[Not available]" instead of being priced at its
+// real Standard-IA rates.
 func TestHourlyRateDynamoDBTableClassAcceptsRealUnderscoredEnum(t *testing.T) {
 	catalog := &PriceCatalog{
-		dynamoRCUPricePerUnitMonthly: 10,
-		dynamoWCUPricePerUnitMonthly: 10,
-		dynamoTableClassMultiplier:   map[string]float64{"standard": 1.0, "standard-infrequent-access": 1.25},
+		dynamoRCUPricePerUnitMonthly:   10,
+		dynamoWCUPricePerUnitMonthly:   10,
+		dynamoIARCUPricePerUnitMonthly: 12.3,
+		dynamoIAWCUPricePerUnitMonthly: 12.46,
 	}
 
 	resource := model.Resource{
@@ -308,9 +309,9 @@ func TestHourlyRateDynamoDBTableClassAcceptsRealUnderscoredEnum(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HourlyRate() = error %v, want a priced rate (real AWS table_class enum must resolve)", err)
 	}
-	want := monthlyToHourly((10*10 + 10*10) * 1.25)
+	want := monthlyToHourly(10*12.3 + 10*12.46)
 	if diff := rate - want; diff > 1e-9 || diff < -1e-9 {
-		t.Errorf("rate = %v, want %v (RCU+WCU at the ~1.25x Standard-IA throughput multiplier)", rate, want)
+		t.Errorf("rate = %v, want %v (RCU+WCU at the Standard-IA rates)", rate, want)
 	}
 }
 
@@ -327,7 +328,6 @@ func TestHourlyRateDynamoDBReplicatedWriteCapacityAddsRWCUPerReplica(t *testing.
 	catalog := &PriceCatalog{
 		dynamoWCUPricePerUnitMonthly:  10,
 		dynamoRWCUPricePerUnitMonthly: 10,
-		dynamoTableClassMultiplier:    map[string]float64{"standard": 1.0},
 	}
 
 	noReplicas := model.Resource{Type: "dynamodb_table", DynamoMode: "provisioned", DynamoWCU: 5}
@@ -1277,7 +1277,7 @@ func TestHourlyRateRDSGP3IOPSThroughputUsesRDSOwnRateNotEBS(t *testing.T) {
 
 	r := model.Resource{
 		Type: "rds", InstanceType: "db.r6g.large", VolumeType: "gp3",
-		IOPS: 1000, Throughput: 75,
+		IOPS: 4000, Throughput: 200, // declared: 1,000 / 75 above gp3's free baseline
 	}
 	hourly, err := catalog.HourlyRate(r)
 	if err != nil {
@@ -1306,7 +1306,7 @@ func TestHourlyRateRDSGP3IOPSThroughputMultiAZUsesMultiAZRate(t *testing.T) {
 
 	r := model.Resource{
 		Type: "rds", InstanceType: "db.r6g.large", VolumeType: "gp3",
-		IOPS: 1000, Throughput: 75, MultiAZ: true,
+		IOPS: 4000, Throughput: 200, MultiAZ: true, // 1,000 / 75 above the baseline
 	}
 	hourly, err := catalog.HourlyRate(r)
 	if err != nil {
@@ -1329,7 +1329,7 @@ func TestHourlyRateEBSIOPSThroughputStillUsesGenericRate(t *testing.T) {
 		iopsPricePerUnitMonthly:       0.005,
 		throughputPricePerMBpsMonthly: 0.04,
 	}
-	r := model.Resource{Type: "ebs", SizeGB: 100, VolumeType: "gp3", IOPS: 1000, Throughput: 75}
+	r := model.Resource{Type: "ebs", SizeGB: 100, VolumeType: "gp3", IOPS: 4000, Throughput: 200} // 1,000 / 75 billed
 	hourly, err := catalog.HourlyRate(r)
 	if err != nil {
 		t.Fatalf("HourlyRate: %v", err)
@@ -2180,7 +2180,7 @@ func elastiCacheServerlessCatalogFixture(t *testing.T) *PriceCatalog {
 
 // TestHourlyRateElastiCacheServerlessRedisWithDeclaredLimits confirms a
 // cache with a real declared cache_usage_limits (both ECPU and storage
-// minimums set) prices as ecpu*ecpuRate + storageGB*storageRate exactly,
+// minimums set) prices as ecpu/s*3600*ecpuRate + storageGB*storageRate exactly,
 // with no floor substitution.
 func TestHourlyRateElastiCacheServerlessRedisWithDeclaredLimits(t *testing.T) {
 	catalog := elastiCacheServerlessCatalogFixture(t)
@@ -2189,7 +2189,7 @@ func TestHourlyRateElastiCacheServerlessRedisWithDeclaredLimits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HourlyRate: %v", err)
 	}
-	want := 5000*0.0000000034 + 20*0.125
+	want := 5000*3600*0.0000000034 + 20*0.125 // ECPUs/s x seconds/hour x $/ECPU
 	if diff := rate - want; diff > 1e-9 || diff < -1e-9 {
 		t.Errorf("rate = %v, want %v", rate, want)
 	}
@@ -3242,8 +3242,8 @@ func TestHourlyRateBedrockProvisionedThroughput(t *testing.T) {
 		t.Error("HourlyRate with an unmapped model/commitment combination: want an unpriced error, got nil")
 	}
 
-	if _, err := catalog.HourlyRate(model.Resource{Type: "bedrock_provisioned_throughput_unresolved", Count: 1}); err != nil {
-		t.Errorf("HourlyRate(bedrock_provisioned_throughput_unresolved): want $0/no error (falls through to default), got %v", err)
+	if _, err := catalog.HourlyRate(model.Resource{Type: "bedrock_provisioned_throughput_unresolved", Count: 1}); !errors.Is(err, ErrUnpriced) {
+		t.Errorf("HourlyRate(bedrock_provisioned_throughput_unresolved): want not priced (ErrUnpriced), got %v", err)
 	}
 }
 
@@ -3486,7 +3486,7 @@ func TestHourlyRateDynamoDBOnDemandUsesRealConsumedCapacity(t *testing.T) {
 	// No request data: an on-demand table is priced per request at an
 	// assumed volume (1M reads + 1M writes, disclosed), not the provisioned
 	// 5 RCU/5 WCU baseline (a capacity an on-demand table doesn't have).
-	read, write, ok := catalog.dynamoOnDemandRates()
+	read, write, ok := catalog.dynamoOnDemandRates("")
 	if !ok {
 		t.Fatal("fixture catalog should carry on-demand per-request rates")
 	}

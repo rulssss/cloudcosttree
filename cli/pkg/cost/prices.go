@@ -124,8 +124,14 @@ type PriceCatalog struct {
 	neptuneInstanceHourlyIOOptimized                  map[string]float64
 	auroraInstanceHourly                              map[string]float64
 	auroraInstanceHourlyIOOptimized                   map[string]float64
+	auroraPGInstanceHourly                            map[string]float64
+	auroraPGInstanceHourlyIOOptimized                 map[string]float64
+	auroraInstanceReservedHourly                      map[string]float64
+	auroraPGInstanceReservedHourly                    map[string]float64
 	ec2InstanceVCPU                                   map[string]float64
 	rdsInstanceVCPU                                   map[string]float64
+	rdsExtendedSupportHourly                          map[string]float64
+	elastiCacheExtendedSupportHourly                  map[string]float64
 	rdsProxyPerVCPUHourly                             float64
 	s3IntelligentTieringMonitoringPer1kObjectsMonthly float64
 	ec2ReservedHourly                                 map[string]float64
@@ -179,6 +185,7 @@ type PriceCatalog struct {
 	redshiftNodeInstanceHourly              map[string]float64
 	redshiftNodeInstanceReservedHourly      map[string]float64
 	openSearchInstanceHourly                map[string]float64
+	openSearchExtendedSupportHourly         map[string]float64
 	openSearchInstanceReservedHourly        map[string]float64
 	openSearchStorageGBMonthly              map[string]float64
 	elastiCacheNodeEngineHourly             map[string]float64
@@ -201,6 +208,9 @@ type PriceCatalog struct {
 	appStreamFleetInstanceHourly            map[string]float64
 	ec2DedicatedHostFamilyHourly            map[string]float64
 	neptuneAnalyticsGraphNCUHourly          float64
+	neptuneAnalyticsGraphHourly             map[string]float64
+	ecrPerGBMonthly                         float64
+	ecrPublicPerGBMonthly                   float64
 	neptuneServerlessNCUHourly              float64
 	fargateVCPUHourly                       float64
 	fargateGBHourly                         float64
@@ -281,7 +291,6 @@ type PriceCatalog struct {
 	dataOutTiersPerGB                       []DataTransferTier
 	cognitoMAUTiers                         map[string][]DataTransferTier
 	cognitoFreeMAU                          float64
-	cloudFrontFunctionFreeExecutions        float64
 	dataInPricePerGB                        float64
 	crossAZDataPricePerGB                   float64
 	interRegionDataOutPerGB                 map[string]float64
@@ -298,7 +307,11 @@ type PriceCatalog struct {
 	dynamoRCUPricePerUnitMonthly            float64
 	dynamoWCUPricePerUnitMonthly            float64
 	dynamoRWCUPricePerUnitMonthly           float64
-	dynamoTableClassMultiplier              map[string]float64
+	dynamoIARCUPricePerUnitMonthly          float64
+	dynamoIAWCUPricePerUnitMonthly          float64
+	dynamoIARWCUPricePerUnitMonthly         float64
+	dynamoStorageTiers                      map[string][]DataTransferTier
+	usageRateTiers                          map[string][]DataTransferTier
 	osHourlyMultiplier                      map[string]float64
 	lcuHourlyRate                           map[string]float64
 	elbDataProcessedPerGB                   float64
@@ -496,6 +509,25 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// --with-usage quote.
 	case "ec2_fleet_unresolved":
 		return 0, unpricedf("%q is a Spot Fleet / EC2 Fleet spread across multiple weighted instance types — there's no single rate to price a weighted multi-type fleet; see its launch-template overrides for the instance mix", resource.Name)
+
+	// The other "_unresolved" types are resources that always run something
+	// billable whose instance type or model isn't in the configuration.
+	// They used to fall through to the default case and show as "(free)",
+	// which told the user something false (2026-12-02): they're reported as
+	// not priced instead, with the reason. A group explicitly scaled to 0
+	// still runs nothing and stays a real $0.
+	case "autoscaling_group_unresolved":
+		if resourceCount(resource) == 0 {
+			return 0, nil
+		}
+		return 0, unpricedf("%q: which instance type this Auto Scaling group runs can't be known from the configuration (a mixed_instances_policy lets AWS choose among several types, or the launch template isn't in this configuration), so its cost can't be known. Tip: try it in what-if with one of the instance types it can run (one of its mixed_instances_policy overrides) to see that price; --with-usage reads the types actually running in your account", resource.Name)
+	case "elastic_beanstalk_environment_unresolved":
+		if resourceCount(resource) == 0 {
+			return 0, nil
+		}
+		return 0, unpricedf("%q: no instance type is declared for this Elastic Beanstalk environment, so its cost can't be known; declare the aws:autoscaling:launchconfiguration InstanceType (or aws:ec2:instances InstanceTypes) option", resource.Name)
+	case "bedrock_provisioned_throughput_unresolved":
+		return 0, unpricedf("%q: its model isn't one with a published Provisioned Throughput price this tool can map (a custom, fine-tuned or imported model, or an unmapped one), so its cost can't be known", resource.Name)
 
 	// lightsail_instance's OS field carries "windows"/"" derived at parse
 	// time from blueprint_id (not bundle_id — see
@@ -858,12 +890,40 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	case "kinesis_stream":
 		if resource.KinesisStreamMode == "ON_DEMAND" {
 			hourly = p.resourceHourly["kinesis_stream_ondemand"]
+			// Declared traffic (usage file): GB written (monthly_gb) and GB
+			// read with GetRecords (monthly_read_gb), each per GB.
+			// Retention past 24h (GB-month per band) and enhanced fan-out
+			// reads (per GB) — see kinesisRetainedBands.
+			extGB, longGB, _, _ := kinesisRetainedBands(resource)
+			traffic, err := p.sumPerUnitUsage(
+				perUnitItem{"kinesis_stream_ondemand_ingest", resource.MonthlyUsageQuantity},
+				perUnitItem{"kinesis_stream_ondemand_read", resource.ReadGB},
+				perUnitItem{"kinesis_ondemand_extended_retention", extGB},
+				perUnitItem{"kinesis_ondemand_long_term_retention", longGB},
+				perUnitItem{"kinesis_ondemand_efo_read", resource.KinesisEFOReadGB})
+			if err != nil {
+				return 0, err
+			}
+			hourly += monthlyToHourly(traffic)
 		} else {
 			shards := resource.KinesisStreamShardCount
 			if shards <= 0 {
 				shards = 1
 			}
 			hourly = p.resourceHourly["kinesis_stream"] * float64(shards)
+			// Declared PUT payload units, data kept past 7 days and read
+			// from it, and enhanced fan-out reads (usage file). The 24h-7d
+			// band is the per-shard-hour addon below, not per GB.
+			_, longGB, _, _ := kinesisRetainedBands(resource)
+			usage, err := p.sumPerUnitUsage(
+				perUnitItem{"kinesis_stream_put_payload_unit", resource.KinesisPutPayloadUnits},
+				perUnitItem{"kinesis_long_term_retention", longGB},
+				perUnitItem{"kinesis_long_term_read", resource.KinesisLongTermReadGB},
+				perUnitItem{"kinesis_efo_read", resource.KinesisEFOReadGB})
+			if err != nil {
+				return 0, err
+			}
+			hourly += monthlyToHourly(usage)
 
 			// Extended retention (Terraform's real default retention_period
 			// is 24h — the free allocation) — a real PROVISIONED-mode-only
@@ -874,9 +934,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			// per-GB-stored charge on top, not modeled here — see
 			// kinesisExtendedRetentionShardHourly's doc comment).
 			if resource.KinesisRetentionHours > 24 {
-				if rate, ok := p.resourceHourly["kinesis_stream_extended_retention"]; ok {
-					hourly += rate * float64(shards)
+				rate, ok := p.resourceHourly["kinesis_stream_extended_retention"]
+				if !ok {
+					return 0, unpricedf("no Kinesis extended-retention shard-hour price available in this region")
 				}
+				hourly += rate * float64(shards)
 			}
 		}
 
@@ -1348,11 +1410,30 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// neptune_analytics_graph's provisioned_memory (NCU) is a real,
 	// already-declared attribute — reused as resource.Count, same "no
 	// assumed floor needed" pattern as OSIS above.
+	//
+	// Each replica (replica_count, AWS default 1) is billed "equivalent to
+	// the m-NCUs selected for the graph" (CreateGraph API reference), so a
+	// graph costs (1 + replicas) times its size's price. The price is the
+	// one AWS publishes for that exact size; the trailing `hourly *=
+	// resourceCount` multiplies by the NCU, so it's divided back here.
 	case "neptune_analytics_graph":
+		replicas := 1
+		if resource.NeptuneGraphReplicas != nil {
+			replicas = *resource.NeptuneGraphReplicas
+		}
+		ncu := resourceCount(resource)
+		if len(p.neptuneAnalyticsGraphHourly) > 0 {
+			price, ok := p.neptuneAnalyticsGraphHourly[strconv.Itoa(ncu)]
+			if !ok {
+				return 0, unpricedf("Neptune Analytics has no %d m-NCU graph size in this region", ncu)
+			}
+			hourly = price / float64(ncu) * float64(1+replicas)
+			break
+		}
 		if p.neptuneAnalyticsGraphNCUHourly <= 0 {
 			return 0, unpricedf("no Neptune Analytics NCU price available")
 		}
-		hourly = p.neptuneAnalyticsGraphNCUHourly
+		hourly = p.neptuneAnalyticsGraphNCUHourly * float64(1+replicas)
 
 	// redshiftserverless_workgroup: base_capacity (RPU) is the capacity
 	// level a query runs at, NOT a billing floor. Redshift Serverless
@@ -1798,6 +1879,9 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 				return 0, unpricedf("unsupported rds Multi-AZ DB cluster instance class %q", resource.InstanceType)
 			}
 		} else if resource.InstanceType != "" {
+			if p.auroraEngineAmbiguous(resource) {
+				return 0, unpricedf("Aurora instance %q doesn't say whether it runs Aurora MySQL or Aurora PostgreSQL, and AWS prices %s differently for each; declare the engine (on the instance or its cluster)", resource.Name, resource.InstanceType)
+			}
 			price, ok := p.rdsInstanceHourlyFor(resource)
 			if !ok {
 				return 0, unpricedf("unsupported rds instance class %q", resource.InstanceType)
@@ -1919,7 +2003,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		if !ok {
 			return 0, unpricedf("no efs %q storage class price available", storageClass)
 		}
-		hourly = monthlyToHourly(monthlyPerGB * AssumedFileSystemGB)
+		storedGB := AssumedFileSystemGB
+		if resource.StoredGB > 0 || resource.DeclaredZeroUsage {
+			storedGB = resource.StoredGB // usage file monthly_stored_gb
+		}
+		hourly = monthlyToHourly(monthlyPerGB * storedGB)
 		hourly += efsProvisionedThroughputHourly(resource, p.efsProvisionedThroughputPerMibpsMonthly)
 
 	// neptune_cluster_instance is priced per real declared instance_class
@@ -2086,9 +2174,59 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		// baseline) — same per-broker basis as compute/storage above, so the
 		// generic trailing `hourly *= resourceCount` scales it by the broker
 		// count. Absent pre-regen (no rate) simply adds nothing.
-		if resource.MSKProvisionedThroughputMibps > 0 && p.mskStorageThroughputPerMibpsMonthly > 0 {
+		if resource.MSKProvisionedThroughputMibps > 0 {
+			if p.mskStorageThroughputPerMibpsMonthly <= 0 {
+				return 0, unpricedf("no MSK provisioned storage throughput price available")
+			}
 			hourly += monthlyToHourly(float64(resource.MSKProvisionedThroughputMibps) * p.mskStorageThroughputPerMibpsMonthly)
 		}
+		// Tiered storage (storage_mode TIERED): the cluster's GB in the
+		// low-cost tier and the GB read back from it (usage file), billed
+		// once for the cluster and spread over the brokers like Express's
+		// data below.
+		if tiered, err := p.sumPerUnitUsage(
+			perUnitItem{"msk_tiered_storage", resource.MSKTieredStoredGB},
+			perUnitItem{"msk_tiered_read", resource.MSKTieredReadGB}); err != nil {
+			return 0, err
+		} else if n := resourceCount(resource); n > 0 {
+			hourly += monthlyToHourly(tiered / float64(n))
+		}
+		// Express brokers (express.*) have no EBS volume: AWS bills the data
+		// written (usage file monthly_gb) and the data stored
+		// (monthly_stored_gb) per GB, for the whole cluster. The generic
+		// trailing `hourly *= resourceCount` multiplies by the broker
+		// count, so the cluster's total is spread over the brokers here.
+		if strings.HasPrefix(strings.ToLower(resource.InstanceType), "express.") {
+			data, err := p.sumPerUnitUsage(
+				perUnitItem{"msk_express_ingest", resource.MonthlyUsageQuantity},
+				perUnitItem{"msk_express_storage", resource.StoredGB})
+			if err != nil {
+				return 0, err
+			}
+			if n := resourceCount(resource); n > 0 {
+				hourly += monthlyToHourly(data / float64(n))
+			}
+		}
+
+	// msk_serverless_cluster: the cluster-hour, plus what the usage file
+	// declares: partitions (billed per partition-hour), data in
+	// (monthly_gb), data out (monthly_read_gb) and storage
+	// (monthly_stored_gb). Topics and partitions live in Kafka, not in the
+	// IaC, so nothing declared prices the cluster-hour alone.
+	case "msk_serverless_cluster":
+		rate, ok := p.resourceHourly["msk_serverless_cluster"]
+		if !ok {
+			return 0, unpricedf("no MSK Serverless cluster-hour price available")
+		}
+		usage, err := p.sumPerUnitUsage(
+			perUnitItem{"msk_serverless_partition_hour", resource.MSKPartitions * HoursPerMonth},
+			perUnitItem{"msk_serverless_ingest", resource.MonthlyUsageQuantity},
+			perUnitItem{"msk_serverless_read", resource.ReadGB},
+			perUnitItem{"msk_serverless_storage", resource.StoredGB})
+		if err != nil {
+			return 0, err
+		}
+		hourly = rate + monthlyToHourly(usage)
 
 	// elasticache_serverless: AWS's real metering floors differ by
 	// dimension — ECPUs have no minimum at all (idle costs $0), but data
@@ -2121,7 +2259,13 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 				storageGB = assumedRedisMemcachedStorageFloorGB
 			}
 		}
-		hourly = resource.MinCapacity*ecpuRate + storageGB*storageRate
+		// The ECPU rate is per ECPU and the declared minimum is ECPUs per
+		// second, billed continuously even when unused (AWS: "you are
+		// charged for that limit even if your actual usage is lower";
+		// 100,000 ECPUs/s is "at least $1.224 per hour" in us-east-1).
+		// Before 2026-12-02 the seconds-to-hours factor was missing and the
+		// minimum was priced 3,600 times too low.
+		hourly = resource.MinCapacity*3600*ecpuRate + storageGB*storageRate
 
 	// redshift prices real per-node-type compute — node_type/
 	// number_of_nodes are Terraform's own real required/defaulted
@@ -2161,7 +2305,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		if !ok {
 			return 0, unpricedf("unsupported opensearch instance type %q", resource.InstanceType)
 		}
-		hourly = price
+		ext, err := p.openSearchExtendedSupportSurcharge(resource.OpenSearchEngineVersion, resource.InstanceType)
+		if err != nil {
+			return 0, err
+		}
+		hourly = price + ext
 		if resource.SizeGB > 0 {
 			volumeType := strings.ToLower(resource.VolumeType)
 			if volumeType == "" {
@@ -2172,6 +2320,26 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 				return 0, unpricedf("unsupported opensearch ebs_options volume_type %q", resource.VolumeType)
 			}
 			hourly += monthlyToHourly(float64(resource.SizeGB) * storageRate)
+			// io1 bills every provisioned IOPS per data-node volume ("Amazon
+			// EBS Provisioned IOPS rate, regardless of IOPS consumed").
+			if volumeType == "io1" && resource.OpenSearchIOPS > 0 {
+				iops, err := p.perUnitUsageMonthly("opensearch_io1_iops", float64(resource.OpenSearchIOPS))
+				if err != nil {
+					return 0, err
+				}
+				hourly += monthlyToHourly(iops)
+			}
+		}
+		// Managed storage (usage file) is billed once for the domain; the
+		// trailing `hourly *= resourceCount` multiplies by the data nodes.
+		if resource.OpenSearchManagedStorageGB > 0 {
+			managed, err := p.perUnitUsageMonthly("opensearch_managed_storage", resource.OpenSearchManagedStorageGB)
+			if err != nil {
+				return 0, err
+			}
+			if n := resourceCount(resource); n > 0 {
+				hourly += monthlyToHourly(managed / float64(n))
+			}
 		}
 
 	// opensearch_domain_master/opensearch_domain_warm are synthetic children
@@ -2191,7 +2359,13 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		if !ok {
 			return 0, unpricedf("unsupported opensearch instance type %q", resource.InstanceType)
 		}
-		hourly = price
+		// Extended Support bills every instance of the domain, master and
+		// UltraWarm nodes included (one per-type row each).
+		ext, err := p.openSearchExtendedSupportSurcharge(resource.OpenSearchEngineVersion, resource.InstanceType)
+		if err != nil {
+			return 0, err
+		}
+		hourly = price + ext
 
 	// elasticache_cluster reuses InstanceType to carry "<node_type>_<engine>"
 	// (composed at parse time — engine genuinely changes the price for the
@@ -2476,12 +2650,13 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			}
 		}
 
-		// CloudFront Functions bill per execution beyond a free monthly
-		// allowance; the count comes from a usage file.
+		// CloudFront Functions bill per execution; the count comes from a
+		// usage file. List price: AWS's 2M-execution monthly allowance is
+		// per account and isn't subtracted (see listPriceTiers).
 		if lookupType == "cloudfront_function" {
 			if perExecution, ok := p.usageBasedPerUnitRates["cloudfront_function"]; ok {
 				if resource.MonthlyUsageQuantity > 0 {
-					hourly = monthlyToHourly(math.Max(0, resource.MonthlyUsageQuantity-p.cloudFrontFunctionFreeExecutions) * perExecution)
+					hourly = monthlyToHourly(resource.MonthlyUsageQuantity * perExecution)
 				} else if !resource.DeclaredZeroUsage {
 					devLogZero(resource, "CloudFront Function: executions not declared (usage file monthly_invocations)")
 				}
@@ -2524,6 +2699,15 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		// (a custom-resource handler) has no steady monthly invocations.
 		if resource.DeployTimeOnly {
 			hourly = 0
+			break
+		}
+
+		// A declared stored size (usage file monthly_stored_gb; no IaC
+		// attribute says how much a bucket or repository holds) replaces
+		// the assumed 10 GB: S3 at the Standard rate, ECR (private and
+		// Public) at its per-GB-month rate. 0 means empty.
+		if rate, ok := p.storedGBMonthlyRate(lookupType); ok && (resource.StoredGB > 0 || resource.DeclaredZeroUsage) {
+			hourly = monthlyToHourly(resource.StoredGB * rate)
 			break
 		}
 
@@ -2577,14 +2761,51 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			hourly += monthlyToHourly(resource.ELBDataProcessedGB * p.elbDataProcessedPerGB)
 		}
 
+		// VPC endpoints also bill each GB they process (usage file
+		// monthly_data_processed_gb, the same field Classic ELB reads):
+		// interface and resource endpoints on AWS's volume ladder ($0.01/GB
+		// up to 1 PB in us-east-1; AWS counts the ladder per account and
+		// region, here per endpoint), Gateway Load Balancer endpoints at a
+		// flat rate. Gateway endpoints process for free. Count is the
+		// endpoint's subnets (one hourly ENI each) and the generic trailing
+		// `hourly *= resourceCount` multiplies by it, so the endpoint's
+		// data is spread over them here.
+		if key := vpcEndpointDataKey[lookupType]; key != "" && resource.ELBDataProcessedGB > 0 {
+			monthly, err := p.tieredOrFlatUsageMonthly(key, resource.ELBDataProcessedGB)
+			if err != nil {
+				return 0, err
+			}
+			if n := resourceCount(resource); n > 0 {
+				hourly += monthlyToHourly(monthly / float64(n))
+			}
+		}
+
 		// route53_health_check's Route53HealthCheckOptionalFeatures (a real
 		// count of HTTPS/string-matching/fast-interval/latency-measurement
 		// features actually declared — see model.Resource's doc comment)
 		// each add their own real, separate $1/mo AWS-endpoint surcharge on
 		// top of the flat base rate above, not a single flat "any optional
 		// feature" charge.
-		if lookupType == "route53_health_check" && resource.Route53HealthCheckOptionalFeatures > 0 {
-			hourly += float64(resource.Route53HealthCheckOptionalFeatures) * p.resourceHourly["route53_health_check_option"]
+		//
+		// A health check of an endpoint outside AWS (usage file endpoint:
+		// non_aws) has its own, higher rates for both.
+		if lookupType == "route53_health_check" {
+			optionKey := "route53_health_check_option"
+			if resource.Route53HealthCheckEndpoint == "non_aws" {
+				base, ok := p.resourceHourly["route53_health_check_nonaws"]
+				if !ok {
+					return 0, unpricedf("no Route 53 non-AWS-endpoint health check price available")
+				}
+				hourly = base
+				optionKey = "route53_health_check_option_nonaws"
+			}
+			if resource.Route53HealthCheckOptionalFeatures > 0 {
+				option, ok := p.resourceHourly[optionKey]
+				if !ok {
+					return 0, unpricedf("no Route 53 health check optional-feature price available")
+				}
+				hourly += float64(resource.Route53HealthCheckOptionalFeatures) * option
+			}
 		}
 
 		// waf_web_acl's WAFRuleCount (a real count of declared "rule"
@@ -2650,6 +2871,15 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		}
 	}
 
+	// RDS / Aurora / ElastiCache Extended Support: its own per-vCPU (per-ACU,
+	// per-node) charge, added after the Multi-AZ multiplier because it counts
+	// the standby itself (see db_extended_support.go).
+	if es, err := p.dbExtendedSupportHourly(resource, multiAZDBCluster); err != nil {
+		return 0, err
+	} else {
+		hourly += es
+	}
+
 	// RDS's real per-GB database storage rate (see
 	// pkg/pricing.rdsStoragePerGBMonthPrices' doc comment) is a real,
 	// separate SKU from plain EC2 EBS's equivalent volume type -- added
@@ -2698,7 +2928,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// Throughput populated this way -- rds_cluster/rds_cluster_instance
 	// never do (Aurora bills storage at the cluster level, not per-IOPS),
 	// so this only ever fires for a plain RDS instance.
-	if resource.Type == "rds" && (resource.IOPS > 0 || resource.Throughput > 0) {
+	// Declared IOPS/throughput minus gp3's free baseline (see
+	// storage_baseline.go): what AWS bills.
+	rdsIOPS := billedRDSIOPS(resource.Engine, resource.VolumeType, resource.SizeGB, resource.IOPS)
+	rdsThroughput := billedRDSThroughput(resource.Engine, resource.VolumeType, resource.SizeGB, resource.Throughput)
+	if resource.Type == "rds" && (rdsIOPS > 0 || rdsThroughput > 0) {
 		deployment := "single-az"
 		if resource.MultiAZ {
 			deployment = "multi-az"
@@ -2712,19 +2946,19 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		case "io2":
 			iopsRates = p.rdsIO2IOPSPricePerUnitMonthly
 		}
-		if resource.IOPS > 0 {
+		if rdsIOPS > 0 {
 			rate, ok := iopsRates[deployment]
 			if !ok {
 				return 0, unpricedf("no RDS provisioned IOPS price available for %q (%s)", resource.VolumeType, deployment)
 			}
-			hourly += monthlyToHourly(float64(resource.IOPS) * rate)
+			hourly += monthlyToHourly(float64(rdsIOPS) * rate)
 		}
-		if resource.Throughput > 0 {
+		if rdsThroughput > 0 {
 			rate, ok := throughputRates[deployment]
 			if !ok {
 				return 0, unpricedf("no RDS provisioned throughput price available for %q (%s)", resource.VolumeType, deployment)
 			}
-			hourly += monthlyToHourly(resource.Throughput * rate)
+			hourly += monthlyToHourly(rdsThroughput * rate)
 		}
 	}
 
@@ -2752,7 +2986,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			}
 			hourly += monthlyToHourly(multiAZClusterStorageFactor * perGB * float64(resource.SizeGB))
 		}
-		if resource.IOPS > 0 {
+		if rdsIOPS > 0 {
 			var rate float64
 			var ok bool
 			switch vt {
@@ -2766,11 +3000,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			if !ok {
 				return 0, unpricedf("no RDS Multi-AZ DB cluster provisioned IOPS price available for %q", resource.VolumeType)
 			}
-			hourly += monthlyToHourly(multiAZClusterStorageFactor * float64(resource.IOPS) * rate)
+			hourly += monthlyToHourly(multiAZClusterStorageFactor * float64(rdsIOPS) * rate)
 		}
-		if resource.Throughput > 0 {
+		if rdsThroughput > 0 {
 			if rate, ok := p.rdsGP3ThroughputPricePerMBpsMonthly["single-az"]; ok {
-				hourly += monthlyToHourly(multiAZClusterStorageFactor * resource.Throughput * rate)
+				hourly += monthlyToHourly(multiAZClusterStorageFactor * rdsThroughput * rate)
 			}
 		}
 	}
@@ -2793,10 +3027,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		// rate (p.iopsPricePerUnitMonthly, fetched from io1's own SKU); gp3
 		// has its own SKU ~13x cheaper (p.ebsGP3IOPSPricePerUnitMonthly),
 		// billed only on the excess above the free 3,000 baseline that
-		// billedEBSIOPS already subtracted in the parser; io2 bills in three
+		// billedEBSIOPS subtracts here (storage_baseline.go); io2 bills in three
 		// graduated brackets (ebsIO2IOPSMonthly). resource.IOPS is 0 for
 		// gp2/st1/sc1 (no separately billed IOPS dimension), so those fall
 		// through the switch harmlessly.
+		ebsIOPS := billedEBSIOPS(resource.VolumeType, resource.IOPS)
 		switch strings.ToLower(resource.VolumeType) {
 		case "gp3":
 			rate := p.ebsGP3IOPSPricePerUnitMonthly
@@ -2807,13 +3042,13 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 				// fallback otherwise" posture as the RDS storage block above.
 				rate = p.iopsPricePerUnitMonthly
 			}
-			hourly += monthlyToHourly(float64(resource.IOPS) * rate)
+			hourly += monthlyToHourly(float64(ebsIOPS) * rate)
 		case "io2":
-			hourly += monthlyToHourly(p.ebsIO2IOPSMonthly(resource.IOPS))
+			hourly += monthlyToHourly(p.ebsIO2IOPSMonthly(ebsIOPS))
 		default:
-			hourly += monthlyToHourly(float64(resource.IOPS) * p.iopsPricePerUnitMonthly)
+			hourly += monthlyToHourly(float64(ebsIOPS) * p.iopsPricePerUnitMonthly)
 		}
-		hourly += monthlyToHourly(resource.Throughput * p.throughputPricePerMBpsMonthly)
+		hourly += monthlyToHourly(billedEBSThroughput(resource.VolumeType, resource.Throughput) * p.throughputPricePerMBpsMonthly)
 	}
 	hourly += monthlyToHourly(float64(resource.SnapshotSize) * p.snapshotSizePricePerGBMonthly)
 	hourly += monthlyToHourly(p.dataOutMonthly(resource.DataOutGB))
@@ -2909,27 +3144,31 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 		if mode == "provisioned" {
 			if resource.DynamoRCU > 0 || resource.DynamoWCU > 0 || resource.DynamoGSIRCU > 0 || resource.DynamoGSIWCU > 0 {
-				classMultiplier := 1.0
-				// AWS's real enum (and what Terraform/CloudFormation/Pulumi all
-				// actually parse) is underscore-separated ("STANDARD_INFREQUENT_ACCESS"),
-				// but the price catalog's keys are hyphenated
-				// ("standard-infrequent-access") -- normalize so a real declared
-				// table_class doesn't silently miss the map and go unpriced.
-				tableClass := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(resource.TableClass)), "_", "-")
-				if tableClass != "" {
-					m, ok := p.dynamoTableClassMultiplier[tableClass]
-					if !ok {
-						return 0, unpricedf("unsupported dynamo table-class %q", resource.TableClass)
+				// Standard-Infrequent-Access has its own per-unit rates (AWS
+				// groups DDB-ReadUnitsIA/WriteUnitsIA/ReplicatedWriteUnitsIA),
+				// not a fixed ratio of Standard's (the fixed 1.25 this used was
+				// off by up to 2% and the same in every region; 2026-12-02).
+				rcuRate, wcuRate, rwcuRate := p.dynamoRCUPricePerUnitMonthly, p.dynamoWCUPricePerUnitMonthly, p.dynamoRWCUPricePerUnitMonthly
+				switch dynamoTableClass(resource.TableClass) {
+				case "standard":
+				case "standard-infrequent-access":
+					if p.dynamoIARCUPricePerUnitMonthly <= 0 || p.dynamoIAWCUPricePerUnitMonthly <= 0 {
+						return 0, unpricedf("no Standard-Infrequent-Access capacity rate for DynamoDB in this region")
 					}
-					classMultiplier = m
+					rcuRate, wcuRate, rwcuRate = p.dynamoIARCUPricePerUnitMonthly, p.dynamoIAWCUPricePerUnitMonthly, p.dynamoIARWCUPricePerUnitMonthly
+					if resource.DynamoReplicaCount > 0 && rwcuRate <= 0 {
+						return 0, unpricedf("no Standard-Infrequent-Access replicated write rate for DynamoDB in this region")
+					}
+				default:
+					return 0, unpricedf("unsupported dynamo table-class %q", resource.TableClass)
 				}
-				hourly += monthlyToHourly(float64(resource.DynamoRCU) * p.dynamoRCUPricePerUnitMonthly * classMultiplier)
-				hourly += monthlyToHourly(float64(resource.DynamoWCU) * p.dynamoWCUPricePerUnitMonthly * classMultiplier)
+				hourly += monthlyToHourly(float64(resource.DynamoRCU) * rcuRate)
+				hourly += monthlyToHourly(float64(resource.DynamoWCU) * wcuRate)
 				// GSIs are billed on top of the table's own RCU/WCU, at the same
 				// per-unit rate and table class — not instead of it (see
 				// model.Resource.DynamoGSIRCU/DynamoGSIWCU's doc comment).
-				hourly += monthlyToHourly(float64(resource.DynamoGSIRCU) * p.dynamoRCUPricePerUnitMonthly * classMultiplier)
-				hourly += monthlyToHourly(float64(resource.DynamoGSIWCU) * p.dynamoWCUPricePerUnitMonthly * classMultiplier)
+				hourly += monthlyToHourly(float64(resource.DynamoGSIRCU) * rcuRate)
+				hourly += monthlyToHourly(float64(resource.DynamoGSIWCU) * wcuRate)
 				// Global Tables: each replica region bills the table's own WCU
 				// again as replicated write capacity units (rWCU) — a replica
 				// has no independent WCU of its own (AWS's real Global Tables
@@ -2937,7 +3176,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 				// origin), so this reuses resource.DynamoWCU rather than a
 				// separate per-replica figure. Not billed instead of the base
 				// WCU above — on top of it, once per replica region.
-				hourly += monthlyToHourly(float64(resource.DynamoWCU) * float64(resource.DynamoReplicaCount) * p.dynamoRWCUPricePerUnitMonthly * classMultiplier)
+				hourly += monthlyToHourly(float64(resource.DynamoWCU) * float64(resource.DynamoReplicaCount) * rwcuRate)
 			} else if price, ok := p.resourceHourly["dynamodb_table"]; ok {
 				// No real provisioned capacity declared at all (a plan not
 				// yet applied, or hand-written config that omitted it) --
@@ -2947,7 +3186,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			}
 		} else if onDemandMonthly, ok := p.UsageBasedMonthly(resource); ok {
 			hourly += monthlyToHourly(onDemandMonthly)
-		} else if read, write, ok := p.dynamoOnDemandRates(); ok {
+		} else if read, write, ok := p.dynamoOnDemandRates(resource.TableClass); ok {
 			// No real request-unit data: an on-demand table bills per
 			// request, so assume a modest request volume at the real
 			// per-request-unit rates (disclosed by assumedVolumeInfo) —
@@ -2964,20 +3203,29 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			hourly += price
 		}
 
+		// Table storage: only from a declared stored amount (usage file
+		// monthly_stored_gb; no IaC attribute states it), priced on AWS's
+		// own ladder for the table's class, at list price (Standard's first
+		// 25 GB-month at $0 is the per-account free tier; see
+		// listPriceTiers).
+		if resource.StoredGB > 0 {
+			if tiers, ok := p.dynamoStorageTiers[dynamoTableClass(resource.TableClass)]; ok {
+				hourly += monthlyToHourly(tieredAmount(listPriceTiers(tiers, 0), resource.StoredGB))
+			} else {
+				devLogZero(resource, "no DynamoDB storage rate for this table class in the catalog")
+			}
+		}
+
 		// DynamoDB Streams: a real, separate per-read-request-unit rate
-		// (GetRecords API, usagetype "Streams-Requests") beyond AWS's real
-		// 2.5M-request/month free tier -- confirmed against the real bulk
-		// offer file. Only ever computed from a real declared/measured
-		// DynamoDBStreamReadRequestUnits (a --usage file, see its doc
-		// comment) -- zero (no override) adds nothing, same "no guess"
-		// posture as every other usage-based field in this catalog.
+		// (GetRecords API, usagetype "Streams-Requests"), at list price:
+		// AWS's 2.5M-request monthly allowance is per account and isn't
+		// subtracted (see listPriceTiers). Only ever computed from a real
+		// declared/measured DynamoDBStreamReadRequestUnits (a --usage file,
+		// see its doc comment) -- zero (no override) adds nothing, same "no
+		// guess" posture as every other usage-based field in this catalog.
 		if resource.DynamoDBStreamEnabled && resource.DynamoDBStreamReadRequestUnits > 0 {
 			if rate, ok := p.usageBasedPerUnitRates["dynamodb_table_streams"]; ok {
-				const streamsFreeRequestUnitsPerMonth = 2_500_000.0
-				billable := resource.DynamoDBStreamReadRequestUnits - streamsFreeRequestUnitsPerMonth
-				if billable > 0 {
-					hourly += monthlyToHourly(billable * rate)
-				}
+				hourly += monthlyToHourly(resource.DynamoDBStreamReadRequestUnits * rate)
 			}
 		}
 	}
@@ -3213,18 +3461,115 @@ func (p *PriceCatalog) rdsInstanceHourlyFor(resource model.Resource) (float64, b
 		// to the RDS-MySQL table below only when the class isn't in these
 		// maps (a catalog written before round 44's fetcher, or a class AWS
 		// doesn't sell for Aurora).
-		class := strings.ToLower(resource.InstanceType)
-		if clusterStorageTypeIsIOOptimized(resource.ClusterStorageType) {
-			if price, ok := p.auroraInstanceHourlyIOOptimized[class]; ok && price > 0 {
-				return price, true
-			}
-		}
-		if price, ok := p.auroraInstanceHourly[class]; ok && price > 0 {
-			return price, true
+		if price, found, decided := p.auroraInstanceHourlyFor(resource); decided {
+			return price, found
 		}
 	}
 	price, ok := p.rdsInstanceHourly[strings.ToLower(resource.InstanceType)]
 	return price, ok
+}
+
+// auroraInstanceHourlyFor picks a provisioned Aurora instance's rate from
+// its engine's own table (Aurora MySQL and Aurora PostgreSQL are priced
+// differently for some classes). decided is false only for a catalog with
+// no Aurora rates at all (written before they were fetched), where the
+// caller falls back to the RDS table as before. With the engine unknown,
+// a class both engines sell at different prices is not guessed:
+// found=false (auroraEngineAmbiguous says why).
+func (p *PriceCatalog) auroraInstanceHourlyFor(resource model.Resource) (price float64, found, decided bool) {
+	class := strings.ToLower(resource.InstanceType)
+	iopt := clusterStorageTypeIsIOOptimized(resource.ClusterStorageType)
+	lookup := func(standard, ioOptimized map[string]float64) (float64, bool) {
+		if iopt {
+			if v, ok := ioOptimized[class]; ok && v > 0 {
+				return v, true
+			}
+		}
+		v, ok := standard[class]
+		return v, ok && v > 0
+	}
+	if len(p.auroraInstanceHourly) == 0 && len(p.auroraPGInstanceHourly) == 0 {
+		return 0, false, false
+	}
+	my, myOK := lookup(p.auroraInstanceHourly, p.auroraInstanceHourlyIOOptimized)
+	if len(p.auroraPGInstanceHourly) == 0 {
+		// A catalog from before the per-engine split: one union table.
+		return my, myOK, myOK
+	}
+	pg, pgOK := lookup(p.auroraPGInstanceHourly, p.auroraPGInstanceHourlyIOOptimized)
+	switch auroraEngine(resource.Engine) {
+	case "postgresql":
+		return pg, pgOK, true
+	case "mysql":
+		return my, myOK, true
+	}
+	switch {
+	case myOK && pgOK && samePriceCost(my, pg):
+		return my, true, true
+	case myOK && !pgOK:
+		return my, true, true
+	case pgOK && !myOK:
+		return pg, true, true
+	}
+	return 0, false, true
+}
+
+// auroraReservedHourlyFor is a provisioned Aurora instance's own reserved
+// rate, by engine like auroraInstanceHourlyFor. ok is false, so no RI
+// savings are shown, for an I/O-Optimized cluster (AWS publishes no
+// reserved row for that basis), an unknown engine with different prices,
+// or a catalog without Aurora reserved rates: never the RDS for MySQL
+// reserved rate, which isn't Aurora's.
+func (p *PriceCatalog) auroraReservedHourlyFor(resource model.Resource) (float64, bool) {
+	if clusterStorageTypeIsIOOptimized(resource.ClusterStorageType) {
+		return 0, false
+	}
+	class := strings.ToLower(resource.InstanceType)
+	my, myOK := p.auroraInstanceReservedHourly[class]
+	pg, pgOK := p.auroraPGInstanceReservedHourly[class]
+	switch auroraEngine(resource.Engine) {
+	case "mysql":
+		return my, myOK && my > 0
+	case "postgresql":
+		return pg, pgOK && pg > 0
+	}
+	switch {
+	case myOK && pgOK && samePriceCost(my, pg):
+		return my, my > 0
+	case myOK && !pgOK:
+		return my, my > 0
+	case pgOK && !myOK:
+		return pg, pg > 0
+	}
+	return 0, false
+}
+
+// auroraEngine is "mysql", "postgresql" or "" (not declared/unknown).
+func auroraEngine(engine string) string {
+	switch strings.ToLower(strings.TrimSpace(engine)) {
+	case "aurora-postgresql":
+		return "postgresql"
+	case "aurora-mysql", "aurora":
+		return "mysql"
+	}
+	return ""
+}
+
+// auroraEngineAmbiguous reports a provisioned Aurora instance whose engine
+// isn't declared and whose class AWS prices differently for Aurora MySQL
+// and Aurora PostgreSQL.
+func (p *PriceCatalog) auroraEngineAmbiguous(resource model.Resource) bool {
+	if resource.Type != "rds_cluster_instance" || auroraEngine(resource.Engine) != "" || len(p.auroraPGInstanceHourly) == 0 {
+		return false
+	}
+	class := strings.ToLower(resource.InstanceType)
+	my, myOK := p.auroraInstanceHourly[class]
+	pg, pgOK := p.auroraPGInstanceHourly[class]
+	return myOK && pgOK && !samePriceCost(my, pg)
+}
+
+func samePriceCost(a, b float64) bool {
+	return math.Abs(a-b) <= 1e-9*math.Max(math.Abs(a), math.Abs(b))
 }
 
 // clusterStorageTypeIsIOOptimized reports whether a cluster's declared
@@ -3241,6 +3586,9 @@ func clusterStorageTypeIsIOOptimized(storageType string) bool {
 // both the same engine), not a mismatched MySQL baseline on one or both
 // sides.
 func (p *PriceCatalog) rdsReservedHourlyFor(resource model.Resource) (float64, bool) {
+	if resource.Type == "rds_cluster_instance" {
+		return p.auroraReservedHourlyFor(resource)
+	}
 	if resource.Type == "rds" {
 		key := model.RDSEngineLicenseKey(resource.Engine, resource.LicenseModel)
 		if byEngine, ok := p.rdsReservedHourlyByEngine[key]; ok {
@@ -3590,7 +3938,16 @@ func (p *PriceCatalog) UsageBasedMonthly(resource model.Resource) (float64, bool
 		if !ok || resource.MonthlyUsageQuantity <= 0 {
 			return 0, false
 		}
-		return resource.MonthlyUsageQuantity * perUnit, true
+		// A declared volume runs down AWS's volume ladder when it has one
+		// (API Gateway, SQS, SNS, Security Hub, Firehose), at list price.
+		monthly := resource.MonthlyUsageQuantity * perUnit
+		if tiers, ok := p.usageRateTiers[rateKey]; ok && len(tiers) > 1 {
+			monthly = tieredAmount(listPriceTiers(tiers, 0), resource.MonthlyUsageQuantity)
+		}
+		if rateKey == "step_functions_express" {
+			monthly += p.stepFunctionsExpressDurationMonthly(resource)
+		}
+		return monthly, true
 	}
 
 	// kinesis_video_stream needs its own two-rate formula, same reason
@@ -3626,9 +3983,8 @@ func (p *PriceCatalog) UsageBasedMonthly(resource model.Resource) (float64, bool
 	// "dynamodb_table" block), a structurally different rate shape than
 	// this per-request one.
 	if t == "dynamodb_table" && strings.EqualFold(strings.TrimSpace(resource.DynamoMode), "on-demand") {
-		readRate, ok1 := p.usageBasedPerUnitRates[t]
-		writeRate, ok2 := p.usageBasedPerUnitRates[t+"_write"]
-		if !ok1 || !ok2 {
+		readRate, writeRate, ok := p.dynamoOnDemandRates(resource.TableClass)
+		if !ok {
 			return 0, false
 		}
 		if resource.DynamoDBOnDemandReadRequestUnits <= 0 && resource.DynamoDBOnDemandWriteRequestUnits <= 0 {
@@ -3764,9 +4120,10 @@ func (p *PriceCatalog) UsageBasedMonthlyRange(resource model.Resource, pointMont
 		if !strings.EqualFold(strings.TrimSpace(resource.DynamoMode), "on-demand") {
 			return 0, 0, false
 		}
-		readRate, ok1 := p.usageBasedPerUnitRates[t]
-		writeRate, ok2 := p.usageBasedPerUnitRates[t+"_write"]
-		if !ok1 || !ok2 {
+		// Same per-class rates as the point estimate (Standard-IA has its
+		// own, higher request rates).
+		readRate, writeRate, ok := p.dynamoOnDemandRates(resource.TableClass)
+		if !ok {
 			return 0, 0, false
 		}
 		readDollarStdDev := resource.DynamoDBOnDemandReadRequestUnitsStdDev * readRate
@@ -4284,10 +4641,149 @@ func (p *PriceCatalog) cognitoMonthly(resource model.Resource) float64 {
 		}
 		return 0
 	}
+	// List price: the 10,000 free MAUs (Lite, Essentials) are per account
+	// and aren't subtracted. AWS's ladder rungs count billable MAUs after
+	// them, so the rungs shift back to total MAUs (Lite: MAUs 1-100,000 at
+	// the first paid rate, the next rung from 100,001, as AWS's table
+	// states them).
+	freeMAU := 0.0
 	if tier != "plus" {
-		mau -= p.cognitoFreeMAU
+		freeMAU = p.cognitoFreeMAU
 	}
-	return tieredAmount(ladder, mau)
+	return tieredAmount(listPriceTiers(ladder, freeMAU), mau)
+}
+
+// stepFunctionsExpressDurationMonthly prices an Express workflow's
+// duration: executions x average duration (rounded up to 100 ms) x memory
+// (64 MB chunks, at least one) in GB-seconds, down AWS's GB-second ladder.
+// Without a declared average duration (usage file avg_duration_ms) only
+// the requests are priced; the development log says so.
+func (p *PriceCatalog) stepFunctionsExpressDurationMonthly(resource model.Resource) float64 {
+	if resource.LambdaAvgDurationMs <= 0 {
+		devLogZero(resource, "Step Functions Express: duration not declared (usage file avg_duration_ms), requests only")
+		return 0
+	}
+	tiers, ok := p.usageRateTiers["step_functions_express_duration"]
+	if !ok || len(tiers) == 0 {
+		devLogZero(resource, "Step Functions Express: no duration rate in the catalog")
+		return 0
+	}
+	chunks := math.Max(1, math.Ceil(resource.StepFunctionsMemoryMB/64))
+	durationSeconds := math.Ceil(resource.LambdaAvgDurationMs/100) / 10
+	gbSeconds := resource.MonthlyUsageQuantity * durationSeconds * chunks * 64 / 1024
+	return tieredAmount(listPriceTiers(tiers, 0), gbSeconds)
+}
+
+// perUnitUsageMonthly prices a declared quantity at its per-unit rate
+// (usagePerUnitRateSpecs in pkg/pricing). Nothing declared: $0. A declared
+// quantity with no rate in this region's catalog can't be priced (never a
+// silent $0 for something the user said happens).
+func (p *PriceCatalog) perUnitUsageMonthly(rateKey string, qty float64) (float64, error) {
+	if qty <= 0 {
+		return 0, nil
+	}
+	rate, ok := p.usageBasedPerUnitRates[rateKey]
+	if !ok {
+		return 0, unpricedf("no %s rate available in this region", perUnitUsageLabel[rateKey])
+	}
+	return qty * rate, nil
+}
+
+var perUnitUsageLabel = map[string]string{
+	"kinesis_stream_ondemand_ingest":       "Kinesis Data Streams data-written",
+	"kinesis_stream_ondemand_read":         "Kinesis Data Streams data-read",
+	"kinesis_stream_put_payload_unit":      "Kinesis Data Streams PUT payload unit",
+	"kinesis_ondemand_extended_retention":  "Kinesis Data Streams on-demand extended retention",
+	"kinesis_ondemand_long_term_retention": "Kinesis Data Streams on-demand long-term retention",
+	"kinesis_ondemand_efo_read":            "Kinesis Data Streams on-demand enhanced fan-out read",
+	"kinesis_long_term_retention":          "Kinesis Data Streams long-term retention",
+	"kinesis_long_term_read":               "Kinesis Data Streams long-term data retrieval",
+	"kinesis_efo_read":                     "Kinesis Data Streams enhanced fan-out read",
+	"msk_express_ingest":                   "MSK Express data-written",
+	"msk_express_storage":                  "MSK Express storage",
+	"msk_tiered_storage":                   "MSK tiered storage",
+	"msk_tiered_read":                      "MSK tiered storage data retrieval",
+	"msk_serverless_partition_hour":        "MSK Serverless partition-hour",
+	"msk_serverless_ingest":                "MSK Serverless data-in",
+	"msk_serverless_read":                  "MSK Serverless data-out",
+	"msk_serverless_storage":               "MSK Serverless storage",
+	"vpc_endpoint_interface_data":          "VPC interface endpoint data-processing",
+	"vpc_endpoint_resource_data":           "VPC resource endpoint data-processing",
+	"vpc_endpoint_gwlbe_data":              "Gateway Load Balancer endpoint data-processing",
+	"opensearch_managed_storage":           "OpenSearch managed storage",
+	"opensearch_io1_iops":                  "OpenSearch io1 provisioned IOPS",
+}
+
+// sumPerUnitUsage adds up several declared quantities (rate key, quantity
+// pairs) priced by perUnitUsageMonthly.
+func (p *PriceCatalog) sumPerUnitUsage(items ...perUnitItem) (float64, error) {
+	total := 0.0
+	for _, it := range items {
+		m, err := p.perUnitUsageMonthly(it.key, it.qty)
+		if err != nil {
+			return 0, err
+		}
+		total += m
+	}
+	return total, nil
+}
+
+type perUnitItem struct {
+	key string
+	qty float64
+}
+
+var vpcEndpointDataKey = map[string]string{
+	"vpc_endpoint_interface":           "vpc_endpoint_interface_data",
+	"vpc_endpoint_resource":            "vpc_endpoint_resource_data",
+	"vpc_endpoint_gatewayloadbalancer": "vpc_endpoint_gwlbe_data",
+}
+
+// tieredOrFlatUsageMonthly prices qty on rateKey's AWS volume ladder
+// (usageRateTiers) when it has one, else at its flat per-unit rate. No
+// rate at all can't be priced.
+func (p *PriceCatalog) tieredOrFlatUsageMonthly(rateKey string, qty float64) (float64, error) {
+	if tiers := p.usageRateTiers[rateKey]; len(tiers) > 0 {
+		return tieredAmount(listPriceTiers(tiers, 0), qty), nil
+	}
+	return p.perUnitUsageMonthly(rateKey, qty)
+}
+
+// storedGBMonthlyRate is the per-GB-month rate a declared stored size
+// (usage file monthly_stored_gb) is priced at, for the types otherwise
+// priced from an assumed size.
+func (p *PriceCatalog) storedGBMonthlyRate(t string) (float64, bool) {
+	var rate float64
+	switch t {
+	case "s3_bucket":
+		rate = p.s3MonthlyPerGB["standard"]
+	case "ecr_repository":
+		rate = p.ecrPerGBMonthly
+	case "ecr_public_repository":
+		rate = p.ecrPublicPerGBMonthly
+	}
+	return rate, rate > 0
+}
+
+// listPriceTiers turns an AWS price ladder into list price, with no
+// per-account free allowance (user decision 2026-12-02: CloudCostTree
+// never subtracts AWS free tiers, which are per account; the pricing-basis
+// line says so). Leading $0 rungs are the free tier and go away, so the
+// first paid rate starts at the first unit. freeAfter is a free allowance
+// the ladder's rungs were counted after (Cognito's rungs start after its
+// 10,000 free MAUs): every rung end moves back up by it.
+func listPriceTiers(tiers []DataTransferTier, freeAfter float64) []DataTransferTier {
+	out := make([]DataTransferTier, 0, len(tiers))
+	for _, t := range tiers {
+		if len(out) == 0 && t.PricePerGB == 0 && t.UpToGB > 0 {
+			continue // a leading free rung
+		}
+		if t.UpToGB > 0 {
+			t.UpToGB += freeAfter
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // clusterStorageHourly prices a DocumentDB/Neptune cluster's storage from

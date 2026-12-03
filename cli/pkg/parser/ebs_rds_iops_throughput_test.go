@@ -47,11 +47,11 @@ func TestBuildTerraformInfrastructureResolvesEBSIOPSThroughput(t *testing.T) {
 	}
 
 	gp3 := infra.Resources[byName["gp3"]]
-	if gp3.IOPS != 1000 { // 4000 declared - 3000 free baseline
-		t.Errorf("gp3 IOPS = %d, want 1000 (excess above free baseline)", gp3.IOPS)
+	if gp3.IOPS != 4000 { // declared value; the free baseline is subtracted when pricing (pkg/cost/storage_baseline.go)
+		t.Errorf("gp3 IOPS = %d, want 4000 (as declared)", gp3.IOPS)
 	}
-	if gp3.Throughput != 75 { // 200 declared - 125 free baseline
-		t.Errorf("gp3 Throughput = %v, want 75 (excess above free baseline)", gp3.Throughput)
+	if gp3.Throughput != 200 {
+		t.Errorf("gp3 Throughput = %v, want 200 (as declared)", gp3.Throughput)
 	}
 
 	io1 := infra.Resources[byName["io1"]]
@@ -127,27 +127,18 @@ func TestBuildTerraformInfrastructureResolvesRDSIOPSThroughput(t *testing.T) {
 	}
 
 	small := infra.Resources[byName["small"]]
-	if small.IOPS != 1000 { // below 400GiB threshold: 4000-3000
-		t.Errorf("small IOPS = %d, want 1000", small.IOPS)
-	}
-	if small.Throughput != 75 { // 200-125
-		t.Errorf("small Throughput = %v, want 75", small.Throughput)
+	if small.IOPS != 4000 || small.Throughput != 200 { // declared value; the free baseline is subtracted when pricing (pkg/cost/storage_baseline.go)
+		t.Errorf("small IOPS/Throughput = %d/%v, want 4000/200 (as declared)", small.IOPS, small.Throughput)
 	}
 
 	striped := infra.Resources[byName["striped"]]
-	if striped.IOPS != 1000 { // at/above 400GiB threshold: 13000-12000
-		t.Errorf("striped IOPS = %d, want 1000 (12,000 IOPS striped baseline)", striped.IOPS)
-	}
-	if striped.Throughput != 100 { // 600-500
-		t.Errorf("striped Throughput = %v, want 100 (500 MiB/s striped baseline)", striped.Throughput)
+	if striped.IOPS != 13000 || striped.Throughput != 600 {
+		t.Errorf("striped IOPS/Throughput = %d/%v, want 13000/600 (as declared)", striped.IOPS, striped.Throughput)
 	}
 
 	sqlserver := infra.Resources[byName["sqlserver"]]
-	if sqlserver.IOPS != 1000 { // SQL Server never stripes: still the 3000/125 baseline even at 500GiB
-		t.Errorf("sqlserver IOPS = %d, want 1000 (SQL Server never stripes)", sqlserver.IOPS)
-	}
-	if sqlserver.Throughput != 75 {
-		t.Errorf("sqlserver Throughput = %v, want 75 (SQL Server never stripes)", sqlserver.Throughput)
+	if sqlserver.IOPS != 4000 || sqlserver.Throughput != 200 {
+		t.Errorf("sqlserver IOPS/Throughput = %d/%v, want 4000/200 (as declared)", sqlserver.IOPS, sqlserver.Throughput)
 	}
 
 	io1db := infra.Resources[byName["io1db"]]

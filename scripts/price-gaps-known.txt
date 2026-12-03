@@ -8,5 +8,4 @@ docdb_cluster | cluster storage/I-O billed by use; priced from usage-file monthl
 neptune_cluster | same as docdb_cluster
 redshiftserverless_namespace | managed storage billed by stored GB; priced from usage-file monthly_stored_gb
 s3_bucket_replication | billed by replicated GB; priced from usage-file monthly_replicated_gb (RTC fee) - transfer volume not in the IaC
-autoscaling_group_unresolved | the configuration doesn't say which instance type the group runs (e.g. a launch template only known at deploy time)
 ebs_snapshot | the per-GB rate is in the catalog, but the snapshot's size isn't in the IaC (would need the source volume's size)

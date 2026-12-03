@@ -2,6 +2,7 @@ package cost
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -145,31 +146,23 @@ func TestHourlyRateLambdaSnapStartCachedUsesRealMemory(t *testing.T) {
 	}
 }
 
-// TestHourlyRateDynamoDBStreamsAppliesFreeTier confirms the Streams
-// read-request-unit surcharge only bills the amount above the real
-// 2.5M/month free tier, and only when stream_enabled is true.
-func TestHourlyRateDynamoDBStreamsAppliesFreeTier(t *testing.T) {
+// TestHourlyRateDynamoDBStreamsAtListPrice confirms the Streams
+// read-request-unit surcharge bills every declared unit (list price: AWS's
+// 2.5M/month allowance is per account and isn't subtracted, 2026-12-02),
+// and only when stream_enabled is true.
+func TestHourlyRateDynamoDBStreamsAtListPrice(t *testing.T) {
 	catalog := round13CatalogFixture(t)
 
-	underFreeTier, err := catalog.HourlyRate(model.Resource{
-		Type: "dynamodb_table", DynamoDBStreamEnabled: true, DynamoDBStreamReadRequestUnits: 1_000_000,
-	})
-	if err != nil {
-		t.Fatalf("HourlyRate: %v", err)
-	}
-	if underFreeTier != 0 {
-		t.Errorf("HourlyRate(under free tier) = %v, want 0", underFreeTier)
-	}
-
-	overFreeTier, err := catalog.HourlyRate(model.Resource{
-		Type: "dynamodb_table", DynamoDBStreamEnabled: true, DynamoDBStreamReadRequestUnits: 3_500_000,
-	})
-	if err != nil {
-		t.Fatalf("HourlyRate: %v", err)
-	}
-	want := monthlyToHourly(1_000_000 * 0.0000002)
-	if diff := overFreeTier - want; diff > 1e-12 || diff < -1e-12 {
-		t.Errorf("HourlyRate(over free tier) = %v, want %v", overFreeTier, want)
+	for _, units := range []float64{1_000_000, 3_500_000} {
+		got, err := catalog.HourlyRate(model.Resource{
+			Type: "dynamodb_table", DynamoDBStreamEnabled: true, DynamoDBStreamReadRequestUnits: units,
+		})
+		if err != nil {
+			t.Fatalf("HourlyRate: %v", err)
+		}
+		if want := monthlyToHourly(units * 0.0000002); math.Abs(got-want) > 1e-12 {
+			t.Errorf("HourlyRate(%v stream reads) = %v, want %v", units, got, want)
+		}
 	}
 
 	notEnabled, err := catalog.HourlyRate(model.Resource{

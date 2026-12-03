@@ -79,10 +79,10 @@ func TestBuildTerraformInfrastructureASGBlockDevicesFromLaunchTemplate(t *testin
 			t.Fatalf("app children = %d, want 2", len(r.Children))
 		}
 		root, data := r.Children[0], r.Children[1]
-		// gp3's real free baseline (3,000 IOPS/125 MiB/s) absorbs the
-		// declared 2000/100, so nothing billable here -- basic dimension.
-		if root.Type != "ebs" || root.SizeGB != 50 || root.VolumeType != "gp3" || root.IOPS != 0 || root.Throughput != 0 {
-			t.Errorf("children[0] = %+v, want ebs SizeGB=50 VolumeType=gp3 IOPS=0 Throughput=0", root)
+		// Declared 2000/100: inside gp3's free baseline, so nothing extra is
+		// billed when pricing (pkg/cost/storage_baseline.go).
+		if root.Type != "ebs" || root.SizeGB != 50 || root.VolumeType != "gp3" || root.IOPS != 2000 || root.Throughput != 100 {
+			t.Errorf("children[0] = %+v, want ebs SizeGB=50 VolumeType=gp3 IOPS=2000 Throughput=100", root)
 		}
 		// io2 has no free IOPS baseline -- secondary dimension, 400 fully
 		// billable.
@@ -369,10 +369,10 @@ func TestLoadCloudFormationASGAndNodeGroupBlockDevices(t *testing.T) {
 	if asg.count != 3 || len(asg.children) != 1 {
 		t.Fatalf("AppASG = %+v, want Count=3 children=1", asg)
 	}
-	// gp3's real 125 MiB/s free baseline leaves 200-125=75 billable --
-	// confirms Throughput really is read here (unlike AWS::EC2::Instance).
-	if c := asg.children[0]; c.sizeGB != 60 || c.volumeType != "gp3" || c.throughput != 75 || c.count != 3 {
-		t.Errorf("AppASG child = %+v, want SizeGB=60 VolumeType=gp3 Throughput=75 Count=3", c)
+	// Confirms Throughput really is read here (unlike AWS::EC2::Instance);
+	// the declared 200 MiB/s is kept, the free 125 is subtracted when pricing.
+	if c := asg.children[0]; c.sizeGB != 60 || c.volumeType != "gp3" || c.throughput != 200 || c.count != 3 {
+		t.Errorf("AppASG child = %+v, want SizeGB=60 VolumeType=gp3 Throughput=200 Count=3", c)
 	}
 
 	ng := byName["AppNodegroup"]
@@ -424,9 +424,9 @@ func TestLoadCloudFormationASGLaunchConfigurationBlockDevices(t *testing.T) {
 			t.Fatalf("AppASG children = %d, want 1", len(r.Children))
 		}
 		c := r.Children[0]
-		// gp3's real 125 MiB/s free baseline leaves 180-125=55 billable.
-		if c.SizeGB != 30 || c.VolumeType != "gp3" || c.Throughput != 55 || c.Count != 2 {
-			t.Errorf("AppASG child = %+v, want SizeGB=30 VolumeType=gp3 Throughput=55 Count=2", c)
+		// Declared 180 MiB/s (the free 125 is subtracted when pricing).
+		if c.SizeGB != 30 || c.VolumeType != "gp3" || c.Throughput != 180 || c.Count != 2 {
+			t.Errorf("AppASG child = %+v, want SizeGB=30 VolumeType=gp3 Throughput=180 Count=2", c)
 		}
 		return
 	}
@@ -485,9 +485,9 @@ func TestLoadPulumiASGAndNodeGroupBlockDevices(t *testing.T) {
 		if r.Name != "app" {
 			continue
 		}
-		// 3500 declared IOPS - 3000 gp3 free baseline = 500 billable.
-		if c := r.Children[0]; c.SizeGB != 40 || c.VolumeType != "gp3" || c.IOPS != 500 || c.Count != 3 {
-			t.Errorf("app child = %+v, want SizeGB=40 VolumeType=gp3 IOPS=500 Count=3", c)
+		// Declared 3500 IOPS (the free 3000 is subtracted when pricing).
+		if c := r.Children[0]; c.SizeGB != 40 || c.VolumeType != "gp3" || c.IOPS != 3500 || c.Count != 3 {
+			t.Errorf("app child = %+v, want SizeGB=40 VolumeType=gp3 IOPS=3500 Count=3", c)
 		}
 	}
 }

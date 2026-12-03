@@ -258,6 +258,12 @@ type Resource struct {
 	// pkg/cost.HourlyRate's "route53_health_check" case for how this
 	// multiplies on top of the flat base rate.
 	Route53HealthCheckOptionalFeatures int `yaml:"route53_health_check_optional_features,omitempty" json:"route53_health_check_optional_features,omitempty"`
+	// Route53HealthCheckEndpoint is where a route53_health_check's endpoint
+	// is: "aws" (no endpoint, a value computed from another resource, or an
+	// AWS hostname), "non_aws" (declared in the usage file), or "" for a
+	// domain or IP written by hand: priced as an AWS endpoint and
+	// disclosed as an assumption (user decision 2026-12-02).
+	Route53HealthCheckEndpoint string `yaml:"route53_health_check_endpoint,omitempty" json:"route53_health_check_endpoint,omitempty"`
 	// KendraQueryCapacityUnits/KendraStorageCapacityUnits are a
 	// "kendra_index" resource's real declared capacity_units block — extra
 	// query and storage capacity units on an Enterprise-edition index, each
@@ -760,6 +766,16 @@ type Resource struct {
 	// SKU, so applying Aurora's rate there would be a confident wrong
 	// number rather than an honest gap.
 	Engine string `yaml:"engine,omitempty" json:"engine,omitempty"`
+	// DBEngineVersion is an RDS / Aurora / ElastiCache resource's declared
+	// engine_version ("5.7.44", "13.9", "5.7.mysql_aurora.2.11.2", "5.0.6").
+	// Aurora cluster instances and read replicas inherit it from their
+	// cluster / source. Empty = AWS's default version, which is always one
+	// under standard support. Drives the Extended Support surcharge.
+	DBEngineVersion string `yaml:"db_engine_version,omitempty" json:"db_engine_version,omitempty"`
+	// DBExtendedSupportDisabled is engine_lifecycle_support =
+	// "open-source-rds-extended-support-disabled": no Extended Support
+	// charge (AWS upgrades the database instead).
+	DBExtendedSupportDisabled bool `yaml:"db_extended_support_disabled,omitempty" json:"db_extended_support_disabled,omitempty"`
 
 	// AuroraStorageGB is an "rds_cluster" (aws_rds_cluster) resource's
 	// real current storage size — same live-snapshot, --with-usage-only
@@ -943,6 +959,61 @@ type Resource struct {
 	// expresses real stored bytes" reasoning as everywhere else in this
 	// catalog. See pkg/cost.PriceCatalog.HourlyRate's "kinesis_stream" case.
 	KinesisRetentionHours int `yaml:"kinesis_retention_hours,omitempty" json:"kinesis_retention_hours,omitempty"`
+	// KinesisRetainedGB is a kinesis_stream's declared average GB kept past
+	// 24 hours (usage file monthly_retained_gb). Without it the retained GB
+	// is derived from the GB written (monthly_gb) and the retention period,
+	// assuming a steady write rate, and disclosed.
+	KinesisRetainedGB float64 `yaml:"kinesis_retained_gb,omitempty" json:"kinesis_retained_gb,omitempty"`
+	// MSKStorageMode is an msk_cluster's declared storage_mode ("LOCAL" or
+	// "TIERED"). MSKTieredStoredGB / MSKTieredReadGB are the cluster's
+	// average GB in tiered storage and GB read back from it (usage file
+	// monthly_tiered_stored_gb / monthly_tiered_read_gb).
+	MSKStorageMode    string  `yaml:"msk_storage_mode,omitempty" json:"msk_storage_mode,omitempty"`
+	MSKTieredStoredGB float64 `yaml:"msk_tiered_stored_gb,omitempty" json:"msk_tiered_stored_gb,omitempty"`
+	MSKTieredReadGB   float64 `yaml:"msk_tiered_read_gb,omitempty" json:"msk_tiered_read_gb,omitempty"`
+	// KinesisLongTermReadGB is the GB a PROVISIONED stream's GetRecords
+	// consumers read from data older than 7 days (monthly_long_term_read_gb).
+	KinesisLongTermReadGB float64 `yaml:"kinesis_long_term_read_gb,omitempty" json:"kinesis_long_term_read_gb,omitempty"`
+	// KinesisEFOReadGB is the GB enhanced fan-out consumers read
+	// (monthly_efo_read_gb), billed per GB in both capacity modes.
+	KinesisEFOReadGB float64 `yaml:"kinesis_efo_read_gb,omitempty" json:"kinesis_efo_read_gb,omitempty"`
+	// ReadGB is the monthly GB consumers read (usage file monthly_read_gb):
+	// an ON_DEMAND kinesis_stream's GetRecords reads and an
+	// msk_serverless_cluster's data out, both billed per GB. The GB written
+	// come from MonthlyUsageQuantity (monthly_gb).
+	ReadGB float64 `yaml:"read_gb,omitempty" json:"read_gb,omitempty"`
+	// NeptuneGraphReplicas is a neptune_analytics_graph's declared
+	// replica_count; nil means not declared, AWS's default of 1.
+	NeptuneGraphReplicas *int `yaml:"neptune_graph_replicas,omitempty" json:"neptune_graph_replicas,omitempty"`
+	// OpenSearchIOPS is an opensearch_domain's declared ebs_options.iops
+	// per data node. Only io1 bills it here (every provisioned IOPS, no
+	// baseline); gp3's included baseline isn't stated on any AWS page
+	// read 2026-12-02, so gp3 IOPS are not priced rather than guessed.
+	OpenSearchIOPS int `yaml:"opensearch_iops,omitempty" json:"opensearch_iops,omitempty"`
+	// OpenSearchThroughput is an opensearch_domain's declared
+	// ebs_options.throughput (MiB/s, gp3 only). Not priced: AWS doesn't
+	// publish how much gp3 throughput OpenSearch includes with storage; a
+	// declared value is disclosed instead.
+	OpenSearchThroughput int `yaml:"opensearch_throughput,omitempty" json:"opensearch_throughput,omitempty"`
+	// OpenSearchEngineVersion is an opensearch_domain's (and its master/warm
+	// children's) engine version, "OpenSearch_X.Y" or "Elasticsearch_X.Y"
+	// (the legacy Elasticsearch resources' bare "X.Y" is normalized to the
+	// latter, with AWS's documented default 1.5 when unset). Empty = the
+	// latest OpenSearch (AWS's default for the OpenSearch resources). Drives
+	// the Extended Support surcharge.
+	OpenSearchEngineVersion string `yaml:"opensearch_engine_version,omitempty" json:"opensearch_engine_version,omitempty"`
+	// OpenSearchManagedStorageGB is an opensearch_domain's average GB in
+	// managed storage (usage file monthly_managed_storage_gb): UltraWarm,
+	// cold storage and OR1 remote store data, one rate for the domain.
+	OpenSearchManagedStorageGB float64 `yaml:"opensearch_managed_storage_gb,omitempty" json:"opensearch_managed_storage_gb,omitempty"`
+	// MSKPartitions is an msk_serverless_cluster's partition count (usage
+	// file partitions; topics live in Kafka, not in the IaC), billed per
+	// partition-hour.
+	MSKPartitions float64 `yaml:"msk_partitions,omitempty" json:"msk_partitions,omitempty"`
+	// KinesisPutPayloadUnits is a PROVISIONED "kinesis_stream"'s monthly PUT
+	// payload units (usage file monthly_put_payload_units): each record
+	// counts one unit per started 25 KB.
+	KinesisPutPayloadUnits float64 `yaml:"kinesis_put_payload_units,omitempty" json:"kinesis_put_payload_units,omitempty"`
 	// KinesisConsumerShardCount is a "kinesis_stream_consumer" (Enhanced
 	// Fan-Out) resource's cross-referenced shard count, resolved from its
 	// real declared stream_arn/streamArn against the owning
@@ -1174,6 +1245,9 @@ type Resource struct {
 	// pricing it would risk a confidently-wrong number; see
 	// cost.PriceCatalog.UsageBasedMonthly's "step_functions" case).
 	StepFunctionsType string `yaml:"step_functions_type,omitempty" json:"step_functions_type,omitempty"`
+	// StepFunctionsMemoryMB is an Express workflow's declared memory (usage
+	// file memory_mb); 0 means AWS's 64 MB minimum chunk.
+	StepFunctionsMemoryMB float64 `yaml:"step_functions_memory_mb,omitempty" json:"step_functions_memory_mb,omitempty"`
 
 	// CloudWatchLogGroupClass is a "cloudwatch_log_group"
 	// (aws_cloudwatch_log_group) resource's real declared log_group_class

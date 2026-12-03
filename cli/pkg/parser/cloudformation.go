@@ -310,6 +310,10 @@ type cfnCrossRefIndex struct {
 	// rate is looked up via this — joined the same DBClusterIdentifier-Ref
 	// way as rdsClusterServerlessACU above.
 	rdsClusterStorageType map[string]string
+	// rdsClusterEngine maps an AWS::RDS::DBCluster's logical ID to its
+	// Engine/EngineVersion/EngineLifecycleSupport, inherited by member
+	// DBInstances for the Extended Support surcharge.
+	rdsClusterEngine map[string]clusterEngineAttrs
 	// lambdaFunctionArchitecture maps an AWS::Lambda::Function's own logical
 	// ID to its real declared Architectures (see lambdaArchitectureFrom) —
 	// the CFN counterpart to parser.go's lambdaFunctionArchitectureIndex/
@@ -380,6 +384,7 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 		docdbClusterStorageType:          map[string]string{},
 		neptuneClusterStorageType:        map[string]string{},
 		rdsClusterStorageType:            map[string]string{},
+		rdsClusterEngine:                 map[string]clusterEngineAttrs{},
 		rdsClusterServerlessACU:          map[string]float64{},
 		neptuneClusterServerlessNCU:      map[string]float64{},
 		launchTemplateBlockDevices:       map[string][]blockDeviceSpec{},
@@ -417,6 +422,8 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 				sizeGB:        cfnInt(r.Properties, params, "AllocatedStorage"),
 				rawIOPS:       cfnInt(r.Properties, params, "Iops"),
 				rawThroughput: cfnFloat(r.Properties, params, "StorageThroughput"),
+				engineVersion: cfnString(r.Properties, params, "EngineVersion"),
+				esDisabled:    extendedSupportDisabled(cfnString(r.Properties, params, "EngineLifecycleSupport")),
 			}
 		case "AWS::Lambda::Function":
 			if arch := lambdaArchitectureFrom(cfnStringList(r.Properties, params, "Architectures")); arch != "" {
@@ -489,6 +496,11 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 			if storageType := cfnString(r.Properties, params, "StorageType"); storageType != "" {
 				idx.rdsClusterStorageType[logicalID] = storageType
 			}
+			idx.rdsClusterEngine[logicalID] = clusterEngineAttrs{
+				engine:     cfnString(r.Properties, params, "Engine"),
+				version:    cfnString(r.Properties, params, "EngineVersion"),
+				esDisabled: extendedSupportDisabled(cfnString(r.Properties, params, "EngineLifecycleSupport")),
+			}
 		case "AWS::Neptune::DBCluster":
 			if minCapacity := cfnFloat(cfnNestedMap(r.Properties, "ServerlessScalingConfiguration"), params, "MinCapacity"); minCapacity > 0 {
 				idx.neptuneClusterServerlessNCU[logicalID] = minCapacity
@@ -546,8 +558,8 @@ func cfnBlockDeviceSpecs(props map[string]interface{}, params map[string]interfa
 			deviceName: cfnString(bdm, params, "DeviceName"),
 			sizeGB:     cfnInt(ebs, params, "VolumeSize"),
 			volumeType: volumeType,
-			iops:       billedEBSIOPS(volumeType, cfnInt(ebs, params, "Iops")),
-			throughput: billedEBSThroughput(volumeType, cfnFloat(ebs, params, "Throughput")),
+			iops:       cfnInt(ebs, params, "Iops"),
+			throughput: cfnFloat(ebs, params, "Throughput"),
 		})
 	}
 	return specs
@@ -814,7 +826,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 				Name:       childName,
 				SizeGB:     cfnInt(ebs, params, "VolumeSize"),
 				VolumeType: volumeType,
-				IOPS:       billedEBSIOPS(volumeType, cfnInt(ebs, params, "Iops")),
+				IOPS:       cfnInt(ebs, params, "Iops"),
 			})
 		}
 		return r
@@ -965,8 +977,8 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			Name:       logicalID,
 			SizeGB:     cfnInt(props, params, "Size"),
 			VolumeType: volumeType,
-			IOPS:       billedEBSIOPS(volumeType, cfnInt(props, params, "Iops")),
-			Throughput: billedEBSThroughput(volumeType, cfnFloat(props, params, "Throughput")),
+			IOPS:       cfnInt(props, params, "Iops"),
+			Throughput: cfnFloat(props, params, "Throughput"),
 		}
 	case "AWS::S3::Bucket":
 		// LifecycleConfiguration.Rules is CloudFormation's one, inline way of
@@ -1039,9 +1051,11 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		// case almost never fires.
 		if _, hasClusterID := props["DBClusterIdentifier"]; hasClusterID {
 			r := &model.Resource{
-				Type:         "rds_cluster_instance",
-				Name:         logicalID,
-				InstanceType: cfnString(props, params, "DBInstanceClass"),
+				Type:            "rds_cluster_instance",
+				Name:            logicalID,
+				InstanceType:    cfnString(props, params, "DBInstanceClass"),
+				Engine:          cfnString(props, params, "Engine"),
+				DBEngineVersion: cfnString(props, params, "EngineVersion"),
 			}
 			// Aurora Serverless v2's real min ACU floor lives on the
 			// separate AWS::RDS::DBCluster this instance belongs to — same
@@ -1061,6 +1075,15 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 				if storageType, ok := crossRefs.rdsClusterStorageType[clusterRef]; ok {
 					r.ClusterStorageType = storageType
 				}
+				if a, ok := crossRefs.rdsClusterEngine[clusterRef]; ok {
+					if r.Engine == "" {
+						r.Engine = a.engine
+					}
+					if r.DBEngineVersion == "" {
+						r.DBEngineVersion = a.version
+					}
+					r.DBExtendedSupportDisabled = a.esDisabled
+				}
 			}
 			return r
 		}
@@ -1068,6 +1091,8 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		volumeType := cfnString(props, params, "StorageType")
 		allocatedStorage := cfnInt(props, params, "AllocatedStorage")
 		licenseModel := cfnString(props, params, "LicenseModel")
+		engineVersion := cfnString(props, params, "EngineVersion")
+		esDisabled := extendedSupportDisabled(cfnString(props, params, "EngineLifecycleSupport"))
 		iops := cfnInt(props, params, "Iops")
 		throughput := cfnFloat(props, params, "StorageThroughput")
 		// A read replica (SourceDBInstanceIdentifier = {"Ref": "<source>"})
@@ -1082,6 +1107,10 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 				}
 				if licenseModel == "" {
 					licenseModel = a.licenseModel
+				}
+				if engineVersion == "" {
+					engineVersion = a.engineVersion
+					esDisabled = esDisabled || a.esDisabled
 				}
 				if volumeType == "" {
 					volumeType = a.volumeType
@@ -1103,14 +1132,16 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			InstanceType: cfnString(props, params, "DBInstanceClass"),
 			SizeGB:       allocatedStorage,
 			VolumeType:   volumeType,
-			IOPS:         billedRDSIOPS(engine, volumeType, allocatedStorage, iops),
-			Throughput:   billedRDSThroughput(engine, volumeType, allocatedStorage, throughput),
+			IOPS:         iops,
+			Throughput:   throughput,
 			MultiAZ:      cfnBool(props, params, "MultiAZ"),
 			BackupDays:   cfnInt(props, params, "BackupRetentionPeriod"),
 			// Engine/LicenseModel: see parser.go's "aws_db_instance" case --
 			// same real per-engine/edition Multi-AZ premium lookup.
-			Engine:       engine,
-			LicenseModel: licenseModel,
+			Engine:                    engine,
+			LicenseModel:              licenseModel,
+			DBEngineVersion:           engineVersion,
+			DBExtendedSupportDisabled: esDisabled,
 			// A cross-region replica's SourceDBInstanceIdentifier is a full
 			// ARN (not a {"Ref"} to a sibling), so rdsInstanceSourceAttrs
 			// never resolved above -- see parser.go's "aws_db_instance" case.
@@ -1130,13 +1161,15 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		// prices.go's "rds_cluster" case (gated to real Aurora engines, and
 		// keyed off VolumeType for the I/O-Optimized premium).
 		cluster := &model.Resource{
-			Type:        "rds_cluster",
-			Name:        logicalID,
-			EngineMode:  cfnString(props, params, "EngineMode"),
-			MinCapacity: cfnFloat(cfnNestedMap(props, "ScalingConfiguration"), params, "MinCapacity"),
-			BackupDays:  cfnInt(props, params, "BackupRetentionPeriod"),
-			Engine:      cfnString(props, params, "Engine"),
-			VolumeType:  cfnString(props, params, "StorageType"),
+			Type:                      "rds_cluster",
+			Name:                      logicalID,
+			EngineMode:                cfnString(props, params, "EngineMode"),
+			MinCapacity:               cfnFloat(cfnNestedMap(props, "ScalingConfiguration"), params, "MinCapacity"),
+			BackupDays:                cfnInt(props, params, "BackupRetentionPeriod"),
+			Engine:                    cfnString(props, params, "Engine"),
+			VolumeType:                cfnString(props, params, "StorageType"),
+			DBEngineVersion:           cfnString(props, params, "EngineVersion"),
+			DBExtendedSupportDisabled: extendedSupportDisabled(cfnString(props, params, "EngineLifecycleSupport")),
 		}
 		// DBClusterInstanceClass present => non-Aurora "Multi-AZ DB cluster"
 		// (see parser.go's aws_rds_cluster case + prices.go's multiAZDBCluster).
@@ -1144,8 +1177,8 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			allocated := cfnInt(props, params, "AllocatedStorage")
 			cluster.InstanceType = instanceClass
 			cluster.SizeGB = allocated
-			cluster.IOPS = billedRDSIOPS(cluster.Engine, cluster.VolumeType, allocated, cfnInt(props, params, "Iops"))
-			cluster.Throughput = billedRDSThroughput(cluster.Engine, cluster.VolumeType, allocated, cfnFloat(props, params, "StorageThroughput"))
+			cluster.IOPS = cfnInt(props, params, "Iops")
+			cluster.Throughput = cfnFloat(props, params, "StorageThroughput")
 			cluster.MultiAZ = true
 		}
 		return cluster
@@ -1251,10 +1284,12 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			}
 		}
 		return &model.Resource{
-			Type:         "elasticache_cluster",
-			Name:         logicalID,
-			InstanceType: strings.ToLower(cfnString(props, params, "CacheNodeType")) + "_" + engine,
-			Count:        count,
+			Type:            "elasticache_cluster",
+			Name:            logicalID,
+			InstanceType:    strings.ToLower(cfnString(props, params, "CacheNodeType")) + "_" + engine,
+			Count:           count,
+			Engine:          engine,
+			DBEngineVersion: cfnString(props, params, "EngineVersion"),
 		}
 	// AWS::ElastiCache::ServerlessCache mirrors the Terraform
 	// aws_elasticache_serverless_cache read (pkg/parser/parser.go) — Engine
@@ -1293,6 +1328,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			Count:                         cfnInt(props, params, "NumberOfBrokerNodes"),
 			SizeGB:                        cfnInt(ebsStorage, params, "VolumeSize"),
 			MSKProvisionedThroughputMibps: provThroughput,
+			MSKStorageMode:                strings.ToUpper(cfnString(props, params, "StorageMode")),
 		}
 	case "AWS::MSK::ServerlessCluster":
 		return &model.Resource{Type: "msk_serverless_cluster", Name: logicalID}
@@ -1317,11 +1353,17 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		if clusterConfig == nil {
 			clusterConfig = cfnNestedMap(props, "ElasticsearchClusterConfig")
 		}
+		version := cfnString(props, params, "EngineVersion")
+		if res.Type == "AWS::Elasticsearch::Domain" {
+			_, present := props["ElasticsearchVersion"]
+			version = legacyElasticsearchVersion(cfnString(props, params, "ElasticsearchVersion"), present)
+		}
 		domain := &model.Resource{
-			Type:         "opensearch_domain",
-			Name:         logicalID,
-			InstanceType: cfnString(clusterConfig, params, "InstanceType"),
-			Count:        cfnInt(clusterConfig, params, "InstanceCount"),
+			Type:                    "opensearch_domain",
+			Name:                    logicalID,
+			InstanceType:            cfnString(clusterConfig, params, "InstanceType"),
+			Count:                   cfnInt(clusterConfig, params, "InstanceCount"),
+			OpenSearchEngineVersion: version,
 		}
 		// EBSOptions/dedicated master/warm mirror
 		// aws_opensearch_domain/aws_elasticsearch_domain's
@@ -1334,21 +1376,25 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		if cfnBool(ebsOptions, params, "EBSEnabled") {
 			domain.VolumeType = cfnString(ebsOptions, params, "VolumeType")
 			domain.SizeGB = cfnInt(ebsOptions, params, "VolumeSize")
+			domain.OpenSearchIOPS = cfnInt(ebsOptions, params, "Iops")
+			domain.OpenSearchThroughput = cfnInt(ebsOptions, params, "Throughput")
 		}
 		if cfnBool(clusterConfig, params, "DedicatedMasterEnabled") {
 			domain.Children = append(domain.Children, model.Resource{
-				Type:         "opensearch_domain_master",
-				Name:         logicalID + "-master",
-				InstanceType: cfnString(clusterConfig, params, "DedicatedMasterType"),
-				Count:        cfnInt(clusterConfig, params, "DedicatedMasterCount"),
+				Type:                    "opensearch_domain_master",
+				Name:                    logicalID + "-master",
+				InstanceType:            cfnString(clusterConfig, params, "DedicatedMasterType"),
+				Count:                   cfnInt(clusterConfig, params, "DedicatedMasterCount"),
+				OpenSearchEngineVersion: version,
 			})
 		}
 		if cfnBool(clusterConfig, params, "WarmEnabled") {
 			domain.Children = append(domain.Children, model.Resource{
-				Type:         "opensearch_domain_warm",
-				Name:         logicalID + "-warm",
-				InstanceType: cfnString(clusterConfig, params, "WarmType"),
-				Count:        cfnInt(clusterConfig, params, "WarmCount"),
+				Type:                    "opensearch_domain_warm",
+				Name:                    logicalID + "-warm",
+				InstanceType:            cfnString(clusterConfig, params, "WarmType"),
+				Count:                   cfnInt(clusterConfig, params, "WarmCount"),
+				OpenSearchEngineVersion: version,
 			})
 		}
 		return domain
@@ -1889,7 +1935,12 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		if provisionedMemory <= 0 {
 			provisionedMemory = 16
 		}
-		return &model.Resource{Type: "neptune_analytics_graph", Name: logicalID, Count: provisionedMemory}
+		r := &model.Resource{Type: "neptune_analytics_graph", Name: logicalID, Count: provisionedMemory}
+		if _, ok := props["ReplicaCount"]; ok {
+			n := cfnInt(props, params, "ReplicaCount")
+			r.NeptuneGraphReplicas = &n
+		}
+		return r
 	// AWS::QBusiness::Index: same edition/units dispatch as
 	// aws_qbusiness_index in parser.go (see its doc comment).
 	case "AWS::QBusiness::Index":
@@ -2665,6 +2716,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			Type:                               "route53_health_check",
 			Name:                               logicalID,
 			Route53HealthCheckOptionalFeatures: route53HealthCheckOptionalFeatureCount(cfnString(hcConfig, params, "Type"), cfnBool(hcConfig, params, "MeasureLatency"), cfnInt(hcConfig, params, "RequestInterval")),
+			Route53HealthCheckEndpoint:         route53HealthCheckEndpoint(cfnString(hcConfig, params, "Type"), cfnString(hcConfig, params, "FullyQualifiedDomainName"), cfnString(hcConfig, params, "IPAddress")),
 		}
 	// CertificateExport/CertificateAuthorityArn/DomainName/
 	// SubjectAlternativeNames feed acmCertificateExportDomainCounts' real

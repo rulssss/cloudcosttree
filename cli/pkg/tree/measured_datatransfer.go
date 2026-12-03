@@ -3,6 +3,7 @@ package tree
 import (
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 )
@@ -14,8 +15,11 @@ import (
 // from usage.CrossAZReport plus the region's rate catalog; this package only
 // renders it (text section + JSON), so pkg/tree needn't import the AWS SDK.
 type MeasuredDataTransferView struct {
-	HasData      bool
-	WindowDays   float64
+	HasData    bool
+	WindowDays float64
+	// DataDays is the real age of the data when it is shorter than WindowDays
+	// (a Flow Log under an hour old, scaled from a one-hour floor); 0 = none.
+	DataDays     float64
 	FlowLogsRead []string
 	// Caveats: flow logs skipped and why, a row-cap-hit floor warning,
 	// dimensions left unpriced — everything the disclosure line needs.
@@ -72,7 +76,7 @@ func RenderMeasuredDataTransfer(w io.Writer, v MeasuredDataTransferView) bool {
 		return false
 	}
 	printSectionHeader(w, "MEASURED DATA TRANSFER (from VPC Flow Logs)")
-	fmt.Fprintln(w, measurementWindowLine(v.WindowDays))
+	fmt.Fprintln(w, measurementWindowLine(v.WindowDays, v.DataDays))
 	fmt.Fprintln(w)
 
 	renderDTBucket(w, "Cross-AZ / inter-AZ (regional)", v.CrossAZ)
@@ -134,6 +138,7 @@ func formatGB(gb float64) string {
 // measuredDataTransferJSON is the --export json shape when --flow-logs is on.
 type measuredDataTransferJSON struct {
 	WindowDays   float64       `json:"window_days"`
+	DataDays     float64       `json:"data_days,omitempty"`
 	FlowLogsRead []string      `json:"flow_logs_read,omitempty"`
 	Caveats      []string      `json:"caveats,omitempty"`
 	CrossAZ      *dtBucketJSON `json:"cross_az,omitempty"`
@@ -197,6 +202,7 @@ func WithMeasuredDataTransfer(doc export.Document, v MeasuredDataTransferView) e
 	}
 	mj := &measuredDataTransferJSON{
 		WindowDays:   v.WindowDays,
+		DataDays:     v.DataDays,
 		FlowLogsRead: v.FlowLogsRead,
 		Caveats:      v.Caveats,
 		CrossAZ:      buildDTBucketJSON(v.CrossAZ),
@@ -213,9 +219,14 @@ func WithMeasuredDataTransfer(doc export.Document, v MeasuredDataTransferView) e
 // measurementWindowLine says how much real traffic the monthly figures were
 // scaled from. The normal case is the full 14-day window; a Flow Log enabled
 // more recently only covers the time since then, and a short window makes the
-// monthly run-rate an early estimate, which the report says plainly.
-func measurementWindowLine(windowDays float64) string {
+// monthly run-rate an early estimate, which the report says plainly. A Flow
+// Log under an hour old (dataDays > 0) is scaled from a one-hour floor, so the
+// line states the real minutes of data and that the figures are understated.
+func measurementWindowLine(windowDays, dataDays float64) string {
 	switch {
+	case dataDays > 0:
+		mins := int(math.Round(dataDays * 24 * 60))
+		return fmt.Sprintf("Window: only %d minutes of data (the Flow Log was enabled %d minutes ago), scaled as if it were 1 hour — the monthly figures below are understated until the Flow Log is at least an hour old; re-run later for a real run-rate", mins, mins)
 	case windowDays >= 13.95:
 		return fmt.Sprintf("Window: last %.0f days, scaled to a monthly run-rate", windowDays)
 	case windowDays >= 1:

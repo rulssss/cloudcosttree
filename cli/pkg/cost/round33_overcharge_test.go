@@ -36,7 +36,7 @@ func round33IOPSCatalog() *PriceCatalog {
 func TestEBSGP3IOPSUsesCheapGP3Rate(t *testing.T) {
 	catalog := round33IOPSCatalog()
 	// Parser already subtracted the 3,000 free baseline: 6,000 declared -> 3,000 billed.
-	r := model.Resource{Type: "ebs", SizeGB: 100, VolumeType: "gp3", IOPS: 3000}
+	r := model.Resource{Type: "ebs", SizeGB: 100, VolumeType: "gp3", IOPS: 6000} // 3,000 above the free baseline
 	hourly, err := catalog.HourlyRate(r)
 	if err != nil {
 		t.Fatalf("HourlyRate: %v", err)
@@ -49,8 +49,8 @@ func TestEBSGP3IOPSUsesCheapGP3Rate(t *testing.T) {
 
 func TestEBSGP3IOPSFallsBackToFlatRateWhenCatalogLacksGP3SKU(t *testing.T) {
 	catalog := round33IOPSCatalog()
-	catalog.ebsGP3IOPSPricePerUnitMonthly = 0 // pre-regen catalog
-	r := model.Resource{Type: "ebs", SizeGB: 100, VolumeType: "gp3", IOPS: 3000}
+	catalog.ebsGP3IOPSPricePerUnitMonthly = 0                                    // pre-regen catalog
+	r := model.Resource{Type: "ebs", SizeGB: 100, VolumeType: "gp3", IOPS: 6000} // 3,000 above the free baseline
 	hourly, err := catalog.HourlyRate(r)
 	if err != nil {
 		t.Fatalf("HourlyRate: %v", err)
