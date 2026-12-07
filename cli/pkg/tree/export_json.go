@@ -102,8 +102,14 @@ func buildResourceCostNodes(nodes []cost.Breakdown) []resourceCostNode {
 // into a synthetic "others" bucket: a program consuming JSON wants the full
 // ranked list of real resources, not a display-only summarization.
 type costDistributionEntry struct {
-	Rank       int     `json:"rank"`
-	Resource   string  `json:"resource"`
+	Rank     int    `json:"rank"`
+	Resource string `json:"resource"`
+	// Type is the resource's own type (e.g. "ecs_service"), additive and
+	// omitted when unknown: two different resources can share one display
+	// label ("api (module.ecs)" for both an ECS service and its task
+	// definition), and a consumer like the VS Code extension's legend needs
+	// it to tell them apart.
+	Type       string  `json:"type,omitempty"`
 	PctOfTotal float64 `json:"pct_of_total"`
 	MonthlyUSD float64 `json:"monthly_usd"`
 }
@@ -129,6 +135,7 @@ func buildCostDistributionEntries(breakdown cost.Breakdown) []costDistributionEn
 		entries = append(entries, costDistributionEntry{
 			Rank:       i + 1,
 			Resource:   driverLabel(d.Resource),
+			Type:       d.Resource.Type,
 			PctOfTotal: round2(pct),
 			MonthlyUSD: round2(d.Monthly),
 		})

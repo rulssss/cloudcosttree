@@ -1306,7 +1306,7 @@ func resourceLabel(resource model.Resource) string {
 			return "Lambda function"
 		case "ecs_service":
 			return "ECS service"
-		case "ecs_task_definition":
+		case "ecs_task_definition", "ecs_task_definition_referenced":
 			return "ECS task definition"
 		case "eks_cluster":
 			return "EKS cluster"
@@ -1358,7 +1358,7 @@ func resourceLabel(resource model.Resource) string {
 		return fmt.Sprintf("%s [Lambda function]", name)
 	case "ecs_service":
 		return fmt.Sprintf("%s [ECS service]", name)
-	case "ecs_task_definition":
+	case "ecs_task_definition", "ecs_task_definition_referenced":
 		return fmt.Sprintf("%s [ECS task definition]", name)
 	case "eks_cluster":
 		return fmt.Sprintf("%s [EKS cluster]", name)

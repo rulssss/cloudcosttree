@@ -100,19 +100,30 @@ func TestDataSourceLookupError_Message(t *testing.T) {
 	}
 	msg := e.Error()
 	for _, want := range []string{
-		"can't be planned without valid AWS credentials",
+		"needs AWS credentials to be planned",
+		"Your configuration doesn't need any changes",
 		"3 data blocks in this file ask AWS",
 		"no AWS credentials were found",
 		"data.aws_availability_zones: looks up the Availability Zones of your region\n    at main.tf:4\n",
-		`hardcode instead: ["us-east-1a", "us-east-1b"]`,
+		`fixed value for option 3: ["us-east-1a", "us-east-1b"]`,
 		"data.aws_ami: looks up an AMI ID\n    at main.tf:7\n",
 		"looks up your AWS account ID",
-		"Run with valid AWS credentials",
+		"Run with your AWS credentials",
+		"It works as-is, no changes to your .tf files",
 		"nothing in your account is created or changed",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message missing %q:\n%s", want, msg)
 		}
+	}
+	// Credentials must come first and hardcoding last: with valid keys the
+	// file works unchanged, so replacing data blocks must never read as the
+	// required fix.
+	creds := strings.Index(msg, "1. Run with your AWS credentials")
+	tfstate := strings.Index(msg, "2. No credentials at hand")
+	fixed := strings.Index(msg, "3. Only if you want to analyze without any credentials")
+	if creds == -1 || tfstate == -1 || fixed == -1 || !(creds < tfstate && tfstate < fixed) {
+		t.Errorf("options out of order (want credentials, .tfstate, then fixed values):\n%s", msg)
 	}
 	// The raw AWS API wall is exactly what this error exists to hide.
 	for _, noise := range []string{"RequestID", "StatusCode", "DescribeAvailabilityZones"} {
@@ -189,7 +200,7 @@ func TestDataSourceLookupError_BigConfigStaysShort(t *testing.T) {
 		t.Errorf("summary line wrong:\n%s", msg)
 	}
 	// ... then exactly one worked example.
-	if strings.Count(msg, "hardcode instead:") != 1 || !strings.Contains(msg, "For example, data.aws_availability_zones:") {
+	if strings.Count(msg, "fixed value for option 3:") != 1 || !strings.Contains(msg, "For example, data.aws_availability_zones:") {
 		t.Errorf("want exactly one example:\n%s", msg)
 	}
 	if strings.Contains(msg, "module.vpc") || strings.Count(msg, "modules/vpc/main.tf:1") != 1 {

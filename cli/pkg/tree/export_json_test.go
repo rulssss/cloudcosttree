@@ -56,6 +56,11 @@ func TestBuildTreeDocumentJSON(t *testing.T) {
 	if got.CostDistribution[0].MonthlyUSD < got.CostDistribution[1].MonthlyUSD {
 		t.Errorf("CostDistribution not sorted descending: %+v", got.CostDistribution)
 	}
+	// Each entry carries its resource type, so a consumer can tell apart
+	// two resources sharing one label (the VS Code legend does).
+	if got.CostDistribution[0].Type != "rds" || got.CostDistribution[1].Type != "ec2" {
+		t.Errorf("CostDistribution types = %q/%q, want rds/ec2", got.CostDistribution[0].Type, got.CostDistribution[1].Type)
+	}
 }
 
 func TestBuildTreeDocumentJSONIncludesMonthlyRangeOnlyWithRealVariance(t *testing.T) {

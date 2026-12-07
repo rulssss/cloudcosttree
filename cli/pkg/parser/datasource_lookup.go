@@ -57,8 +57,8 @@ func (e *DataSourceLookupError) Error() string {
 	if places == 1 {
 		noun = "data block in this file asks"
 	}
-	fmt.Fprintf(&b, "this Terraform file can't be planned without valid AWS credentials.\n\n")
-	fmt.Fprintf(&b, "CloudCostTree doesn't need an AWS account to estimate costs, but %d %s AWS for real values while Terraform plans, and %s:\n",
+	fmt.Fprintf(&b, "this Terraform file needs AWS credentials to be planned.\n\n")
+	fmt.Fprintf(&b, "Your configuration doesn't need any changes: %d %s AWS for real values while Terraform plans, and %s:\n",
 		places, noun, authFailureReason(e.AuthFailure))
 	if len(groups) <= maxDetailedTypes {
 		for _, g := range groups {
@@ -82,10 +82,14 @@ func (e *DataSourceLookupError) Error() string {
 		fmt.Fprintf(&b, "\n  %s\n", strings.Join(names, ", "))
 		writeDataSourceGroup(&b, "\nFor example, data."+groups[0].typ+": ", groups[0])
 	}
-	b.WriteString("\nTo fix it, do one of these:\n")
-	b.WriteString("  1. Replace the references to these data blocks with hardcoded values (as shown above), then remove the data blocks.\n")
-	b.WriteString("  2. Run with valid AWS credentials (AWS_PROFILE, or AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY). Terraform only reads these values; nothing in your account is created or changed.\n")
-	b.WriteString("  3. Analyze a .tfstate file instead, which needs no AWS account.")
+	// Credentials first and "works as-is" stated outright: with valid keys
+	// these data blocks just read their values and the file is analyzed
+	// unchanged. Hardcoding is only ever the no-credentials path, never a
+	// requirement -- the old wording listed it first and read as one.
+	b.WriteString("\nHow to continue:\n")
+	b.WriteString("  1. Run with your AWS credentials (AWS_PROFILE, or AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY). It works as-is, no changes to your .tf files. Terraform only reads these values; nothing in your account is created or changed.\n")
+	b.WriteString("  2. No credentials at hand and the stack is already deployed? Analyze its .tfstate file instead, which needs no AWS account.\n")
+	b.WriteString("  3. Only if you want to analyze without any credentials: replace those data blocks with fixed values (as shown above).")
 	return b.String()
 }
 
@@ -132,7 +136,7 @@ func writeDataSourceGroup(b *strings.Builder, head string, g dataSourceGroup) {
 		more = fmt.Sprintf(" (+%d more)", len(locs)-maxLocationsPerType)
 		locs = locs[:maxLocationsPerType]
 	}
-	fmt.Fprintf(b, "%s%s\n    at %s%s\n    hardcode instead: %s\n", head, h.what, strings.Join(locs, ", "), more, h.example)
+	fmt.Fprintf(b, "%s%s\n    at %s%s\n    fixed value for option 3: %s\n", head, h.what, strings.Join(locs, ", "), more, h.example)
 }
 
 type dataSourceGroup struct {
