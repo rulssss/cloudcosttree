@@ -1,13 +1,30 @@
 /* Styled entirely with VS Code's --vscode-* CSS variables so dark/light
    themes are automatic — no theme-detection code needed anywhere in
-   main.ts. The --cct-severity-* accents are the only fixed colors, chosen
-   for adequate contrast in both themes. */
+   main.ts. The --cct-severity-* and --cct-good accents are the only fixed
+   colors; light themes get darker variants below, since the dark-theme
+   tones fall under the 4.5:1 text-contrast minimum on a white background. */
 :root {
   --cct-severity-high: #e5484d;
   --cct-severity-medium: #f5a623;
   --cct-severity-low: #3b82f6;
   --cct-severity-info: #8a8a8a;
+  --cct-good: #22c55e;
   --cct-radius: 6px;
+}
+/* Light themes (VS Code sets these body classes itself). Measured WCAG
+   contrast on white / on the #f3f3f3 card background:
+     good   #22c55e 2.3 -> #15803d 5.0 / 4.5
+     high   #e5484d 3.9 -> #c2272d 5.8 / 5.2
+     medium #f5a623 2.0 -> #b45309 5.0 / 4.5
+     low    #3b82f6 3.7 -> #1d4ed8 6.7 / 6.0
+     info   #8a8a8a 3.5 -> #6b6b6b 5.3 / 4.8 */
+body.vscode-light,
+body.vscode-high-contrast-light {
+  --cct-good: #15803d;
+  --cct-severity-high: #c2272d;
+  --cct-severity-medium: #b45309;
+  --cct-severity-low: #1d4ed8;
+  --cct-severity-info: #6b6b6b;
 }
 
 * {
@@ -162,8 +179,8 @@ body {
 }
 
 .cct-usage-pill-free {
-  color: #22c55e;
-  border-color: #22c55e;
+  color: var(--cct-good);
+  border-color: var(--cct-good);
 }
 
 /* summary tiles */
@@ -192,7 +209,7 @@ body {
   margin-top: 2px;
 }
 .cct-tile-value.cct-score-good {
-  color: #22c55e;
+  color: var(--cct-good);
 }
 .cct-tile-value.cct-score-fair {
   color: var(--cct-severity-medium);
@@ -246,7 +263,14 @@ body {
 
 .cct-charts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Side by side only while each chart gets at least 240px; otherwise they
+     stack. Based on the space the charts really have (the panel can be
+     narrow because of the detail sidebar, not the window), unlike the
+     max-width media query below. min(240px, 100%) keeps a single column
+     from overflowing an even narrower panel; a plain 1fr track would never
+     shrink below the legend's nowrap labels and squeezed the bar chart to
+     a sliver. */
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 8px;
 }
@@ -257,6 +281,7 @@ body {
 }
 .cct-chart-box {
   position: relative;
+  min-width: 0;
   background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
   border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.2));
   border-radius: var(--cct-radius);
@@ -276,6 +301,51 @@ body {
   width: 100%;
   min-width: 0;
   min-height: 0;
+}
+/* Doughnut box: grows with its HTML legend instead of clipping it. */
+.cct-chart-box--auto {
+  height: auto;
+  min-height: 220px;
+  overflow: visible;
+}
+.cct-charts {
+  align-items: start;
+}
+.cct-pie-area {
+  position: relative;
+  height: 150px;
+  flex: none;
+}
+.cct-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+  font-size: 11px;
+}
+.cct-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cct-legend-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.cct-legend-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cct-legend-value {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
 }
 
 /* tree */
@@ -315,12 +385,34 @@ body {
 }
 .cct-node-name {
   font-weight: 500;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 .cct-node-type {
   color: var(--vscode-descriptionForeground);
   font-size: 11px;
-  flex: 1;
+  flex: 1 1 auto;
+}
+/* Narrow panels: the type shrinks first, then the name (both end in "…",
+   full text in their title tooltip); the price and its markers/badges never
+   shrink, so the cost column is never the part that gets clipped. Scoped to
+   the infrastructure tree: other sections reuse .cct-node-cost for long
+   "est → actual" lines that must keep wrapping. */
+.cct-tree .cct-node-name,
+.cct-tree .cct-node-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cct-tree .cct-node > .cct-node-toggle,
+.cct-tree .cct-node > .cct-node-cost,
+.cct-tree .cct-node > .cct-node-range-marker,
+.cct-tree .cct-node > .cct-node-assumed-marker,
+.cct-tree .cct-node > .cct-node-delta-up,
+.cct-tree .cct-node > .cct-node-delta-down,
+.cct-tree .cct-node > .cct-node-badge {
+  flex: none;
+  white-space: nowrap;
 }
 .cct-node-cost {
   font-variant-numeric: tabular-nums;
@@ -345,7 +437,7 @@ body {
   font-size: 11px;
 }
 .cct-node-delta-down {
-  color: #22c55e;
+  color: var(--cct-good);
   font-size: 11px;
 }
 .cct-node-badge {
@@ -407,7 +499,7 @@ body {
   margin-top: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: #22c55e;
+  color: var(--cct-good);
 }
 
 /* detail panel */

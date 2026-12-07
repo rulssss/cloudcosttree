@@ -165,6 +165,18 @@ describe("plain analysis mode (comparison-mode regression check)", () => {
     send({ type: "loading", loading: false });
   });
 
+  it("tree rows carry the full name and type as a tooltip, and always keep the price", () => {
+    const rows = [...root().querySelectorAll(".cct-tree .cct-node")];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const name = row.querySelector(".cct-node-name") as HTMLElement;
+      const type = row.querySelector(".cct-node-type") as HTMLElement;
+      expect(name.title).toBe(text(name));
+      expect(type.title).toBe(text(type));
+      expect(text(row.querySelector(".cct-node-cost"))).toMatch(/\/mo$|^\(free\)$|^\[Not available\]$/);
+    }
+  });
+
   it("renders Monthly / Daily / Resources / Provider / Cost Score tiles, not the comparison tiles", () => {
     const labels = [...root().querySelectorAll(".cct-tile-label")].map(text);
     expect(labels).toEqual(["Monthly", "Daily", "Resources", "Provider", "Cost Score"]);
@@ -287,6 +299,84 @@ describe("chart label truncation (Cost by Resource Type y-axis)", () => {
 
   it("respects a custom character budget", () => {
     expect(mainModule.truncateChartLabel("cloudfront_distribution", 10)).toBe("cloudfron…");
+  });
+
+  // A fixed-width measure (7px per character) stands in for canvas
+  // measureText, which jsdom doesn't implement.
+  const measure = (s: string) => s.length * 7;
+
+  it("fits a label to a pixel width, keeping its start, even under the character cap", () => {
+    // 20 chars = 140px: under the 22-char cap, yet wider than a ~125px
+    // y axis — exactly what got clipped to "oudwatch_log_group".
+    expect(mainModule.fitLabelToWidth("cloudwatch_log_group", 125, measure)).toBe("cloudwatch_log_g…");
+  });
+
+  it("leaves a label that already fits untouched", () => {
+    expect(mainModule.fitLabelToWidth("alb", 125, measure)).toBe("alb");
+  });
+
+  it("degrades to one character plus an ellipsis in an extremely narrow axis", () => {
+    expect(mainModule.fitLabelToWidth("nat_gateway", 5, measure)).toBe("n…");
+  });
+});
+
+describe("Cost Distribution doughnut (slices + HTML legend)", () => {
+  const entry = (rank: number, resource: string, monthly: number, type?: string) => ({
+    rank,
+    resource,
+    type,
+    pct_of_total: monthly,
+    monthly_usd: monthly,
+  });
+
+  it("shows every resource when there are 8 or fewer", () => {
+    const entries = Array.from({ length: 8 }, (_, i) => entry(i + 1, `r${i}`, 10 - i));
+    const slices = mainModule.pieSlices(entries);
+    expect(slices).toHaveLength(8);
+    expect(slices.some((s) => s.others > 0)).toBe(false);
+  });
+
+  it("folds everything past the 7th into one Others slice so the doughnut still adds up to 100%", () => {
+    const entries = Array.from({ length: 40 }, (_, i) => entry(i + 1, `r${i}`, 2.5));
+    const slices = mainModule.pieSlices(entries);
+    expect(slices).toHaveLength(8);
+    const others = slices[7];
+    expect(others.label).toBe("Others (33 resources)");
+    expect(others.others).toBe(33);
+    expect(others.monthly).toBeCloseTo(33 * 2.5, 2);
+    expect(slices.reduce((acc, s) => acc + s.pct, 0)).toBeCloseTo(100, 2);
+  });
+
+  it("tells apart two resources sharing one label by their type", () => {
+    const labels = mainModule.disambiguatedLabels([
+      entry(1, "api (module.ecs)", 15.48, "ecs_service"),
+      entry(2, "api (module.ecs)", 15.48, "ecs_task_definition"),
+      entry(3, "api (module.ecr)", 1, "ecr_repository"),
+    ]);
+    expect(labels).toEqual(["api · ecs_service (module.ecs)", "api · ecs_task_definition (module.ecs)", "api (module.ecr)"]);
+  });
+
+  it("shows the internal deduplicated task-definition type as the AWS type", () => {
+    expect(mainModule.displayType("ecs_task_definition_referenced")).toBe("ecs_task_definition");
+    expect(mainModule.displayType("ecs_service")).toBe("ecs_service");
+  });
+
+  it("keeps duplicate labels as-is when an older CLI sends no type", () => {
+    const labels = mainModule.disambiguatedLabels([entry(1, "api (module.ecs)", 1), entry(2, "api (module.ecs)", 1)]);
+    expect(labels).toEqual(["api (module.ecs)", "api (module.ecs)"]);
+  });
+
+  it("renders one legend row per slice with its full name, percentage and cost", async () => {
+    send({ type: "analysis", data: analysisFixture, filePath: "main.tf" });
+    send({ type: "loading", loading: false });
+    // renderCharts runs on the next tick, after the canvases are attached.
+    await new Promise((r) => setTimeout(r, 0));
+    const rows = root().querySelectorAll("#cct-pie-legend .cct-legend-row");
+    const expected = mainModule.pieSlices(analysisFixture.cost_distribution);
+    expect(rows.length).toBe(expected.length);
+    expect(text(rows[0].querySelector(".cct-legend-label"))).toBe(expected[0].label);
+    expect(text(rows[0].querySelector(".cct-legend-value"))).toBe(`${expected[0].pct.toFixed(1)}% · $${expected[0].monthly.toFixed(2)}`);
+    expect((rows[0] as HTMLElement).title).toContain(expected[0].title);
   });
 });
 

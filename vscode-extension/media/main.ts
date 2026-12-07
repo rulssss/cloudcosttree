@@ -1205,17 +1205,122 @@ export function truncateChartLabel(label: string, maxChars = 22): string {
   return label.length > maxChars ? `${label.slice(0, maxChars - 1)}…` : label;
 }
 
+// fitLabelToWidth truncates label from the end (keeping its identifying
+// start) so it fits maxPx as measured by measure — the pixel-accurate form
+// of truncateChartLabel. A character cap alone can't prevent clipping:
+// Chart.js gives a y axis at most half the chart's width
+// (layouts.js vBoxMaxWidth = availableWidth / 2), so in a ~270px-wide box
+// even a 20-character type like "cloudwatch_log_group" overflowed and was
+// clipped from the start ("oudwatch_log_group").
+export function fitLabelToWidth(label: string, maxPx: number, measure: (s: string) => number): string {
+  if (measure(label) <= maxPx) return label;
+  let lo = 1;
+  let hi = label.length - 1;
+  let best = `${label.slice(0, 1)}…`;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const candidate = `${label.slice(0, mid)}…`;
+    if (measure(candidate) <= maxPx) {
+      best = candidate;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+// measureTextPx measures text in the chart tick font, or returns undefined
+// where no 2D canvas exists (jsdom in tests) so callers fall back to the
+// character cap.
+function measureTextPx(text: string, font: string): number | undefined {
+  if (measureCtx === undefined) {
+    measureCtx = document.createElement("canvas").getContext("2d");
+  }
+  if (!measureCtx) return undefined;
+  measureCtx.font = font;
+  return measureCtx.measureText(text).width;
+}
+
+export interface PieSlice {
+  label: string;
+  monthly: number;
+  pct: number;
+  /** Full untruncated label, for the legend's hover title. */
+  title: string;
+  /** Number of resources folded into an "Others" slice (0 for a real resource). */
+  others: number;
+}
+
+// disambiguatedLabel inserts the resource type into a label that another
+// entry shares ("api (module.ecs)" -> "api · ecs_service (module.ecs)"),
+// so two different resources never read as the same legend row. Labels
+// that are unique, or entries without a type (older CLI), stay as-is.
+export function disambiguatedLabels(entries: CostDistributionEntry[]): string[] {
+  const counts = new Map<string, number>();
+  for (const e of entries) counts.set(e.resource, (counts.get(e.resource) ?? 0) + 1);
+  return entries.map((e) => {
+    if ((counts.get(e.resource) ?? 0) < 2 || !e.type) return e.resource;
+    const paren = e.resource.indexOf(" (");
+    return paren === -1 ? `${e.resource} · ${e.type}` : `${e.resource.slice(0, paren)} · ${e.type}${e.resource.slice(paren)}`;
+  });
+}
+
+// pieSlices turns the full ranked cost_distribution into the doughnut's
+// slices: every resource when there are at most maxSlices, otherwise the
+// top maxSlices-1 plus one "Others" slice summing the rest — so the chart
+// always accounts for 100% of the total instead of silently dropping
+// everything past the 8th resource.
+export function pieSlices(entries: CostDistributionEntry[], maxSlices = 8): PieSlice[] {
+  const labels = disambiguatedLabels(entries);
+  const slices: PieSlice[] = entries.map((e, i) => ({ label: labels[i], title: labels[i], monthly: e.monthly_usd, pct: e.pct_of_total, others: 0 }));
+  if (slices.length <= maxSlices) return slices;
+  const head = slices.slice(0, maxSlices - 1);
+  const rest = slices.slice(maxSlices - 1);
+  const monthly = rest.reduce((acc, s) => acc + s.monthly, 0);
+  const pct = rest.reduce((acc, s) => acc + s.pct, 0);
+  const label = `Others (${rest.length} resources)`;
+  head.push({
+    label,
+    title: `${label}: ${rest.map((s) => s.title).join(", ")}`,
+    monthly: Math.round(monthly * 100) / 100,
+    pct: Math.round(pct * 100) / 100,
+    others: rest.length,
+  });
+  return head;
+}
+
+const PIE_PALETTE = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4", "#a855f7", "#84cc16", "#ec4899"];
+const PIE_OTHERS_COLOR = "#8a8a8a";
+
+function sliceColor(s: PieSlice, i: number): string {
+  return s.others > 0 ? PIE_OTHERS_COLOR : PIE_PALETTE[i % PIE_PALETTE.length];
+}
+const BAR_TICK_FONT_SIZE = 11;
+const BAR_ROW_PX = 24;
+const CHART_BOX_MIN_PX = 220;
+
 function buildCharts(): HTMLElement {
   const wrap = el("div", "cct-charts");
 
-  const pieWrap = el("div", "cct-chart-box");
+  // The doughnut's legend is HTML below the canvas rather than Chart.js's
+  // in-canvas legend: inside a fixed-height canvas every extra/longer label
+  // shrank the doughnut and pushed the last legend row out of the box.
+  const pieWrap = el("div", "cct-chart-box cct-chart-box--auto");
   pieWrap.appendChild(el("div", "cct-chart-title", "Cost Distribution"));
+  const pieArea = el("div", "cct-pie-area");
   const pieCanvas = el("canvas", "cct-chart-canvas");
   pieCanvas.id = "cct-pie";
-  pieWrap.appendChild(pieCanvas);
+  pieArea.appendChild(pieCanvas);
+  pieWrap.appendChild(pieArea);
+  const legend = el("div", "cct-legend");
+  legend.id = "cct-pie-legend";
+  pieWrap.appendChild(legend);
   wrap.appendChild(pieWrap);
 
   const barWrap = el("div", "cct-chart-box");
+  barWrap.id = "cct-bar-box";
   barWrap.appendChild(el("div", "cct-chart-title", "Cost by Resource Type"));
   const barCanvas = el("canvas", "cct-chart-canvas");
   barCanvas.id = "cct-bar";
@@ -1230,9 +1335,7 @@ function buildCharts(): HTMLElement {
 
 function renderCharts(): void {
   const distribution: CostDistributionEntry[] = (state.comparison ?? state.analysis)?.cost_distribution ?? [];
-  const top = distribution.slice(0, 8);
-
-  const palette = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4", "#a855f7", "#84cc16", "#ec4899"];
+  const slices = pieSlices(distribution);
 
   const pieCanvas = document.getElementById("cct-pie") as HTMLCanvasElement | null;
   if (pieCanvas) {
@@ -1240,16 +1343,17 @@ function renderCharts(): void {
     pieChart = new Chart(pieCanvas, {
       type: "doughnut",
       data: {
-        labels: top.map((d) => d.resource),
-        datasets: [{ data: top.map((d) => d.monthly_usd), backgroundColor: palette }],
+        labels: slices.map((s) => s.label),
+        datasets: [{ data: slices.map((s) => s.monthly), backgroundColor: slices.map(sliceColor) }],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { position: "bottom", labels: { color: textColor(), boxWidth: 12, font: { size: 10 } } } },
+        plugins: { legend: { display: false } },
       },
     });
   }
+  renderPieLegend(slices);
 
   const byType = new Map<string, number>();
   for (const node of flatten(activeResources())) {
@@ -1258,9 +1362,18 @@ function renderCharts(): void {
   }
   const typeEntries = [...byType.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
 
+  // One row per resource type, every one labeled: grow the box with the
+  // number of types instead of letting Chart.js squeeze the bars and
+  // auto-skip labels once there are many.
+  const barBox = document.getElementById("cct-bar-box");
+  if (barBox) {
+    barBox.style.height = `${Math.max(CHART_BOX_MIN_PX, 70 + typeEntries.length * BAR_ROW_PX)}px`;
+  }
+
   const barCanvas = document.getElementById("cct-bar") as HTMLCanvasElement | null;
   if (barCanvas) {
     barChart?.destroy();
+    const tickFont = `${BAR_TICK_FONT_SIZE}px ${Chart.defaults.font.family}`;
     barChart = new Chart(barCanvas, {
       type: "bar",
       data: {
@@ -1277,8 +1390,17 @@ function renderCharts(): void {
           y: {
             ticks: {
               color: textColor(),
-              callback(this: { getLabelForValue(value: number): string }, value: number | string) {
-                return truncateChartLabel(this.getLabelForValue(Number(value)));
+              autoSkip: false,
+              font: { size: BAR_TICK_FONT_SIZE },
+              callback(this: { chart: { width: number }; getLabelForValue(value: number): string }, value: number | string) {
+                const label = this.getLabelForValue(Number(value));
+                // Chart.js caps the y axis at half the chart width; leave
+                // room for the tick padding inside that.
+                const maxPx = this.chart.width / 2 - 12;
+                if (measureTextPx("x", tickFont) === undefined || maxPx <= 0) {
+                  return truncateChartLabel(label);
+                }
+                return fitLabelToWidth(label, maxPx, (s) => measureTextPx(s, tickFont) ?? 0);
               },
             },
             grid: { display: false },
@@ -1287,6 +1409,30 @@ function renderCharts(): void {
       },
     });
   }
+}
+
+// displayType maps the CLI's internal-only resource types to the AWS type a
+// user recognizes. "ecs_task_definition_referenced" marks a task definition
+// whose Fargate cost is already counted on the ECS service that runs it
+// (pkg/parser's double-count guard); it is still a task definition.
+export function displayType(type: string): string {
+  return type === "ecs_task_definition_referenced" ? "ecs_task_definition" : type;
+}
+
+function renderPieLegend(slices: PieSlice[]): void {
+  const legend = document.getElementById("cct-pie-legend");
+  if (!legend) return;
+  legend.replaceChildren();
+  slices.forEach((s, i) => {
+    const row = el("div", "cct-legend-row");
+    row.title = `${s.title} — ${usd(s.monthly)}/mo (${s.pct.toFixed(1)}%)`;
+    const swatch = el("span", "cct-legend-swatch");
+    swatch.style.background = sliceColor(s, i);
+    row.appendChild(swatch);
+    row.appendChild(el("span", "cct-legend-label", s.label));
+    row.appendChild(el("span", "cct-legend-value", `${s.pct.toFixed(1)}% · ${usd(s.monthly)}`));
+    legend.appendChild(row);
+  });
 }
 
 function textColor(): string {
@@ -1344,8 +1490,13 @@ function buildTreeNode(node: AnyResourceNode, parentPath: string, readOnly = fal
   }
   row.appendChild(toggle);
 
-  row.appendChild(el("span", "cct-node-name", nodeLabel(node)));
-  row.appendChild(el("span", "cct-node-type", node.type));
+  // title: the full text, since a narrow panel truncates both with "…".
+  const nameEl = el("span", "cct-node-name", nodeLabel(node));
+  nameEl.title = nodeLabel(node);
+  row.appendChild(nameEl);
+  const typeEl = el("span", "cct-node-type", displayType(node.type));
+  typeEl.title = displayType(node.type);
+  row.appendChild(typeEl);
 
   const monthly = "monthly_usd" in node ? node.monthly_usd : 0;
   const notAvailable = "not_available" in node && node.not_available;
@@ -1524,7 +1675,7 @@ function buildDetailPanel(path: string): HTMLElement {
 
   const fields = el("div", "cct-fields");
   const detailFields: [string, string | number | undefined][] = [
-    ["Type", node.type],
+    ["Type", displayType(node.type)],
     ["Instance type", node.instance_type],
     ["OS", node.os],
     ["Size (GB)", node.size_gb],

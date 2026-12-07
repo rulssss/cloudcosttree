@@ -406,15 +406,15 @@ describe("cliErrorForDisplay", () => {
     "cloudcosttree analyze /Users/x/infra/main.tf --export json:- --no-auto-refresh\n" +
     "✓ Prices refreshed automatically (it had been more than 15 days since the last update).\n\n" +
     "Please wait...\n\n" +
-    "Error: could not read the configuration: this Terraform file can't be planned without valid AWS credentials.\n\n" +
-    "CloudCostTree doesn't need an AWS account to estimate costs, but 1 data block in this file asks AWS for real values while Terraform plans, and no AWS credentials were found on this machine:\n\n" +
+    "Error: could not read the configuration: this Terraform file needs AWS credentials to be planned.\n\n" +
+    "Your configuration doesn't need any changes: 1 data block in this file asks AWS for real values while Terraform plans, and no AWS credentials were found on this machine:\n\n" +
     "  data.aws_availability_zones.available  main.tf:4\n" +
     "    looks up the Availability Zones of your region\n" +
-    '    hardcode instead: ["us-east-1a", "us-east-1b"] (your region\'s zone names)\n';
+    '    fixed value for option 3: ["us-east-1a", "us-east-1b"] (your region\'s zone names)\n';
 
   it("drops the echoed command, progress lines and the Error: label, keeping line breaks", () => {
     const shown = cliErrorForDisplay(cliErr);
-    expect(shown.startsWith("this Terraform file can't be planned without valid AWS credentials.")).toBe(true);
+    expect(shown.startsWith("this Terraform file needs AWS credentials to be planned.")).toBe(true);
     expect(shown).not.toContain("--export json:-");
     expect(shown).not.toContain("Please wait");
     expect(shown).not.toContain("Prices refreshed");

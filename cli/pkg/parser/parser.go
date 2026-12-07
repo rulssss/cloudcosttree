@@ -274,6 +274,32 @@ func ensureTerraformInitialized(dir string) error {
 	return nil
 }
 
+// reinitErrorTitles are Terraform's own diagnostic titles (checked against
+// Terraform 1.15) for a ".terraform" directory that no longer matches the
+// configuration; a plain "terraform init" fixes each of them.
+var reinitErrorTitles = []string{
+	"Module not installed",
+	"Required plugins are not installed",
+	"Inconsistent dependency lock file",
+	"Module source has changed",
+	"Module version requirements have changed",
+}
+
+// needsReinit reports whether a failed plan only needs "terraform init" to
+// be run again.
+func needsReinit(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	for _, title := range reinitErrorTitles {
+		if strings.Contains(msg, title) {
+			return true
+		}
+	}
+	return false
+}
+
 // awsAPIErrorLine pulls just the AWS API's own error line (e.g. "api error
 // InvalidClientTokenId: The security token included in the request is
 // invalid.") out of a wrapped Terraform plan error, dropping the "terraform
@@ -390,7 +416,18 @@ func retryPlanCredentialFree(dir, planPath string) error {
 	// and fails ("failed to get shared config profile, <name>") before the
 	// override's throwaway keys are ever used when that profile doesn't
 	// exist — which used to fail every .tf file, data sources or not.
-	return runTerraformCommandEnv(dir, envWithout(os.Environ(), "AWS_PROFILE", "AWS_DEFAULT_PROFILE"), "terraform", "plan", "-out="+planPath, "-input=false", "-no-color")
+	//
+	// -refresh=false: for infrastructure that is already deployed (a
+	// non-empty state), a normal plan first refreshes every managed
+	// resource with a real Describe*/Get* call, and every one of those
+	// fails with the throwaway keys ("AuthFailure"), so the fallback used to
+	// fail for exactly the "already applied" case it should cover. Skipping
+	// the refresh plans from the state as last recorded — the right input
+	// for a cost preview, which never needed live drift detection. Data
+	// sources are still read (Terraform always reads them), so a real AWS
+	// lookup in a `data` block still fails below, as before. Confirmed
+	// against a real local state holding an aws_nat_gateway.
+	return runTerraformCommandEnv(dir, envWithout(os.Environ(), "AWS_PROFILE", "AWS_DEFAULT_PROFILE"), "terraform", "plan", "-refresh=false", "-out="+planPath, "-input=false", "-no-color")
 }
 
 // envWithout returns env minus every KEY=... entry whose key is in keys.
@@ -415,6 +452,22 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 	err := runTerraformCommand(dir, "terraform", "plan", "-out="+planPath, "-input=false", "-no-color")
 	if err == nil {
 		return nil
+	}
+
+	// ensureTerraformInitialized only inits when ".terraform" is missing, so
+	// an interrupted init (network cut mid-download), a newly added module
+	// call, a new provider or a changed lock file leaves a ".terraform" that
+	// every later run trips over ("Module not installed", ...). Re-run init
+	// once and plan again; the retried plan's error then goes through the
+	// same backend/credential checks below.
+	if needsReinit(err) {
+		if initErr := runTerraformCommand(dir, "terraform", "init", "-input=false", "-no-color"); initErr != nil {
+			return fmt.Errorf("the Terraform modules or providers for %s could not be downloaded (the previous terraform init was incomplete or the configuration changed since). Check network/registry access, then run terraform init in %s: %w", dir, dir, initErr)
+		}
+		err = runTerraformCommand(dir, "terraform", "plan", "-out="+planPath, "-input=false", "-no-color")
+		if err == nil {
+			return nil
+		}
 	}
 
 	if strings.Contains(err.Error(), "Backend initialization required") || strings.Contains(err.Error(), "please run \"terraform init\"") {
@@ -468,7 +521,7 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 				return &DataSourceLookupError{AuthFailure: awsAPIErrorLine(err), Sources: sources, Err: fallbackErr}
 			}
 			return fmt.Errorf(
-				"could not authenticate to AWS (%s), and the automatic credential-free fallback also failed: %s — this file likely has a `data` source (e.g. data \"aws_ami\") that needs a real, live AWS lookup no credential override can fake. Point AWS_PROFILE/AWS_ACCESS_KEY_ID at valid credentials, replace that data source with a hardcoded value, or analyze a .tfstate/JSON/YAML file instead (needs no AWS account)",
+				"could not authenticate to AWS (%s), and the automatic credential-free fallback also failed: %s — this file likely has a `data` source (e.g. data \"aws_ami\") that needs a real, live AWS lookup no credential override can fake. Your configuration doesn't need any changes: run with your AWS credentials (AWS_PROFILE or AWS_ACCESS_KEY_ID) and it works as-is. Without credentials, analyze the deployed stack's .tfstate instead (needs no AWS account), or, only to analyze with no credentials at all, replace that data source with a fixed value",
 				awsAPIErrorLine(err),
 				awsAPIErrorLine(fallbackErr),
 			)
@@ -1110,13 +1163,81 @@ func flattenTerraformResources(module *terraformModule) []terraformResource {
 // the config-side counterpart to flattenTerraformResources, needed to
 // resolve cross-resource references (see terraformConfigResource) no
 // matter which module a resource is declared in.
+//
+// Inside a child module, Terraform records both a resource's own "address"
+// and every reference in its expressions relative to that module
+// ("aws_ecs_task_definition.api", not "module.ecs.aws_ecs_task_definition.api"),
+// while planned_values -- which every post-build annotation pass matches
+// against -- always carries the fully-qualified form. So each stored
+// resource gets its Address and its resource references qualified with the
+// same prefix here, once, rather than every caller having to remember to:
+// before this, all of those cross-reference passes (ECS task definition
+// de-duplication, ASG launch template, EIP/instance, Kinesis consumers,
+// API Gateway proxy targets, RDS replica/proxy/cluster storage, association
+// parents) silently never matched for any resource declared in a module --
+// confirmed against a real modular ECS Fargate plan whose service and task
+// definition were both charged the same Fargate compute.
 func flattenConfigResources(mod terraformConfigModule, prefix string, out map[string]terraformConfigResource) {
 	for _, r := range mod.Resources {
-		out[prefix+r.Address] = r
+		if prefix != "" {
+			r = qualifyConfigResource(r, prefix)
+		}
+		out[r.Address] = r
 	}
 	for callName, call := range mod.ModuleCalls {
 		flattenConfigResources(call.Module, prefix+"module."+callName+".", out)
 	}
+}
+
+// qualifyConfigResource returns a copy of r with its Address and every
+// same-module resource reference in its expressions (including legacy
+// nested blocks) prefixed with prefix. Only references that name a
+// resource are touched: var./local./module./data./count./each./path./
+// self./terraform. references keep their module-relative form, since no
+// cross-reference pass resolves them against planned_values.
+func qualifyConfigResource(r terraformConfigResource, prefix string) terraformConfigResource {
+	r.Address = prefix + r.Address
+	if len(r.Expressions) > 0 {
+		r.Expressions = qualifyExpressions(r.Expressions, prefix)
+	}
+	return r
+}
+
+func qualifyExpressions(exprs map[string]terraformExpression, prefix string) map[string]terraformExpression {
+	out := make(map[string]terraformExpression, len(exprs))
+	for k, e := range exprs {
+		if len(e.References) > 0 {
+			refs := make([]string, len(e.References))
+			for i, ref := range e.References {
+				if isResourceReference(ref) {
+					ref = prefix + ref
+				}
+				refs[i] = ref
+			}
+			e.References = refs
+		}
+		if len(e.NestedBlocks) > 0 {
+			blocks := make([]map[string]terraformExpression, len(e.NestedBlocks))
+			for i, b := range e.NestedBlocks {
+				blocks[i] = qualifyExpressions(b, prefix)
+			}
+			e.NestedBlocks = blocks
+		}
+		out[k] = e
+	}
+	return out
+}
+
+// isResourceReference reports whether a Terraform expression reference
+// names a managed resource ("<type>.<name>[...]") rather than one of
+// Terraform's other reference roots.
+func isResourceReference(ref string) bool {
+	root, _, _ := strings.Cut(ref, ".")
+	switch root {
+	case "var", "local", "module", "data", "count", "each", "path", "self", "terraform":
+		return false
+	}
+	return strings.Contains(ref, ".")
 }
 
 // stripIndexSuffix removes a planned_values address's trailing count/
@@ -6613,7 +6734,6 @@ func cloudMapRegisteredInstances(show terraformShow) map[string]int {
 		if cr.Type != "aws_ecs_service" {
 			continue
 		}
-		prefix := strings.TrimSuffix(fullAddr, cr.Address)
 		tasks, instances := 0, 0
 		for _, r := range planned {
 			if stripIndexSuffix(r.Address) != fullAddr {
@@ -6636,7 +6756,7 @@ func cloudMapRegisteredInstances(show terraformShow) map[string]int {
 			if !ok {
 				continue
 			}
-			out[prefix+ref] += tasks
+			out[ref] += tasks
 		}
 	}
 	return out

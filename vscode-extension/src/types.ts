@@ -70,6 +70,8 @@ export interface ResourceCostNode {
 export interface CostDistributionEntry {
   rank: number;
   resource: string;
+  /** The resource's own type (e.g. "ecs_service"). Absent from older CLI builds. */
+  type?: string;
   pct_of_total: number;
   monthly_usd: number;
 }
