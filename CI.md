@@ -62,7 +62,7 @@ repository's `.github/workflows/`, then:
 That's it. The action is also on the
 [GitHub Marketplace](https://github.com/marketplace/actions/cloudcosttree),
 but you don't have to go through it — `uses: rulssss/cloudcosttree@v1` (or
-`@main` for the latest, or `@v1.0.0` for an exact release) resolves
+`@main` for the latest, or an exact version such as `@v1.2.0`) resolves
 straight from the `uses:` line. No extra permissions beyond what's already
 declared in the files, no signup, and (via the public action) no source
 code exposed either way. Open a PR that touches infrastructure and you'll
@@ -267,8 +267,8 @@ composite action at the repo root ([`action.yml`](action.yml)):
 Both workflows above are just a `uses:` call to the action at this repo's
 root: reference it yourself if you want a custom workflow instead of
 copying one of the examples. Pin `@v1` for the current major (it moves
-forward automatically on compatible releases), `@v1.0.0` for an exact
-release, or `@main` to always track the latest:
+forward automatically on compatible releases), an exact version such as
+`@v1.2.0`, or `@main` to always track the latest:
 
 ```yaml
 - uses: actions/checkout@v4
