@@ -2474,8 +2474,10 @@ source.
 Using it is optional — the
 [example workflows](.github/workflows/cloudcosttree.yml) call it, but you
 can also install the CLI by hand (see [CI.md](CI.md)). Pin `@v1` for the
-current major (moves forward automatically on compatible updates),
-`@v1.0.0` for an exact release, or `@main` to track the latest.
+current major (moves forward automatically on compatible updates), an exact
+version such as `@v1.2.0`, or `@main` to track the latest. The Marketplace's
+"Use latest version" button gives the newest CLI release tag (`@v0.X.Y`),
+which is also an exact pin.
 
 ```yaml
 name: CloudCostTree
