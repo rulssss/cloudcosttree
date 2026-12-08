@@ -1,6 +1,8 @@
 package tree
 
 import (
+	"fmt"
+
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
 )
@@ -33,6 +35,9 @@ type finopsRecommendationJSON struct {
 	Flags       map[string]string `json:"flags,omitempty"`
 	Remove      bool              `json:"remove,omitempty"`
 	NeedsReview bool              `json:"needs_review,omitempty"`
+	// InChange is set only in a diff's report: whether the recommendation
+	// is on a resource the change adds or modifies (see ChangeScope).
+	InChange *bool `json:"in_change,omitempty"`
 }
 
 // finopsJSON is the FormatJSON shape for the FinOps recommendations section.
@@ -68,6 +73,13 @@ var finopsCSVHeaders = []string{"resource", "recommendation", "estimated_savings
 // rows with an empty "resource" cell and category "governance"/"info": there
 // is no single resource to attribute a grouped finding to.
 func buildFinOpsSection(sel finops.Selection) (summary export.KV, table export.Table, csvRows [][]string, payload *finopsJSON, ok bool) {
+	return buildFinOpsSectionFor(sel, "No significant cost-saving opportunities were detected in this infrastructure.")
+}
+
+// buildFinOpsSectionFor is buildFinOpsSection with the fallback's "nothing
+// to save" line given by the caller, for a section about part of the
+// infrastructure (a diff's change) rather than all of it.
+func buildFinOpsSectionFor(sel finops.Selection, noSavingsMessage string) (summary export.KV, table export.Table, csvRows [][]string, payload *finopsJSON, ok bool) {
 	hasContent := (sel.Fallback && len(sel.GovernanceNudge) > 0) || (!sel.Fallback && len(sel.Entries) > 0)
 	if !hasContent {
 		return export.KV{}, export.Table{}, nil, nil, false
@@ -105,7 +117,7 @@ func buildFinOpsSection(sel finops.Selection) (summary export.KV, table export.T
 	}
 
 	if sel.Fallback {
-		addRow("", "No significant cost-saving opportunities were detected in this infrastructure.", 0, "info", "info", nil)
+		addRow("", noSavingsMessage, 0, "info", "info", nil)
 		for _, nudge := range sel.GovernanceNudge {
 			addRow("", nudge, 0, finops.CategoryGovernance, "info", nil)
 		}
@@ -116,4 +128,99 @@ func buildFinOpsSection(sel finops.Selection) (summary export.KV, table export.T
 		addRow(r.Resource, r.Message, r.EstimatedSavings, r.Category, r.Severity, r.Fix)
 	}
 	return summary, table, csvRows, payload, true
+}
+
+// Diff report FinOps text. A diff's FinOps findings are split in two (see
+// ChangeScope): the resources the change adds or modifies, shown first and
+// expanded, and the rest of the infrastructure, folded away.
+const (
+	finopsChangeTitle      = "FinOps — In this change"
+	finopsRestTitle        = "FinOps — Rest of the infrastructure"
+	finopsChangeNoSavings  = "No cost-saving opportunities on the resources this change adds or modifies."
+	finopsChangeNoneFound  = "No FinOps recommendations on the resources this change adds or modifies."
+	finopsChangeNothing    = "This change doesn't add or modify any resource."
+	finopsRestNoSavings    = "No significant cost-saving opportunities were detected in the rest of the infrastructure."
+	finopsChangeSummaryKey = "FinOps savings in this change"
+	finopsRestSummaryKey   = "FinOps savings, rest of the infrastructure"
+	finopsChangeCSVTitle   = "FinOps Recommendations (this change)"
+)
+
+// diffFinOps is a diff report's FinOps section, split by ChangeScope.
+type diffFinOps struct {
+	summary       []export.KV
+	changeTable   export.Table // goes right after the change summary
+	restTable     export.Table // goes where the FinOps table always went
+	hasRest       bool
+	csvTables     []export.CSVTable
+	payload       *finopsJSON // whole infrastructure, entries marked in_change
+	changePayload *finopsJSON
+}
+
+// buildDiffFinOps splits sel (the whole current infrastructure's FinOps
+// selection) with scope. ok is false when the whole infrastructure has
+// nothing to report, the same case in which buildFinOpsSection adds no
+// section.
+func buildDiffFinOps(sel finops.Selection, scope ChangeScope) (d diffFinOps, ok bool) {
+	_, _, wholeCSV, wholePayload, hasWhole := buildFinOpsSection(sel)
+	if !hasWhole {
+		return d, false
+	}
+	d.payload = wholePayload
+	if !sel.Fallback && len(wholePayload.Recommendations) == len(sel.Entries) {
+		for i, r := range sel.Entries {
+			in := scope.Contains(r)
+			wholePayload.Recommendations[i].InChange = &in
+		}
+	}
+	d.csvTables = append(d.csvTables, export.CSVTable{Title: "FinOps Recommendations", Headers: finopsCSVHeaders, Rows: wholeCSV})
+
+	change, rest := finops.SplitSelection(sel, scope.Contains)
+
+	_, changeTable, changeCSV, changePayload, hasChange := buildFinOpsSectionFor(change, finopsChangeNoSavings)
+	if hasChange {
+		d.changeTable = changeTable
+		d.changePayload = changePayload
+		d.csvTables = append(d.csvTables, export.CSVTable{Title: finopsChangeCSVTitle, Headers: finopsCSVHeaders, Rows: changeCSV})
+	} else {
+		d.changeTable = export.Table{
+			Headers: []string{"Resource", "Recommendation", "Est. Savings/mo"},
+			Rows:    []export.Row{{Cells: []string{"", noneFoundMessage(scope), ""}}},
+		}
+	}
+	d.changeTable.Title = finopsChangeTitle
+	d.changeTable.Open = true
+
+	if change.Fallback || !hasChange {
+		d.summary = append(d.summary, export.KV{Key: finopsChangeSummaryKey, Value: "none found"})
+	} else {
+		d.summary = append(d.summary, export.KV{Key: finopsChangeSummaryKey, Value: formatMonthlyUSD(change.Total) + "/month"})
+	}
+
+	_, restTable, _, _, hasRest := buildFinOpsSectionFor(rest, finopsRestNoSavings)
+	if hasRest {
+		d.hasRest = true
+		d.restTable = restTable
+		d.restTable.Title = finopsRestTitle
+		if !rest.Fallback {
+			d.summary = append(d.summary, export.KV{Key: finopsRestSummaryKey, Value: fmt.Sprintf("%s/month (%s)", formatMonthlyUSD(rest.Total), pluralCount(rest.CostCount(), "recommendation"))})
+		}
+	}
+	return d, true
+}
+
+func pluralCount(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// noneFoundMessage is the change section's text when nothing in it has a
+// recommendation: a change that touches no resource at all (a removal, or no
+// change) says so rather than "nothing on what it touches".
+func noneFoundMessage(scope ChangeScope) string {
+	if scope.Empty() {
+		return finopsChangeNothing
+	}
+	return finopsChangeNoneFound
 }

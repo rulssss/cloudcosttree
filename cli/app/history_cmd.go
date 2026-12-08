@@ -591,7 +591,7 @@ func runHistorySave(cfg cliConfig) {
 		printError("could not compute FinOps recommendations: %v", err)
 		os.Exit(1)
 	}
-	violations, _ := runPolicyChecksForReport(infra, cfg.pricesPath, cfg.policiesPath, nil, true)
+	violations, _ := reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
 
 	// A missing/unreadable catalog metadata file just means the new
 	// cost-delta-attribution fields stay empty on this snapshot ("unknown"

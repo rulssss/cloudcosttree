@@ -98,6 +98,10 @@ type Table struct {
 	Title   string   `json:"title"`
 	Headers []string `json:"headers"`
 	Rows    []Row    `json:"rows"`
+	// Open renders the table expanded where a format folds tables away
+	// (the PR comment's <details> blocks): for the one section a reader
+	// came for, such as a diff's FinOps findings on what the change touches.
+	Open bool `json:"open,omitempty"`
 }
 
 // CSVTable is a titled, headered block of already-clean cells for FormatCSV:
@@ -200,7 +204,11 @@ func renderPRComment(doc Document, w io.Writer) error {
 		if len(t.Rows) == 0 {
 			continue
 		}
-		fmt.Fprintf(bw, "<details>\n<summary>%s</summary>\n\n", escapeMD(t.Title))
+		openAttr := ""
+		if t.Open {
+			openAttr = " open"
+		}
+		fmt.Fprintf(bw, "<details%s>\n<summary>%s</summary>\n\n", openAttr, escapeMD(t.Title))
 		writeMarkdownTableBody(bw, t)
 		fmt.Fprintln(bw, "</details>")
 		fmt.Fprintln(bw)

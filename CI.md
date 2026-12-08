@@ -78,7 +78,8 @@ get:
   cost-only and never has violations to annotate;
 - a failed check, specifically for `cost-guard.yml`, if any violation is
   blocking (`action: error` or `action: deny`), Roots only, for the same
-  reason.
+  reason; or, on every plan, if the total is over a `max-monthly-cost`
+  budget cap you set.
 
 `ci report`/`ci check`/`ci diff`/`ci comment` are unlimited on every plan;
 there is no run quota.
@@ -98,26 +99,28 @@ A cost report, nothing more: it never fails the build over what it finds
 ### `ci check`
 
 ```
-cloudcosttree ci check <infrastructure_file> [-prices <path>] [-policies <path>] [-format json|md]
+cloudcosttree ci check <infrastructure_file> [-prices <path>] [-policies <path>] [-max-monthly-cost <n>] [-format json|md]
 ```
 
 Computes the cost report **and** evaluates your `policies.yaml` against it
 (resolved the same way as the rest of the CLI: the `-policies` flag, then
 `./policies.yaml`, then `~/.cloudcosttree/policies.yaml`; no policy file
 found just means "nothing to check", not an error). Policy evaluation itself
-requires a CloudCostTree Roots license: on Free, `ci check` still runs but always reports zero
-violations, exit `0`. Its exit code is the gate:
+requires a CloudCostTree Roots license: on Free, `ci check` evaluates zero
+`policies.yaml` rules. The total budget cap, `-max-monthly-cost <n>`, is the
+exception: it works on every plan, Free included, and fails the run (exit
+`2`) when the monthly total is over `<n>` dollars. Its exit code is the gate:
 
 | Exit code | Meaning                                              |
 | --------- | ----------------------------------------------------- |
-| `0`       | No policy violations.                                  |
+| `0`       | No policy violations and no budget cap exceeded.       |
 | `1`       | Only non-blocking violations (policies with `action: warn`). |
-| `2`       | At least one blocking violation (`action: error` or `action: deny`). |
+| `2`       | At least one blocking violation (`action: error` or `action: deny`) or an exceeded budget cap. |
 
 ### `ci diff`
 
 ```
-cloudcosttree ci diff <baseline_file> <current_file> [-prices <path>] [-policies <path>] [-format json|md]
+cloudcosttree ci diff <baseline_file> <current_file> [-prices <path>] [-policies <path>] [-max-monthly-cost <n>] [-max-monthly-increase <n|n%>] [-format json|md]
 cloudcosttree ci diff <current_file> -baseline <baseline_file>
 ```
 
@@ -126,6 +129,20 @@ the base branch (`baseline`) and the PR branch (`current`). Policies are
 evaluated against `current` only (the state the PR is proposing), and the
 report shows the cost delta between the two. The exit-code table above
 applies identically.
+
+`-max-monthly-increase` caps what the change itself adds per month, either
+in dollars (`200`) or as a percentage of the baseline (`15%`); it is a
+CloudCostTree Roots feature (on Free it prints a note and isn't enforced).
+A change that lowers cost never fails it, and a percentage limit on a $0
+baseline is skipped with a note. `-max-monthly-cost` caps the PR branch's
+total, on every plan. Both can be combined; see
+[Budget caps](README.md#budget-caps-no-policiesyaml-needed) in the README.
+
+FinOps recommendations are split the same way a reviewer reads a PR: the
+ones on resources the PR adds or modifies come first (expanded in the PR
+comment, with their own savings figure), the rest of the infrastructure after
+(folded). JSON keeps the whole `finops` list, each entry marked `in_change`,
+plus a `finops_change` section.
 
 ### `ci comment`
 
@@ -171,7 +188,8 @@ PR/MR:
 | `new` | Always post a fresh comment, leaving any previous one (and its now-stale numbers) untouched. |
 | `delete-and-new` | Remove every previous CloudCostTree comment first, then post a new one: a fresh notification instead of a silent edit, without piling up history. |
 
-Everything else (`-prices`/`-params`/`-policies`/`-max-monthly-cost`,
+Everything else (`-prices`/`-params`/`-policies`/`-max-monthly-cost`/
+`-max-monthly-increase` (with a baseline),
 `-format` for the primary stdout result, `-export`, the Step Summary
 write, and the exit-code convention) is identical to `ci check`/`ci diff`
 above. A failure to reach the platform's API (bad token, network error) is
@@ -263,7 +281,9 @@ release, or `@main` to always track the latest:
     policies-path: policies.yaml # optional, falls back like the CLI does
     mode: "" # "report" | "check" | "diff"; inferred from baseline-path if empty
     comment-on-pr: "true" # post/update a PR comment when on a pull_request event
-    fail-on-blocking: "true" # fail the step on exit code 2 (blocking violations)
+    max-monthly-cost: "" # optional, budget cap on the total in $, every plan
+    max-monthly-increase: "" # optional, "200" or "15%" per change, needs baseline-path, Roots
+    fail-on-blocking: "true" # fail the step on exit code 2 (blocking violations, exceeded caps)
     license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }} # optional, Roots, omit to run as Free
 ```
 

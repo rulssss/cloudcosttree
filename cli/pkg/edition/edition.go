@@ -79,14 +79,19 @@ type Usage interface {
 	Reconcile(infra model.Infrastructure, breakdown cost.Breakdown, opts ReconcileOptions) reconcile.ReconcileResult
 }
 
-// Governance is policy evaluation (policies.yaml, --max-monthly-cost).
+// Governance is policy evaluation (policies.yaml) and the per-change budget
+// cap. The total cap (--max-monthly-cost) is not here: the core enforces it
+// on every edition (see pkg/budget).
 type Governance interface {
-	// CostCap turns --max-monthly-cost into the extra policies Evaluate
-	// takes, or nil when this edition won't enforce it.
-	CostCap(limit float64) []policy.Policy
-	// Evaluate resolves, loads and evaluates the policies for a report
-	// (plus extra) and returns the violations and whether any blocks.
-	Evaluate(infra model.Infrastructure, pricesPath, policiesPath string, extra []policy.Policy, quiet bool) ([]policy.Violation, bool)
+	// IncreaseCap reports whether this edition enforces
+	// --max-monthly-increase (pkg/budget.CheckIncrease); when it doesn't,
+	// it prints its own one-line note saying so.
+	IncreaseCap() bool
+	// Evaluate resolves, loads and evaluates the policies for a report and
+	// returns the violations and whether any blocks. baseline is the
+	// infrastructure a diff compares against (nil outside a diff), for the
+	// policies that judge a change rather than a state.
+	Evaluate(infra model.Infrastructure, pricesPath, policiesPath string, baseline *model.Infrastructure, quiet bool) ([]policy.Violation, bool)
 	// CheckLoadable reports an error when an explicitly named policies
 	// file can't be loaded (ci check / ci diff are the build gate).
 	CheckLoadable(path string) error

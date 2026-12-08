@@ -37,16 +37,6 @@ type tierEdition struct {
 
 func (e tierEdition) Active() bool { return e.active }
 
-func TestExtraPoliciesForMaxMonthlyCostNotSetReturnsNil(t *testing.T) {
-	withTempHome(t)
-	setLicenseTier(t, false)
-
-	got := extraPoliciesForMaxMonthlyCost(cliConfig{maxMonthlyCostSet: false})
-	if got != nil {
-		t.Errorf("got %v, want nil when the flag wasn't passed", got)
-	}
-}
-
 // TestComputeFinOpsSelectionGravitonEndToEnd exercises the exact real
 // pipeline runAnalyze/runTree/runDiff call (GenerateFinOpsRecommendations ->
 // SelectForDisplay) end to end for both license

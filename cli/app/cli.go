@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"io"
 	"os"
 	"regexp"
@@ -184,17 +185,19 @@ type cliConfig struct {
 	policiesPath string
 
 	// maxMonthlyCost/maxMonthlyCostSet are tree/analyze/diff's (and ci
-	// report/check/diff's) shared --max-monthly-cost flag: folded into a
-	// synthetic policy.Policy{Scope: ScopeAggregate, Action: ActionError}
-	// and merged into whatever --policies loaded (see
-	// buildMaxMonthlyCostPolicy in main.go) so it reuses the existing
-	// blocking/exit-code path instead of a parallel one. It's a Roots
-	// feature, same as any other ActionError policy — see
-	// runPolicyChecksForReport's license check. maxMonthlyCostSet
-	// distinguishes "flag not passed" from "--max-monthly-cost 0" (a
-	// float64 zero value can't do that alone).
+	// report/check/diff/comment's) shared --max-monthly-cost flag: the
+	// total budget cap, checked by the core on every plan (pkg/budget,
+	// reportGates) and reported as a blocking violation, so it reuses the
+	// existing exit-code path. maxMonthlyCostSet distinguishes "flag not
+	// passed" from "--max-monthly-cost 0".
 	maxMonthlyCost    float64
 	maxMonthlyCostSet bool
+	// maxMonthlyIncrease/maxMonthlyIncreaseSet are diff/ci diff/ci
+	// comment's --max-monthly-increase: the budget per change, in dollars
+	// or a percentage of the baseline (budget.Increase). Enforced when the
+	// linked edition says so (edition.Governance.IncreaseCap).
+	maxMonthlyIncrease    budget.Increase
+	maxMonthlyIncreaseSet bool
 
 	// ciSubcommand/ciFormat are only set for mode == modeCI — see
 	// parseCICLI in ci.go. ciFormat is the -format flag's value ("json",
@@ -962,6 +965,17 @@ func parseMaxMonthlyCostValue(raw string) (float64, bool) {
 	return v, true
 }
 
+// parseMaxMonthlyIncreaseValue validates a --max-monthly-increase value
+// ("200", "$200", "15%"), shared by every parser that accepts the flag.
+func parseMaxMonthlyIncreaseValue(raw string) (budget.Increase, bool) {
+	v, err := budget.ParseIncrease(raw)
+	if err != nil {
+		printError("%v", err)
+		return budget.Increase{}, false
+	}
+	return v, true
+}
+
 // parseReconcileDays validates a --reconcile-days value: a positive integer.
 // A window over 14 days is allowed but degrades to service-level resolution
 // (per-instance Cost Explorer data isn't available past 14 days) — pkg/actuals
@@ -1234,6 +1248,8 @@ func parseDiffCLI(args []string) (cfg cliConfig, ok bool) {
 	priceOverridesPath := ""
 	maxMonthlyCost := 0.0
 	maxMonthlyCostSet := false
+	maxMonthlyIncrease := budget.Increase{}
+	maxMonthlyIncreaseSet := false
 	positionals := make([]string, 0, 2)
 
 	for i := 0; i < len(args); i++ {
@@ -1339,6 +1355,26 @@ func parseDiffCLI(args []string) (cfg cliConfig, ok bool) {
 			}
 			maxMonthlyCost, maxMonthlyCostSet = v, true
 
+		case arg == "-max-monthly-increase", arg == "--max-monthly-increase":
+			i++
+			if i >= len(args) {
+				printDiffUsage()
+				return cliConfig{}, false
+			}
+			v, valid := parseMaxMonthlyIncreaseValue(args[i])
+			if !valid {
+				return cliConfig{}, false
+			}
+			maxMonthlyIncrease, maxMonthlyIncreaseSet = v, true
+
+		case strings.HasPrefix(arg, "-max-monthly-increase="), strings.HasPrefix(arg, "--max-monthly-increase="):
+			_, raw, _ := strings.Cut(arg, "=")
+			v, valid := parseMaxMonthlyIncreaseValue(raw)
+			if !valid {
+				return cliConfig{}, false
+			}
+			maxMonthlyIncrease, maxMonthlyIncreaseSet = v, true
+
 		case arg == "-policies":
 			i++
 			if i >= len(args) {
@@ -1442,26 +1478,28 @@ func parseDiffCLI(args []string) (cfg cliConfig, ok bool) {
 			return cliConfig{}, false
 		}
 		return cliConfig{
-			mode:               modeDiff,
-			baselinePath:       baselinePath,
-			currentPath:        positionals[0],
-			pricesPath:         pricesPath,
-			paramsPath:         paramsPath,
-			usagePath:          usagePath,
-			priceOverridesPath: priceOverridesPath,
-			exportFormat:       exportFormat,
-			exportPath:         exportPath,
-			includeGovernance:  includeGovernance,
-			withUsage:          withUsage,
-			reconcile:          reconcile,
-			reconcileRefresh:   reconcileRefresh,
-			reconcileDays:      reconcileDays,
-			reconcileTag:       reconcileTag,
-			stackName:          stackName,
-			accountsPath:       accountsPath,
-			policiesPath:       policiesPath,
-			maxMonthlyCost:     maxMonthlyCost,
-			maxMonthlyCostSet:  maxMonthlyCostSet,
+			mode:                  modeDiff,
+			baselinePath:          baselinePath,
+			currentPath:           positionals[0],
+			pricesPath:            pricesPath,
+			paramsPath:            paramsPath,
+			usagePath:             usagePath,
+			priceOverridesPath:    priceOverridesPath,
+			exportFormat:          exportFormat,
+			exportPath:            exportPath,
+			includeGovernance:     includeGovernance,
+			withUsage:             withUsage,
+			reconcile:             reconcile,
+			reconcileRefresh:      reconcileRefresh,
+			reconcileDays:         reconcileDays,
+			reconcileTag:          reconcileTag,
+			stackName:             stackName,
+			accountsPath:          accountsPath,
+			policiesPath:          policiesPath,
+			maxMonthlyCost:        maxMonthlyCost,
+			maxMonthlyCostSet:     maxMonthlyCostSet,
+			maxMonthlyIncrease:    maxMonthlyIncrease,
+			maxMonthlyIncreaseSet: maxMonthlyIncreaseSet,
 		}, true
 	}
 
@@ -1471,26 +1509,28 @@ func parseDiffCLI(args []string) (cfg cliConfig, ok bool) {
 	}
 
 	return cliConfig{
-		mode:               modeDiff,
-		baselinePath:       positionals[0],
-		currentPath:        positionals[1],
-		pricesPath:         pricesPath,
-		paramsPath:         paramsPath,
-		usagePath:          usagePath,
-		priceOverridesPath: priceOverridesPath,
-		exportFormat:       exportFormat,
-		exportPath:         exportPath,
-		includeGovernance:  includeGovernance,
-		withUsage:          withUsage,
-		reconcile:          reconcile,
-		reconcileRefresh:   reconcileRefresh,
-		reconcileDays:      reconcileDays,
-		reconcileTag:       reconcileTag,
-		stackName:          stackName,
-		accountsPath:       accountsPath,
-		policiesPath:       policiesPath,
-		maxMonthlyCost:     maxMonthlyCost,
-		maxMonthlyCostSet:  maxMonthlyCostSet,
+		mode:                  modeDiff,
+		baselinePath:          positionals[0],
+		currentPath:           positionals[1],
+		pricesPath:            pricesPath,
+		paramsPath:            paramsPath,
+		usagePath:             usagePath,
+		priceOverridesPath:    priceOverridesPath,
+		exportFormat:          exportFormat,
+		exportPath:            exportPath,
+		includeGovernance:     includeGovernance,
+		withUsage:             withUsage,
+		reconcile:             reconcile,
+		reconcileRefresh:      reconcileRefresh,
+		reconcileDays:         reconcileDays,
+		reconcileTag:          reconcileTag,
+		stackName:             stackName,
+		accountsPath:          accountsPath,
+		policiesPath:          policiesPath,
+		maxMonthlyCost:        maxMonthlyCost,
+		maxMonthlyCostSet:     maxMonthlyCostSet,
+		maxMonthlyIncrease:    maxMonthlyIncrease,
+		maxMonthlyIncreaseSet: maxMonthlyIncreaseSet,
 	}, true
 }
 

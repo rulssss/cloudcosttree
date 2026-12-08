@@ -1149,6 +1149,15 @@ anywhere, the cost list is dropped entirely in favor of a condensed
 governance nudge, so a "nothing to save" report never goes silent or lists
 a dozen near-identical low-value findings.
 
+In a diff (`diff`, `ci diff`, `ci comment` with a baseline, the GitHub
+Action's PR comment, MCP `compare_cost`), the recommendations are split in
+two: **in this change** (resources the change adds or modifies, by the same
+rule as the change summary) comes first with its own savings figure, and the
+**rest of the infrastructure** comes after: folded in the PR comment, one
+summary line on the console. A reviewer sees what the PR does, not every
+finding the infrastructure already had. `--export json` keeps the whole
+`finops` list (each entry marked `in_change`) and adds `finops_change`.
+
 ## Real usage volume (`--usage` file)
 
 ```
@@ -2097,9 +2106,11 @@ display order and the icon shown in the violations section.
 `scope` (optional) is `resource` (the default above) or `aggregate`. An
 `aggregate`-scoped policy is checked exactly once against
 whole-infrastructure facts instead of per-resource: `total_monthly_cost`
-and `resource_count`, the only two plain fields the aggregate context
-exposes, producing at most one violation with no single resource attached
-to it. Mutually exclusive with `resource_type` (there's no single resource to
+and `resource_count`, plus, when two versions are compared (`diff`,
+`ci diff`, `ci comment` with a baseline), `monthly_cost_increase` (dollars
+the change adds per month) and `monthly_cost_increase_percent` (the same,
+as a percentage of the baseline). It produces at most one violation, with
+no single resource attached to it. Mutually exclusive with `resource_type` (there's no single resource to
 match a type against):
 
 ```yaml
@@ -2130,22 +2141,54 @@ only meaningful inside an aggregate condition (evaluating it in a
 `resource`-scoped policy fails with an explicit error, rather than silently
 returning 0).
 
-Policy evaluation (cost guardrails, tag/FinOps rules) is a **CloudCostTree
-Roots** feature: see [Open source vs Roots](#open-source-vs-roots). On Free, `policy check`
+Policy evaluation (`policies.yaml` cost guardrails, tag/FinOps rules) is a
+**CloudCostTree Roots** feature: see [Open source vs Roots](#open-source-vs-roots). On Free, `policy check`
 requires an upgrade, and policy checks embedded in tree/analyze/diff/ci
-silently evaluate zero policies (the cost report stays informational;
-nothing can fail a build).
+evaluate zero policies. The one exception is the total budget cap,
+`--max-monthly-cost` (see [Budget caps](#budget-caps-no-policiesyaml-needed)
+below), which is enforced on every plan.
 
-**`--max-monthly-cost <n>`** is a shortcut for exactly the aggregate cost
-cap above, without writing a `policies.yaml` at all: `tree`/`analyze`/`diff`
-and `ci report`/`check`/`diff`/`comment` all accept it, folding a synthetic
-`total_monthly_cost <= <n>` (`action: error`) policy into the same
-evaluation as `--policies`, so it fails the run the same way any other
-blocking policy does. Same **Roots** gate as every other policy check above:
-unlike a `policies.yaml` violation, which just silently evaluates to
-nothing on Free, passing `--max-monthly-cost` on Free prints an explicit
-note that it wasn't enforced, so the flag never *looks* like it worked when
-it didn't.
+An increase rule only makes sense when there is a "before": in a plain
+`tree`/`analyze` run (no baseline) it is skipped with a note, and a
+`monthly_cost_increase_percent` rule is also skipped when the baseline
+costs $0 (a percentage of nothing is meaningless; use a dollar rule):
+
+```yaml
+- name: "No single change may add more than 15%"
+  scope: "aggregate"
+  condition: "monthly_cost_increase_percent <= 15"
+  action: "error"
+  severity: "high"
+```
+
+### Budget caps (no `policies.yaml` needed)
+
+Two flags cap cost without writing any policy file. Both fail the run the
+same way a blocking policy does (exit `2` on the `ci` commands, exit `1`
+on `tree`/`analyze`/`diff`), and both appear in the report's Policy
+Violations table and the PR comment:
+
+| Flag | What it caps | Commands | Plan |
+| --- | --- | --- | --- |
+| `--max-monthly-cost <n>` | The total monthly cost of the infrastructure, in dollars. | `tree`/`analyze`/`diff`/`what-if`, `ci report`/`check`/`diff`/`comment`, `guard` (Roots) | **Every plan**, Free included |
+| `--max-monthly-increase <n>` | What a single change adds per month: a dollar amount (`200`, `$200`) or a percentage of the baseline (`15%`). | `diff`, `ci diff`, `ci comment` with a baseline | Roots |
+
+```
+cloudcosttree ci diff main.tf pr.tf -max-monthly-cost 5000
+cloudcosttree ci diff main.tf pr.tf -max-monthly-cost 5000 -max-monthly-increase 15%
+```
+
+Details that matter in a gate:
+
+- A change that lowers cost never fails the increase cap, whatever the
+  limit.
+- A percentage limit on a $0 baseline is skipped with a note; a dollar
+  limit still applies.
+- Resources that couldn't be priced aren't counted in either total, and
+  the violation message says so.
+- On Free, `--max-monthly-increase` prints a note that it wasn't enforced
+  and the run continues; the flag never *looks* like it worked when it
+  didn't.
 
 ## Local apply guard (`guard`)
 
@@ -2172,8 +2215,16 @@ than one appearing in a report, so blocking is opt-in, never the default:
 cloudcosttree guard --block -- terraform apply
 ```
 
-Same **CloudCostTree Roots** gate as `policy check`: `guard`'s only value is
-policy enforcement, which is Roots-only on every other command too. The
+`--max-monthly-cost <n>` works here too, with or without a
+`policies.yaml`: it checks the plan's total monthly cost before the apply
+and, with `--block`, stops the apply when the total is over the cap:
+
+```
+cloudcosttree guard --block --max-monthly-cost 3000 -- terraform apply
+```
+
+Same **CloudCostTree Roots** gate as `policy check`: `guard` is a Roots
+command. The
 wrapped command after `--` must be exactly `terraform apply`; this isn't a
 generic subprocess wrapper.
 
@@ -2451,8 +2502,10 @@ jobs:
 | `infra-path` | — | **Required.** Path to the infrastructure to analyze (Terraform root, `.tfstate`, CloudFormation template, Pulumi stack export). In `diff` mode this is the current/PR-branch side. |
 | `baseline-path` | `""` | Baseline infra to compare `infra-path` against. Setting it switches the default mode to `diff`. |
 | `policies-path` | `""` | Path to `policies.yaml`. Falls back to `./policies.yaml`, then `~/.cloudcosttree/policies.yaml`, same as the CLI. |
-| `mode` | `""` | `report` (never fails the build), `check` (fails on blocking policy violations), or `diff` (report + check against a baseline). Defaults to `diff` when `baseline-path` is set, otherwise `report`. |
+| `mode` | `""` | `report` (never fails the build), `check` (fails on blocking policy violations and budget caps), or `diff` (report + check against a baseline). Defaults to `diff` when `baseline-path` is set, otherwise `check` when `max-monthly-cost` is set, otherwise `report`. |
 | `comment-on-pr` | `"true"` | Post (or update) the analysis as a PR comment on `pull_request` events. |
+| `max-monthly-cost` | `""` | Budget cap on the total, in dollars (e.g. `"3000"`): fails the build when the monthly total is over it. **Every plan.** Without `baseline-path` it switches the default mode to `check` so the cap can fail the build. |
+| `max-monthly-increase` | `""` | Budget cap per change: `"200"` (dollars) or `"15%"` (of the baseline). Needs `baseline-path` (`diff` mode); ignored with a warning otherwise. **Roots.** |
 | `fail-on-blocking` | `"true"` | Fail the step on a blocking (`error`/`deny`) policy violation (exit code 2). Non-blocking `warn` violations (exit code 1) never fail the step. |
 | `release-version` | `latest` | Which `cloudcosttree` release tag to download the binary + price catalog from. |
 | `terraform-version` | `1.9.8` | Terraform version to install when `infra-path` needs a live `terraform plan` and the runner has no `terraform` on `PATH`. Ignored if Terraform is already installed (e.g. via `hashicorp/setup-terraform`). |
@@ -2666,15 +2719,37 @@ does):
 | `what_if` | Before/after cost of a hypothetical change (instance type, count, storage, region, removing a resource) without editing files; same flags and validation as `analyze --scenario` |
 | `iam_policy` | The least-privilege deploy policy plus its privilege-escalation review (same as `iam`) |
 
+**Budgets.** `estimate_cost`, `compare_cost` and `what_if` take the same
+two [budget caps](#budget-caps-no-policiesyaml-needed) as the CLI, as
+optional parameters, so an assistant writing your infrastructure knows
+whether it fits before a pull request's CI gate tells it:
+
+| Parameter | Tools | What the summary says | Plan |
+| --- | --- | --- | --- |
+| `max_monthly_cost` (dollars) | all three | Whether the total fits, and how much room is left or by how much it is over | Every plan |
+| `max_monthly_increase` (`"200"` or `"15%"`) | `compare_cost`, `what_if` | Whether the change fits the budget per change, and the room left | Roots (on Free the summary says it wasn't checked) |
+
+```
+Monthly cost: $1903.30 now -> $2878.58 with these changes, +$975.28/month.
+OVER BUDGET: the total $2878.58/month is over the $2500.00/month budget by $378.58/month.
+```
+
+Tell your assistant the budget ("we have $2,500 a month") and it passes it
+along; when a version is over, it can use `what_if` to look for one that
+fits. The verdicts are the same ones `ci diff` gives on the same files,
+and a cap that fails also appears in the JSON report's
+`policy_violations`. The MCP server never blocks anything: the gate is
+still your CI.
+
 To run it in a container instead, build the image from this repository
 (`docker build -t cloudcosttree-mcp .`, then `docker run -i --rm -v
 "$PWD:/workspace" cloudcosttree-mcp`); it carries Terraform and the price
 catalog, and prices whatever you mount at `/workspace`.
 
 The MCP server is free. Each tool follows your plan the same way the CLI
-does: Roots adds ARN-scoped IAM policies.
-The live-AWS features (`--with-usage`, `--reconcile`, `--flow-logs`), policy
-enforcement and `--write-changes` are not exposed over MCP. Pass
+does: Roots adds ARN-scoped IAM policies and the budget per change.
+The live-AWS features (`--with-usage`, `--reconcile`, `--flow-logs`),
+`policies.yaml` enforcement and `--write-changes` are not exposed over MCP. Pass
 `-prices <path>` to use a specific price catalog.
 
 ## VS Code extension
@@ -2776,7 +2851,9 @@ the price and the free trial.
 | Confidence range on the total (`--with-usage`: ±1σ measured usage variance) | Not included | Included |
 | Reconcile against your real bill (`--reconcile`: Cost Explorer estimate-vs-actual) | Not included | Included |
 | Multiple AWS accounts (`--accounts`) | Not included | Included |
-| Cost guardrails & tag/FinOps policies (`policy check`, `--max-monthly-cost`, `guard`, enforcement inside tree/analyze/diff/ci) | Not included: cost data stays informational | Included, can fail a build on violation |
+| Budget cap on the total (`--max-monthly-cost`, fails the build when the monthly total is over it) | Included | Included |
+| Budget cap per change (`--max-monthly-increase`: $ or % a single PR may add) | Not included | Included |
+| Cost guardrails & tag/FinOps policies (`policy check`, `policies.yaml`, `guard`, enforcement inside tree/analyze/diff/ci) | Not included: cost data stays informational | Included, can fail a build on violation |
 | Cloud provider support | AWS | AWS |
 
 History's 180-day retention (auto-pruned locally, see `cli/pkg/history`) is

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"github.com/rulssss/cloudcosttree/cli/pkg/ci"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
@@ -46,7 +47,10 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	-params <path>          CloudFormation parameter overrides in JSON
 	-policies <path>        Policies file (falls back to ./policies.yaml, then ~/.cloudcosttree/policies.yaml)
 	-baseline <path>        Baseline file (alternative to two positionals — switches to diff mode)
-	-max-monthly-cost <n>   Fail the run if total monthly cost exceeds <n> (CloudCostTree Roots)
+	-max-monthly-cost <n>   Fail the run if total monthly cost exceeds <n> (every plan)
+	-max-monthly-increase <n|n%%>
+	                        Fail the run if the change adds more than $<n>/month, or <n>%% of the
+	                        baseline (diff mode only; CloudCostTree Roots)
 	-format json|md         Stdout format for the primary result (default: json) — separate from the
 	                        posted comment, which is always the same Markdown either way
 	-export <format>[:<path>]
@@ -110,6 +114,8 @@ func parseCICommentCLI(args []string) (cfg cliConfig, ok bool) {
 	exportPath := ""
 	maxMonthlyCost := 0.0
 	maxMonthlyCostSet := false
+	maxMonthlyIncrease := budget.Increase{}
+	maxMonthlyIncreaseSet := false
 
 	behavior := ""
 	token := ""
@@ -185,6 +191,26 @@ func parseCICommentCLI(args []string) (cfg cliConfig, ok bool) {
 				return cliConfig{}, false
 			}
 			maxMonthlyCost, maxMonthlyCostSet = v, true
+
+		case arg == "-max-monthly-increase", arg == "--max-monthly-increase":
+			i++
+			if i >= len(rest) {
+				printCICommentUsage()
+				return cliConfig{}, false
+			}
+			v, valid := parseMaxMonthlyIncreaseValue(rest[i])
+			if !valid {
+				return cliConfig{}, false
+			}
+			maxMonthlyIncrease, maxMonthlyIncreaseSet = v, true
+
+		case strings.HasPrefix(arg, "-max-monthly-increase="), strings.HasPrefix(arg, "--max-monthly-increase="):
+			_, raw, _ := strings.Cut(arg, "=")
+			v, valid := parseMaxMonthlyIncreaseValue(raw)
+			if !valid {
+				return cliConfig{}, false
+			}
+			maxMonthlyIncrease, maxMonthlyIncreaseSet = v, true
 
 		case arg == "-format":
 			i++
@@ -335,18 +361,20 @@ func parseCICommentCLI(args []string) (cfg cliConfig, ok bool) {
 	}
 
 	cfg = cliConfig{
-		mode:              modeCI,
-		ciSubcommand:      "comment",
-		ciFormat:          format,
-		pricesPath:        pricesPath,
-		paramsPath:        paramsPath,
-		policiesPath:      policiesPath,
-		exportFormat:      exportFormat,
-		exportPath:        exportPath,
-		maxMonthlyCost:    maxMonthlyCost,
-		maxMonthlyCostSet: maxMonthlyCostSet,
-		ciCommentTarget:   target,
-		ciCommentBehavior: string(parsedBehavior),
+		mode:                  modeCI,
+		ciSubcommand:          "comment",
+		ciFormat:              format,
+		pricesPath:            pricesPath,
+		paramsPath:            paramsPath,
+		policiesPath:          policiesPath,
+		exportFormat:          exportFormat,
+		exportPath:            exportPath,
+		maxMonthlyCost:        maxMonthlyCost,
+		maxMonthlyCostSet:     maxMonthlyCostSet,
+		maxMonthlyIncrease:    maxMonthlyIncrease,
+		maxMonthlyIncreaseSet: maxMonthlyIncreaseSet,
+		ciCommentTarget:       target,
+		ciCommentBehavior:     string(parsedBehavior),
 	}
 
 	if baselinePath != "" {
@@ -460,8 +488,6 @@ func runCIComment(cfg cliConfig) {
 
 	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
-	extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-
 	var doc export.Document
 	var violations []policy.Violation
 	var reportPath string
@@ -477,7 +503,7 @@ func runCIComment(cfg cliConfig) {
 			printError("could not compute current: %v", err)
 			os.Exit(1)
 		}
-		violations, _ = runPolicyChecksForReport(currentInfra, cfg.pricesPath, cfg.policiesPath, extraPolicies, true)
+		violations, _ = reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, true)
 		finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
 		doc = tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, cfg.baselinePath, cfg.currentPath, finopsSel, finopsRecs, violations, isPro())
 		reportPath = cfg.currentPath
@@ -487,7 +513,7 @@ func runCIComment(cfg cliConfig) {
 			printError("%v", err)
 			os.Exit(1)
 		}
-		violations, _ = runPolicyChecksForReport(infra, cfg.pricesPath, cfg.policiesPath, extraPolicies, true)
+		violations, _ = reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
 		finopsSel, finopsRecs := computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
 		doc = tree.BuildTreeDocument(infra, breakdown, false, cfg.configPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage)
 		reportPath = cfg.configPath

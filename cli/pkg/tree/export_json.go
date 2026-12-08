@@ -249,8 +249,12 @@ type comparisonJSON struct {
 	Score              scoreJSON               `json:"score"`
 	Tier               string                  `json:"tier"`
 	FinOps             *finopsJSON             `json:"finops,omitempty"`
-	PolicyViolations   []policyViolationJSON   `json:"policy_violations,omitempty"`
-	Reconciliation     *reconcileJSON          `json:"reconciliation,omitempty"`
+	// FinOpsChange is the FinOps section for the resources the diff adds or
+	// modifies only (see ChangeScope), with its own total; FinOps above
+	// stays the whole current infrastructure, each entry marked in_change.
+	FinOpsChange     *finopsJSON           `json:"finops_change,omitempty"`
+	PolicyViolations []policyViolationJSON `json:"policy_violations,omitempty"`
+	Reconciliation   *reconcileJSON        `json:"reconciliation,omitempty"`
 }
 
 type comparisonChangeJSON struct {

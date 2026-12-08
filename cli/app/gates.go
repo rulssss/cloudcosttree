@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
@@ -24,21 +25,74 @@ import (
 // isPro reports whether the linked edition's paid features are unlocked.
 func isPro() bool { return edition.Current().Active() }
 
-// extraPoliciesForMaxMonthlyCost turns cfg's --max-monthly-cost flag (if
-// set) into the synthetic policy runPolicyChecksForReport's extra parameter
-// expects. nil when the flag wasn't set, or the edition won't enforce it.
-func extraPoliciesForMaxMonthlyCost(cfg cliConfig) []policy.Policy {
-	if !cfg.maxMonthlyCostSet {
-		return nil
-	}
-	return edition.Current().Governance().CostCap(cfg.maxMonthlyCost)
+// diffBase is the baseline side of a diff, for the checks that judge a
+// change (--max-monthly-increase, policies reading monthly_cost_increase).
+type diffBase struct {
+	infra  model.Infrastructure
+	totals budget.Totals
 }
 
-// runPolicyChecksForReport evaluates the report's policies (policiesPath,
-// or the default locations) plus extra against infra, returning the
-// violations and whether any of them should fail the run's exit code.
-func runPolicyChecksForReport(infra model.Infrastructure, pricesPath, policiesPath string, extra []policy.Policy, quiet bool) ([]policy.Violation, bool) {
-	return edition.Current().Governance().Evaluate(infra, pricesPath, policiesPath, extra, quiet)
+// reportGates evaluates everything that can fail a report's run: the
+// policies (policies.yaml, by the linked edition) and the budget caps
+// (pkg/budget, by the core: --max-monthly-cost on every plan,
+// --max-monthly-increase where the edition enforces it). base is nil
+// outside a diff. Returns the violations and whether any of them blocks.
+func reportGates(cfg cliConfig, infra model.Infrastructure, current budget.Totals, base *diffBase, quiet bool) ([]policy.Violation, bool) {
+	var baseInfra *model.Infrastructure
+	if base != nil {
+		baseInfra = &base.infra
+	}
+	violations, blocking := edition.Current().Governance().Evaluate(infra, cfg.pricesPath, cfg.policiesPath, baseInfra, quiet)
+	for _, v := range budgetViolations(cfg, current, base) {
+		violations = append(violations, v)
+		if v.Blocking() {
+			blocking = true
+		}
+	}
+	return violations, blocking
+}
+
+// budgetViolations checks cfg's budget caps against the report's totals.
+func budgetViolations(cfg cliConfig, current budget.Totals, base *diffBase) []policy.Violation {
+	var out []policy.Violation
+	if cfg.maxMonthlyCostSet {
+		if v := budget.CheckTotal(cfg.maxMonthlyCost, current); v != nil {
+			out = append(out, *v)
+		}
+	}
+	if cfg.maxMonthlyIncreaseSet {
+		switch {
+		case base == nil:
+			printNotice(os.Stderr, "note", "--max-monthly-increase judges a change, so it only applies when comparing two versions (a baseline): nothing to check here.")
+		case edition.Current().Governance().IncreaseCap():
+			v, note := budget.CheckIncrease(cfg.maxMonthlyIncrease, base.totals, current)
+			if note != "" {
+				printNotice(os.Stderr, "note", "%s", note)
+			}
+			if v != nil {
+				out = append(out, *v)
+			}
+		}
+	}
+	return out
+}
+
+// budgetTotals is b's monthly total and whether any resource in it
+// couldn't be priced.
+func budgetTotals(b cost.Breakdown) budget.Totals {
+	t := budget.Totals{Monthly: b.Monthly}
+	var walk func([]cost.Breakdown)
+	walk = func(nodes []cost.Breakdown) {
+		for _, n := range nodes {
+			if n.Unavailable {
+				t.SomeUnpriced = true
+				return
+			}
+			walk(n.Children)
+		}
+	}
+	walk(b.Children)
+	return t
 }
 
 // flowLogsHook carries what --flow-logs needs from the analyze command:
