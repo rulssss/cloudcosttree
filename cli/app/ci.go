@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"github.com/rulssss/cloudcosttree/cli/pkg/ci"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
@@ -51,11 +52,11 @@ GitLab CI, and Azure Pipelines examples.
 	report   Cost report only. Never fails the build over content — exit 0 unless the input itself
 	         is invalid (bad file, unparseable config, etc).
 	check    Cost report + policy checks against a single file. Fails the build on violations.
-	         Policy evaluation (cost guardrails, tag/FinOps rules) is CloudCostTree Roots only —
-	         on Free this always reports zero violations, exit 0.
+	         Policy evaluation (policies.yaml: cost guardrails, tag/FinOps rules) is CloudCostTree
+	         Roots only; the total budget cap (-max-monthly-cost) is enforced on every plan.
 	diff     Cost report + policy checks comparing a baseline (e.g. base branch) against a current
-	         file (e.g. PR branch). Policies are evaluated against the current file. Same Roots-only
-	         policy evaluation as "check".
+	         file (e.g. PR branch). Policies are evaluated against the current file. Same policy
+	         evaluation as "check", plus the per-change cap (-max-monthly-increase, Roots).
 	comment  Same report as "check"/"diff" (single file, or -baseline/two positionals for diff mode),
 	         posted directly as a PR/MR comment on GitHub, GitLab, Azure Repos, or Bitbucket — updated
 	         in place on later runs by default. Run "cloudcosttree ci comment -h" for its own flags.
@@ -67,10 +68,12 @@ GitLab CI, and Azure Pipelines examples.
 	                       if neither exists, "check"/"diff" report no violations rather than erroring)
 	-baseline <path>       Baseline file for "ci diff" (alternative to two positionals)
 	-include-governance    (report only) also show governance-only FinOps recommendations
-	-max-monthly-cost <n>  Fail the run if total monthly cost exceeds <n> — a synthetic, always-
-	                       blocking cost-cap policy folded into the same evaluation as -policies.
-	                       CloudCostTree Roots; on Free the flag is accepted but not enforced, with
-	                       a note explaining why.
+	-max-monthly-cost <n>  Fail the run if total monthly cost exceeds <n>: a blocking budget cap,
+	                       reported like a policy violation. Enforced on every plan.
+	-max-monthly-increase <n|n%%>
+	                       ("diff" only) Fail the run if the change adds more than $<n>/month, or
+	                       <n>%% of the baseline's monthly cost. CloudCostTree Roots; on Free the
+	                       increase is shown but not enforced, with a note.
 	-format json|md        Stdout format (default: json). "md" prints a human-readable report instead —
 	                       useful when running the command locally rather than in a pipeline.
 	-export <format>[:<path>]
@@ -425,6 +428,8 @@ func parseCIDiffCLI(args []string) (cfg cliConfig, ok bool) {
 	exportPath := ""
 	maxMonthlyCost := 0.0
 	maxMonthlyCostSet := false
+	maxMonthlyIncrease := budget.Increase{}
+	maxMonthlyIncreaseSet := false
 	positionals := make([]string, 0, 2)
 
 	for i := 0; i < len(args); i++ {
@@ -450,6 +455,26 @@ func parseCIDiffCLI(args []string) (cfg cliConfig, ok bool) {
 				return cliConfig{}, false
 			}
 			maxMonthlyCost, maxMonthlyCostSet = v, true
+
+		case arg == "-max-monthly-increase", arg == "--max-monthly-increase":
+			i++
+			if i >= len(args) {
+				printCIUsage()
+				return cliConfig{}, false
+			}
+			v, valid := parseMaxMonthlyIncreaseValue(args[i])
+			if !valid {
+				return cliConfig{}, false
+			}
+			maxMonthlyIncrease, maxMonthlyIncreaseSet = v, true
+
+		case strings.HasPrefix(arg, "-max-monthly-increase="), strings.HasPrefix(arg, "--max-monthly-increase="):
+			_, raw, _ := strings.Cut(arg, "=")
+			v, valid := parseMaxMonthlyIncreaseValue(raw)
+			if !valid {
+				return cliConfig{}, false
+			}
+			maxMonthlyIncrease, maxMonthlyIncreaseSet = v, true
 
 		case arg == "-format":
 			i++
@@ -543,16 +568,18 @@ func parseCIDiffCLI(args []string) (cfg cliConfig, ok bool) {
 	}
 
 	base := cliConfig{
-		mode:              modeCI,
-		ciSubcommand:      "diff",
-		ciFormat:          format,
-		pricesPath:        pricesPath,
-		paramsPath:        paramsPath,
-		policiesPath:      policiesPath,
-		exportFormat:      exportFormat,
-		exportPath:        exportPath,
-		maxMonthlyCost:    maxMonthlyCost,
-		maxMonthlyCostSet: maxMonthlyCostSet,
+		mode:                  modeCI,
+		ciSubcommand:          "diff",
+		ciFormat:              format,
+		pricesPath:            pricesPath,
+		paramsPath:            paramsPath,
+		policiesPath:          policiesPath,
+		exportFormat:          exportFormat,
+		exportPath:            exportPath,
+		maxMonthlyCost:        maxMonthlyCost,
+		maxMonthlyCostSet:     maxMonthlyCostSet,
+		maxMonthlyIncrease:    maxMonthlyIncrease,
+		maxMonthlyIncreaseSet: maxMonthlyIncreaseSet,
 	}
 
 	if baselinePath != "" {
@@ -603,8 +630,7 @@ func runCIReport(cfg cliConfig) {
 	}
 
 	finopsSel, finopsRecs := computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-	extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-	violations, _ := runPolicyChecksForReport(infra, cfg.pricesPath, cfg.policiesPath, extraPolicies, true)
+	violations, _ := reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
 
 	doc := tree.BuildTreeDocument(infra, breakdown, false, cfg.configPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage)
 
@@ -627,8 +653,7 @@ func runCICheck(cfg cliConfig) {
 		os.Exit(1)
 	}
 
-	extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-	violations, _ := runPolicyChecksForReport(infra, cfg.pricesPath, cfg.policiesPath, extraPolicies, true)
+	violations, _ := reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
 	exitCode := ci.ExitCode(violations)
 
 	// FinOps is computed here too (not just in `ci report`): the Cost Score
@@ -676,8 +701,7 @@ func runCIDiff(cfg cliConfig) {
 
 	// Policies are evaluated against currentInfra only — same rule runDiff
 	// follows: it's the state the pipeline is proposing to move to.
-	extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-	violations, _ := runPolicyChecksForReport(currentInfra, cfg.pricesPath, cfg.policiesPath, extraPolicies, true)
+	violations, _ := reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, true)
 	exitCode := ci.ExitCode(violations)
 
 	finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)

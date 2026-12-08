@@ -105,13 +105,18 @@ type Recommendation struct {
 // Recommendation.BasisKey). Exported for the --with-usage generator.
 func SetBasis(rec *Recommendation, rm ResourceMonthly) {
 	r := rm.Resource
-	key := r.Address
-	if key == "" {
-		key = strings.ToLower(r.Type) + "/" + r.Name
-	}
-	rec.BasisKey = key
+	rec.BasisKey = BasisKeyOf(r)
 	rec.BasisMonthly = rm.Monthly
 	rec.BasisGroup = [2]string{strings.ToLower(r.Type), strings.ToLower(r.InstanceType)}
+}
+
+// BasisKeyOf is the key Recommendation.BasisKey uses for r: its address
+// when it has one, else its lowercased type and name.
+func BasisKeyOf(r model.Resource) string {
+	if r.Address != "" {
+		return r.Address
+	}
+	return strings.ToLower(r.Type) + "/" + r.Name
 }
 
 // purchaseOptionTopics are different ways of paying for the same running
@@ -481,6 +486,42 @@ type Selection struct {
 	// (see TotalEstimatedSavings) — renderers say so, so the header doesn't
 	// look like an arithmetic mistake next to the lines below it.
 	Combined bool
+	// All is every recommendation SelectForDisplay was given (cost and
+	// governance, uncapped, in the order given), and IncludeGovernance the
+	// flag it was called with: what SplitSelection needs to select each
+	// part of the list again under the same display policy.
+	All               []Recommendation
+	IncludeGovernance bool
+}
+
+// SplitSelection splits sel's recommendations in two with inChange (in a
+// diff: the ones on resources the change adds or modifies, and the rest of
+// the infrastructure) and applies the display policy to each part on its
+// own, so each part has its own cap, Total and overlap note. MonthlyTotal
+// is left at 0 on both: it is the whole infrastructure's estimate, not
+// either part's.
+func SplitSelection(sel Selection, inChange func(Recommendation) bool) (change, rest Selection) {
+	var in, out []Recommendation
+	for _, r := range sel.All {
+		if inChange(r) {
+			in = append(in, r)
+		} else {
+			out = append(out, r)
+		}
+	}
+	return SelectForDisplay(in, sel.IncludeGovernance), SelectForDisplay(out, sel.IncludeGovernance)
+}
+
+// CostCount is how many cost-category recommendations sel was selected
+// from, before the MaxDisplayed cap.
+func (s Selection) CostCount() int {
+	n := 0
+	for _, r := range s.All {
+		if r.Category != CategoryGovernance {
+			n++
+		}
+	}
+	return n
 }
 
 // AddressableSharePercent is Total as a percentage of MonthlyTotal, clamped
@@ -542,7 +583,7 @@ func SelectForDisplay(recs []Recommendation, includeGovernance bool) Selection {
 	}
 
 	if len(costRecs) == 0 {
-		return Selection{Fallback: true, GovernanceNudge: condenseGovernance(governanceRecs)}
+		return Selection{Fallback: true, GovernanceNudge: condenseGovernance(governanceRecs), All: recs, IncludeGovernance: includeGovernance}
 	}
 	total := TotalEstimatedSavings(costRecs)
 	combined := SumEstimatedSavings(costRecs)-total >= 0.005
@@ -554,7 +595,7 @@ func SelectForDisplay(recs []Recommendation, includeGovernance bool) Selection {
 	if len(entries) > MaxDisplayed {
 		entries = entries[:MaxDisplayed]
 	}
-	return Selection{Entries: entries, Total: total, Combined: combined}
+	return Selection{Entries: entries, Total: total, Combined: combined, All: recs, IncludeGovernance: includeGovernance}
 }
 
 // governanceGroupPhrasing renders one condensed line per governance Topic,

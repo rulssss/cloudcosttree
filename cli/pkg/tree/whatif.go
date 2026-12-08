@@ -53,6 +53,12 @@ type WhatIfReport struct {
 	SomeNotAvailable bool
 }
 
+// OriginalHasUnpriced reports whether some resource in the original
+// infrastructure couldn't be priced, so OriginalTotal leaves it out.
+func (r WhatIfReport) OriginalHasUnpriced() bool {
+	return whatIfTreeHasNotAvailable(r.OriginalTree)
+}
+
 // whatIfTreeHasNotAvailable reports whether node or any of its descendants
 // is NotAvailable.
 func whatIfTreeHasNotAvailable(node whatIfNode) bool {

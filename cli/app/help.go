@@ -83,8 +83,7 @@ func printTreeUsage() {
 	                       ./policies.yaml then ~/.cloudcosttree/policies.yaml.
 	                       See "cloudcosttree policy --help".
 	--max-monthly-cost <n> Fail the run (exit 1) if total monthly cost exceeds
-	                       <n> -- a synthetic always-blocking cost-cap policy.
-	                       CloudCostTree Roots (accepted but not enforced on Free).
+	                       <n>: a blocking budget cap, on every plan.
 	--include-governance   Also show governance-only FinOps recommendations
 	                       (missing tags/naming) alongside real cost savings.
 	--export <format>[:<path>]
@@ -126,7 +125,7 @@ func printAnalyzeUsage() {
 	--price-overrides <path>
 	                       Flat % negotiated/EDP discount per resource type
 	--policies <path>      Check governance/cost policies (see "policy --help")
-	--max-monthly-cost <n> Fail the run if total monthly cost exceeds <n> (Roots)
+	--max-monthly-cost <n> Fail the run if total monthly cost exceeds <n>
 	--include-governance   Also show governance-only FinOps recommendations
 	--export <format>[:<path>]
 	                       Export the report (md, csv, json, html, pr-comment,
@@ -324,7 +323,10 @@ func printDiffUsage() {
 	                       Flat % negotiated/EDP discount per resource type
 	--policies <path>      Check governance/cost policies against the current
 	                       (target) state (see "policy --help")
-	--max-monthly-cost <n> Fail the run if the current total exceeds <n> (Roots)
+	--max-monthly-cost <n> Fail the run if the current total exceeds <n>
+	--max-monthly-increase <n|n%>
+	                       Fail the run if the change adds more than $<n>/month,
+	                       or <n>% of the baseline (CloudCostTree Roots)
 	--include-governance   Also show governance-only FinOps recommendations
 	--export <format>[:<path>]
 	                       Export the comparison (md, csv, json, html,

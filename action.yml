@@ -38,8 +38,16 @@ inputs:
     description: "Path to policies.yaml. Falls back to ./policies.yaml, then ~/.cloudcosttree/policies.yaml, same as the CLI."
     required: false
     default: ""
+  max-monthly-cost:
+    description: "Budget cap on the total: fail the build when the infrastructure's monthly cost exceeds this many dollars (e.g. \"3000\"). Free on every plan. Without baseline-path, setting it switches the default mode to 'check' so the cap can fail the build."
+    required: false
+    default: ""
+  max-monthly-increase:
+    description: "Budget per change (CloudCostTree Roots): fail the build when the pull request adds more than this to the monthly cost, in dollars (\"200\") or as a percentage of the baseline (\"15%\"). Needs baseline-path. On Free the increase is shown but not enforced."
+    required: false
+    default: ""
   mode:
-    description: "'report' (never fails the build), 'check' (fails on blocking policy violations), or 'diff' (report + check against a baseline). Defaults to 'diff' when baseline-path is set, otherwise 'report'."
+    description: "'report' (never fails the build), 'check' (fails on blocking policy violations and budget caps), or 'diff' (report + check against a baseline). Defaults to 'diff' when baseline-path is set, otherwise 'check' when max-monthly-cost is set, otherwise 'report'."
     required: false
     default: ""
   comment-on-pr:
@@ -200,13 +208,17 @@ runs:
         BASELINE_PATH: ${{ inputs.baseline-path }}
         POLICIES_PATH: ${{ inputs.policies-path }}
         MODE: ${{ inputs.mode }}
+        MAX_MONTHLY_COST: ${{ inputs.max-monthly-cost }}
+        MAX_MONTHLY_INCREASE: ${{ inputs.max-monthly-increase }}
         CLOUDCOSTTREE_LICENSE_KEY: ${{ inputs.license-key }}
       run: |
         set -euo pipefail
 
         mode="$MODE"
         if [ -z "$mode" ]; then
-          if [ -n "$BASELINE_PATH" ]; then mode="diff"; else mode="report"; fi
+          if [ -n "$BASELINE_PATH" ]; then mode="diff"
+          elif [ -n "$MAX_MONTHLY_COST" ]; then mode="check"
+          else mode="report"; fi
         fi
 
         args=("$mode")
@@ -217,6 +229,16 @@ runs:
         fi
         if [ -n "$POLICIES_PATH" ]; then
           args+=(-policies "$POLICIES_PATH")
+        fi
+        if [ -n "$MAX_MONTHLY_COST" ]; then
+          args+=(-max-monthly-cost "$MAX_MONTHLY_COST")
+        fi
+        if [ -n "$MAX_MONTHLY_INCREASE" ]; then
+          if [ "$mode" = "diff" ]; then
+            args+=(-max-monthly-increase "$MAX_MONTHLY_INCREASE")
+          else
+            echo "::warning::max-monthly-increase judges a change, so it needs baseline-path (diff mode); it was not checked in '$mode' mode."
+          fi
         fi
         args+=(-prices "$CLOUDCOSTTREE_PRICES")
         args+=(-export "pr-comment:$RUNNER_TEMP/cloudcosttree-comment.md")
@@ -293,7 +315,7 @@ runs:
       if: inputs.fail-on-blocking == 'true' && steps.run.outputs.exit_code == '2'
       shell: bash
       run: |
-        echo "::error::CloudCostTree found blocking policy violations — see the annotations above and the Step Summary for details."
+        echo "::error::CloudCostTree found blocking policy violations or a budget cap was exceeded — see the annotations above and the Step Summary for details."
         exit 1
 
     - name: Note non-blocking warnings

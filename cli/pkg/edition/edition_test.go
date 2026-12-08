@@ -37,8 +37,8 @@ func TestOpenSourceEditionSoftDegrades(t *testing.T) {
 	if rec := e.Usage().Reconcile(infra, cost.Breakdown{}, ReconcileOptions{}); rec.HasData {
 		t.Errorf("Reconcile = %+v, want no data", rec)
 	}
-	if extra := e.Governance().CostCap(100); extra != nil {
-		t.Errorf("CostCap = %v, want nil (not enforced)", extra)
+	if e.Governance().IncreaseCap() {
+		t.Error("IncreaseCap = true, want false (not enforced)")
 	}
 	if v, blocking := e.Governance().Evaluate(infra, "", "explicit.yaml", nil, true); v != nil || blocking {
 		t.Errorf("Evaluate = %v, %v; want nothing evaluated", v, blocking)

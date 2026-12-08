@@ -25,6 +25,10 @@ func RenderFinOpsRecommendations(w io.Writer, sel finops.Selection) bool {
 }
 
 func renderFinOpsEntries(w io.Writer, sel finops.Selection) bool {
+	return renderFinOpsEntriesTitled(w, sel, "FINOPS RECOMMENDATIONS")
+}
+
+func renderFinOpsEntriesTitled(w io.Writer, sel finops.Selection, title string) bool {
 	entries := sel.Entries
 	if len(entries) == 0 {
 		return false
@@ -32,7 +36,7 @@ func renderFinOpsEntries(w io.Writer, sel finops.Selection) bool {
 
 	line := strings.Repeat("─", sectionWidth)
 	fmt.Fprintln(w, line)
-	fmt.Fprintf(w, "FINOPS RECOMMENDATIONS (Potential savings: ~%s/month)\n", formatMonthlyUSD(sel.Total))
+	fmt.Fprintf(w, "%s (Potential savings: ~%s/month)\n", title, formatMonthlyUSD(sel.Total))
 	if pct := sel.AddressableSharePercent(); pct >= 0.5 {
 		fmt.Fprintf(w, "~%.0f%% of the ~%s/month estimate is addressable by the recommendations below.\n", pct, formatMonthlyUSD(sel.MonthlyTotal))
 	}
@@ -48,6 +52,51 @@ func renderFinOpsEntries(w io.Writer, sel finops.Selection) bool {
 		}
 	}
 	fmt.Fprintln(w, line)
+	return true
+}
+
+// RenderFinOpsForChange is RenderFinOpsRecommendations for a diff: sel is
+// the whole current infrastructure's selection, scope what the change adds
+// or modifies. It lists the recommendations on what the change touches and
+// sums up the rest of the infrastructure in one line that says how to see
+// them (analyze currentPath), so the report answers "what does this change
+// do" without re-listing every finding the infrastructure already had.
+// Prints nothing, like RenderFinOpsRecommendations, when the whole
+// infrastructure has nothing to report.
+func RenderFinOpsForChange(w io.Writer, sel finops.Selection, scope ChangeScope, currentPath string) bool {
+	if len(sel.Entries) == 0 && len(sel.GovernanceNudge) == 0 {
+		return false
+	}
+	change, rest := finops.SplitSelection(sel, scope.Contains)
+
+	line := strings.Repeat("─", sectionWidth)
+	if !change.Fallback {
+		renderFinOpsEntriesTitled(w, change, "FINOPS — IN THIS CHANGE")
+	} else {
+		fmt.Fprintln(w, line)
+		fmt.Fprintln(w, "FINOPS — IN THIS CHANGE")
+		fmt.Fprintln(w, line)
+		if len(change.GovernanceNudge) == 0 {
+			printWrappedBullet(w, "• ", "  ", noneFoundMessage(scope))
+		} else {
+			printWrappedBullet(w, "• ", "  ", finopsChangeNoSavings)
+			fmt.Fprintln(w, "• Recommended governance improvements:")
+			for _, nudge := range change.GovernanceNudge {
+				printWrappedBullet(w, "  → ", "    ", nudge)
+			}
+		}
+		fmt.Fprintln(w, line)
+	}
+
+	if n := rest.CostCount(); n > 0 {
+		printWrappedBullet(w, "", "", fmt.Sprintf("Rest of the infrastructure: %s (~%s/month). Details: cloudcosttree analyze %s",
+			pluralCount(n, "more recommendation"), formatMonthlyUSD(rest.Total), currentPath))
+		fmt.Fprintln(w, line)
+	} else if n := len(rest.GovernanceNudge); n > 0 {
+		printWrappedBullet(w, "", "", fmt.Sprintf("Rest of the infrastructure: no cost savings found, %s. Details: cloudcosttree analyze %s",
+			pluralCount(n, "governance improvement"), currentPath))
+		fmt.Fprintln(w, line)
+	}
 	return true
 }
 

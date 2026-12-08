@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -366,8 +367,7 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 				accountsPath: cfg.accountsPath,
 			})
 		}
-		extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-		violations, blocking := runPolicyChecksForReport(infra, cfg.pricesPath, cfg.policiesPath, extraPolicies, quiet)
+		violations, blocking := reportGates(cfg, infra, budgetTotals(breakdown), nil, quiet)
 		printUsageAssumptionNote(infra)
 		printUsageOnlyUnpricedNote(infra, cfg.withUsage)
 		printSpotPriceNote(infra)
@@ -436,8 +436,7 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 	// attaching "5% CPU" to a simulated instance type it was never actually
 	// measured at would be misleading, not enriching.
 	finopsSel, finopsRecs := computeFinOpsSelection(report.SimulatedInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, false, cfg.accountsPath)
-	extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-	violations, blocking := runPolicyChecksForReport(report.SimulatedInfra, cfg.pricesPath, cfg.policiesPath, extraPolicies, quiet)
+	violations, blocking := reportGates(cfg, report.SimulatedInfra, budget.Totals{Monthly: report.NewTotal, SomeUnpriced: report.SomeNotAvailable}, nil, quiet)
 	printUsageAssumptionNote(report.SimulatedInfra)
 	if !quiet {
 		tree.RenderWhatIf(os.Stdout, report)
@@ -476,8 +475,7 @@ func runTree(cfg cliConfig, quiet bool) {
 	}
 
 	finopsSel, finopsRecs := computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-	extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-	violations, blocking := runPolicyChecksForReport(infra, cfg.pricesPath, cfg.policiesPath, extraPolicies, quiet)
+	violations, blocking := reportGates(cfg, infra, budgetTotals(breakdown), nil, quiet)
 	printUsageAssumptionNote(infra)
 	printSpotPriceNote(infra)
 	if !quiet {
@@ -578,8 +576,7 @@ func runDiff(cfg cliConfig, quiet bool) {
 	// Recommendations/policies run against currentInfra: it's the state the
 	// diff is moving *to*, so that's what's actionable going forward.
 	finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-	extraPolicies := extraPoliciesForMaxMonthlyCost(cfg)
-	violations, blocking := runPolicyChecksForReport(currentInfra, cfg.pricesPath, cfg.policiesPath, extraPolicies, quiet)
+	violations, blocking := reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, quiet)
 	printUsageAssumptionNote(currentInfra)
 	printSpotPriceNote(currentInfra)
 	printUsageRangeNote(currentBreakdown)
@@ -600,7 +597,7 @@ func runDiff(cfg cliConfig, quiet bool) {
 		tree.RenderComparison(os.Stdout, baselineInfra, baselineBreakdown, currentInfra, currentBreakdown)
 		tree.RenderReconcile(os.Stdout, reconciliation)
 		tree.RenderCostScore(os.Stdout, tree.ComputeCostScore(currentBreakdown, finopsRecs, violations))
-		tree.RenderFinOpsRecommendations(os.Stdout, finopsSel)
+		tree.RenderFinOpsForChange(os.Stdout, finopsSel, tree.NewChangeScope(baselineBreakdown, currentBreakdown), cfg.currentPath)
 		tree.RenderPolicyViolations(os.Stdout, violations)
 		tree.RenderComparisonLegend(os.Stdout, false)
 	}

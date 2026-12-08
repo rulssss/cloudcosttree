@@ -78,12 +78,12 @@ func (openUsage) Reconcile(model.Infrastructure, cost.Breakdown, ReconcileOption
 
 type openGovernance struct{}
 
-func (openGovernance) CostCap(float64) []policy.Policy {
-	note("--max-monthly-cost is enforced by CloudCostTree Roots (official build): %s — this run won't enforce it.", RootsURL)
-	return nil
+func (openGovernance) IncreaseCap() bool {
+	note("--max-monthly-increase (a budget per change) is enforced by CloudCostTree Roots (official build): %s — this run shows the increase but won't enforce it.", RootsURL)
+	return false
 }
 
-func (openGovernance) Evaluate(_ model.Infrastructure, _, policiesPath string, _ []policy.Policy, _ bool) ([]policy.Violation, bool) {
+func (openGovernance) Evaluate(_ model.Infrastructure, _, policiesPath string, _ *model.Infrastructure, _ bool) ([]policy.Violation, bool) {
 	if policiesPath == "" {
 		if _, err := os.Stat(policy.DefaultFileName); err != nil {
 			return nil, false

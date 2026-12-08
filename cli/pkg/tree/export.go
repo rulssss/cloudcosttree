@@ -423,11 +423,17 @@ func BuildComparisonDocument(baselineInfra model.Infrastructure, baseline cost.B
 		},
 	}
 
-	finopsSummary, finopsTable, finopsCSVRows, finopsPayload, hasFinOps := buildFinOpsSection(finopsSel)
-	if hasFinOps {
-		summary = append(summary, finopsSummary)
-		tables = append(tables, finopsTable)
-		csvTables = append(csvTables, export.CSVTable{Title: "FinOps Recommendations", Headers: finopsCSVHeaders, Rows: finopsCSVRows})
+	// FinOps: what the change adds or modifies first (expanded, right after
+	// the change summary), the rest of the infrastructure after (folded).
+	var finopsPayload, finopsChangePayload *finopsJSON
+	if d, ok := buildDiffFinOps(finopsSel, NewChangeScope(baseline, current)); ok {
+		summary = append(summary, d.summary...)
+		tables = append(tables[:1], append([]export.Table{d.changeTable}, tables[1:]...)...)
+		if d.hasRest {
+			tables = append(tables, d.restTable)
+		}
+		csvTables = append(csvTables, d.csvTables...)
+		finopsPayload, finopsChangePayload = d.payload, d.changePayload
 	}
 
 	policySummary, policyTable, policyCSVRows, policyPayload, hasPolicy := buildPolicySection(violations)
@@ -461,6 +467,7 @@ func BuildComparisonDocument(baselineInfra model.Infrastructure, baseline cost.B
 			Score:              scoreJSONOf(sc),
 			Tier:               tierString(isPro),
 			FinOps:             finopsPayload,
+			FinOpsChange:       finopsChangePayload,
 			PolicyViolations:   policyPayload,
 		},
 		CSV: csvTables,
