@@ -1588,11 +1588,7 @@ var cfnTypeToTerraform = map[string]string{
 	"AWS::CodeBuild::SourceCredential": "aws_codebuild_source_credential",
 	"AWS::CodeCommit::Repository":      "aws_codecommit_repository",
 
-	// Round 56: Evidently + IVS / IVS Chat. All 9 have a CFN type.
-	"AWS::Evidently::Project":            "aws_evidently_project",
-	"AWS::Evidently::Feature":            "aws_evidently_feature",
-	"AWS::Evidently::Launch":             "aws_evidently_launch",
-	"AWS::Evidently::Segment":            "aws_evidently_segment",
+	// Round 56: IVS / IVS Chat. All 5 have a CFN type.
 	"AWS::IVS::Channel":                  "aws_ivs_channel",
 	"AWS::IVS::PlaybackKeyPair":          "aws_ivs_playback_key_pair",
 	"AWS::IVS::RecordingConfiguration":   "aws_ivs_recording_configuration",
@@ -1951,6 +1947,13 @@ var cfnTypeToTerraform = map[string]string{
 // bucket vs. bucket versioning/lifecycle as their own resources — see
 // pkg/parser/pulumi.go's own handling of the same split), both the classic
 // and V2 tokens are listed.
+// TerraformTypeForPulumi returns the Terraform resource type a Pulumi
+// classic-provider token maps to, from the same table the IAM scan uses.
+func TerraformTypeForPulumi(token string) (string, bool) {
+	t, ok := pulumiTypeToTerraform[token]
+	return t, ok
+}
+
 var pulumiTypeToTerraform = map[string]string{
 	"aws:s3/bucket:Bucket":                         "aws_s3_bucket",
 	"aws:s3/bucketV2:BucketV2":                     "aws_s3_bucket",
@@ -3731,11 +3734,7 @@ var pulumiTypeToTerraform = map[string]string{
 	"aws:codecommit/repository:Repository":                                           "aws_codecommit_repository",
 	"aws:codecommit/trigger:Trigger":                                                 "aws_codecommit_trigger",
 
-	// Round 56: Evidently + IVS / IVS Chat.
-	"aws:evidently/project:Project":                         "aws_evidently_project",
-	"aws:evidently/feature:Feature":                         "aws_evidently_feature",
-	"aws:evidently/launch:Launch":                           "aws_evidently_launch",
-	"aws:evidently/segment:Segment":                         "aws_evidently_segment",
+	// Round 56: IVS / IVS Chat.
 	"aws:ivs/channel:Channel":                               "aws_ivs_channel",
 	"aws:ivs/playbackKeyPair:PlaybackKeyPair":               "aws_ivs_playback_key_pair",
 	"aws:ivs/recordingConfiguration:RecordingConfiguration": "aws_ivs_recording_configuration",

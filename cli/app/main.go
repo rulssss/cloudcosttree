@@ -451,7 +451,7 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 		if len(changes) == 0 {
 			changes = []tree.TargetChange{{Target: cfg.whatIfTarget, Flags: cfg.whatIfFlags}}
 		}
-		writeWhatIfChanges(cfg, changes, report.SimulatedInfra)
+		writeWhatIfChanges(cfg, changes, report.OriginalInfra, report.SimulatedInfra)
 	}
 
 	exportReport(cfg, tree.BuildWhatIfDocument(report, cfg.configPath, finopsSel, finopsRecs, violations, isPro()))

@@ -152,7 +152,7 @@ func TestRound3ExpandedCoverage(t *testing.T) {
 		{"aws_ecs_capacity_provider", "ecs:CreateCapacityProvider", "AWS::ECS::CapacityProvider", "aws:ecs/capacityProvider:CapacityProvider"},
 		{"aws_ram_resource_share", "ram:CreateResourceShare", "AWS::RAM::ResourceShare", "aws:ram/resourceShare:ResourceShare"},
 		{"aws_transfer_server", "transfer:CreateServer", "AWS::Transfer::Server", "aws:transfer/server:Server"},
-		{"aws_budgets_budget", "budgets:CreateBudget", "AWS::Budgets::Budget", "aws:budgets/budget:Budget"},
+		{"aws_budgets_budget", "budgets:ModifyBudget", "AWS::Budgets::Budget", "aws:budgets/budget:Budget"},
 		{"aws_cloudwatch_dashboard", "cloudwatch:PutDashboard", "AWS::CloudWatch::Dashboard", "aws:cloudwatch/dashboard:Dashboard"},
 	}
 
@@ -604,12 +604,12 @@ func TestRound9ExpandedCoverage(t *testing.T) {
 		"aws_route53profiles_profile",
 	}
 	for _, tfType := range noUpdateAction {
-		entry, ok := Mappings[tfType]
+		_, ok := Mappings[tfType]
 		if !ok {
 			t.Fatalf("%q: no Mappings entry", tfType)
 		}
-		if len(entry.Update) != 0 {
-			t.Errorf("%q: Update = %v, want empty (no real Update action exists)", tfType, entry.Update)
+		if len(handUpdate(tfType)) != 0 {
+			t.Errorf("%q: Update = %v, want empty (no real Update action exists)", tfType, handUpdate(tfType))
 		}
 	}
 
@@ -1062,12 +1062,12 @@ func TestRound14ExpandedCoverage(t *testing.T) {
 		"aws_sagemaker_app",
 	}
 	for _, tfType := range noUpdateTypes {
-		entry, ok := Mappings[tfType]
+		_, ok := Mappings[tfType]
 		if !ok {
 			t.Fatalf("%s: no Mappings entry", tfType)
 		}
-		if len(entry.Update) != 0 {
-			t.Errorf("%s: expected empty Update (no real update API), got %v", tfType, entry.Update)
+		if len(handUpdate(tfType)) != 0 {
+			t.Errorf("%s: expected empty Update (no real update API), got %v", tfType, handUpdate(tfType))
 		}
 	}
 
@@ -1168,12 +1168,12 @@ func TestRound15ExpandedCoverage(t *testing.T) {
 		"aws_efs_replication_configuration",
 	}
 	for _, tfType := range noUpdateTypes {
-		entry, ok := Mappings[tfType]
+		_, ok := Mappings[tfType]
 		if !ok {
 			t.Fatalf("%s: no Mappings entry", tfType)
 		}
-		if len(entry.Update) != 0 {
-			t.Errorf("%s: expected empty Update (no real update API), got %v", tfType, entry.Update)
+		if len(handUpdate(tfType)) != 0 {
+			t.Errorf("%s: expected empty Update (no real update API), got %v", tfType, handUpdate(tfType))
 		}
 	}
 
@@ -1431,12 +1431,12 @@ func TestRound17ExpandedCoverage(t *testing.T) {
 		"aws_elasticache_user_group_association",
 	}
 	for _, tfType := range noUpdateTypes {
-		entry, ok := Mappings[tfType]
+		_, ok := Mappings[tfType]
 		if !ok {
 			t.Fatalf("%s: no Mappings entry", tfType)
 		}
-		if len(entry.Update) != 0 {
-			t.Errorf("%s: expected empty Update (no real update API), got %v", tfType, entry.Update)
+		if len(handUpdate(tfType)) != 0 {
+			t.Errorf("%s: expected empty Update (no real update API), got %v", tfType, handUpdate(tfType))
 		}
 	}
 
@@ -1917,7 +1917,7 @@ func TestRound20ExpandedCoverage(t *testing.T) {
 	// GlobalSecondaryIndexUpdates), never a dedicated create/delete call.
 	for _, tfType := range []string{"aws_dynamodb_table_replica", "aws_dynamodb_global_secondary_index"} {
 		entry := Mappings[tfType]
-		for name, actions := range map[string][]string{"Create": entry.Create, "Update": entry.Update, "Delete": entry.Delete} {
+		for name, actions := range map[string][]string{"Create": entry.Create, "Update": handUpdate(tfType), "Delete": entry.Delete} {
 			if len(actions) != 1 || actions[0] != "dynamodb:UpdateTable" {
 				t.Errorf("%s: expected %s [dynamodb:UpdateTable], got %v", tfType, name, actions)
 			}
@@ -2001,7 +2001,7 @@ func TestRound21ExpandedCoverage(t *testing.T) {
 
 	// ForceNew resources (no Update handler in the provider).
 	for _, tfType := range []string{"aws_cloudwatch_log_stream", "aws_ec2_instance_connect_endpoint"} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update (ForceNew), got %v", tfType, u)
 		}
 	}
@@ -2036,9 +2036,8 @@ func TestRound21ExpandedCoverage(t *testing.T) {
 
 	// aws_cloudwatch_log_delivery: create is CreateDelivery but update is
 	// UpdateDeliveryConfiguration (no "UpdateDelivery" action exists).
-	del := Mappings["aws_cloudwatch_log_delivery"]
-	if len(del.Update) != 1 || del.Update[0] != "logs:UpdateDeliveryConfiguration" {
-		t.Errorf("aws_cloudwatch_log_delivery: expected Update [logs:UpdateDeliveryConfiguration], got %v", del.Update)
+	if len(handUpdate("aws_cloudwatch_log_delivery")) != 1 || handUpdate("aws_cloudwatch_log_delivery")[0] != "logs:UpdateDeliveryConfiguration" {
+		t.Errorf("aws_cloudwatch_log_delivery: expected Update [logs:UpdateDeliveryConfiguration], got %v", handUpdate("aws_cloudwatch_log_delivery"))
 	}
 
 	// aws_cloudwatch_event_permission reads its state back off the event bus.
@@ -2125,7 +2124,7 @@ func TestRound22ExpandedCoverage(t *testing.T) {
 		"aws_redshift_data_share_authorization",
 		"aws_redshift_data_share_consumer_association",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update (no modify API), got %v", tfType, u)
 		}
 	}
@@ -2291,7 +2290,7 @@ func TestRound23ExpandedCoverage(t *testing.T) {
 		"aws_sagemaker_flow_definition",
 		"aws_sagemaker_studio_lifecycle_config",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update (immutable), got %v", tfType, u)
 		}
 	}
@@ -2394,7 +2393,7 @@ func TestRound24ExpandedCoverage(t *testing.T) {
 		"aws_quicksight_group_membership":  "quicksight:ListGroupMemberships",
 		"aws_quicksight_role_membership":   "quicksight:ListRoleMemberships",
 	} {
-		if r := Mappings[tfType].Read; len(r) != 1 || r[0] != action {
+		if r := handRead(tfType); len(r) != 1 || r[0] != action {
 			t.Errorf("%s: expected Read [%s], got %v", tfType, action, r)
 		}
 	}
@@ -2465,7 +2464,7 @@ func TestRound25ExpandedCoverage(t *testing.T) {
 		"aws_vpclattice_domain_verification",
 		"aws_ec2_traffic_mirror_target",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -2480,9 +2479,8 @@ func TestRound25ExpandedCoverage(t *testing.T) {
 
 	// aws_ec2_traffic_mirror_filter's only update path is toggling mirrored
 	// AWS network services.
-	tmf := Mappings["aws_ec2_traffic_mirror_filter"]
-	if len(tmf.Update) != 1 || tmf.Update[0] != "ec2:ModifyTrafficMirrorFilterNetworkServices" {
-		t.Errorf("aws_ec2_traffic_mirror_filter: expected Update [ec2:ModifyTrafficMirrorFilterNetworkServices], got %v", tmf.Update)
+	if len(handUpdate("aws_ec2_traffic_mirror_filter")) != 1 || handUpdate("aws_ec2_traffic_mirror_filter")[0] != "ec2:ModifyTrafficMirrorFilterNetworkServices" {
+		t.Errorf("aws_ec2_traffic_mirror_filter: expected Update [ec2:ModifyTrafficMirrorFilterNetworkServices], got %v", handUpdate("aws_ec2_traffic_mirror_filter"))
 	}
 }
 
@@ -2664,7 +2662,7 @@ func TestRound27ExpandedCoverage(t *testing.T) {
 		"aws_bedrock_provisioned_model_throughput",
 		"aws_glue_partition_index",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -2843,13 +2841,13 @@ func TestRound29ExpandedCoverage(t *testing.T) {
 
 	// aws_appconfig_deployment cannot be updated or deleted.
 	dep := Mappings["aws_appconfig_deployment"]
-	if len(dep.Update) != 0 || len(dep.Delete) != 0 {
-		t.Errorf("aws_appconfig_deployment: expected empty Update and Delete, got Update=%v Delete=%v", dep.Update, dep.Delete)
+	if len(handUpdate("aws_appconfig_deployment")) != 0 || len(dep.Delete) != 0 {
+		t.Errorf("aws_appconfig_deployment: expected empty Update and Delete, got Update=%v Delete=%v", handUpdate("aws_appconfig_deployment"), dep.Delete)
 	}
 
 	// Immutable: empty Update.
 	for _, tfType := range []string{"aws_connect_vocabulary", "aws_appconfig_hosted_configuration_version"} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -3149,13 +3147,13 @@ func TestRound32ExpandedCoverage(t *testing.T) {
 		"aws_dx_hosted_transit_virtual_interface", "aws_dx_hosted_connection",
 		"aws_dx_macsec_key_association",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
 
 	// aws_transfer_ssh_key: import/delete only, no read.
-	if r := Mappings["aws_transfer_ssh_key"].Read; len(r) != 0 {
+	if r := handRead("aws_transfer_ssh_key"); len(r) != 0 {
 		t.Errorf("aws_transfer_ssh_key: expected empty Read, got %v", r)
 	}
 
@@ -3288,7 +3286,7 @@ func TestRound33ExpandedCoverage(t *testing.T) {
 		"aws_detective_organization_admin_account",
 		"aws_securitylake_aws_log_source", "aws_securitylake_custom_log_source",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -3299,7 +3297,7 @@ func TestRound33ExpandedCoverage(t *testing.T) {
 	}
 
 	// aws_securitylake_subscriber_notification: no read action.
-	if r := Mappings["aws_securitylake_subscriber_notification"].Read; len(r) != 0 {
+	if r := handRead("aws_securitylake_subscriber_notification"); len(r) != 0 {
 		t.Errorf("aws_securitylake_subscriber_notification: expected empty Read, got %v", r)
 	}
 }
@@ -3375,7 +3373,7 @@ func TestRound34ExpandedCoverage(t *testing.T) {
 		"aws_datasync_location_fsx_ontap_file_system", "aws_datasync_location_fsx_openzfs_file_system",
 		"aws_datasync_location_fsx_windows_file_system", "aws_datasync_location_s3",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -3440,7 +3438,7 @@ func TestRound35ExpandedCoverage(t *testing.T) {
 
 	// Immutable Image Builder resources (versioned): no Update.
 	for _, tfType := range []string{"aws_imagebuilder_component", "aws_imagebuilder_container_recipe", "aws_imagebuilder_workflow"} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -3668,7 +3666,7 @@ func TestRound37ExpandedCoverage(t *testing.T) {
 		"aws_sesv2_tenant_resource_association", "aws_ses_event_destination",
 		"aws_ses_receipt_filter", "aws_ses_receipt_rule_set",
 	} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -4339,7 +4337,7 @@ func TestRound46ExpandedCoverage(t *testing.T) {
 
 	// App Runner versioned configs and the deployment are not updatable / not deletable.
 	for _, tfType := range []string{"aws_apprunner_auto_scaling_configuration_version", "aws_apprunner_observability_configuration"} {
-		if u := Mappings[tfType].Update; len(u) != 0 {
+		if u := handUpdate(tfType); len(u) != 0 {
 			t.Errorf("%s: expected empty Update, got %v", tfType, u)
 		}
 	}
@@ -4812,10 +4810,6 @@ func TestRound55ExpandedCoverage(t *testing.T) {
 
 func TestRound56ExpandedCoverage(t *testing.T) {
 	cases := []struct{ tfType, wantAction, cfnType, pulumiType string }{
-		{"aws_evidently_project", "evidently:CreateProject", "AWS::Evidently::Project", "aws:evidently/project:Project"},
-		{"aws_evidently_feature", "evidently:CreateFeature", "AWS::Evidently::Feature", "aws:evidently/feature:Feature"},
-		{"aws_evidently_launch", "evidently:CreateLaunch", "AWS::Evidently::Launch", "aws:evidently/launch:Launch"},
-		{"aws_evidently_segment", "evidently:CreateSegment", "AWS::Evidently::Segment", "aws:evidently/segment:Segment"},
 		{"aws_ivs_channel", "ivs:CreateChannel", "AWS::IVS::Channel", "aws:ivs/channel:Channel"},
 		{"aws_ivs_playback_key_pair", "ivs:ImportPlaybackKeyPair", "AWS::IVS::PlaybackKeyPair", "aws:ivs/playbackKeyPair:PlaybackKeyPair"},
 		{"aws_ivs_recording_configuration", "ivs:CreateRecordingConfiguration", "AWS::IVS::RecordingConfiguration", "aws:ivs/recordingConfiguration:RecordingConfiguration"},
@@ -4840,9 +4834,9 @@ func TestRound56ExpandedCoverage(t *testing.T) {
 		})
 	}
 	// The two immutable IVS resources have no Update action.
-	for _, tfType := range []string{"aws_ivs_playback_key_pair", "aws_ivs_recording_configuration", "aws_evidently_segment"} {
-		if len(Mappings[tfType].Update) != 0 {
-			t.Errorf("%s: expected empty Update, got %v", tfType, Mappings[tfType].Update)
+	for _, tfType := range []string{"aws_ivs_playback_key_pair", "aws_ivs_recording_configuration"} {
+		if len(handUpdate(tfType)) != 0 {
+			t.Errorf("%s: expected empty Update, got %v", tfType, handUpdate(tfType))
 		}
 	}
 }
@@ -5074,8 +5068,8 @@ func TestRound62ExpandedCoverage(t *testing.T) {
 	}
 	// The immutable associations carry no Update action.
 	for _, tfType := range []string{"aws_eip_association", "aws_nat_gateway_eip_association", "aws_vpc_ipam_pool_cidr", "aws_vpc_ipam_pool_cidr_allocation"} {
-		if len(Mappings[tfType].Update) != 0 {
-			t.Errorf("%s: expected empty Update, got %v", tfType, Mappings[tfType].Update)
+		if len(handUpdate(tfType)) != 0 {
+			t.Errorf("%s: expected empty Update, got %v", tfType, handUpdate(tfType))
 		}
 	}
 }
@@ -5653,8 +5647,8 @@ func TestRound77ExpandedCoverage(t *testing.T) {
 	}
 	// The four immutable route-server sub-resources carry no Update action.
 	for _, tfType := range []string{"aws_vpc_route_server_endpoint", "aws_vpc_route_server_peer", "aws_vpc_route_server_propagation", "aws_vpc_route_server_vpc_association"} {
-		if len(Mappings[tfType].Update) != 0 {
-			t.Errorf("%s: expected empty Update, got %v", tfType, Mappings[tfType].Update)
+		if len(handUpdate(tfType)) != 0 {
+			t.Errorf("%s: expected empty Update, got %v", tfType, handUpdate(tfType))
 		}
 	}
 }
@@ -6171,7 +6165,7 @@ func TestRound91ExpandedCoverage(t *testing.T) {
 	}
 	// Redshift namespace registration has no read/update API.
 	e := Mappings["aws_redshift_namespace_registration"]
-	if len(e.Read) != 0 || len(e.Update) != 0 {
+	if len(handRead("aws_redshift_namespace_registration")) != 0 || len(e.Update) != 0 {
 		t.Errorf("aws_redshift_namespace_registration: expected only Create/Delete populated, got %+v", e)
 	}
 	// ARC Region Switch uses the hyphenated "arc-region-switch:" prefix.

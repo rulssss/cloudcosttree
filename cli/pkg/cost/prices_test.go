@@ -3512,3 +3512,58 @@ func TestHourlyRateDynamoDBOnDemandUsesRealConsumedCapacity(t *testing.T) {
 		t.Errorf("HourlyRate(withUsage) = %v, must differ from the flat-baseline fallback %v", rate, noUsageRate)
 	}
 }
+
+// An arm64 function (or one with extra ephemeral storage) that declares no
+// memory, duration or requests was priced from the catalog's flat
+// lambda_function figure, which is the x86 rate: found by verifying `usage
+// init --for` round-trips (the generated file re-priced it at arm64).
+func TestHourlyRateLambdaAssumedVolumeHonoursArchitecture(t *testing.T) {
+	const fixture = `{
+  "metadata": {"region": "us-east-1"},
+  "regions": {
+    "us-east-1": {
+      "ec2_hourly": {"t3.micro": 0.0104},
+      "ebs_monthly_per_gb": {"gp3": 0.08},
+      "s3_monthly_per_gb": {"standard": 0.023},
+      "efs_monthly_per_gb": {"standard": 0.30},
+      "resource_hourly": {"lambda_function": 0.0019863047945205482},
+      "usage_based_per_unit_rates": {"lambda_function": 0.0000002},
+      "lambda_per_gb_second_usd": 0.0000166667,
+      "lambda_per_gb_second_arm_usd": 0.0000133334,
+      "lambda_ephemeral_per_gb_second_usd": 0.0000000309,
+      "lambda_ephemeral_per_gb_second_arm_usd": 0.0000000247,
+      "os_hourly_multiplier": {"linux": 1}
+    }
+  }
+}`
+	path := filepath.Join(t.TempDir(), "prices.json")
+	if err := os.WriteFile(path, []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := LoadPriceCatalogForRegion(path, "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	monthly := func(r model.Resource) float64 {
+		t.Helper()
+		h, err := catalog.HourlyRate(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return math.Round(h*HoursPerMonth*100) / 100
+	}
+	gbs := float64(AssumedMonthlyRequests) * AssumedLambdaMemoryGB * AssumedLambdaAvgDurationSeconds
+	req := float64(AssumedMonthlyRequests) * 0.0000002
+
+	if got, want := monthly(model.Resource{Type: "lambda_function"}), math.Round((req+gbs*0.0000166667)*100)/100; got != want {
+		t.Errorf("x86 assumed = %v, want %v (unchanged)", got, want)
+	}
+	if got, want := monthly(model.Resource{Type: "lambda_function", LambdaArchitecture: "arm64"}), math.Round((req+gbs*0.0000133334)*100)/100; got != want {
+		t.Errorf("arm64 assumed = %v, want %v (arm64 GB-second rate)", got, want)
+	}
+	// 10 GB ephemeral: 9.5 GB billable x requests x duration.
+	eph := float64(AssumedMonthlyRequests) * 9.5 * AssumedLambdaAvgDurationSeconds * 0.0000000309
+	if got, want := monthly(model.Resource{Type: "lambda_function", LambdaEphemeralStorageMB: 10240}), math.Round((req+gbs*0.0000166667+eph)*100)/100; got != want {
+		t.Errorf("x86 + 10 GB ephemeral assumed = %v, want %v", got, want)
+	}
+}

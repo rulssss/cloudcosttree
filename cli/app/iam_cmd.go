@@ -54,6 +54,10 @@ func printIAMUsage() {
 	                     static scan alone can never know pre-apply.
 	--output <format>    text (default) or json (a ready-to-attach IAM policy document)
 	-o <file>            Write output to file instead of stdout
+	--split              With --output json -o <file>: when the policy is over
+	                     IAM's 6,144-character limit for a managed policy,
+	                     write it as several that each fit (<file>-1.json,
+	                     <file>-2.json, ...), granting exactly the same.
 	--account-id <id>    (Roots) Fill the account-id segment of every scoped ARN
 	                     instead of wildcarding it.
 	--region <region>    (Roots) Fill the region segment of every scoped ARN
@@ -80,6 +84,7 @@ func printIAMUsage() {
 	cloudcosttree iam ./infra/ --plan plan.json
 	cloudcosttree iam ./infra/ --state terraform.tfstate
 	cloudcosttree iam ./infra/ --output json -o deployer-policy.json
+	cloudcosttree iam ./infra/ --output json -o deployer-policy.json --split
 	cloudcosttree iam cfn-template.json
 	cloudcosttree iam pulumi-export.json
 	cloudcosttree iam terraform.tfstate
@@ -97,6 +102,7 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 	statePath := ""
 	outputFormat := "text"
 	outputFile := ""
+	split := false
 	accountID := ""
 	region := ""
 	usagePath := ""
@@ -150,6 +156,9 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 
 		case strings.HasPrefix(arg, "-o="):
 			outputFile = strings.TrimPrefix(arg, "-o=")
+
+		case arg == "-split":
+			split = true
 
 		case arg == "-account-id":
 			i++
@@ -213,6 +222,10 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 		printError("unknown --output format %q (valid: text, json)", outputFormat)
 		return cliConfig{}, false
 	}
+	if split && (outputFormat != "json" || outputFile == "") {
+		printError("--split needs --output json and -o <file>: it writes one file per managed policy")
+		return cliConfig{}, false
+	}
 
 	return cliConfig{
 		mode:            modeIAM,
@@ -221,6 +234,7 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 		iamStatePath:    statePath,
 		iamOutputFormat: outputFormat,
 		iamOutputFile:   outputFile,
+		iamSplit:        split,
 		iamAccountID:    accountID,
 		iamRegion:       region,
 		usagePath:       usagePath,
@@ -278,6 +292,32 @@ func runIAM(cfg cliConfig) {
 	result, doc, scopeNotes, privesc, scopableCount := b.result, b.doc, b.scopeNotes, b.privesc, b.scopableCount
 	costReview := iamCostReview(cfg, result)
 
+	if cfg.iamSplit {
+		parts, err := iam.SplitPolicy(doc, iam.ManagedPolicyMaxChars)
+		if err != nil {
+			printError("splitting the policy: %v", err)
+			os.Exit(1)
+		}
+		if len(parts) > 1 {
+			paths, err := writeSplitPolicies(cfg.iamOutputFile, parts)
+			if err != nil {
+				printError("%v", err)
+				os.Exit(1)
+			}
+			fmt.Fprintf(os.Stderr, "The policy is %d characters, over IAM's %d for one managed policy: written as %d managed policies, granting exactly the same:\n",
+				iam.PolicySize(doc), iam.ManagedPolicyMaxChars, len(parts))
+			for i, p := range paths {
+				fmt.Fprintf(os.Stderr, "  %s (%d characters)\n", p, iam.PolicySize(parts[i]))
+			}
+			if len(parts) > iam.RoleManagedPoliciesDefault {
+				fmt.Fprintf(os.Stderr, "A role takes %d managed policies by default; the quota can be raised to 25.\n", iam.RoleManagedPoliciesDefault)
+			}
+			renderIAMJSONReviews(cfg, privesc, costReview, scopeNotes, scopableCount)
+			return
+		}
+		fmt.Fprintf(os.Stderr, "The policy fits in one managed policy (%d of %d characters): not split.\n", iam.PolicySize(doc), iam.ManagedPolicyMaxChars)
+	}
+
 	w := os.Stdout
 	if cfg.iamOutputFile != "" {
 		f, err := os.Create(cfg.iamOutputFile)
@@ -297,46 +337,79 @@ func runIAM(cfg cliConfig) {
 			printError("encoding policy JSON: %v", err)
 			os.Exit(1)
 		}
-		// The policy document stays a clean, attachable IAM policy (a
-		// "Warnings" key would fail `aws iam create-policy` validation), so
-		// the privilege-escalation review goes to stderr — visible in the
-		// terminal, capturable with `2>` — without corrupting whatever `-o`
-		// / a pipe receives on stdout.
-		iam.RenderPrivesc(os.Stderr, privesc)
-		// When the policy went to a file, also drop the review in a sibling
-		// file next to it (policy.json -> policy.privesc.txt): stderr isn't
-		// persisted, and a consumer that only keeps the .json — the VS Code
-		// extension's "Generate IAM Policy", a CI step — would otherwise
-		// lose the disclosure entirely.
-		if cfg.iamOutputFile != "" && len(privesc) > 0 {
-			if p, err := writePrivescSidecar(cfg.iamOutputFile, privesc); err != nil {
-				printError("writing privilege-escalation review: %v", err)
-			} else {
-				fmt.Fprintf(os.Stderr, "privilege-escalation review (%d finding(s)) written to %s\n", len(privesc), p)
-			}
+		if !cfg.iamSplit {
+			iam.RenderSizeNote(os.Stderr, doc)
 		}
-		iam.RenderCostReview(os.Stderr, costReview)
-		if cfg.iamOutputFile != "" && len(costReview) > 0 {
-			if p, err := writeCostReviewSidecar(cfg.iamOutputFile, costReview); err != nil {
-				printError("writing the cost review: %v", err)
-			} else {
-				fmt.Fprintf(os.Stderr, "cost review (%d finding(s)) written to %s\n", len(costReview), p)
-			}
-		}
-		renderScopeStatus(os.Stderr, scopeNotes, scopableCount)
-		if cfg.iamOutputFile != "" && len(scopeNotes) > 0 {
-			if p, err := writeScopeNotesSidecar(cfg.iamOutputFile, scopeNotes); err != nil {
-				printError("writing ARN-scoping notes: %v", err)
-			} else {
-				fmt.Fprintf(os.Stderr, "ARN-scoping notes (%d) written to %s\n", len(scopeNotes), p)
-			}
-		}
+		renderIAMJSONReviews(cfg, privesc, costReview, scopeNotes, scopableCount)
 	default:
 		iam.RenderText(w, result, cfg.configPath)
 		iam.RenderPrivesc(w, privesc)
 		iam.RenderCostReview(w, costReview)
 		renderScopeStatus(w, scopeNotes, scopableCount)
+		iam.RenderSizeNote(w, doc)
 	}
+}
+
+// renderIAMJSONReviews prints the reviews that accompany a --output json
+// policy on stderr, and writes each one next to the -o file.
+func renderIAMJSONReviews(cfg cliConfig, privesc []iam.PrivescFinding, costReview []iam.CostFinding, scopeNotes []iam.ScopeNote, scopableCount int) {
+	// The policy document stays a clean, attachable IAM policy (a
+	// "Warnings" key would fail `aws iam create-policy` validation), so
+	// the privilege-escalation review goes to stderr — visible in the
+	// terminal, capturable with `2>` — without corrupting whatever `-o`
+	// / a pipe receives on stdout.
+	iam.RenderPrivesc(os.Stderr, privesc)
+	// When the policy went to a file, also drop the review in a sibling
+	// file next to it (policy.json -> policy.privesc.txt): stderr isn't
+	// persisted, and a consumer that only keeps the .json — the VS Code
+	// extension's "Generate IAM Policy", a CI step — would otherwise
+	// lose the disclosure entirely.
+	if cfg.iamOutputFile != "" && len(privesc) > 0 {
+		if p, err := writePrivescSidecar(cfg.iamOutputFile, privesc); err != nil {
+			printError("writing privilege-escalation review: %v", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "privilege-escalation review (%d finding(s)) written to %s\n", len(privesc), p)
+		}
+	}
+	iam.RenderCostReview(os.Stderr, costReview)
+	if cfg.iamOutputFile != "" && len(costReview) > 0 {
+		if p, err := writeCostReviewSidecar(cfg.iamOutputFile, costReview); err != nil {
+			printError("writing the cost review: %v", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "cost review (%d finding(s)) written to %s\n", len(costReview), p)
+		}
+	}
+	renderScopeStatus(os.Stderr, scopeNotes, scopableCount)
+	if cfg.iamOutputFile != "" && len(scopeNotes) > 0 {
+		if p, err := writeScopeNotesSidecar(cfg.iamOutputFile, scopeNotes); err != nil {
+			printError("writing ARN-scoping notes: %v", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "ARN-scoping notes (%d) written to %s\n", len(scopeNotes), p)
+		}
+	}
+}
+
+// writeSplitPolicies writes each part next to policyPath with a -N suffix
+// (deployer-policy.json -> deployer-policy-1.json, -2.json, ...).
+func writeSplitPolicies(policyPath string, parts []iam.Document) ([]string, error) {
+	ext := filepath.Ext(policyPath)
+	base := strings.TrimSuffix(policyPath, ext)
+	if ext == "" {
+		ext = ".json"
+	}
+	paths := make([]string, 0, len(parts))
+	for i, part := range parts {
+		data, err := json.MarshalIndent(part, "", "  ")
+		if err != nil {
+			return nil, fmt.Errorf("encoding policy part %d: %w", i+1, err)
+		}
+		p := fmt.Sprintf("%s-%d%s", base, i+1, ext)
+		if err := os.WriteFile(p, append(data, '\n'), 0o644); err != nil {
+			return nil, fmt.Errorf("writing %s: %w", p, err)
+		}
+		paths = append(paths, p)
+	}
+	return paths, nil
 }
 
 // countScopableInstances is how many mapped instances have at least one

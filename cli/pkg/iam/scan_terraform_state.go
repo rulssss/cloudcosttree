@@ -89,10 +89,11 @@ func scanRawTFState(data []byte) (ScanResult, error) {
 				continue
 			}
 			out.Instances = append(out.Instances, ResourceInstance{
-				Type:   r.Type,
-				Name:   r.Name,
-				Action: ActionAll,
-				Attrs:  planChangeAttrs(attrs),
+				Type:     r.Type,
+				Name:     r.Name,
+				Action:   ActionAll,
+				Attrs:    planChangeAttrs(attrs),
+				Declared: declaredKeys(attrs),
 			})
 		}
 	}
@@ -142,10 +143,11 @@ func collectShowStateModule(m tfShowStateModule, out *ScanResult) {
 			continue
 		}
 		out.Instances = append(out.Instances, ResourceInstance{
-			Type:   r.Type,
-			Name:   r.Name,
-			Action: ActionAll,
-			Attrs:  planChangeAttrs(values),
+			Type:     r.Type,
+			Name:     r.Name,
+			Action:   ActionAll,
+			Attrs:    planChangeAttrs(values),
+			Declared: declaredKeys(values),
 		})
 	}
 	for _, child := range m.ChildModules {

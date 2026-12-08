@@ -2719,6 +2719,8 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		// either path would.
 		if usageMonthly, ok := p.UsageBasedMonthly(resource); ok {
 			hourly = monthlyToHourly(usageMonthly)
+		} else if lambdaMonthly, ok := p.lambdaMonthlyAssumed(lookupType, resource); ok {
+			hourly = monthlyToHourly(lambdaMonthly)
 		} else if price, ok := p.resourceHourly[lookupType]; ok {
 			hourly = price
 		} else if usageOnlyNoFallbackTypes[lookupType] {
@@ -3820,6 +3822,80 @@ var usageOnlyNoFallbackTypes = map[string]bool{
 	"backup_vault": true,
 }
 
+// lambdaMonthlyAssumed prices a Lambda function that declares no usage at
+// the assumed volume, with its own architecture and ephemeral storage. The
+// assumption stays disclosed: assumedVolumeInfo keys off UsageBasedMonthly,
+// which this doesn't change.
+func (p *PriceCatalog) lambdaMonthlyAssumed(lookupType string, resource model.Resource) (float64, bool) {
+	if lookupType != "lambda_function" {
+		return 0, false
+	}
+	// x86 with the free 512 MB of ephemeral storage is exactly what the
+	// catalog's flat figure was computed for (pkg/pricing), so it keeps it.
+	arm := strings.EqualFold(strings.TrimSpace(resource.LambdaArchitecture), "arm64")
+	if !arm && resource.LambdaEphemeralStorageMB <= 512 {
+		return 0, false
+	}
+	return p.lambdaMonthly(resource)
+}
+
+// lambdaMonthly is a Lambda function's monthly cost from its requests,
+// duration, memory, architecture and ephemeral storage, each one the
+// declared value or, when absent, the assumed default (usage_assumptions.go).
+// It is also the price of a function that declares no usage at all: the
+// catalog's flat lambda_function figure is the x86 rate, so an arm64
+// function (or one with extra ephemeral storage) priced from it was off.
+func (p *PriceCatalog) lambdaMonthly(resource model.Resource) (float64, bool) {
+	perRequest, ok := p.usageBasedPerUnitRates["lambda_function"]
+	if !ok || p.lambdaPerGBSecondUSD <= 0 {
+		return 0, false
+	}
+
+	requests := float64(AssumedMonthlyRequests)
+	if resource.MonthlyUsageQuantity > 0 {
+		requests = resource.MonthlyUsageQuantity
+	}
+	durationSeconds := AssumedLambdaAvgDurationSeconds
+	if resource.LambdaAvgDurationMs > 0 {
+		durationSeconds = resource.LambdaAvgDurationMs / 1000.0
+	}
+	memoryGB := AssumedLambdaMemoryGB
+	if resource.LambdaMemoryMB > 0 {
+		memoryGB = float64(resource.LambdaMemoryMB) / 1024.0
+	}
+
+	arm := strings.EqualFold(strings.TrimSpace(resource.LambdaArchitecture), "arm64")
+	perGBSecond := p.lambdaPerGBSecondUSD
+	if arm && p.lambdaPerGBSecondARMUSD > 0 {
+		perGBSecond = p.lambdaPerGBSecondARMUSD
+	}
+
+	gbSeconds := requests * memoryGB * durationSeconds
+	monthly := requests*perRequest + gbSeconds*perGBSecond
+
+	// Ephemeral storage is billed the same per-invocation-duration way as
+	// compute above (GB-seconds = requests × duration × billable GB), but
+	// only for the amount above AWS's real 512MB free allocation (also
+	// the real default when ephemeral_storage isn't declared) — see
+	// model.Resource.LambdaEphemeralStorageMB's doc comment.
+	const freeEphemeralStorageMB = 512.0
+	ephemeralMB := freeEphemeralStorageMB
+	if resource.LambdaEphemeralStorageMB > 0 {
+		ephemeralMB = float64(resource.LambdaEphemeralStorageMB)
+	}
+	if billableGB := (ephemeralMB - freeEphemeralStorageMB) / 1024.0; billableGB > 0 {
+		perEphemeralGBSecond := p.lambdaEphemeralPerGBSecondUSD
+		if arm && p.lambdaEphemeralPerGBSecondARMUSD > 0 {
+			perEphemeralGBSecond = p.lambdaEphemeralPerGBSecondARMUSD
+		}
+		if perEphemeralGBSecond > 0 {
+			monthly += requests * billableGB * durationSeconds * perEphemeralGBSecond
+		}
+	}
+
+	return monthly, true
+}
+
 // UsageBasedMonthly returns the real monthly USD cost of a resource AWS
 // bills purely by request/GB/event (no fixed capacity charge at all) —
 // lambda_function, sqs, sns, api_gateway, cloudfront(_distribution),
@@ -3861,56 +3937,10 @@ func (p *PriceCatalog) UsageBasedMonthly(resource model.Resource) (float64, bool
 	}
 
 	if t == "lambda_function" {
-		perRequest, ok := p.usageBasedPerUnitRates[t]
-		if !ok || p.lambdaPerGBSecondUSD <= 0 {
-			return 0, false
-		}
 		if resource.MonthlyUsageQuantity <= 0 && resource.LambdaAvgDurationMs <= 0 && resource.LambdaMemoryMB <= 0 {
 			return 0, false
 		}
-
-		requests := float64(AssumedMonthlyRequests)
-		if resource.MonthlyUsageQuantity > 0 {
-			requests = resource.MonthlyUsageQuantity
-		}
-		durationSeconds := AssumedLambdaAvgDurationSeconds
-		if resource.LambdaAvgDurationMs > 0 {
-			durationSeconds = resource.LambdaAvgDurationMs / 1000.0
-		}
-		memoryGB := AssumedLambdaMemoryGB
-		if resource.LambdaMemoryMB > 0 {
-			memoryGB = float64(resource.LambdaMemoryMB) / 1024.0
-		}
-
-		perGBSecond := p.lambdaPerGBSecondUSD
-		if strings.EqualFold(strings.TrimSpace(resource.LambdaArchitecture), "arm64") && p.lambdaPerGBSecondARMUSD > 0 {
-			perGBSecond = p.lambdaPerGBSecondARMUSD
-		}
-
-		gbSeconds := requests * memoryGB * durationSeconds
-		monthly := requests*perRequest + gbSeconds*perGBSecond
-
-		// Ephemeral storage is billed the same per-invocation-duration way as
-		// compute above (GB-seconds = requests × duration × billable GB), but
-		// only for the amount above AWS's real 512MB free allocation (also
-		// the real default when ephemeral_storage isn't declared) — see
-		// model.Resource.LambdaEphemeralStorageMB's doc comment.
-		const freeEphemeralStorageMB = 512.0
-		ephemeralMB := freeEphemeralStorageMB
-		if resource.LambdaEphemeralStorageMB > 0 {
-			ephemeralMB = float64(resource.LambdaEphemeralStorageMB)
-		}
-		if billableGB := (ephemeralMB - freeEphemeralStorageMB) / 1024.0; billableGB > 0 {
-			perEphemeralGBSecond := p.lambdaEphemeralPerGBSecondUSD
-			if strings.EqualFold(strings.TrimSpace(resource.LambdaArchitecture), "arm64") && p.lambdaEphemeralPerGBSecondARMUSD > 0 {
-				perEphemeralGBSecond = p.lambdaEphemeralPerGBSecondARMUSD
-			}
-			if perEphemeralGBSecond > 0 {
-				monthly += requests * billableGB * durationSeconds * perEphemeralGBSecond
-			}
-		}
-
-		return monthly, true
+		return p.lambdaMonthly(resource)
 	}
 
 	if usageBasedNonLambdaRates[t] {

@@ -755,6 +755,7 @@ func convertCFNResource(logicalID string, res cfnResource, params map[string]int
 	converted := convertCFNResourceByType(logicalID, res, params, crossRefs)
 	if converted != nil {
 		converted.Tags = cfnTags(res.Properties, params)
+		converted.Untaggable = untaggableCloudFormationTypes[res.Type]
 	}
 	return converted
 }
@@ -1135,7 +1136,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			IOPS:         iops,
 			Throughput:   throughput,
 			MultiAZ:      cfnBool(props, params, "MultiAZ"),
-			BackupDays:   cfnInt(props, params, "BackupRetentionPeriod"),
+			BackupDays:   cfnBackupRetentionDays(props, params),
 			// Engine/LicenseModel: see parser.go's "aws_db_instance" case --
 			// same real per-engine/edition Multi-AZ premium lookup.
 			Engine:                    engine,
@@ -1165,7 +1166,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			Name:                      logicalID,
 			EngineMode:                cfnString(props, params, "EngineMode"),
 			MinCapacity:               cfnFloat(cfnNestedMap(props, "ScalingConfiguration"), params, "MinCapacity"),
-			BackupDays:                cfnInt(props, params, "BackupRetentionPeriod"),
+			BackupDays:                cfnBackupRetentionDays(props, params),
 			Engine:                    cfnString(props, params, "Engine"),
 			VolumeType:                cfnString(props, params, "StorageType"),
 			DBEngineVersion:           cfnString(props, params, "EngineVersion"),
@@ -1402,7 +1403,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		return &model.Resource{
 			Type:               "docdb_cluster",
 			Name:               logicalID,
-			BackupDays:         cfnInt(props, params, "BackupRetentionPeriod"),
+			BackupDays:         cfnBackupRetentionDays(props, params),
 			ClusterStorageType: cfnString(props, params, "StorageType"),
 		}
 	case "AWS::DocDB::DBInstance":
@@ -3012,6 +3013,15 @@ func cfnStringList(props, params map[string]interface{}, key string) []string {
 		}
 	}
 	return out
+}
+
+// cfnBackupRetentionDays is BackupRetentionPeriod, or AWS's default when
+// it isn't declared (see awsDefaultBackupRetentionDays).
+func cfnBackupRetentionDays(props, params map[string]interface{}) int {
+	if v, ok := props["BackupRetentionPeriod"]; !ok || v == nil {
+		return awsDefaultBackupRetentionDays
+	}
+	return cfnInt(props, params, "BackupRetentionPeriod")
 }
 
 func cfnInt(props, params map[string]interface{}, key string) int {

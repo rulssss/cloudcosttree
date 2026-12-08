@@ -61,6 +61,9 @@ resources:
 		writeWhatIfChanges(cfg, changes, model.Infrastructure{
 			Name: "write-free", Provider: "aws", Region: "us-east-1",
 			Resources: []model.Resource{{Type: "ebs", Name: "data", VolumeType: "gp3", SizeGB: 100}},
+		}, model.Infrastructure{
+			Name: "write-free", Provider: "aws", Region: "us-east-1",
+			Resources: []model.Resource{{Type: "ebs", Name: "data", VolumeType: "gp3", SizeGB: 100}},
 		})
 	})
 	data, err := os.ReadFile(filepath.Join(outDir, "infra_cct.yaml"))

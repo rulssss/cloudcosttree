@@ -1402,3 +1402,43 @@ func TestGenerateChangedFiles_AtmosVarsNumericAndQuoted(t *testing.T) {
 		t.Errorf("quoted string var not patched keeping its quotes:\n%s", got)
 	}
 }
+
+// The real what-if flow passes the simulation, where a removed resource is
+// already gone: the removal must be looked up in the original. Before
+// GenerateChangedFilesFrom every Terraform removal was skipped as "not
+// found" (found verifying --write-changes against examples/terraform/webapp).
+func TestGenerateChangedFilesFrom_RemoveLooksUpOriginal(t *testing.T) {
+	src := t.TempDir()
+	mainTF := `resource "aws_instance" "web" {
+  instance_type = "t3.medium"
+}
+
+resource "aws_db_instance" "staging" {
+  instance_class = "db.m5.xlarge"
+}
+`
+	if err := os.WriteFile(filepath.Join(src, "main.tf"), []byte(mainTF), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	web := model.Resource{Type: "ec2", Name: "web", Address: "aws_instance.web", InstanceType: "t3.medium"}
+	staging := model.Resource{Type: "rds", Name: "staging", Address: "aws_db_instance.staging", InstanceType: "db.m5.xlarge"}
+	original := model.Infrastructure{Resources: []model.Resource{web, staging}}
+	simulated := model.Infrastructure{Resources: []model.Resource{web}}
+	changes := []tree.TargetChange{{Target: "aws_db_instance.staging", Remove: true}}
+
+	out := filepath.Join(t.TempDir(), "out")
+	result, err := GenerateChangedFilesFrom(src, out, changes, original, simulated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Skipped) != 0 || len(result.Written) != 1 {
+		t.Fatalf("want the removal written, got written=%+v skipped=%+v", result.Written, result.Skipped)
+	}
+	patched, err := os.ReadFile(filepath.Join(out, "main.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(patched), "aws_db_instance") || !strings.Contains(string(patched), `resource "aws_instance" "web"`) {
+		t.Fatalf("want only the staging block removed, got:\n%s", patched)
+	}
+}

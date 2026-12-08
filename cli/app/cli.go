@@ -255,6 +255,9 @@ type cliConfig struct {
 	iamPlanPath     string
 	iamOutputFormat string
 	iamOutputFile   string
+	// iamSplit writes the policy as several managed policies that each fit
+	// IAM's size quota (<file>-1.json, <file>-2.json, ...). Needs json + -o.
+	iamSplit bool
 	// iamStatePath is only meaningful together with a directory configPath,
 	// same precedence rule as iamPlanPath: an already-applied Terraform
 	// state's real, already-resolved attribute values (including a
@@ -1032,6 +1035,8 @@ func normalizeLongFlags(args []string) []string {
 			normalized = append(normalized, "-state")
 		case "--output":
 			normalized = append(normalized, "-output")
+		case "--split":
+			normalized = append(normalized, "-split")
 		case "--account-id":
 			normalized = append(normalized, "-account-id")
 		case "--region":

@@ -776,6 +776,7 @@ func extractPendingDeletions(show terraformShow) []model.Resource {
 		}
 		converted.Address = rc.Address
 		converted.Tags = getTags(rc.Change.Before)
+		converted.Untaggable = untaggableTerraformTypes[rc.Type]
 		converted.ResourceID = getStringAttr(rc.Change.Before, "id")
 		converted.ARN = getStringAttr(rc.Change.Before, "arn")
 		deletions = append(deletions, *converted)
@@ -960,6 +961,7 @@ func buildResourceTree(all []terraformResource, providerRegions map[string]strin
 		if err != nil || converted == nil {
 			continue
 		}
+		converted.Untaggable = untaggableTerraformTypes[r.Type]
 		// Populate ModulePath from the same address Terraform itself uses
 		// to group resources into modules — "module.vpc.aws_instance.foo"
 		// for a plan, or a state resource's synthetic address built in
@@ -3627,7 +3629,7 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			IOPS:         getInt(res.Values, "iops"),
 			Throughput:   getFloat(res.Values, "storage_throughput"),
 			MultiAZ:      getBool(res.Values, "multi_az"),
-			BackupDays:   getInt(res.Values, "backup_retention_period"),
+			BackupDays:   backupRetentionDays(res.Values, "backup_retention_period"),
 			Region:       region,
 			// A read replica whose replicate_source_db is a full ARN is
 			// cross-region by definition — its source can't be in this plan,
@@ -3659,7 +3661,7 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 		r := &model.Resource{
 			Type:        "rds_cluster",
 			Name:        name,
-			BackupDays:  getInt(res.Values, "backup_retention_period"),
+			BackupDays:  backupRetentionDays(res.Values, "backup_retention_period"),
 			Region:      region,
 			EngineMode:  getString(res.Values, "engine_mode"),
 			MinCapacity: getFloat(getNestedBlock(res.Values, "scaling_configuration"), "min_capacity"),
@@ -6298,6 +6300,24 @@ func kdaFlinkExtrasTF(vals map[string]interface{}) (runtimeEnv, configurationTyp
 	parallelism = getInt(pc, "parallelism")
 	parallelismPerKPU = getInt(pc, "parallelism_per_kpu")
 	return
+}
+
+// awsDefaultBackupRetentionDays is the automated-backup retention AWS
+// applies when it isn't declared: 1 day for an RDS DB instance created by
+// the API/CLI/Terraform (RDS User Guide, "Backup retention period"), an
+// RDS/Aurora DB cluster (CloudFormation schema AWS::RDS::DBCluster,
+// default 1) and a DocumentDB cluster (DocumentDB CreateDBCluster API,
+// "Default: 1"). 0 is different: it means backups are disabled, so an
+// absent attribute must not read as 0.
+const awsDefaultBackupRetentionDays = 1
+
+// backupRetentionDays reads a backup retention attribute, or AWS's default
+// when it is absent (or unknown until apply).
+func backupRetentionDays(values map[string]interface{}, key string) int {
+	if v, ok := values[key]; !ok || v == nil {
+		return awsDefaultBackupRetentionDays
+	}
+	return getInt(values, key)
 }
 
 func getInt(values map[string]interface{}, key string) int {
