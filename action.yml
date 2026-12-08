@@ -163,7 +163,7 @@ runs:
           --pattern "checksums.txt" \
           --dir "$RUNNER_TEMP/cloudcosttree-dist" \
           --clobber; then
-          echo "::error::Could not download cloudcosttree $tag (binary, prices.json and checksums.txt). Only the latest CLI release is kept published; use release-version: latest (the default)."
+          echo "::error::Could not download cloudcosttree $tag (binary, prices.json and checksums.txt). Only the newest 5 CLI releases are kept published; use one of those or release-version: latest (the default)."
           exit 1
         fi
 

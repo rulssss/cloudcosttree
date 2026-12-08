@@ -45,7 +45,8 @@ winget).
 - **The newest CLI `v0.x` release, marked Latest.** `install.sh`,
   `install.ps1`, the VS Code extension and this action's
   `release-version: latest` download the CLI through it. Each CLI release
-  deletes the older `v0.x` releases (tags stay).
+  keeps the newest 5 `v0.x` releases and deletes older ones (tags stay), so a
+  recent version can still be downloaded or rolled back to.
 - **"CloudCostTree Action v1.0.0" to "v1.2.0".** They were published to the
   Marketplace by hand before this became automatic, and they anchor the
   listing. **Keep them**: removing every Marketplace-published release can take
