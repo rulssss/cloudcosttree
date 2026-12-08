@@ -23,10 +23,12 @@ pin a specific binary yourself, set the `cloudcosttree.binaryPath` setting.
 
 ## Privacy
 
-No file contents, file names, paths, project/workspace names, cloud
-resource data, credentials, tags, or cost figures are ever transmitted
-anywhere: all analysis runs locally through the `cloudcosttree` CLI on your
-own machine.
+The extension itself never sends file contents, file names, paths,
+project/workspace names, cloud resource data, credentials, tags, or cost
+figures: analysis runs through the `cloudcosttree` CLI on your own machine,
+and your code never leaves it. See the
+[Privacy Policy](https://cloudcosttree.com/privacy.html) for everything the
+Software sends.
 
 The only thing this extension ever sends is an anonymous usage event when
 you run a CloudCostTree command, so we know which features get used and can

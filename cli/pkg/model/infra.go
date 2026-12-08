@@ -391,6 +391,13 @@ type Resource struct {
 	// (pkg/policy) for tag-based governance rules, e.g. a condition like
 	// "tags.Environment exists".
 	Tags map[string]string `yaml:"tags,omitempty" json:"tags,omitempty"`
+	// Untaggable is true when AWS's own schema for the resource's source
+	// type has no way to carry tags (a bucket policy, a route table
+	// association, an API Gateway v2 route): set by the parsers from
+	// pkg/parser/untaggable_types_gen.go, or directly in this tool's own
+	// YAML/JSON schema. The policy engine doesn't hold such a resource to a
+	// tag condition it could never meet. False means taggable or unknown.
+	Untaggable bool `yaml:"untaggable,omitempty" json:"untaggable,omitempty"`
 
 	// ResourceID/ARN are the real AWS identifier ("id"/"arn") recorded for
 	// this resource — populated automatically from a `.tfstate` file, or a

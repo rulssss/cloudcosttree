@@ -52,12 +52,15 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 		if len(attrs) == 0 {
 			attrs = planChangeAttrs(rc.Change.Before)
 		}
+		declared := declaredKeys(rc.Change.After, rc.Change.Before)
+		addUnknownKeys(declared, rc.Change.AfterUnknown)
 		byAddr[rc.Address] = len(out.Instances)
 		out.Instances = append(out.Instances, ResourceInstance{
-			Type:   rc.Type,
-			Name:   rc.Name,
-			Action: action,
-			Attrs:  attrs,
+			Type:     rc.Type,
+			Name:     rc.Name,
+			Action:   action,
+			Attrs:    attrs,
+			Declared: declared,
 		})
 	}
 

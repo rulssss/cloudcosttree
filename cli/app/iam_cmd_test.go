@@ -257,3 +257,21 @@ func TestIAMRejectsCostFilesClearly(t *testing.T) {
 		t.Errorf("unknown file: err = %v, want the accepted-inputs message", err)
 	}
 }
+
+// --split writes one file per managed policy, so it needs --output json and
+// a -o path to name them after.
+func TestParseIAMCLISplit(t *testing.T) {
+	cfg, ok := parseIAMCLI([]string{"./infra", "--output", "json", "-o", "p.json", "--split"})
+	if !ok || !cfg.iamSplit {
+		t.Fatalf("--split with json and -o: ok=%v iamSplit=%v", ok, cfg.iamSplit)
+	}
+	for _, args := range [][]string{
+		{"./infra", "--split"},
+		{"./infra", "--output", "json", "--split"},
+		{"./infra", "-o", "p.txt", "--split"},
+	} {
+		if _, ok := parseIAMCLI(args); ok {
+			t.Errorf("%v: accepted", args)
+		}
+	}
+}

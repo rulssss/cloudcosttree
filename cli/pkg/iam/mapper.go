@@ -123,6 +123,7 @@ func LookupInstances(instances []ResourceInstance) Result {
 		case ActionAll:
 			perms = merge(entry.Create, entry.Read, entry.Update, entry.Delete)
 		}
+		perms = dropConditionalActions(inst, perms)
 
 		var forInst []string
 		for _, p := range perms {
@@ -183,4 +184,49 @@ func mergeSorted(acc, add []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// conditionalActions lists, per resource type, mapped actions AWS asks for
+// only when the resource declares one of the given attributes or blocks
+// (normalized, see normAttrKey).
+//
+// aws_instance: RunInstances needs iam:PassRole only to launch an instance
+// with an IAM role, i.e. an instance profile set directly or through a
+// launch template ("permission to launch an Amazon EC2 instance with an IAM
+// role", docs.aws.amazon.com/AWSEC2/latest/UserGuide/permission-to-pass-iam-roles.html).
+// Granting it anyway on Resource "*" is the privilege-escalation path
+// privesc.go warns about, flagged by IAM Access Analyzer as
+// PASS_ROLE_WITH_STAR_IN_RESOURCE.
+var conditionalActions = map[string]map[string][]string{
+	"aws_instance": {
+		"iam:PassRole": {"iaminstanceprofile", "launchtemplate"},
+	},
+}
+
+// dropConditionalActions removes the conditionalActions entries an
+// instance provably doesn't need: its scan knew every declared attribute
+// (Declared != nil) and none of the triggers is among them. When the scan
+// couldn't tell, every action stays: a missing permission fails the apply.
+func dropConditionalActions(inst ResourceInstance, perms []string) []string {
+	cond, ok := conditionalActions[inst.Type]
+	if !ok || inst.Declared == nil {
+		return perms
+	}
+	out := perms[:0:0]
+	for _, p := range perms {
+		if triggers, isCond := cond[p]; isCond && !anyDeclared(inst.Declared, triggers) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func anyDeclared(declared map[string]bool, names []string) bool {
+	for _, n := range names {
+		if declared[n] {
+			return true
+		}
+	}
+	return false
 }

@@ -118,8 +118,8 @@ func printCredentialFallbackNoticeIfPro() {
 // unwritable output directory, ...) is reported as a warning — this is an
 // addition on top of an already-complete report, not something that should
 // fail the run.
-func writeWhatIfChanges(cfg cliConfig, changes []tree.TargetChange, simulated model.Infrastructure) {
-	result, err := writeback.GenerateChangedFiles(cfg.configPath, cfg.writeChangesPath, changes, simulated)
+func writeWhatIfChanges(cfg cliConfig, changes []tree.TargetChange, original, simulated model.Infrastructure) {
+	result, err := writeback.GenerateChangedFilesFrom(cfg.configPath, cfg.writeChangesPath, changes, original, simulated)
 	if err != nil {
 		printNotice(os.Stderr, "warning", "--write-changes: %v", err)
 		return

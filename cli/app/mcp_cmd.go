@@ -296,6 +296,7 @@ func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpI
 	var review bytes.Buffer
 	iam.RenderPrivesc(&review, b.privesc)
 	renderScopeStatus(&review, b.scopeNotes, b.scopableCount)
+	iam.RenderSizeNote(&review, b.doc)
 	if len(b.result.Unmapped) > 0 {
 		fmt.Fprintf(&review, "\nnote: no IAM mapping for these resource types, so their actions are not in the policy: %s\n", strings.Join(b.result.Unmapped, ", "))
 	}

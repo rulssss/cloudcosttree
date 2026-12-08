@@ -84,10 +84,10 @@ no user count to price against at all. Everything else this tool doesn't
 price is either genuinely free
 (a VPC, a security group) or just hasn't been mapped yet; see below for the
 full, honest list of what that covers and why. The [IAM policy
-generator](#iam-policy-generator) has its own, separate coverage: 1706
+generator](#iam-policy-generator) has its own, separate coverage: 1702
 resource types today, each with a real, correctly scoped `Action` list.
 `Resource` is `"*"` on Free; Roots narrows it to the real per-instance ARNs a
-deployment declares wherever a static scan can resolve them (88.8% of
+deployment declares wherever a static scan can resolve them (88.4% of
 mapped types today — the rest are AWS-assigned identifiers no static scan
 can know ahead of a real deploy, and correctly stay wildcarded with a
 labeled note, never guessed). An unmapped resource type shows up as a
@@ -1030,8 +1030,9 @@ telemetry needed, no AWS account needed):
   and already bundles 3000 IOPS / 125MB/s throughput.
 - **Provisioned IOPS (io1/io2) → gp3**: when provisioned IOPS are at or
   below gp3's bundled baseline.
-- **Previous-generation instance type** (t2→t3, m4→m5, c4→c5, r4→r5,
-  m3/c3/r3→…5): same size class, cheaper and faster, across EC2/RDS/
+- **Older instance family** (t2→t3, m4→m5, c4→c5, r4→r5,
+  m3/c3/r3→…5): same size class, cheaper (only suggested when the newer
+  family costs less), across EC2/RDS/
   ElastiCache/OpenSearch (e.g. `m4.large.search` → `m5.large.search` — the
   `.search` suffix and size are preserved, only the family moves).
 - **x86 → Graviton (ARM64)** (t3→t4g, m5→m6g, c5→c6g, r5→r6g, EC2/RDS):
@@ -1989,8 +1990,8 @@ architecture/availability trade-off to weigh, or a deletion AWS itself
 already confirmed is unused:
 
 - **Applied automatically**: gp2 → gp3 (EBS and RDS/RDS Cluster storage),
-  provisioned IOPS (io1/io2) → gp3, previous-generation instance type →
-  current generation, RDS backup retention capped at 30 days,
+  provisioned IOPS (io1/io2) → gp3, older instance family → its newer,
+  cheaper one, RDS backup retention capped at 30 days,
   non-production resources rescheduled to business hours, and, under
   `--with-usage` (Roots), confirmed orphaned EBS volumes/snapshots, confirmed
   empty-target-group load balancers, and confirmed unassociated Elastic IPs
@@ -2057,7 +2058,7 @@ the default 6-policy template: same DSL, just different starting content:
 | Pack | Focus |
 |---|---|
 | `well-architected` | Required tags, no generic names, RDS backup retention ≥7 days, an ownership-coverage cap (`count(...)`), a whole-infrastructure cost ceiling |
-| `finops-guardrails` | Bans previous-generation instance types (t2/m4/c4/r4) outright, a per-resource cost cap, NAT Gateway low-traffic, and a stricter, blocking (`action: error`) total-cost cap |
+| `finops-guardrails` | Flags every EC2 type AWS [lists as previous generation](https://docs.aws.amazon.com/ec2/latest/instancetypes/pg.html) (A1, C1, C3, C4, G3, I2, M1, M2, M3, M4, P3dn, R3, R4, T1; T2 is current generation for AWS), a per-resource cost cap, NAT Gateway low traffic (only meaningful with `--with-usage`: without it a NAT Gateway's traffic is unknown and counts as 0), and a stricter, blocking (`action: error`) total-cost cap |
 
 ```
 cloudcosttree policy init --pack well-architected
@@ -2076,6 +2077,16 @@ Condition language (evaluated per-resource by default):
 | Comparisons | `==` `!=` `<` `<=` `>` `>=` |
 | Membership | `in [...]` / `not in [...]` |
 | Presence | `<field> exists` (e.g. `tags.Owner exists`) |
+
+A condition that reads a tag (`tags.<Key>`) is skipped for resources AWS
+gives no way to tag, such as an S3 bucket policy, a route table association
+or an API Gateway v2 route, so a "required tags" rule never fails on
+something no one can fix. `count(...)` over a tag condition doesn't count
+them either. Which types can't be tagged comes from AWS's own schemas: the
+Terraform AWS provider schema (no `tags` attribute) and the CloudFormation
+registry schema (`tagging.taggable: false`). Pulumi resources follow their
+Terraform equivalent. In this tool's own YAML/JSON format, set
+`untaggable: true` on a resource yourself.
 
 `resource_type` (optional) restricts a policy to one resource type; omit it
 to check every resource. `action` is `warn` \| `error` \| `deny`: the
@@ -2474,6 +2485,7 @@ cloudcosttree iam ./infra/                          # Terraform directory (stati
 cloudcosttree iam ./infra/ --plan plan.json          # + a real terraform show -json plan for precise per-resource actions
 cloudcosttree iam ./infra/ --state terraform.tfstate # + an already-deployed state for the exact ARNs (Roots)
 cloudcosttree iam ./infra/ --output json -o policy.json
+cloudcosttree iam ./infra/ --output json -o policy.json --split  # over IAM's size limit: policy-1.json, policy-2.json, ...
 cloudcosttree iam ./infra/ --account-id 111122223333 --region us-east-1  # fill the account/region ARN segments (Roots)
 cloudcosttree iam cfn-template.json                  # CloudFormation
 cloudcosttree iam pulumi-export.json                 # `pulumi stack export > pulumi-export.json`
@@ -2514,7 +2526,7 @@ an applied `terraform.tfstate`/`terraform show -json` and resolves the
 exact ARN for every resource that carries one. `--account-id`/`--region`
 fill the account/region segments of every scoped ARN when a static scan
 can't otherwise know them; a scanned resource's own known region always
-wins over `--region`. Across all 1706 mapped resource types, 88.8% get a
+wins over `--region`. Across all 1702 mapped resource types, 88.4% get a
 real ARN or type-scoped narrowing today; the remainder are resources with
 literally no static or resource-level identity to scope to (an
 `aws_iam_policy_attachment`'s real target varies per instance; a handful
@@ -2536,6 +2548,50 @@ never these. When any `Resource` isn't a full per-instance ARN, the text
 report prints an **ARN scoping notes** block (and `-o policy.json` also
 writes a sibling `policy.scope-notes.txt`) saying, per resource, which of
 the three cases it is and whether a `--state` rescan would tighten it.
+
+`iam:PassRole` for an EC2 instance is only included when the instance
+gets a role: an `iam_instance_profile` (or `IamInstanceProfile` /
+`iamInstanceProfile`) or a launch template, which may carry one. AWS asks
+for PassRole only to launch an instance with a role, so a stack whose
+instances have none doesn't get it. A reference counts as declared, and
+when a file can't be read the permission stays.
+
+Some actions are also authorized against a second resource the request
+names: `ec2:CreateSecurityGroup` against the VPC, `ec2:CreateFlowLogs`
+against the subnet it logs, an ENI's security-group change against each
+new group. When that resource comes from a reference, which a static
+scan can't resolve, the action goes to the `"*"` statement. A rule on a
+custom EventBridge bus is scoped as `rule/<bus>/<name>`.
+
+**Refresh reads:** Terraform's AWS provider reads more than a resource's
+own Describe/Get on every refresh and before a delete: tags, versions,
+related configuration (an S3 bucket alone reads its CORS, website,
+logging, lifecycle, replication, encryption and Object Lock settings).
+Each type's read permissions include those calls, taken from the source
+code of the AWS provider v6.75 and translated to IAM actions with AWS's
+Service Authorization Reference, which also covers the reads a real
+deploy using only the generated policy was denied. Only metadata reads
+of the type's own service are added, never data reads (`s3:GetObject`,
+`dynamodb:GetItem`, `sqs:ReceiveMessage`, …). A few are reads the
+provider makes only in some configurations (a role's inline policies);
+a static scan can't tell, so they're included. The same source gives each
+type's tag actions, adding and removing, so changing a resource's tags
+in place works too (`ec2:DeleteTags`, `events:UntagResource`, …).
+One action comes from a live deploy alone: `apigateway:TagResource`, which
+creating an API Gateway v2 stage with tags needs. AWS's reference doesn't
+list it and IAM Access Analyzer reports it as an action that doesn't exist,
+but IAM accepts the policy and denies the deploy without it.
+
+**Policy size:** IAM caps a managed policy at 6,144 characters and all of
+a role's inline policies together at 10,240, not counting whitespace. A
+large stack can generate more than that, so `iam` says so whenever the
+policy is over 6,144, with how many managed policies it takes. `--split`
+(with `--output json -o <file>`) writes them: `<file>-1.json`,
+`<file>-2.json`, and so on, each under the limit, together granting
+exactly what the single policy grants. A statement too large on its own is
+cut by actions (or, for one action, by resources). A policy that already
+fits is written as one file. A role takes 20 managed policies by default
+(25 with a quota increase).
 
 Review the output before attaching it to any real IAM identity, same as
 you would any least-privilege tool's starting point.
@@ -2713,7 +2769,7 @@ the price and the free trial.
 | CI/CD (`ci report`/`check`/`diff`/`comment`, GitHub Action) | Unlimited | Unlimited |
 | MCP server for AI assistants (`mcp`: estimate, compare, what-if, IAM policy) | Included | Included |
 | VS Code extension | Included | Included |
-| IAM policy generator (`iam`, 1706 resource types) | Full policy, `Resource: "*"` | `Resource` scoped to the real per-instance ARNs (88.8% of mapped types; `--state`/`--account-id`/`--region` for full precision) |
+| IAM policy generator (`iam`, 1702 resource types) | Full policy, `Resource: "*"` | `Resource` scoped to the real per-instance ARNs (88.4% of mapped types; `--state`/`--account-id`/`--region` for full precision) |
 | Usage-aware FinOps (`--with-usage`: CloudWatch right-sizing, live Spot pricing, real Lambda cost correction) | Not included | Included |
 | Measured data transfer (`--with-usage`, `--flow-logs`) | Not included | Included |
 | Commitment coverage (`--with-usage`: Savings Plan / Reserved Instance list-vs-effective, read from your account) | Not included | Included |

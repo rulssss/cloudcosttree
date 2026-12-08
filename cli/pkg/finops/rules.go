@@ -407,7 +407,7 @@ func ruleOldGenerationInstance(rm resourceMonthly, catalog *cost.PriceCatalog) *
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s]", baseLabel(r), strings.ToUpper(r.Type)),
-		Message:          fmt.Sprintf("%s is a previous-generation instance type. Switching to %s (%s) is cheaper and faster at the same size.", r.InstanceType, newType, newFamily),
+		Message:          fmt.Sprintf("%s is an older instance family. Switching to the newer %s (%s) is cheaper at the same size.", r.InstanceType, newType, newFamily),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 		Fix:              singleFlagFix(r, instanceFlagFor(strings.ToLower(r.Type)), newType),

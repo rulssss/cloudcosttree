@@ -13,7 +13,7 @@ import (
 // When this fails: run `go test ./pkg/iam/ -run TestMappingsCount -v` to
 // see the new count, update this constant, and update the three doc spots
 // (`grep -rn "<old count> resource types" README.md website/`).
-const documentedMappingCount = 1706
+const documentedMappingCount = 1702
 
 func TestMappingsCount(t *testing.T) {
 	if len(Mappings) != documentedMappingCount {

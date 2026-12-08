@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -54,6 +55,12 @@ func loadPulumiBytes(data []byte) (model.Infrastructure, error) {
 		converted := convertPulumiResource(res, crossRefs)
 		if converted == nil {
 			continue
+		}
+		// Pulumi's classic AWS provider is generated from the Terraform
+		// provider, so a token's Terraform twin has the same tag support.
+		// A token with no known twin stays "unknown" (taggable).
+		if tfType, ok := iam.TerraformTypeForPulumi(res.Type); ok {
+			converted.Untaggable = untaggableTerraformTypes[tfType]
 		}
 		if converted.Type == "api_gateway" {
 			converted.APIGatewayLambdaProxySimpleTarget = apiGatewayLambdaProxyTargets[res.URN]
@@ -1043,7 +1050,7 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			IOPS:         iops,
 			Throughput:   throughput,
 			MultiAZ:      pulumiBool(inputs, "multiAz"),
-			BackupDays:   pulumiInt(inputs, "backupRetentionPeriod"),
+			BackupDays:   pulumiBackupRetentionDays(inputs),
 			// Engine/LicenseModel: see parser.go's "aws_db_instance" case --
 			// same real per-engine/edition Multi-AZ premium lookup.
 			Engine:                    engine,
@@ -1070,7 +1077,7 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			Name:                      name,
 			EngineMode:                pulumiString(inputs, "engineMode"),
 			MinCapacity:               pulumiFloat(pulumiNestedMap(inputs, "scalingConfiguration"), "minCapacity"),
-			BackupDays:                pulumiInt(inputs, "backupRetentionPeriod"),
+			BackupDays:                pulumiBackupRetentionDays(inputs),
 			Engine:                    pulumiString(inputs, "engine"),
 			VolumeType:                pulumiString(inputs, "storageType"),
 			DBEngineVersion:           pulumiString(inputs, "engineVersion"),
@@ -1943,7 +1950,7 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		return &model.Resource{
 			Type:       "docdb_cluster",
 			Name:       name,
-			BackupDays: pulumiInt(inputs, "backupRetentionPeriod"),
+			BackupDays: pulumiBackupRetentionDays(inputs),
 		}
 	case "aws:docdb/clusterInstance:ClusterInstance":
 		r := &model.Resource{
@@ -2913,6 +2920,15 @@ func pulumiStringList(inputs map[string]interface{}, key string) []string {
 		}
 	}
 	return out
+}
+
+// pulumiBackupRetentionDays is backupRetentionPeriod, or AWS's default
+// when it isn't declared (see awsDefaultBackupRetentionDays).
+func pulumiBackupRetentionDays(inputs map[string]interface{}) int {
+	if v, ok := inputs["backupRetentionPeriod"]; !ok || v == nil {
+		return awsDefaultBackupRetentionDays
+	}
+	return pulumiInt(inputs, "backupRetentionPeriod")
 }
 
 func pulumiInt(inputs map[string]interface{}, key string) int {

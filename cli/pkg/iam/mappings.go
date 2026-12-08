@@ -33,6 +33,10 @@ var Mappings = map[string]ActionSet{
 	// ── S3 ──────────────────────────────────────────────────────────────────
 	"aws_s3_bucket": {
 		Create: []string{"s3:CreateBucket"},
+		// The provider (v6.75.0, verified by a live apply/destroy as a role
+		// holding only the generated policy) reads every bucket
+		// sub-configuration on refresh, even ones the bucket doesn't use:
+		// from GetBucketCORS down to GetBucketObjectLockConfiguration.
 		Read: []string{
 			"s3:GetBucketLocation",
 			"s3:GetBucketVersioning",
@@ -40,6 +44,15 @@ var Mappings = map[string]ActionSet{
 			"s3:GetBucketPolicy",
 			"s3:GetBucketTagging",
 			"s3:ListBucket",
+			"s3:GetBucketCORS",
+			"s3:GetBucketWebsite",
+			"s3:GetAccelerateConfiguration",
+			"s3:GetBucketRequestPayment",
+			"s3:GetBucketLogging",
+			"s3:GetLifecycleConfiguration",
+			"s3:GetReplicationConfiguration",
+			"s3:GetEncryptionConfiguration",
+			"s3:GetBucketObjectLockConfiguration",
 		},
 		Update: []string{
 			"s3:PutBucketVersioning",
@@ -73,7 +86,9 @@ var Mappings = map[string]ActionSet{
 	// ── IAM ─────────────────────────────────────────────────────────────────
 	"aws_iam_role": {
 		Create: []string{"iam:CreateRole"},
-		Read:   []string{"iam:GetRole", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListRoleTags"},
+		// ListInstanceProfilesForRole: called on delete, verified live with
+		// provider v6.75.0.
+		Read:   []string{"iam:GetRole", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListRoleTags", "iam:ListInstanceProfilesForRole"},
 		Update: []string{"iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:TagRole", "iam:UntagRole"},
 		Delete: []string{"iam:DeleteRole"},
 	},
@@ -92,7 +107,7 @@ var Mappings = map[string]ActionSet{
 	"aws_iam_policy": {
 		Create: []string{"iam:CreatePolicy"},
 		Read:   []string{"iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicyVersions"},
-		Update: []string{"iam:CreatePolicyVersion", "iam:DeletePolicyVersion", "iam:TagPolicy"},
+		Update: []string{"iam:CreatePolicyVersion", "iam:DeletePolicyVersion", "iam:TagPolicy", "iam:UntagPolicy"},
 		Delete: []string{"iam:DeletePolicy"},
 	},
 	"aws_iam_policy_attachment": {
@@ -128,14 +143,16 @@ var Mappings = map[string]ActionSet{
 	"aws_iam_instance_profile": {
 		Create: []string{"iam:CreateInstanceProfile", "iam:AddRoleToInstanceProfile"},
 		Read:   []string{"iam:GetInstanceProfile"},
-		Update: []string{},
+		Update: []string{"iam:TagInstanceProfile", "iam:UntagInstanceProfile"},
 		Delete: []string{"iam:RemoveRoleFromInstanceProfile", "iam:DeleteInstanceProfile"},
 	},
 
 	// ── Lambda ───────────────────────────────────────────────────────────────
 	"aws_lambda_function": {
 		Create: []string{"lambda:CreateFunction", "iam:PassRole"},
-		Read:   []string{"lambda:GetFunction", "lambda:GetFunctionCodeSigningConfig", "lambda:ListTags"},
+		// ListVersionsByFunction: read on every refresh, verified live with
+		// provider v6.75.0.
+		Read:   []string{"lambda:GetFunction", "lambda:GetFunctionCodeSigningConfig", "lambda:ListTags", "lambda:ListVersionsByFunction"},
 		Update: []string{"lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:TagResource", "lambda:UntagResource"},
 		Delete: []string{"lambda:DeleteFunction"},
 	},
@@ -261,7 +278,9 @@ var Mappings = map[string]ActionSet{
 	// ── DynamoDB ─────────────────────────────────────────────────────────────
 	"aws_dynamodb_table": {
 		Create: []string{"dynamodb:CreateTable"},
-		Read:   []string{"dynamodb:DescribeTable", "dynamodb:DescribeTimeToLive", "dynamodb:ListTagsOfResource"},
+		// DescribeContinuousBackups: read on every refresh (point-in-time
+		// recovery), verified live with provider v6.75.0.
+		Read:   []string{"dynamodb:DescribeTable", "dynamodb:DescribeTimeToLive", "dynamodb:ListTagsOfResource", "dynamodb:DescribeContinuousBackups"},
 		Update: []string{"dynamodb:UpdateTable", "dynamodb:TagResource", "dynamodb:UntagResource", "dynamodb:UpdateTimeToLive"},
 		Delete: []string{"dynamodb:DeleteTable"},
 	},
@@ -532,7 +551,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── Step Functions ───────────────────────────────────────────────────────
 	"aws_sfn_state_machine": {
-		Create: []string{"states:CreateStateMachine", "states:ValidateStateMachine", "iam:PassRole"},
+		Create: []string{"states:CreateStateMachine", "states:ValidateStateMachineDefinition", "iam:PassRole"},
 		Read:   []string{"states:DescribeStateMachine", "states:ListTagsForResource"},
 		Update: []string{"states:UpdateStateMachine", "states:TagResource", "states:UntagResource"},
 		Delete: []string{"states:DeleteStateMachine"},
@@ -880,7 +899,8 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_emr_cluster": {
 		Create: []string{"elasticmapreduce:RunJobFlow", "iam:PassRole"},
-		Read:   []string{"elasticmapreduce:DescribeCluster", "elasticmapreduce:ListTags"},
+		// No ListTags action exists: DescribeCluster returns the cluster's tags.
+		Read:   []string{"elasticmapreduce:DescribeCluster"},
 		Update: []string{"elasticmapreduce:ModifyCluster", "elasticmapreduce:AddTags", "elasticmapreduce:RemoveTags"},
 		Delete: []string{"elasticmapreduce:TerminateJobFlows"},
 	},
@@ -1119,13 +1139,13 @@ var Mappings = map[string]ActionSet{
 	"aws_medialive_channel": {
 		Create: []string{"medialive:CreateChannel", "iam:PassRole"},
 		Read:   []string{"medialive:DescribeChannel", "medialive:ListTagsForResource"},
-		Update: []string{"medialive:UpdateChannel", "medialive:TagResource", "medialive:UntagResource"},
+		Update: []string{"medialive:UpdateChannel", "medialive:CreateTags", "medialive:DeleteTags"},
 		Delete: []string{"medialive:DeleteChannel"},
 	},
 	"aws_medialive_input": {
 		Create: []string{"medialive:CreateInput"},
 		Read:   []string{"medialive:DescribeInput", "medialive:ListTagsForResource"},
-		Update: []string{"medialive:UpdateInput", "medialive:TagResource", "medialive:UntagResource"},
+		Update: []string{"medialive:UpdateInput", "medialive:CreateTags", "medialive:DeleteTags"},
 		Delete: []string{"medialive:DeleteInput"},
 	},
 
@@ -1396,13 +1416,13 @@ var Mappings = map[string]ActionSet{
 	"aws_iam_openid_connect_provider": {
 		Create: []string{"iam:CreateOpenIDConnectProvider"},
 		Read:   []string{"iam:GetOpenIDConnectProvider", "iam:ListOpenIDConnectProviderTags"},
-		Update: []string{"iam:UpdateOpenIDConnectProviderThumbprint", "iam:AddClientIDToOpenIDConnectProvider", "iam:TagOpenIDConnectProvider"},
+		Update: []string{"iam:UpdateOpenIDConnectProviderThumbprint", "iam:AddClientIDToOpenIDConnectProvider", "iam:TagOpenIDConnectProvider", "iam:UntagOpenIDConnectProvider"},
 		Delete: []string{"iam:DeleteOpenIDConnectProvider"},
 	},
 	"aws_iam_saml_provider": {
 		Create: []string{"iam:CreateSAMLProvider"},
 		Read:   []string{"iam:GetSAMLProvider", "iam:ListSAMLProviderTags"},
-		Update: []string{"iam:UpdateSAMLProvider", "iam:TagSAMLProvider"},
+		Update: []string{"iam:UpdateSAMLProvider", "iam:TagSAMLProvider", "iam:UntagSAMLProvider"},
 		Delete: []string{"iam:DeleteSAMLProvider"},
 	},
 	"aws_iam_group": {
@@ -1434,10 +1454,13 @@ var Mappings = map[string]ActionSet{
 
 	// ── VPC Networking (Network ACL / VPN Gateway / VPN Connection / Customer Gateway) ──
 	"aws_network_acl": {
-		Create: []string{"ec2:CreateNetworkAcl"},
+		// subnet_ids moves each subnet to this ACL (and back to the VPC's
+		// default on removal or destroy) with ReplaceNetworkAclAssociation:
+		// provider v6.75 vpc_network_acl_association.go, denied live.
+		Create: []string{"ec2:CreateNetworkAcl", "ec2:ReplaceNetworkAclAssociation"},
 		Read:   []string{"ec2:DescribeNetworkAcls"},
-		Update: []string{"ec2:CreateNetworkAclEntry", "ec2:DeleteNetworkAclEntry", "ec2:ReplaceNetworkAclEntry", "ec2:CreateTags"},
-		Delete: []string{"ec2:DeleteNetworkAcl"},
+		Update: []string{"ec2:CreateNetworkAclEntry", "ec2:DeleteNetworkAclEntry", "ec2:ReplaceNetworkAclEntry", "ec2:CreateTags", "ec2:ReplaceNetworkAclAssociation"},
+		Delete: []string{"ec2:DeleteNetworkAcl", "ec2:ReplaceNetworkAclAssociation"},
 	},
 	"aws_vpn_gateway": {
 		Create: []string{"ec2:CreateVpnGateway"},
@@ -1515,10 +1538,14 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"transfer:DeleteServer"},
 	},
 	"aws_budgets_budget": {
-		Create: []string{"budgets:CreateBudget"},
-		Read:   []string{"budgets:DescribeBudget"},
+		// AWS Budgets has no Create/Describe/DeleteBudget IAM actions: the
+		// CreateBudget, UpdateBudget and DeleteBudget APIs are all gated by
+		// budgets:ModifyBudget, and DescribeBudget(s) by budgets:ViewBudget
+		// (Service Authorization Reference, budgets).
+		Create: []string{"budgets:ModifyBudget"},
+		Read:   []string{"budgets:ViewBudget"},
 		Update: []string{"budgets:ModifyBudget"},
-		Delete: []string{"budgets:DeleteBudget"},
+		Delete: []string{"budgets:ModifyBudget"},
 	},
 
 	// ── CloudWatch (Dashboard / Log Subscription Filter) ────────────────────
@@ -1587,7 +1614,7 @@ var Mappings = map[string]ActionSet{
 	"aws_iam_server_certificate": {
 		Create: []string{"iam:UploadServerCertificate"},
 		Read:   []string{"iam:GetServerCertificate", "iam:ListServerCertificateTags"},
-		Update: []string{"iam:UpdateServerCertificate", "iam:TagServerCertificate"},
+		Update: []string{"iam:UpdateServerCertificate", "iam:TagServerCertificate", "iam:UntagServerCertificate"},
 		Delete: []string{"iam:DeleteServerCertificate"},
 	},
 
@@ -1625,7 +1652,9 @@ var Mappings = map[string]ActionSet{
 	// ── API Gateway (v2 / HTTP+WebSocket) sub-resources ─────────────────────
 	// Same generic HTTP-verb IAM model as apigatewayv2_api above.
 	"aws_apigatewayv2_stage": {
-		Create: []string{"apigateway:POST"},
+		// apigateway:TagResource isn't in the Service Authorization
+		// Reference, but a live CreateStage with tags was denied it.
+		Create: []string{"apigateway:POST", "apigateway:TagResource"},
 		Read:   []string{"apigateway:GET"},
 		Update: []string{"apigateway:PATCH"},
 		Delete: []string{"apigateway:DELETE"},
@@ -8763,7 +8792,7 @@ var Mappings = map[string]ActionSet{
 		// Immutable; destroy deactivates any assignment then deletes.
 		Create: []string{"iam:CreateVirtualMFADevice"},
 		Read:   []string{"iam:ListVirtualMFADevices"},
-		Update: []string{},
+		Update: []string{"iam:TagMFADevice", "iam:UntagMFADevice"},
 		Delete: []string{"iam:DeactivateMFADevice", "iam:DeleteVirtualMFADevice"},
 	},
 
@@ -9781,32 +9810,9 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"codecommit:PutRepositoryTriggers"},
 	},
 
-	// ── Round 56: Evidently (IAM prefix "evidently:") + IVS/IVS Chat (IAM prefixes "ivs:" / "ivschat:") ──
-	"aws_evidently_project": {
-		Create: []string{"evidently:CreateProject"},
-		Read:   []string{"evidently:GetProject"},
-		Update: []string{"evidently:UpdateProject", "evidently:UpdateProjectDataDelivery"},
-		Delete: []string{"evidently:DeleteProject"},
-	},
-	"aws_evidently_feature": {
-		Create: []string{"evidently:CreateFeature"},
-		Read:   []string{"evidently:GetFeature"},
-		Update: []string{"evidently:UpdateFeature"},
-		Delete: []string{"evidently:DeleteFeature"},
-	},
-	"aws_evidently_launch": {
-		Create: []string{"evidently:CreateLaunch"},
-		Read:   []string{"evidently:GetLaunch"},
-		Update: []string{"evidently:UpdateLaunch", "evidently:StartLaunch", "evidently:StopLaunch"},
-		Delete: []string{"evidently:DeleteLaunch"},
-	},
-	"aws_evidently_segment": {
-		// Immutable: no UpdateSegment API.
-		Create: []string{"evidently:CreateSegment"},
-		Read:   []string{"evidently:GetSegment"},
-		Update: []string{},
-		Delete: []string{"evidently:DeleteSegment"},
-	},
+	// ── Round 56: IVS/IVS Chat (IAM prefixes "ivs:" / "ivschat:"). Evidently was
+	// here too; AWS retired CloudWatch Evidently and removed its actions from the
+	// Service Authorization Reference, so its 4 types were dropped. ──
 	"aws_ivs_channel": {
 		Create: []string{"ivs:CreateChannel", "ivs:TagResource"},
 		Read:   []string{"ivs:GetChannel"},

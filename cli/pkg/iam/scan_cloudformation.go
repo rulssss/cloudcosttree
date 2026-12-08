@@ -74,15 +74,32 @@ func ScanCloudFormation(path string) (ScanResult, error) {
 			continue
 		}
 		out.Instances = append(out.Instances, ResourceInstance{
-			Type:   tfType,
-			Name:   id,
-			Action: ActionAll,
-			Attrs:  cfnLiteralProps(res.Properties),
+			Type:     tfType,
+			Name:     id,
+			Action:   ActionAll,
+			Attrs:    cfnLiteralProps(res.Properties),
+			Declared: cfnDeclaredProps(res.Properties),
 		})
 	}
 
 	sort.Strings(out.Unmapped)
 	return out, nil
+}
+
+// cfnDeclaredProps returns the normalized names of the Properties set to a
+// non-empty value. An intrinsic ({"Ref": ...}, {"Fn::If": ...}) counts as
+// set. A property that doesn't decode is still counted: absence is what
+// gets inferred from, so a doubt never removes a name.
+func cfnDeclaredProps(props map[string]json.RawMessage) map[string]bool {
+	obj := make(map[string]interface{}, len(props))
+	for k, raw := range props {
+		var v interface{}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			v = true
+		}
+		obj[k] = v
+	}
+	return declaredKeys(obj)
 }
 
 // cfnLiteralProps decodes the top-level Properties whose value is a JSON

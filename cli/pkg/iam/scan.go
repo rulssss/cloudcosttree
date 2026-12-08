@@ -36,6 +36,14 @@ type ResourceInstance struct {
 	// Pulumi state export already carries the resolved value, are stored
 	// verbatim under those keys.
 	Attrs map[string]string
+	// Declared holds the normalized names (see normAttrKey) of every
+	// top-level attribute or nested block the source sets to a non-empty
+	// value, literal or not: a reference like
+	// `iam_instance_profile = aws_iam_instance_profile.x.name` counts. nil
+	// means the scan couldn't tell (an HCL file that didn't parse), so
+	// nothing may be inferred from a name's absence. Read by
+	// dropConditionalActions (mapper.go).
+	Declared map[string]bool
 	// Region is the resource's AWS region when a scan can determine it (a
 	// provider alias, an explicit attribute, or parsed from a resolved ARN);
 	// usually "". Overrides ARNOptions.Region for this instance.
@@ -84,6 +92,74 @@ func (s ScanResult) Instance(key string) (ResourceInstance, bool) {
 // the common key ResourceInstance.Attrs uses.
 func normAttrKey(k string) string {
 	return strings.ToLower(strings.ReplaceAll(k, "_", ""))
+}
+
+// declaredKeys returns the normalized names of the keys in each object
+// whose value is set: not null, not "", not an empty list or map. A
+// non-object argument is skipped.
+func declaredKeys(objs ...interface{}) map[string]bool {
+	out := map[string]bool{}
+	for _, o := range objs {
+		obj, ok := o.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		for k, v := range obj {
+			switch t := v.(type) {
+			case nil:
+				continue
+			case string:
+				if t == "" {
+					continue
+				}
+			case []interface{}:
+				if len(t) == 0 {
+					continue
+				}
+			case map[string]interface{}:
+				if len(t) == 0 {
+					continue
+				}
+			}
+			out[normAttrKey(k)] = true
+		}
+	}
+	return out
+}
+
+// addUnknownKeys adds to m the top-level keys a plan's after_unknown
+// object marks unknown until apply (true, or a nested value holding a
+// true): such an attribute may well end up set, so it counts as declared.
+func addUnknownKeys(m map[string]bool, afterUnknown interface{}) {
+	obj, ok := afterUnknown.(map[string]interface{})
+	if !ok {
+		return
+	}
+	for k, v := range obj {
+		if holdsTrue(v) {
+			m[normAttrKey(k)] = true
+		}
+	}
+}
+
+func holdsTrue(v interface{}) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case []interface{}:
+		for _, e := range t {
+			if holdsTrue(e) {
+				return true
+			}
+		}
+	case map[string]interface{}:
+		for _, e := range t {
+			if holdsTrue(e) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // putAttr stores a non-empty attribute under its normalized key.

@@ -86,6 +86,14 @@ const (
 // is the same []tree.TargetChange the what-if run itself used (build a
 // one-element slice for a plain --target run).
 func GenerateChangedFiles(inputPath, outDir string, changes []tree.TargetChange, simulated model.Infrastructure) (Result, error) {
+	return GenerateChangedFilesFrom(inputPath, outDir, changes, simulated, simulated)
+}
+
+// GenerateChangedFilesFrom is GenerateChangedFiles with the original
+// infrastructure too: a removed resource is looked up there, since the
+// simulation has already taken it out (looking it up in simulated skipped
+// every Terraform/Terragrunt/Atmos removal as "not found").
+func GenerateChangedFilesFrom(inputPath, outDir string, changes []tree.TargetChange, original, simulated model.Infrastructure) (Result, error) {
 	kind, rootDir, err := detectInputKind(inputPath)
 	if err != nil {
 		return Result{}, err
@@ -155,7 +163,11 @@ func GenerateChangedFiles(inputPath, outDir string, changes []tree.TargetChange,
 			continue
 		}
 
-		res, ok := findResource(simulated, change.Target)
+		lookup := simulated
+		if change.Remove {
+			lookup = original
+		}
+		res, ok := findResource(lookup, change.Target)
 		if !ok {
 			reason := "resource not found in the simulated infrastructure"
 			if change.Remove {

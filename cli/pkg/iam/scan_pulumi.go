@@ -68,10 +68,11 @@ func ScanPulumi(path string) (ScanResult, error) {
 			continue
 		}
 		out.Instances = append(out.Instances, ResourceInstance{
-			Type:   tfType,
-			Name:   pulumiResourceName(res.URN),
-			Action: ActionAll,
-			Attrs:  pulumiLiteralAttrs(res.ID, res.Inputs, res.Outputs),
+			Type:     tfType,
+			Name:     pulumiResourceName(res.URN),
+			Action:   ActionAll,
+			Attrs:    pulumiLiteralAttrs(res.ID, res.Inputs, res.Outputs),
+			Declared: declaredKeys(res.Inputs, res.Outputs),
 		})
 	}
 

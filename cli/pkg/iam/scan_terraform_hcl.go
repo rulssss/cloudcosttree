@@ -59,15 +59,16 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, visited map[string]b
 		return fmt.Errorf("loading terraform module at %q: %s", dir, diags.Error())
 	}
 
-	attrs := harvestLiteralAttrs(dir)
+	attrs, declared := harvestLiteralAttrs(dir)
 
 	for _, resource := range module.ManagedResources {
 		key := resource.Type + "." + resource.Name
 		out.Instances = append(out.Instances, ResourceInstance{
-			Type:   resource.Type,
-			Name:   resource.Name,
-			Action: ActionAll,
-			Attrs:  attrs[key],
+			Type:     resource.Type,
+			Name:     resource.Name,
+			Action:   ActionAll,
+			Attrs:    attrs[key],
+			Declared: declared[key],
 		})
 	}
 
@@ -104,12 +105,18 @@ func isLocalTerraformModuleSource(source string) bool {
 // an expression that needs an evaluation context (an interpolation, a
 // reference to another resource, a variable) is silently skipped — the
 // corresponding ARN then falls back to "*".
-func harvestLiteralAttrs(dir string) map[string]map[string]string {
+//
+// The second map holds, for the same keys, the normalized name of every
+// attribute and nested block the resource declares, literal or not (see
+// ResourceInstance.Declared). A resource whose file didn't parse has no
+// entry in either map.
+func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]map[string]bool) {
 	out := make(map[string]map[string]string)
+	declared := make(map[string]map[string]bool)
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return out
+		return out, declared
 	}
 
 	parser := hclparse.NewParser()
@@ -135,6 +142,24 @@ func harvestLiteralAttrs(dir string) map[string]map[string]string {
 				m = make(map[string]string)
 				out[key] = m
 			}
+			d := declared[key]
+			if d == nil {
+				d = make(map[string]bool)
+				declared[key] = d
+			}
+			for name, attr := range blk.Body.Attributes {
+				if v, vd := attr.Expr.Value(nil); !vd.HasErrors() && v.IsNull() {
+					continue // a literal null is the same as leaving it out
+				}
+				d[normAttrKey(name)] = true
+			}
+			for _, nested := range blk.Body.Blocks {
+				name := nested.Type
+				if name == "dynamic" && len(nested.Labels) == 1 {
+					name = nested.Labels[0]
+				}
+				d[normAttrKey(name)] = true
+			}
 			// count / for_each mean the block expands to more than one real
 			// resource — record their presence so arn.go can decline to
 			// pin a single ARN.
@@ -154,5 +179,5 @@ func harvestLiteralAttrs(dir string) map[string]map[string]string {
 			}
 		}
 	}
-	return out
+	return out, declared
 }

@@ -154,6 +154,9 @@ resources:
 	writeWhatIfChanges(cfg, changes, model.Infrastructure{
 		Name: "optimize-e2e", Provider: "aws", Region: "us-east-1",
 		Resources: []model.Resource{{Type: "ebs", Name: "data", VolumeType: "gp3", SizeGB: 100}},
+	}, model.Infrastructure{
+		Name: "optimize-e2e", Provider: "aws", Region: "us-east-1",
+		Resources: []model.Resource{{Type: "ebs", Name: "data", VolumeType: "gp3", SizeGB: 100}},
 	})
 
 	written := filepath.Join(outDir, "infra_cct.yaml")
