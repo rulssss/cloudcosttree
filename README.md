@@ -25,15 +25,28 @@ apply` runs; it never runs one itself. Nothing this tool does can create,
 modify, or destroy a real cloud resource.
 
 ```
-$ cloudcosttree ./my-infra.tf
+$ cloudcosttree main.tf
 
-my-infra.tf ($842.13/mo)
-├── aws_instance.web (t3.medium, us-east-1)          $30.37/mo
-├── aws_db_instance.main (db.t3.large, Multi-AZ)     $263.52/mo
-├── aws_ebs_volume.data (500GB, gp3)                 $40.00/mo
-└── ...
+Provider: AWS
+Resources: 26 (8 billable)
+Current total: $669.62/mo
+List price · AWS on-demand · before Savings Plans / Reserved Instances / credits / tax
 
-💡 FinOps: aws_instance.web is oversized for its CPU utilization: consider t3.small ($15.18/mo, saves $15.19/mo)
+terraform (AWS)                                 $669.62/mo
+├── main      VPC + NAT gateway                  $36.50/mo
+├── app       ALB                                $16.43/mo
+├── app       EC2 m5.large                       $70.08/mo
+├── app_data  EBS gp3 100GB                       $8.00/mo
+├── cache     ElastiCache r6g.large             $150.38/mo
+├── primary   RDS db.r5.large Multi-AZ          $388.00/mo
+└── backups   S3 bucket                           $0.23/mo
+
+Cost Score: A (93/100)
+
+FinOps recommendations (save ~$194.00/mo)
+→ primary: RDS Multi-AZ doubles compute cost: run Single-AZ if this DB doesn't need standby HA. −$194.00/mo
+→ primary: db.r5.large has a Graviton equivalent (db.r6g.large): typically 20–40% less.
+→ app: m5.large has a Graviton equivalent (m6g.large): typically 20–40% less.
 ```
 
 ## Quick start
@@ -220,6 +233,15 @@ project's published catalog over HTTPS), the Roots `--with-usage` flag
 `buy`, `activate`, `status`, `machines`, `deactivate`, `add-machines`,
 `remove-machines`), and `--export slack:<https://...>` (POSTs to your own
 Slack webhook URL, if you pass one).
+
+With a Roots license active, the official binaries also re-check it with
+the license service about every 12 hours while in use. What the license
+service receives: on `license activate`, the license key, the machine's
+name (hostname), a one-way hash of a stable machine identifier and the CLI
+version; on each re-check, the key, the machine's id, that same hash and
+the version. Never your IaC files, plans, costs or AWS data. The open-source
+build has no license check and sends none of this. Details:
+[cloudcosttree.com/privacy.html](https://cloudcosttree.com/privacy.html).
 
 The published catalog itself refreshes on a ~15-day cadence (a weekly cron
 job that skips itself when `data/prices.json` is still fresh; see
@@ -562,11 +584,10 @@ included baselines, not the sum of all four component rates
 unconditionally), AWS Certificate
 Manager Private CA (General-Purpose mode), AWS Certificate Manager public
 certificate export (`aws_acm_certificate`'s `options.export = "ENABLED"`:
-a real, separate charge AWS introduced in 2026 for exporting a public
-certificate's private key, confirmed against the real bulk price list at
-$7.00/standard FQDN and $79.00/wildcard domain name; notably different
-from the $15/$149 figures circulating secondhand at the time this was
-implemented; billed once at issuance and
+a separate per-domain charge AWS introduced in 2026 for exporting a public
+certificate's private key, read from the real bulk price list; AWS set it
+to $0.00 in every region effective 2026-12-01, so it currently prices at
+$0 and follows AWS's rate if that changes; billed once at issuance and
 again at each renewal per AWS's own pricing page, amortized here into a
 monthly figure over that ~13-month cycle; counted per distinct FQDN across
 `domain_name` + `subject_alternative_names`, standard vs. wildcard rated
@@ -2882,7 +2903,7 @@ official binaries, not of this repository.
 A license includes **10 machines** (each computer it is activated on).
 
 ```
-cloudcosttree license machines                     # machines in use, "X of N in use, Y free"
+cloudcosttree license machines                     # machines in use, "X of N in use, Y free", first activation date
 cloudcosttree license deactivate                   # free this machine's slot
 cloudcosttree license deactivate --machine <id>    # free another machine's slot (id from `machines`)
 cloudcosttree license add-machines [packs]         # +5 machines per pack, $49.99/month each

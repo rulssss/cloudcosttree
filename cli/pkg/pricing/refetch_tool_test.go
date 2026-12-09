@@ -18,7 +18,8 @@ import (
 // vCPU) were fixed after the catalog had been regenerated; extended
 // 2026-12-02 for Direct Connect facility prices, S3 RTC and DynamoDB
 // (Standard-IA rates, table storage). Pick the dimensions with
-// CCT_REFETCH_DIMENSIONS (comma-separated): network_firewall, gamelift,
+// CCT_REFETCH_DIMENSIONS (comma-separated): acm_export (exportable public
+// certificate fees), network_firewall, gamelift,
 // lambda, emr, backup, rds_vcpu, direct_connect, s3_rtc, dynamodb,
 // ec2_reserved (rebuilt from scratch for every on-demand type, so rates AWS
 // no longer publishes go away), derived (recomputes the values built from
@@ -70,6 +71,18 @@ func TestRefetchDimensions(t *testing.T) {
 				rp.ResourceHourly["network_firewall"] = p
 			} else {
 				fail("network firewall", err)
+			}
+		}
+		if dims["acm_export"] {
+			for key, fetch := range map[string]func(context.Context, *bulkClient, string) (float64, error){
+				"acm_certificate_export_standard": acmExportableCertificateStandardDomainMonthly,
+				"acm_certificate_export_wildcard": acmExportableCertificateWildcardDomainMonthly,
+			} {
+				if p, err := fetch(ctx, bc, region); err == nil {
+					rp.ResourceHourly[key] = monthlyToHourly(p)
+				} else {
+					fail(key, err)
+				}
 			}
 		}
 		if dims["gamelift"] {

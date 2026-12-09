@@ -43175,8 +43175,8 @@
         "standard": 0.33
       },
       "resource_hourly": {
-        "acm_certificate_export_standard": 0.0007990867579908676,
-        "acm_certificate_export_wildcard": 0.009018264840182647,
+        "acm_certificate_export_standard": 0,
+        "acm_certificate_export_wildcard": 0,
         "acm_pca_general_purpose": 0.547945205479452,
         "acm_pca_short_lived_certificate": 0.0684931506849315,
         "alb": 0.0225,
@@ -158807,8 +158807,8 @@
         "standard": 0.33
       },
       "resource_hourly": {
-        "acm_certificate_export_standard": 0.0007990867579908676,
-        "acm_certificate_export_wildcard": 0.009018264840182647,
+        "acm_certificate_export_standard": 0,
+        "acm_certificate_export_wildcard": 0,
         "acm_pca_general_purpose": 0.547945205479452,
         "acm_pca_short_lived_certificate": 0.0684931506849315,
         "alb": 0.02475,
