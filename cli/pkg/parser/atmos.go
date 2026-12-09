@@ -359,9 +359,9 @@ func runAtmosPlan(rootDir, component, stack, planFile string) error {
 func runAtmosTerraformShowJSON(workDir, planFile string) ([]byte, error) {
 	cmd := exec.Command("terraform", "show", "-json", planFile)
 	cmd.Dir = workDir
-	output, err := cmd.CombinedOutput()
+	output, diag, err := stdoutAndDiagnostics(cmd)
 	if err != nil {
-		return nil, &toolError{cmd: "terraform show -json " + planFile, err: err, output: strings.TrimSpace(string(output))}
+		return nil, &toolError{cmd: "terraform show -json " + planFile, err: err, output: diag}
 	}
 	return output, nil
 }

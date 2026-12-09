@@ -520,6 +520,17 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 			if sources := parseFailedDataSources(fallbackErr.Error()); len(sources) > 0 {
 				return &DataSourceLookupError{AuthFailure: awsAPIErrorLine(err), Sources: sources, Err: fallbackErr}
 			}
+			// The fallback got past authentication and Terraform still
+			// refused the plan WITHOUT any AWS API call failing: the .tf
+			// itself is broken (a type mismatch between modules, a failed
+			// variable validation, a missing argument, ...). terraform
+			// plan fails the same way with valid credentials, so neither
+			// "use your credentials" nor "hardcode a data source" helps;
+			// telling the user that used to send them hunting for a data
+			// block that didn't exist. Show Terraform's own diagnostic.
+			if !isAWSAPICallFailure(fallbackErr.Error()) {
+				return &TerraformConfigError{AuthFailure: awsAPIErrorLine(err), Dir: dir, Err: fallbackErr}
+			}
 			return fmt.Errorf(
 				"could not authenticate to AWS (%s), and the automatic credential-free fallback also failed: %s — this file likely has a `data` source (e.g. data \"aws_ami\") that needs a real, live AWS lookup no credential override can fake. Your configuration doesn't need any changes: run with your AWS credentials (AWS_PROFILE or AWS_ACCESS_KEY_ID) and it works as-is. Without credentials, analyze the deployed stack's .tfstate instead (needs no AWS account), or, only to analyze with no credentials at all, replace that data source with a fixed value",
 				awsAPIErrorLine(err),
@@ -528,21 +539,48 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 		}
 	}
 
+	// Terraform validates the configuration before it ever authenticates,
+	// so a broken .tf (type mismatch, failed validation, missing argument)
+	// fails the first plan with no AWS call made. Show Terraform's own
+	// diagnostic the same clear way the credential-free fallback does,
+	// instead of the raw "terraform plan ... failed: exit status 1" dump.
+	if isTerraformConfigFailure(err.Error()) {
+		return &TerraformConfigError{Dir: dir, Err: err}
+	}
+
 	return err
 }
 
 func runTerraformOutput(dir, name string, args ...string) ([]byte, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	output, err := cmd.CombinedOutput()
+	output, diag, err := stdoutAndDiagnostics(cmd)
 	if err != nil {
-		cleaned := strings.TrimSpace(string(output))
-		if cleaned == "" {
+		if diag == "" {
 			return nil, fmt.Errorf("terraform %s failed: %w", strings.Join(args, " "), err)
 		}
-		return nil, fmt.Errorf("terraform %s failed: %w: %s", strings.Join(args, " "), err, cleaned)
+		return nil, fmt.Errorf("terraform %s failed: %w: %s", strings.Join(args, " "), err, diag)
 	}
 	return output, nil
+}
+
+// stdoutAndDiagnostics runs cmd and returns its stdout alone, plus
+// stdout+stderr combined (trimmed) for error messages. Commands whose
+// output is parsed as JSON (terraform/terragrunt show -json) must never
+// mix stderr in: Terraform prints warnings there ("There are some problems
+// with the CLI configuration" for an unreadable ~/.terraformrc or a bad
+// TF_CLI_CONFIG_FILE) and Terragrunt logs there, which broke the JSON
+// parse ("invalid character 'T' looking for beginning of value").
+func stdoutAndDiagnostics(cmd *exec.Cmd) ([]byte, string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err != nil {
+		combined := strings.TrimSpace(strings.TrimSpace(stdout.String()) + "\n" + strings.TrimSpace(stderr.String()))
+		return nil, combined, err
+	}
+	return stdout.Bytes(), "", nil
 }
 
 type terraformShow struct {

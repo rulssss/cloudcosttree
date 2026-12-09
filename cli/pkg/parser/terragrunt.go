@@ -217,9 +217,9 @@ func runTerragruntCommand(dir string, args ...string) error {
 func runTerragruntOutput(dir string, args ...string) ([]byte, error) {
 	cmd := exec.Command("terragrunt", args...)
 	cmd.Dir = dir
-	output, err := cmd.CombinedOutput()
+	output, diag, err := stdoutAndDiagnostics(cmd)
 	if err != nil {
-		return nil, &toolError{cmd: "terragrunt " + strings.Join(args, " "), err: err, output: strings.TrimSpace(string(output))}
+		return nil, &toolError{cmd: "terragrunt " + strings.Join(args, " "), err: err, output: diag}
 	}
 	return output, nil
 }
