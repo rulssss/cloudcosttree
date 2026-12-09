@@ -25,15 +25,28 @@ apply` runs; it never runs one itself. Nothing this tool does can create,
 modify, or destroy a real cloud resource.
 
 ```
-$ cloudcosttree ./my-infra.tf
+$ cloudcosttree main.tf
 
-my-infra.tf ($842.13/mo)
-├── aws_instance.web (t3.medium, us-east-1)          $30.37/mo
-├── aws_db_instance.main (db.t3.large, Multi-AZ)     $263.52/mo
-├── aws_ebs_volume.data (500GB, gp3)                 $40.00/mo
-└── ...
+Provider: AWS
+Resources: 26 (8 billable)
+Current total: $669.62/mo
+List price · AWS on-demand · before Savings Plans / Reserved Instances / credits / tax
 
-💡 FinOps: aws_instance.web is oversized for its CPU utilization: consider t3.small ($15.18/mo, saves $15.19/mo)
+terraform (AWS)                                 $669.62/mo
+├── main      VPC + NAT gateway                  $36.50/mo
+├── app       ALB                                $16.43/mo
+├── app       EC2 m5.large                       $70.08/mo
+├── app_data  EBS gp3 100GB                       $8.00/mo
+├── cache     ElastiCache r6g.large             $150.38/mo
+├── primary   RDS db.r5.large Multi-AZ          $388.00/mo
+└── backups   S3 bucket                           $0.23/mo
+
+Cost Score: A (93/100)
+
+FinOps recommendations (save ~$194.00/mo)
+→ primary: RDS Multi-AZ doubles compute cost: run Single-AZ if this DB doesn't need standby HA. −$194.00/mo
+→ primary: db.r5.large has a Graviton equivalent (db.r6g.large): typically 20–40% less.
+→ app: m5.large has a Graviton equivalent (m6g.large): typically 20–40% less.
 ```
 
 ## Quick start
