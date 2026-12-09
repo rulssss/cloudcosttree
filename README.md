@@ -216,8 +216,9 @@ catalog) travels with it, so a plain `analyze`/`tree`/`diff` run needs no
 AWS account or credentials, and touches no network at all. The commands
 that do touch the network, each opt-in: `update-prices` (fetches the
 project's published catalog over HTTPS), the Roots `--with-usage` flag
-(your own AWS credentials), `license buy`/`activate`/`status` (the
-license service), and `--export slack:<https://...>` (POSTs to your own
+(your own AWS credentials), the `license` commands (the license service:
+`buy`, `activate`, `status`, `machines`, `deactivate`, `add-machines`,
+`remove-machines`), and `--export slack:<https://...>` (POSTs to your own
 Slack webhook URL, if you pass one).
 
 The published catalog itself refreshes on a ~15-day cadence (a weekly cron
@@ -239,7 +240,8 @@ cloudcosttree policy init|check|list|validate                        # governanc
 cloudcosttree usage init                                             # scaffold a --usage volume-override file
 cloudcosttree ci report|check|diff|comment                           # CI/CD-friendly output (see CI.md)
 cloudcosttree history save|list|trend|compare|delete|export|import   # track cost over time
-cloudcosttree license buy|activate|status                            # CloudCostTree Roots
+cloudcosttree license buy|activate|status|machines|deactivate         # CloudCostTree Roots
+cloudcosttree license add-machines|remove-machines [packs]           # +5 machines per pack; you confirm from an emailed link first
 cloudcosttree guard -- terraform apply                               # local apply-time policy gate (not the CI Cost Guard workflow)
 cloudcosttree iam <path> [--plan <planfile>] [--output text|json]    # least-privilege IAM policy this deployment needs, no AWS account
 ```
@@ -2831,7 +2833,9 @@ usage limits, in a build from source and in the official binaries alike.
 your real AWS account, enforces your cost guardrails and policies (it can
 fail a build), and scopes IAM policies to the exact ARNs a deployment
 declares. See [cloudcosttree.com](https://cloudcosttree.com/#pricing) for
-the price and the free trial.
+the price and the free trial (the 14-day trial is for an organization's
+first subscription; subscribing again with the same billing email is billed
+when it starts).
 
 | | Open source (free) | CloudCostTree Roots (teams) |
 |---|---|---|
@@ -2869,10 +2873,43 @@ cloudcosttree license buy        # start CloudCostTree Roots
 cloudcosttree license activate <key>
 ```
 
-A Roots license belongs to an organization: one key, active on up to 10
-machines at a time, plus unlimited CI runs (which never use a machine
-slot). The license check is part of the official binaries, not of this
-repository.
+A Roots license belongs to an organization: one key, plus unlimited CI
+runs (which never use a machine slot). The license check is part of the
+official binaries, not of this repository.
+
+### Machines & seats
+
+A license includes **10 machines** (each computer it is activated on).
+
+```
+cloudcosttree license machines                     # machines in use, "X of N in use, Y free"
+cloudcosttree license deactivate                   # free this machine's slot
+cloudcosttree license deactivate --machine <id>    # free another machine's slot (id from `machines`)
+cloudcosttree license add-machines [packs]         # +5 machines per pack, $49.99/month each
+cloudcosttree license remove-machines [packs]
+```
+
+- Adding or removing packs never charges or changes anything from the
+  terminal: a single-use confirmation link (valid 24 hours) goes to the
+  subscription's billing email, and the page shows Paddle's exact charge
+  before you confirm.
+- Want more machines? Add packs; don't buy Roots again. A second purchase is a
+  separate subscription with its own key, billed when it starts (no trial),
+  so `license buy` asks first on a machine that already has Roots active.
+- Packs added during the 14-day trial work right away and are billed with
+  the first payment. Packs are non-refundable: a removed pack's machines
+  stay usable until the end of the period already paid for.
+- A machine that hasn't checked its license for 30 days frees its slot on
+  its own; if it comes back it needs `license activate` again.
+- When the limit is lower than the machines in use (after removing packs),
+  no machine is switched off, but no new one can be activated until you are
+  back under it.
+- If a renewal payment fails, Roots keeps working while Paddle retries it,
+  with a payment notice on every run; packs can't be changed meanwhile. If
+  the retries run out, the subscription is cancelled and the license drops
+  to Free.
+- The license key comes from `--key`, then this machine's activated
+  license, then `CLOUDCOSTTREE_LICENSE_KEY`.
 
 ## Architecture
 
