@@ -34,7 +34,7 @@ resource "aws_lb_listener" "https" {
 resource "aws_launch_template" "web" {
   name_prefix   = "${local.name}-web-"
   image_id      = "ami-0c101f26f147fa7fd"
-  instance_type = "m5.large"
+  instance_type = "m5.xlarge"
 
   vpc_security_group_ids = [aws_security_group.app.id]
 
@@ -54,9 +54,9 @@ resource "aws_launch_template" "web" {
 
 resource "aws_autoscaling_group" "web" {
   name                = "${local.name}-web"
-  min_size            = 2
-  max_size            = 6
-  desired_capacity    = 2
+  min_size            = 4
+  max_size            = 10
+  desired_capacity    = 4
   vpc_zone_identifier = aws_subnet.private[*].id
   target_group_arns   = [aws_lb_target_group.web.arn]
 

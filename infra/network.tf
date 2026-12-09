@@ -26,16 +26,19 @@ resource "aws_subnet" "private" {
   tags              = merge(local.tags, { Name = "${local.name}-private-${local.azs[count.index]}" })
 }
 
-# One NAT gateway shared by both private subnets.
+# One NAT gateway per availability zone, so losing one AZ doesn't cut the
+# other's private subnet off from the internet.
 resource "aws_eip" "nat" {
+  count  = length(local.azs)
   domain = "vpc"
-  tags   = merge(local.tags, { Name = "${local.name}-nat" })
+  tags   = merge(local.tags, { Name = "${local.name}-nat-${local.azs[count.index]}" })
 }
 
 resource "aws_nat_gateway" "main" {
-  allocation_id = aws_eip.nat.id
-  subnet_id     = aws_subnet.public[0].id
-  tags          = merge(local.tags, { Name = "${local.name}-nat" })
+  count         = length(local.azs)
+  allocation_id = aws_eip.nat[count.index].id
+  subnet_id     = aws_subnet.public[count.index].id
+  tags          = merge(local.tags, { Name = "${local.name}-nat-${local.azs[count.index]}" })
 }
 
 resource "aws_security_group" "alb" {
