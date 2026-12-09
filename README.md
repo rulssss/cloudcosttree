@@ -221,6 +221,15 @@ project's published catalog over HTTPS), the Roots `--with-usage` flag
 `remove-machines`), and `--export slack:<https://...>` (POSTs to your own
 Slack webhook URL, if you pass one).
 
+With a Roots license active, the official binaries also re-check it with
+the license service about every 12 hours while in use. What the license
+service receives: on `license activate`, the license key, the machine's
+name (hostname), a one-way hash of a stable machine identifier and the CLI
+version; on each re-check, the key, the machine's id, that same hash and
+the version. Never your IaC files, plans, costs or AWS data. The open-source
+build has no license check and sends none of this. Details:
+[cloudcosttree.com/privacy.html](https://cloudcosttree.com/privacy.html).
+
 The published catalog itself refreshes on a ~15-day cadence (a weekly cron
 job that skips itself when `data/prices.json` is still fresh; see
 `.github/workflows/update-prices.yml`), so a freshly-installed binary's
@@ -2882,7 +2891,7 @@ official binaries, not of this repository.
 A license includes **10 machines** (each computer it is activated on).
 
 ```
-cloudcosttree license machines                     # machines in use, "X of N in use, Y free"
+cloudcosttree license machines                     # machines in use, "X of N in use, Y free", first activation date
 cloudcosttree license deactivate                   # free this machine's slot
 cloudcosttree license deactivate --machine <id>    # free another machine's slot (id from `machines`)
 cloudcosttree license add-machines [packs]         # +5 machines per pack, $49.99/month each
