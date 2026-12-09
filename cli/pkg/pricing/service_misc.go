@@ -2094,8 +2094,10 @@ func acmPCAShortLivedCertificateMonthly(ctx context.Context, bc *bulkClient, reg
 // carries Private CA SKUs; confirmed by listing every product in both real
 // bulk offer files) with a "Certificate Issued" group whose
 // IssueExportablePublicCertificateDomain/
-// IssueExportablePublicCertificateWildcardDomain usagetypes carry a real,
-// confirmed $7.00 (standard FQDN) / $79.00 (wildcard) charge in us-east-1 —
+// IssueExportablePublicCertificateWildcardDomain usagetypes carried a real,
+// confirmed $7.00 (standard FQDN) / $79.00 (wildcard) charge in us-east-1
+// until AWS set them to $0.00 in every region, effective 2026-12-01 (the
+// code reads whatever the row says) —
 // notably NOT the $15/$149 figures circulating secondhand (e.g. a LinkedIn
 // post) at the time this was implemented; those numbers don't appear
 // anywhere in the real bulk data. AWS's own pricing page confirms this is

@@ -584,11 +584,10 @@ included baselines, not the sum of all four component rates
 unconditionally), AWS Certificate
 Manager Private CA (General-Purpose mode), AWS Certificate Manager public
 certificate export (`aws_acm_certificate`'s `options.export = "ENABLED"`:
-a real, separate charge AWS introduced in 2026 for exporting a public
-certificate's private key, confirmed against the real bulk price list at
-$7.00/standard FQDN and $79.00/wildcard domain name; notably different
-from the $15/$149 figures circulating secondhand at the time this was
-implemented; billed once at issuance and
+a separate per-domain charge AWS introduced in 2026 for exporting a public
+certificate's private key, read from the real bulk price list; AWS set it
+to $0.00 in every region effective 2026-12-01, so it currently prices at
+$0 and follows AWS's rate if that changes; billed once at issuance and
 again at each renewal per AWS's own pricing page, amortized here into a
 monthly figure over that ~13-month cycle; counted per distinct FQDN across
 `domain_name` + `subject_alternative_names`, standard vs. wildcard rated

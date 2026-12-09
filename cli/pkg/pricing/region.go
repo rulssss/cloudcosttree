@@ -2224,7 +2224,8 @@ func fetchMiscResourceHourly(ctx context.Context, bc *bulkClient, l *limiter, re
 		// public-certificate export surcharge (a distinct "ACM" bulk
 		// service code, not "AWSCertificateManager") — see
 		// acmExportableCertificateStandardDomainMonthly's doc comment for
-		// the real $7/$79 rates and why they're divided by 12 here.
+		// the former $7/$79 rates ($0 since 2026-12-01) and why they're
+		// divided by 12 here.
 		{"acm_certificate_export_standard", true, acmExportableCertificateStandardDomainMonthly},
 		{"acm_certificate_export_wildcard", true, acmExportableCertificateWildcardDomainMonthly},
 		{"kinesis_analytics_application", false, kinesisAnalyticsKPUHourly},
