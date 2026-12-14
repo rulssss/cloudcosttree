@@ -1,0 +1,19 @@
+# Fixture for test-e2e/orgReport.test.ts (Roots): two stacks estimated from
+# the suite's own YAML fixtures and one whose path doesn't exist, so the
+# report must show it failed and leave it out of the totals.
+version: 1
+name: E2E org
+teams:
+  web: { budget: 1 }
+stacks:
+  - name: webapp-prod
+    path: ../webapp.yaml
+    team: web
+    env: prod
+  - name: optimize-staging
+    path: ../optimize.yaml
+    team: data
+    env: staging
+  - name: missing-stack
+    path: does-not-exist
+    team: data

@@ -1,0 +1,8 @@
+# Declared monthly volume for the ingest pipeline (what the team expects,
+# not a price). Referenced from ../../cloudcosttree-org.yaml ("usage:").
+version: "1.0"
+resources:
+  aws_s3_bucket.landing:
+    monthly_stored_gb: 4000 # GB stored (S3 Standard)
+  aws_sqs_queue.ingest:
+    monthly_requests: 60000000 # requests per month

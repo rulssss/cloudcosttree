@@ -129,6 +129,7 @@ clearly labeled warning, never a silent gap.
 - [Local apply guard (`guard`, Roots)](#local-apply-guard-guard)
 - [Cost Score](#cost-score)
 - [History](#history)
+- [Organization report (`org`, Roots)](#organization-report-org-roots)
 - [Exports](#exports)
 - [CI/CD](#cicd)
 - [IAM policy generator (`iam`)](#iam-policy-generator)
@@ -265,6 +266,8 @@ cloudcosttree history save|list|trend|compare|delete|export|import   # track cos
 cloudcosttree license buy|activate|status|machines|deactivate         # CloudCostTree Roots
 cloudcosttree license add-machines|remove-machines [packs]           # +5 machines per pack; you confirm from an emailed link first
 cloudcosttree guard -- terraform apply                               # local apply-time policy gate (not the CI Cost Guard workflow)
+cloudcosttree org init [folder]                                      # find the stacks under a folder, write the org file (Roots)
+cloudcosttree org report <org-file> [--check]                        # many stacks in one report: by team, account, env (Roots)
 cloudcosttree iam <path> [--plan <planfile>] [--output text|json]    # least-privilege IAM policy this deployment needs, no AWS account
 ```
 
@@ -2456,6 +2459,220 @@ cloudcosttree history compare @previous @latest --fail-on-drift-pct 20 \
   --export slack:$SLACK_WEBHOOK_URL
 ```
 
+## Organization report (`org`, Roots)
+
+One CloudCostTree run covers one stack. `cloudcosttree org report` covers
+many: every team's stacks in one report, with cost by **team**, **AWS
+account**, **environment** and **stack**, team and stack **budgets**, and
+the **biggest savings** across the organization. It writes a static
+report (HTML + JSON) that you publish wherever you like (GitHub Pages, an
+S3 bucket, a CI artifact). Nothing is hosted by CloudCostTree.
+
+```sh
+cloudcosttree org init infra/                     # finds your stacks, writes infra/cloudcosttree-org.yaml
+cloudcosttree org report infra/cloudcosttree-org.yaml --check   # every path/snapshot there? (seconds, nothing priced)
+cloudcosttree org report infra/cloudcosttree-org.yaml
+# -> infra/cloudcosttree-org-report/index.html  (next to the org file; one self-contained file: opens offline)
+# -> infra/cloudcosttree-org-report/org-report.json
+```
+
+The org file lists the stacks. Each stack is either a **path**, estimated
+now exactly like `history save` would, or a saved **snapshot** (what
+`history save` + `history export` write), so each team can save its own
+snapshot in its own CI and sync the files to one folder (S3, a shared
+drive, a repository) for this report to read:
+
+```yaml
+version: 1
+name: Acme platform
+snapshots_dir: snapshots/          # optional, relative to this file
+teams:                             # optional team budgets, USD/month
+  payments: { budget: 1500 }
+stacks:
+  - name: payments-prod            # unique
+    path: stacks/payments-prod     # estimate it now from its IaC...
+    team: payments
+    account: "111122223333"
+    env: prod
+    budget: 1200                   # optional, USD/month
+    usage: usage.yaml              # optional --usage file (path stacks only)
+  - name: web-prod
+    snapshot: web-prod             # ...or read a saved snapshot: a name in
+    team: web                      # snapshots_dir, or a path to a .json
+    account: "111122223333"
+    env: prod
+```
+
+[`examples/org-report`](examples/org-report) is a complete example: five
+stacks of four teams in two accounts, one of them read from a snapshot.
+
+### Building your org file, step by step
+
+1. Run `cloudcosttree org init <folder>` on the folder that holds your
+   stacks (the repository root, say). It writes
+   `<folder>/cloudcosttree-org.yaml` with one entry per stack it finds
+   (see [what `org init` finds](#what-org-init-finds)), or write the file
+   by hand: `version: 1`, a `name` and a `stacks:` list.
+2. Check each entry: a unique `name`, and either its `path` (relative to
+   the org file) or the `snapshot` it saved. Fill in `team` and `account`;
+   `org init` leaves them for you, it never guesses them. A stack with no
+   `team`, `account` or `env` is still counted, under "(no team)", "(no
+   account)" or "(no env)". Add stacks that live elsewhere, and saved
+   snapshots, by hand.
+3. Optionally add budgets: per team under `teams:`, per stack with
+   `budget:`. Both are USD per month.
+4. Run `cloudcosttree org report cloudcosttree-org.yaml --check`. In a
+   couple of seconds, without pricing anything, it says for each stack
+   whether its path, `params`/`usage` files or snapshot are there, and
+   whether the price catalog can be read; it exits 1 listing every
+   problem. A mistake in the file itself stops it with the key and line
+   it is about (for example `line 12: unknown key "tem"`).
+5. Run `cloudcosttree org report cloudcosttree-org.yaml`.
+
+### What `org init` finds
+
+`cloudcosttree org init [folder]` (default: the current folder) looks for
+stacks with the same rules the estimate uses, and writes nothing else:
+
+| Found | Becomes |
+|---|---|
+| A folder with `atmos.yaml` | One Atmos stack (the whole root) |
+| A Terragrunt unit (`terragrunt.hcl` with a `terraform { source = ... }`) | One stack per unit; a parent config only units include is not one |
+| A folder with `.tf` files | One Terraform stack; folders under it (its local modules) are not scanned again |
+| A CloudFormation template in JSON (CDK's `cdk.out/<Stack>.template.json` included) | One stack per template |
+| A Pulumi stack export (`pulumi stack export > f.json`) | One stack |
+
+It skips hidden folders, `modules/`, `node_modules/`, `vendor/`, Terraform
+and Terragrunt caches and its own report folder. Kubernetes YAML and
+CloudCostTree's own YAML/JSON are not picked up (any YAML file could look
+like one): add those by hand. Each stack is named after its folder (or
+template file); when two would share a name, each takes as many parent
+folders as it needs to be told apart (`dev-storage`, `prod-storage`).
+`env` is read from the folder names (`prod`/`production`/`prd`,
+`staging`/`stage`/`stg`, `dev`, `qa`, `test`, `uat`, `sandbox`) and marked
+"check it". It refuses to replace an existing org file unless you pass
+`--force`.
+
+Every key the file accepts:
+
+| Key | Where | Meaning |
+|---|---|---|
+| `version` | top level | Always `1` |
+| `name` | top level | The report's title |
+| `snapshots_dir` | top level | Folder of saved snapshots (`*.json`), relative to the org file. Needed to name a snapshot instead of giving its path |
+| `teams.<team>.budget` | top level | That team's monthly budget (USD) |
+| `name` | stack | Unique stack name |
+| `path` | stack | Estimate the stack now. A **folder** for Terraform, Terragrunt or Atmos; the **file** itself for CloudFormation (a CDK app's `cdk.out/<Stack>.template.json`), a Pulumi stack export, Kubernetes YAML or CloudCostTree's own YAML/JSON |
+| `snapshot` | stack | Read a saved snapshot instead: a `.json` path, or a name. A name means `snapshots_dir/<name>.json`, or the newest file in `snapshots_dir` saved under that name |
+| `team`, `account`, `env` | stack | How the stack is grouped. Write `account` in quotes so the leading zeros stay |
+| `budget` | stack | The stack's own monthly budget (USD) |
+| `usage` | stack, `path` only | A [usage file](#real-usage-volume---usage-file) with real request/GB volumes (same as `--usage`) |
+| `params` | stack, `path` only | CloudFormation parameters file (same as `-params`) |
+
+Exactly one of `path` or `snapshot` per stack. The same snapshot file
+can't be listed under two stacks.
+
+How the numbers are built:
+
+- **Every figure comes from the same estimate as a single-stack run.** A
+  path stack's total and potential savings are exactly what `analyze`
+  prints for that path. The report adds them up; it never prices anything
+  on its own.
+- **Several stacks are estimated at once** (4 by default, `--jobs`), each
+  in its own process, with the same results as one at a time. Stacks in
+  the same folder, or one inside the other (a file and its folder, a
+  Terragrunt root and its units), never run at the same time, since
+  Terraform writes its plan there. If your Terragrunt units
+  read each other's outputs (`dependency` blocks), use `--jobs 1` so a
+  unit isn't planned while another one reads it.
+- **A stack that fails never counts as $0.** Its row shows the error, it
+  is left out of every total (which then reads "≥"), and the rest of the
+  report is still written. When a team's or stack's total is only a
+  minimum (a failed stack, an unpriced resource, an old snapshot) and
+  what is known is under its budget, the budget check reads
+  *incomplete*, never under budget.
+- **Unpriced resources and old snapshots are disclosed.** A resource with
+  no price for its configuration is left out of the totals and counted in
+  its stack's row. Snapshots saved by an earlier version didn't record that
+  or their individual recommendations: they are flagged, their potential
+  savings still count. Re-save them to get both.
+- **Snapshots are dated.** Each row shows its snapshot's age; older than
+  `--max-snapshot-age` (default 14 days) is flagged as stale. Snapshot
+  files in `snapshots_dir` that no stack points at are listed, not summed
+  (their owner would be a guess), and two stacks can't count the same
+  snapshot file.
+- **A single run's warnings stay with their stack.** A path stack
+  estimated without AWS credentials (a credential-free preview of the
+  plan), or one that prices a Lambda, SQS queue or other usage-billed
+  resource from an assumed monthly volume, is marked in its row and
+  counted in the summary. Give the stack a `usage:` file for real volumes.
+- **Potential savings counts each saving once** (the same de-duplicated
+  total `analyze` shows). The top-savings list ranks individual
+  recommendations, which can overlap, so it doesn't add up to that total.
+- **Paths in the report are relative to the org file**, so a published
+  report doesn't carry the folders of the machine that built it.
+- **Errors stay readable.** When Terraform or Terragrunt fails, the
+  stack's row shows one line: what failed and the first error, for example
+  `terraform init failed: Error accessing remote module registry`. The
+  full log is in the JSON (`error`) and under "Full error" in the HTML.
+
+### Sharing the report
+
+`index.html` is one self-contained file: styles and charts are inside it,
+with no scripts, fonts or links to anything online. It opens offline, prints
+cleanly (light or dark, following the system), and can be mailed, attached
+to a ticket or published as is. At the top it has a **Download this report
+(HTML)** link, which saves it as `<org-name>-org-report-<date>.html`. In the
+report folder there is also a **Download the data (JSON)** link to
+`org-report.json`. On a published page (GitHub Pages, S3) both links download
+the file.
+
+`--export html:<path>` writes only the HTML file, wherever you want it. In
+VS Code, "Save report…" does the same through a Save dialog, as HTML, JSON,
+CSV or Markdown (the file type you pick).
+
+| Flag | Meaning |
+|---|---|
+| `--out <dir>` | Where to write `index.html` + `org-report.json` (default `cloudcosttree-org-report/` next to the org file) |
+| `--export <format>[:path]` | Write only `json`, `html`, `md` or `csv` (one row per stack); without a path, to stdout |
+| `--group-by-tag <key>` | Also total cost by this tag's value across every stack (`(untagged)` when missing) |
+| `--top <n>` | How many savings to list (default 10) |
+| `--max-snapshot-age <days>` | Flag older snapshots as stale (default 14, `0` = never) |
+| `--fail-on-over-budget` | Exit 2 when a team or stack is over its budget |
+| `--strict` | Exit 2 when any stack could not be estimated |
+| `--jobs <n>` | Estimate up to `n` path stacks at once (default 4, `1` = one after another) |
+| `--check` | Only check the org file and every stack's path, files and snapshot, plus the price catalog; writes nothing, exit 1 listing every problem |
+| `-prices <path>`, `--price-overrides <path>` | Same as for `analyze` |
+
+Exit status: `0` report written (even with failed stacks) or `--check`
+found nothing, `1` usage or org-file error or a problem `--check` found,
+`2` `--strict`/`--fail-on-over-budget` tripped, `3` needs CloudCostTree
+Roots.
+
+In CI, every team keeps saving its own snapshot and the platform team
+builds the report from the synced folder, with the AWS credentials the
+pipeline already has (no extra tokens):
+
+```sh
+# in each team's pipeline
+cloudcosttree history save "$STACK" ./infra
+cloudcosttree history export "$STACK" "snapshots/$STACK.json"
+aws s3 cp "snapshots/$STACK.json" "s3://your-bucket/cloudcosttree/snapshots/"
+
+# in the platform team's scheduled job
+aws s3 sync s3://your-bucket/cloudcosttree/snapshots/ snapshots/
+cloudcosttree org report cloudcosttree-org.yaml --out site/costs
+```
+
+Assistants get the same report through the [MCP server](#ai-assistants-mcp-server)'s
+`org_report` tool ("how much does each team spend?", "who is over budget?").
+
+On the open-source/Free plan, `org init` and `org report` (with or
+without `--check`) print what they are and exit 3.
+Grouping one stack's cost changes by tag stays free:
+`history compare <before> <after> --group-by-tag team` (see [Cost
+allocation by tag](#cost-allocation-by-tag)).
+
 ## Exports
 
 `--export <format>[:path]` on `tree`/`analyze`/`diff` (omit `:path` to
@@ -2743,6 +2960,7 @@ does):
 | `compare_cost` | Cost difference between two versions of the same infrastructure |
 | `what_if` | Before/after cost of a hypothetical change (instance type, count, storage, region, removing a resource) without editing files; same flags and validation as `analyze --scenario` |
 | `iam_policy` | The least-privilege deploy policy plus its privilege-escalation review (same as `iam`) |
+| `org_report` | The whole organization from its `cloudcosttree-org.yaml`: cost by team, account, environment and stack, who is over budget, stacks that couldn't be estimated (one-line error, never counted as $0) and the top savings (same as [`org report`](#organization-report-org-roots); Roots, and only in the official build) |
 
 **Budgets.** `estimate_cost`, `compare_cost` and `what_if` take the same
 two [budget caps](#budget-caps-no-policiesyaml-needed) as the CLI, as
@@ -2846,6 +3064,16 @@ all (it's a fully standalone command); a click writes
 `<name>_cct-iam-policy.json` next to the input and opens it, no save
 dialog. Free on both tiers.
 
+"CloudCostTree: Organization Report" (Command Palette, or right-click a
+`cloudcosttree-org.yaml` in the Explorer) runs [`org
+report`](#organization-report-org-roots) and shows it in the panel: the
+totals and warnings, cost by team/account/environment (each team's budget
+drawn as a gray track behind its bar), every stack with its error if it
+failed (one line, the full log one click away), and the top savings. "Open
+HTML report" writes the static report next to the org file and opens it in
+your browser; "Save report…" saves it wherever you choose (HTML, JSON, CSV
+or Markdown). Roots.
+
 ## Open source vs Roots
 
 Everything that works from your own files is open source and free, with no
@@ -2878,6 +3106,7 @@ when it starts).
 | Confidence range on the total (`--with-usage`: ±1σ measured usage variance) | Not included | Included |
 | Reconcile against your real bill (`--reconcile`: Cost Explorer estimate-vs-actual) | Not included | Included |
 | Multiple AWS accounts (`--accounts`) | Not included | Included |
+| Organization report (`org init` + `org report`: many stacks in one report, by team/account/env, team budgets, top savings) | Not included (grouping one stack's changes by tag stays free) | Included |
 | Budget cap on the total (`--max-monthly-cost`, fails the build when the monthly total is over it) | Included | Included |
 | Budget cap per change (`--max-monthly-increase`: $ or % a single PR may add) | Not included | Included |
 | Cost guardrails & tag/FinOps policies (`policy check`, `policies.yaml`, `guard`, enforcement inside tree/analyze/diff/ci) | Not included: cost data stays informational | Included, can fail a build on violation |

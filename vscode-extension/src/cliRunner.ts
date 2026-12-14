@@ -8,12 +8,13 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import { resolveBinaryPath } from "./binaryInstaller";
-import { buildScenarioPayload, decideWritebackOutcome, extractNotices, looksLikeJSON } from "./jsonUtil";
+import { buildScenarioPayload, decideWritebackOutcome, extractNotices, looksLikeJSON, ORG_EXIT_ROOTS_REQUIRED, OrgSaveFormat, outdatedBinaryMessage, parseOrgReportOutput, rootsNoticeText } from "./jsonUtil";
 import {
   AnalysisResult,
   ComparisonResult,
   CostScore,
   HistoryCompareResult,
+  OrgReport,
   HistorySnapshot,
   InstanceTypesResult,
   ScenarioEntry,
@@ -21,7 +22,13 @@ import {
   WhatIfResult,
 } from "./types";
 
-export class CliError extends Error {}
+export class CliError extends Error {
+  // exitCode/stderr are set when the CLI itself exited non-zero (run()),
+  // so a caller can tell "needs Roots" (exit 3) from a real failure.
+  constructor(message: string, readonly exitCode?: number, readonly stderr = "") {
+    super(message);
+  }
+}
 
 // JSON.parse only proves the CLI wrote *some* JSON — it says nothing about
 // whether that JSON matches the shapes in types.ts (a hand-mirrored
@@ -176,8 +183,9 @@ async function run(args: string[], cwd: string): Promise<{ stdout: string; stder
           resolve({ stdout, stderr: stderr ?? "" });
           return;
         }
-        const message = stderr?.trim() || err.message;
-        reject(new CliError(`cloudcosttree ${args.join(" ")}\n${message}`));
+        const message = stderr?.trim() || outdatedBinaryMessage(bin, args, stdout) || err.message;
+        const code = typeof err.code === "number" ? err.code : undefined;
+        reject(new CliError(`cloudcosttree ${args.join(" ")}\n${message}`, code, stderr ?? ""));
         return;
       }
       resolve({ stdout, stderr: stderr ?? "" });
@@ -294,6 +302,58 @@ export async function compareSnapshots(nameA: string, nameB: string, groupByTag?
   const args = ["history", "compare", nameA, nameB, "--export", "json:-", ...(groupByTag ? ["--group-by-tag", groupByTag] : [])];
   const { stdout } = await run(args, os.tmpdir());
   return JSON.parse(stdout) as HistoryCompareResult;
+}
+
+// orgArgs are the settings flags `org report` accepts: only the price
+// catalog. commonArgs() also carries -policies/-include-governance, which
+// `org report` rejects as unknown flags.
+function orgArgs(): string[] {
+  const prices = config().get<string>("pricesPath")?.trim();
+  return prices ? ["-prices", prices] : [];
+}
+
+/**
+ * Runs `org report <orgFile> --export json:-` (CloudCostTree Roots) from the
+ * org file's own folder. On Free the CLI exits 3 with a
+ * {"error":"roots_required"} document on stdout, which becomes a
+ * RequiresProError here. Stacks that fail don't fail the command: they come
+ * back as rows with status "error".
+ */
+export async function runOrgReport(orgFile: string): Promise<OrgReport> {
+  const args = ["org", "report", orgFile, "--export", "json:-", ...orgArgs()];
+  const { stdout } = await run(args, path.dirname(orgFile));
+  const out = parseOrgReportOutput(stdout);
+  if (out.kind === "rootsRequired") throw new RequiresProError(out.message);
+  return out.report;
+}
+
+/**
+ * Writes the org report to outPath in one format (`--export <format>:<path>`),
+ * for "Save report…": html (one self-contained file), json, csv or md.
+ */
+export async function saveOrgReport(orgFile: string, outPath: string, format: OrgSaveFormat): Promise<void> {
+  try {
+    await run(["org", "report", orgFile, "--export", `${format}:${outPath}`, ...orgArgs()], path.dirname(orgFile));
+  } catch (err) {
+    // Writing to a file leaves stdout empty, so "needs Roots" only shows as
+    // the exit status and the notice on stderr (the view reads it from JSON).
+    if (err instanceof CliError && err.exitCode === ORG_EXIT_ROOTS_REQUIRED) {
+      throw new RequiresProError(rootsNoticeText(err.stderr) || err.message);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Writes the org report's static HTML + JSON into outDir (`--out`) and
+ * returns the index.html path.
+ */
+export async function writeOrgReportSite(orgFile: string, outDir: string): Promise<string> {
+  const args = ["org", "report", orgFile, "--export", "json:-", "--out", outDir, ...orgArgs()];
+  const { stdout } = await run(args, path.dirname(orgFile));
+  const out = parseOrgReportOutput(stdout);
+  if (out.kind === "rootsRequired") throw new RequiresProError(out.message);
+  return path.join(outDir, "index.html");
 }
 
 /**

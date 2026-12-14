@@ -591,3 +591,101 @@ export interface ReconService {
   actual_monthly_usd: number;
   delta_monthly_usd: number;
 }
+
+// ---- Organization report (`cloudcosttree org report --export json:-`) ----
+// Hand-mirrored from the official edition's org report JSON (schema_version
+// 1). Money is USD/month. A failed stack has status "error", an error
+// message and NO monthly figure (it is never counted as $0); totals only sum
+// the stacks that produced numbers.
+
+export interface OrgReportTotals {
+  monthly: number;
+  potential_savings: number;
+  stacks: number;
+  stacks_ok: number;
+  stacks_failed: number;
+  stacks_stale: number;
+  stacks_credential_free: number;
+  stacks_assumed_volume: number;
+  unpriced_resources: number;
+  unpriced_unknown_stacks: number;
+  lower_bound: boolean;
+  over_budget_teams: number;
+  over_budget_stacks: number;
+  savings_detail_missing: number;
+}
+
+export type OrgBudgetStatus = "" | "under" | "over" | "incomplete";
+
+export interface OrgReportGroup {
+  key: string;
+  monthly: number;
+  potential_savings: number;
+  stacks: number;
+  stacks_failed: number;
+  lower_bound: boolean;
+  budget?: number;
+  budget_status?: OrgBudgetStatus;
+  budget_pct?: number;
+}
+
+export interface OrgReportStack {
+  name: string;
+  team: string;
+  account: string;
+  env: string;
+  source: "live" | "snapshot";
+  source_path?: string;
+  saved_at?: string;
+  age_days?: number;
+  stale?: boolean;
+  credential_free?: boolean;
+  assumed_volume?: boolean;
+  status: "ok" | "error";
+  error?: string;
+  error_summary?: string;
+  monthly?: number;
+  resource_count?: number;
+  unpriced_count?: number;
+  potential_savings?: number;
+  recommendation_count?: number;
+  savings_detail: boolean;
+  budget?: number;
+  budget_status?: OrgBudgetStatus;
+  budget_pct?: number;
+  region?: string;
+  catalog_last_updated?: string;
+}
+
+export interface OrgReportSaving {
+  stack: string;
+  team: string;
+  resource: string;
+  message: string;
+  monthly_savings: number;
+  severity?: string;
+}
+
+export interface OrgReport {
+  schema_version: number;
+  name: string;
+  generated_at: string;
+  cli_version?: string;
+  org_file: string;
+  totals: OrgReportTotals;
+  by_team: OrgReportGroup[];
+  by_account: OrgReportGroup[];
+  by_env: OrgReportGroup[];
+  by_tag?: { key: string; groups: { value: string; monthly: number; resources: number; stacks: number }[] };
+  stacks: OrgReportStack[];
+  top_savings: OrgReportSaving[];
+  unassigned_snapshots?: string[];
+  catalog_dates?: string[];
+  notes?: string[];
+}
+
+// What a Free plan gets on stdout instead of a report (exit status 3).
+export interface OrgReportRootsRequired {
+  error: "roots_required";
+  message: string;
+}

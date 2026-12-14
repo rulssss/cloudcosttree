@@ -2,7 +2,7 @@
 // both import "vscode", which only resolves inside the extension host, not
 // a plain vitest run.
 import * as path from "path";
-import { ScenarioEntry, WhatIfFlag } from "./types";
+import { OrgReport, OrgReportRootsRequired, ScenarioEntry, WhatIfFlag } from "./types";
 
 export function looksLikeJSON(stdout: string): boolean {
   const trimmed = stdout.trim();
@@ -303,4 +303,84 @@ export function buildScenarioPayload(
         : { target: entry.target, flags: Object.fromEntries(entry.flags.map((f) => [f.key, f.value])) },
     ),
   };
+}
+
+/**
+ * Reads `org report --export json:-` output: either the report, or, on the
+ * Free plan (exit status 3), the CLI's {"error":"roots_required"} document
+ * with its own explanation.
+ */
+/**
+ * The org report's file name for "Save HTML report…", the same name the
+ * HTML page's own Download link uses (pro/orgreport DownloadName):
+ * "<org-name>-org-report-<YYYY-MM-DD>.html".
+ */
+export function orgReportDownloadName(name: string, generatedAt: string | undefined): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "cloudcosttree";
+  const date = generatedAt && !generatedAt.startsWith("0001-") ? generatedAt.slice(0, 10) : "";
+  return `${slug}-org-report${date ? `-${date}` : ""}.html`;
+}
+
+export type OrgSaveFormat = "html" | "json" | "csv" | "md";
+
+/**
+ * The format "Save report…" writes, from the file name the user chose in
+ * the Save dialog (its extension); undefined for anything else.
+ */
+export function orgSaveFormat(filePath: string): OrgSaveFormat | undefined {
+  const ext = filePath.toLowerCase().split(".").pop();
+  switch (ext) {
+    case "html":
+    case "htm":
+      return "html";
+    case "json":
+      return "json";
+    case "csv":
+      return "csv";
+    case "md":
+    case "markdown":
+      return "md";
+    default:
+      return undefined;
+  }
+}
+
+export function parseOrgReportOutput(stdout: string): { kind: "report"; report: OrgReport } | { kind: "rootsRequired"; message: string } {
+  const parsed = JSON.parse(stdout) as OrgReport | OrgReportRootsRequired;
+  if ("error" in parsed && parsed.error === "roots_required") {
+    return { kind: "rootsRequired", message: parsed.message };
+  }
+  return { kind: "report", report: parsed as OrgReport };
+}
+
+// outdatedBinaryMessage explains the one failure that otherwise reads as a
+// bare "Command failed": a CloudCostTree older than the command this
+// extension runs (e.g. `org report`) doesn't know it, takes it for a file
+// name and prints its general usage text on stdout, with nothing on stderr.
+export function outdatedBinaryMessage(bin: string, args: string[], stdout: string): string | undefined {
+  const plain = stdout.replace(new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g"), "");
+  if (!/^\s*Usage:/m.test(plain) || args.length < 2 || args[0].includes("/") || args[0].startsWith("-")) return undefined;
+  return (
+    `This CloudCostTree binary doesn't have the "${args[0]} ${args[1]}" command: it is older than this extension. ` +
+    `Update CloudCostTree, or point the cloudcosttree.binaryPath setting at a newer build (now: ${bin}).`
+  );
+}
+
+/** `org report`'s exit status when the command needs CloudCostTree Roots. */
+export const ORG_EXIT_ROOTS_REQUIRED = 3;
+
+/**
+ * The CLI's Roots notice from its stderr ("Roots: The organization report
+ * ... is part of CloudCostTree Roots ..."), as one line without colors or
+ * the label, for the "Get Roots" prompt. "" when stderr has no such notice.
+ */
+export function rootsNoticeText(stderr: string): string {
+  const plain = stderr.replace(new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g"), "");
+  const at = plain.search(/Roots:\s/);
+  if (at < 0) return "";
+  return plain
+    .slice(at)
+    .replace(/^Roots:\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }

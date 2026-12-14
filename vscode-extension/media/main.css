@@ -590,3 +590,30 @@ body {
   margin: 6px 0;
   line-height: 1.4;
 }
+
+/* Organization report */
+.cct-card-alert {
+  border-left: 3px solid var(--vscode-errorForeground);
+}
+.cct-tile-alert .cct-tile-value,
+.cct-org-error {
+  color: var(--vscode-errorForeground);
+}
+
+.cct-org-error-full {
+  margin-top: 4px;
+  color: var(--vscode-descriptionForeground);
+}
+.cct-org-error-full summary {
+  cursor: pointer;
+}
+.cct-org-error-full pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 280px;
+  overflow: auto;
+  font-size: 11px;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+}

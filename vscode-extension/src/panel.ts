@@ -20,9 +20,12 @@ import {
   listInstanceTypes,
   listSnapshots,
   RequiresProError,
+  runOrgReport,
   runScenario,
   runWhatIf,
   saveSnapshot,
+  writeOrgReportSite,
+  saveOrgReport,
 } from "./cliRunner";
 import {
   cctBaseName,
@@ -32,6 +35,8 @@ import {
   isSnapshotCollisionError,
   mergeOptimizeRound,
   nextAvailableSnapshotName,
+  orgReportDownloadName,
+  orgSaveFormat,
   pickAvailableDirName,
   upsertScenarioEntry,
 } from "./jsonUtil";
@@ -43,9 +48,13 @@ import {
   fileKind,
   flagKeys,
   iamProps,
+  orgReportProps,
   whatIfProps,
 } from "./telemetryEvents";
-import { AnalysisResult, ComparisonResult, HistoryCompareResult, InstanceTypesResult, ScenarioEntry, WhatIfFlag, WhatIfResult } from "./types";
+import { AnalysisResult, ComparisonResult, HistoryCompareResult, InstanceTypesResult, OrgReport, ScenarioEntry, WhatIfFlag, WhatIfResult } from "./types";
+
+// Where "Get Roots" sends a Free user from a Roots-only result.
+const ROOTS_URL = "https://cloudcosttree.com/roots";
 import { fieldsFor } from "./whatIf";
 
 type InboundMessage =
@@ -64,6 +73,10 @@ type InboundMessage =
   | { type: "exportPng"; dataUrl: string }
   | { type: "generateFile" }
   | { type: "generateIAMPolicy" }
+  // Organization report view only: write the static HTML site next to the
+  // org file and open it in the browser.
+  | { type: "openOrgReportHtml" }
+  | { type: "saveOrgReport" }
   // No payload: the extension host prompts for the snapshot name itself
   // (pre-filled via historySnapshotName, editable) and asks whether to
   // include real usage data, both via native dialogs — nothing for the
@@ -94,6 +107,7 @@ type OutboundMessage =
   | { type: "instanceTypePicked"; field: string; value: string | undefined }
   | { type: "comparison"; data: ComparisonResult; baselinePath: string; currentPath: string; usageNotices: string[] }
   | { type: "historyComparison"; data: HistoryCompareResult }
+  | { type: "orgReport"; data: OrgReport }
   | { type: "error"; message: string }
   | { type: "loading"; loading: boolean; withUsage?: boolean }
   | { type: "scenarioUpdated"; scenario: ScenarioEntry[] };
@@ -209,6 +223,12 @@ export class CostTreePanel {
   // placeholder createOrShowHistoryComparison passed in and are never read
   // in this mode.
   private historyCompare: { nameA: string; nameB: string; groupByTag?: string } | undefined;
+  // Set only by createOrShowOrgReport: the cloudcosttree-org.yaml this panel
+  // shows the organization report of. Takes precedence over every other
+  // mode in runCurrentMode, like historyCompare.
+  private orgFile: string | undefined;
+  // The last org report shown, for "Save HTML report…"'s default file name.
+  private lastOrgReport: OrgReport | undefined;
   // Guards against overlapping CLI invocations against the same file (e.g.
   // clicking "Refresh" again before the previous run finished): for
   // Terraform sources every run shells out to its own `terraform plan`,
@@ -216,6 +236,9 @@ export class CostTreePanel {
   // fails with "Error acquiring the state lock" instead of just being
   // redundant.
   private busy = false;
+  // Set when the panel was pointed at something else while busy; see
+  // runOrQueue.
+  private pendingModeRun = false;
   private disposables: vscode.Disposable[] = [];
   // The flags/target of the most recently run what-if simulation — "Generate
   // File" re-invokes the CLI with these same flags plus --write-changes,
@@ -297,6 +320,32 @@ export class CostTreePanel {
     CostTreePanel.currentPanel = new CostTreePanel(panel, extensionUri, historyCompare.nameB, undefined, historyCompare);
   }
 
+  // Organization report (cloudcosttree.orgReport): `org report <orgFile>
+  // --export json:-` (CloudCostTree Roots), re-run on Refresh.
+  static async createOrShowOrgReport(extensionUri: vscode.Uri, orgFile: string): Promise<void> {
+    const column = vscode.window.activeTextEditor?.viewColumn;
+
+    if (CostTreePanel.currentPanel) {
+      CostTreePanel.currentPanel.panel.reveal(column);
+      await CostTreePanel.currentPanel.setOrgReport(orgFile);
+      return;
+    }
+
+    const panel = vscode.window.createWebviewPanel("cloudcosttree.analysis", "CloudCostTree", column ?? vscode.ViewColumn.One, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [vscode.Uri.joinPath(extensionUri, "media")],
+    });
+
+    // filePath is a placeholder: this mode never analyzes a file. orgFile
+    // is set before the webview's "ready" message can arrive (it's async),
+    // so its first runCurrentMode already runs the org report.
+    const created = new CostTreePanel(panel, extensionUri, orgFile);
+    created.orgFile = orgFile;
+    created.panel.title = orgReportTitle(orgFile);
+    CostTreePanel.currentPanel = created;
+  }
+
   private constructor(
     panel: vscode.WebviewPanel,
     extensionUri: vscode.Uri,
@@ -328,23 +377,55 @@ export class CostTreePanel {
     this.filePath = filePath;
     this.baselinePath = undefined;
     this.historyCompare = undefined;
+    this.orgFile = undefined;
     this.panel.title = `CloudCostTree: ${path.basename(filePath)}`;
-    await this.runAnalysis();
+    await this.runOrQueue();
   }
 
   private async setComparison(baselinePath: string, currentPath: string): Promise<void> {
     this.filePath = currentPath;
     this.baselinePath = baselinePath;
     this.historyCompare = undefined;
+    this.orgFile = undefined;
     this.panel.title = `CloudCostTree: Compare ${comparisonTitle(baselinePath, currentPath)}`;
-    await this.runComparison();
+    await this.runOrQueue();
   }
 
   private async setHistoryComparison(historyCompare: { nameA: string; nameB: string; groupByTag?: string }): Promise<void> {
     this.baselinePath = undefined;
+    this.orgFile = undefined;
     this.historyCompare = historyCompare;
     this.panel.title = `CloudCostTree: History ${historyCompare.nameA} → ${historyCompare.nameB}`;
-    await this.runHistoryComparison();
+    await this.runOrQueue();
+  }
+
+  private async setOrgReport(orgFile: string): Promise<void> {
+    this.baselinePath = undefined;
+    this.historyCompare = undefined;
+    this.orgFile = orgFile;
+    this.panel.title = orgReportTitle(orgFile);
+    await this.runOrQueue();
+  }
+
+  // A new file/comparison/org report asked for while a run is still going
+  // (an org report can take minutes) runs as soon as that run ends, instead
+  // of being dropped; the panel's title already shows the new one.
+  private async runOrQueue(): Promise<void> {
+    if (this.busy) {
+      this.pendingModeRun = true;
+      return;
+    }
+    await this.runCurrentMode();
+  }
+
+  // Ends a run: frees the panel and starts a mode switch that came in
+  // during it, if any.
+  private release(): void {
+    this.busy = false;
+    if (this.pendingModeRun) {
+      this.pendingModeRun = false;
+      void this.runCurrentMode();
+    }
   }
 
   private post(message: OutboundMessage): void {
@@ -352,7 +433,9 @@ export class CostTreePanel {
   }
 
   private async runCurrentMode(): Promise<void> {
-    if (this.historyCompare) {
+    if (this.orgFile) {
+      await this.runOrgReportMode();
+    } else if (this.historyCompare) {
       await this.runHistoryComparison();
     } else if (this.baselinePath) {
       await this.runComparison();
@@ -389,6 +472,12 @@ export class CostTreePanel {
         return;
       case "generateIAMPolicy":
         await this.handleGenerateIAMPolicy();
+        return;
+      case "saveOrgReport":
+        await this.handleSaveOrgReport();
+        return;
+      case "openOrgReportHtml":
+        await this.handleOpenOrgReportHtml();
         return;
       case "saveSnapshot":
         await this.handleSaveSnapshot();
@@ -504,7 +593,7 @@ export class CostTreePanel {
       );
     } finally {
       this.post({ type: "loading", loading: false });
-      this.busy = false;
+      this.release();
     }
   }
 
@@ -545,7 +634,7 @@ export class CostTreePanel {
       );
     } finally {
       this.post({ type: "loading", loading: false });
-      this.busy = false;
+      this.release();
     }
   }
 
@@ -591,7 +680,7 @@ export class CostTreePanel {
       );
     } finally {
       this.post({ type: "loading", loading: false });
-      this.busy = false;
+      this.release();
     }
   }
 
@@ -630,7 +719,7 @@ export class CostTreePanel {
       );
     } finally {
       this.post({ type: "loading", loading: false });
-      this.busy = false;
+      this.release();
     }
   }
 
@@ -669,7 +758,113 @@ export class CostTreePanel {
       );
     } finally {
       this.post({ type: "loading", loading: false });
-      this.busy = false;
+      this.release();
+    }
+  }
+
+  // Every stack with a "path" is estimated live, so this can take a while
+  // on a large org file; stacks that fail come back as error rows, not as
+  // a failed command.
+  private async runOrgReportMode(): Promise<void> {
+    if (this.busy || !this.orgFile) return;
+    this.busy = true;
+    const started = Date.now();
+    this.post({ type: "loading", loading: true });
+    try {
+      const data = await runOrgReport(this.orgFile);
+      this.lastOrgReport = data;
+      this.post({ type: "orgReport", data });
+      track(
+        "orgReport",
+        orgReportProps({
+          outcome: "success",
+          durationMs: Date.now() - started,
+          stacks: data.totals.stacks,
+          stacksFailed: data.totals.stacks_failed,
+          liveStacks: data.stacks.filter((s) => s.source === "live").length,
+          hasBudgets: data.by_team.some((g) => g.budget !== undefined) || data.stacks.some((s) => s.budget !== undefined),
+          overBudget: data.totals.over_budget_teams + data.totals.over_budget_stacks > 0,
+          action: "view",
+        })
+      );
+    } catch (err) {
+      this.post({ type: "error", message: errorMessage(err) });
+      if (err instanceof RequiresProError) {
+        void showRootsRequired(err.message);
+      }
+      track("orgReport", orgReportProps({ outcome: "error", errorKind: classifyError(err), durationMs: Date.now() - started, action: "view" }));
+    } finally {
+      this.post({ type: "loading", loading: false });
+      this.release();
+    }
+  }
+
+  // "Save report…": a Save dialog whose file type picks the format (HTML,
+  // one self-contained file, by default; JSON, CSV or Markdown), then that
+  // file at the chosen path, with Open / Reveal afterwards.
+  private async handleSaveOrgReport(): Promise<void> {
+    if (this.busy || !this.orgFile) return;
+    const name = orgReportDownloadName(this.lastOrgReport?.name ?? "", this.lastOrgReport?.generated_at);
+    const target = await vscode.window.showSaveDialog({
+      defaultUri: vscode.Uri.file(path.join(path.dirname(this.orgFile), name)),
+      filters: { "HTML report": ["html"], "JSON data": ["json"], "CSV (one row per stack)": ["csv"], Markdown: ["md"] },
+      saveLabel: "Save report",
+      title: "Save the organization report",
+    });
+    if (!target) return;
+    const format = orgSaveFormat(target.fsPath);
+    if (!format) {
+      void vscode.window.showErrorMessage("CloudCostTree: save the report as .html, .json, .csv or .md.");
+      return;
+    }
+    this.busy = true;
+    const started = Date.now();
+    this.post({ type: "loading", loading: true });
+    try {
+      await saveOrgReport(this.orgFile, target.fsPath, format);
+      track("orgReport", orgReportProps({ outcome: "success", durationMs: Date.now() - started, action: "save" }));
+      const openLabel = format === "html" ? "Open in browser" : "Open";
+      const choice = await vscode.window.showInformationMessage(`CloudCostTree: organization report saved to ${target.fsPath}`, openLabel, "Reveal file");
+      if (choice === "Open in browser") await vscode.env.openExternal(target);
+      if (choice === "Open") await vscode.commands.executeCommand("vscode.open", target);
+      if (choice === "Reveal file") await vscode.commands.executeCommand("revealFileInOS", target);
+    } catch (err) {
+      if (err instanceof RequiresProError) {
+        void showRootsRequired(err.message);
+      } else {
+        void vscode.window.showErrorMessage(`CloudCostTree: could not save the organization report: ${errorMessage(err)}`);
+      }
+      track("orgReport", orgReportProps({ outcome: "error", errorKind: classifyError(err), durationMs: Date.now() - started, action: "save" }));
+    } finally {
+      this.post({ type: "loading", loading: false });
+      this.release();
+    }
+  }
+
+  // Writes the static site (index.html + org-report.json) into
+  // cloudcosttree-org-report/ next to the org file, the CLI's own default
+  // folder name, and opens index.html in the default browser.
+  private async handleOpenOrgReportHtml(): Promise<void> {
+    if (this.busy || !this.orgFile) return;
+    const outDir = path.join(path.dirname(this.orgFile), "cloudcosttree-org-report");
+    this.busy = true;
+    const started = Date.now();
+    this.post({ type: "loading", loading: true });
+    try {
+      const indexPath = await writeOrgReportSite(this.orgFile, outDir);
+      await vscode.env.openExternal(vscode.Uri.file(indexPath));
+      void vscode.window.showInformationMessage(`CloudCostTree: organization report written to ${outDir}`);
+      track("orgReport", orgReportProps({ outcome: "success", durationMs: Date.now() - started, action: "html" }));
+    } catch (err) {
+      if (err instanceof RequiresProError) {
+        void showRootsRequired(err.message);
+      } else {
+        void vscode.window.showErrorMessage(`CloudCostTree: could not write the organization report: ${errorMessage(err)}`);
+      }
+      track("orgReport", orgReportProps({ outcome: "error", errorKind: classifyError(err), durationMs: Date.now() - started, action: "html" }));
+    } finally {
+      this.post({ type: "loading", loading: false });
+      this.release();
     }
   }
 
@@ -827,7 +1022,7 @@ export class CostTreePanel {
     try {
       await this.trySaveSnapshot(name.trim(), choice === "Yes", false);
     } finally {
-      this.busy = false;
+      this.release();
     }
   }
 
@@ -914,6 +1109,19 @@ export class CostTreePanel {
     while (this.disposables.length) {
       this.disposables.pop()?.dispose();
     }
+  }
+}
+
+function orgReportTitle(orgFile: string): string {
+  return `CloudCostTree: Org report (${path.basename(path.dirname(orgFile))})`;
+}
+
+// A Roots-only result on Free: the CLI's own explanation, plus a way to
+// read about Roots.
+async function showRootsRequired(message: string): Promise<void> {
+  const choice = await vscode.window.showWarningMessage(`CloudCostTree: ${message}`, "Get Roots");
+  if (choice === "Get Roots") {
+    await vscode.env.openExternal(vscode.Uri.parse(ROOTS_URL));
   }
 }
 

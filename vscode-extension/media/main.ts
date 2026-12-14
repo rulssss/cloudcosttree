@@ -17,6 +17,9 @@ import type {
   HistoryCompareResult,
   HistoryResourceDelta,
   HistoryTypeDelta,
+  OrgReport,
+  OrgReportGroup,
+  OrgReportStack,
   PolicyViolation,
   Reconciliation,
   ResourceCostNode,
@@ -63,6 +66,7 @@ interface State {
   // so it gets its own render path entirely (buildHistoryComparisonView),
   // not a branch inside the existing tree/toolbar layout.
   historyComparison?: HistoryCompareResult;
+  orgReport?: OrgReport;
   selectedPath?: string;
   // Cached per resource type (ec2, rds, ...), not a single flat list — a
   // flat list meant "once any resource's fields were fetched, every other
@@ -133,6 +137,7 @@ window.addEventListener("message", (event) => {
       state.whatIf = undefined;
       state.comparison = undefined;
       state.historyComparison = undefined;
+      state.orgReport = undefined;
       state.error = undefined;
       state.selectedPath = undefined;
       state.instanceTypePickerValues = {};
@@ -168,6 +173,7 @@ window.addEventListener("message", (event) => {
       state.analysis = undefined;
       state.whatIf = undefined;
       state.historyComparison = undefined;
+      state.orgReport = undefined;
       state.error = undefined;
       state.selectedPath = undefined;
       state.instanceTypePickerValues = {};
@@ -175,6 +181,15 @@ window.addEventListener("message", (event) => {
       break;
     case "historyComparison":
       state.historyComparison = message.data;
+      state.analysis = undefined;
+      state.whatIf = undefined;
+      state.comparison = undefined;
+      state.orgReport = undefined;
+      state.error = undefined;
+      break;
+    case "orgReport":
+      state.orgReport = message.data;
+      state.historyComparison = undefined;
       state.analysis = undefined;
       state.whatIf = undefined;
       state.comparison = undefined;
@@ -438,6 +453,16 @@ function render(): void {
   // finops/policy section — see HistoryCompareResult's doc comment in
   // types.ts), so none of that layout has anything to show here even if
   // built.
+  // Same bypass as the snapshot comparison below: an org report has its own
+  // layout (no single resource tree to show).
+  if (state.orgReport) {
+    root.appendChild(buildOrgReportView(state.orgReport));
+    if (state.loading) {
+      root.appendChild(el("div", "cct-loading-overlay", "Working…"));
+    }
+    return;
+  }
+
   if (state.historyComparison) {
     root.appendChild(buildHistoryComparisonView(state.historyComparison));
     if (state.loading) {
@@ -1056,6 +1081,278 @@ function buildHistoryComparisonSummary(data: HistoryCompareResult): HTMLElement 
   wrap.appendChild(scoreTile);
 
   return wrap;
+}
+
+// ---- organization report ----
+
+let orgCharts: Chart[] = [];
+
+// orgGroupCost is a team/account/env cost label: "not estimated" when every
+// stack in it failed (there is no figure, not a $0 one), "≥" when something
+// was left out (a failed or unpriced stack).
+export function orgGroupCost(g: OrgReportGroup): string {
+  if (g.stacks > 0 && g.stacks_failed === g.stacks) return "not estimated";
+  return `${g.lower_bound ? "≥ " : ""}${usd(g.monthly)}`;
+}
+
+export function orgBudgetText(budget: number | undefined, status: string | undefined, pct: number | undefined): string {
+  if (budget === undefined) return "";
+  const p = pct === undefined ? "" : ` (${pct.toFixed(1)}%)`;
+  switch (status) {
+    case "over":
+      return `OVER budget ${usd(budget)}${p}`;
+    case "incomplete":
+      return `budget ${usd(budget)}: incomplete, not every cost is known${p}`;
+    default:
+      return `budget ${usd(budget)}${p}`;
+  }
+}
+
+export function orgStackCost(s: OrgReportStack): string {
+  if (s.status !== "ok" || s.monthly === undefined) return "not estimated";
+  if (s.unpriced_count === undefined) return `${usd(s.monthly)} (unpriced unknown)`;
+  if (s.unpriced_count > 0) return `≥ ${usd(s.monthly)} (${s.unpriced_count} unpriced)`;
+  return usd(s.monthly);
+}
+
+export function orgStackSource(s: OrgReportStack): string {
+  if (s.source !== "snapshot" || s.age_days === undefined) {
+    const w: string[] = [];
+    if (s.credential_free) w.push("no AWS creds");
+    if (s.assumed_volume) w.push("assumed usage");
+    return w.length > 0 ? `${s.source} · ${w.join(" · ")}` : s.source;
+  }
+  const age = s.age_days === 0 ? "today" : s.age_days === 1 ? "1 day old" : `${s.age_days} days old`;
+  return `snapshot, ${age}${s.stale ? " (stale)" : ""}`;
+}
+
+// The same warnings the CLI prints under the summary (render.go detailLines),
+// failed stacks first.
+export function orgNoticeLines(t: OrgReport["totals"]): string[] {
+  const lines: string[] = [];
+  if (t.stacks_failed > 0) {
+    lines.push(`${t.stacks_failed} stack(s) could not be estimated and are left out of every total (never counted as $0). Their errors are below.`);
+  }
+  if (t.unpriced_resources > 0) {
+    lines.push(`${t.unpriced_resources} resource(s) have no price for their configuration and are left out of the totals.`);
+  }
+  if (t.stacks_stale > 0) {
+    lines.push(`${t.stacks_stale} snapshot(s) are stale (older than the allowed age).`);
+  }
+  if ((t.stacks_credential_free ?? 0) > 0) {
+    lines.push(`${t.stacks_credential_free} stack(s) were estimated without AWS credentials (a credential-free preview of the plan); run with credentials for the full plan.`);
+  }
+  if ((t.stacks_assumed_volume ?? 0) > 0) {
+    lines.push(`${t.stacks_assumed_volume} stack(s) price some usage-billed resources (Lambda, SQS, SNS, API Gateway, CloudFront...) from an assumed monthly volume; give them a "usage:" file for real figures.`);
+  }
+  return lines;
+}
+
+function buildOrgReportView(rep: OrgReport): HTMLElement {
+  const wrap = el("div", "cct-tree-section");
+
+  const bar = el("div", "cct-toolbar");
+  bar.appendChild(el("div", "cct-title", rep.name));
+  const actions = el("div", "cct-actions");
+  const open = el("button", "cct-btn cct-btn-primary", "Open HTML report");
+  open.title = "Write the static report (index.html + org-report.json) next to the org file and open it in your browser";
+  open.onclick = () => vscode.postMessage({ type: "openOrgReportHtml" });
+  const save = el("button", "cct-btn", "Save report…");
+  save.title = "Save the report wherever you choose: HTML (one self-contained file, opens offline), JSON, CSV or Markdown";
+  save.onclick = () => vscode.postMessage({ type: "saveOrgReport" });
+  actions.appendChild(save);
+  actions.appendChild(open);
+  bar.appendChild(actions);
+  wrap.appendChild(bar);
+
+  const t = rep.totals;
+  const tiles = el("div", "cct-summary");
+  const tile = (label: string, value: string, alert = false) => {
+    const node = el("div", alert ? "cct-tile cct-tile-alert" : "cct-tile");
+    node.appendChild(el("div", "cct-tile-label", label));
+    node.appendChild(el("div", "cct-tile-value", value));
+    tiles.appendChild(node);
+  };
+  tile(`Monthly cost (${t.stacks_ok} of ${t.stacks} stacks)`, `${t.lower_bound ? "≥ " : ""}${usd(t.monthly)}`);
+  tile("Potential savings / month", usd(t.potential_savings));
+  tile("Stacks failed", String(t.stacks_failed), t.stacks_failed > 0);
+  tile("Teams over budget", String(t.over_budget_teams), t.over_budget_teams > 0);
+  wrap.appendChild(tiles);
+
+  const notices = orgNoticeLines(t);
+  if (notices.length > 0) {
+    const note = el("div", "cct-notice");
+    for (const line of notices) note.appendChild(el("div", "cct-notice-line", `⚠ ${line}`));
+    wrap.appendChild(note);
+  }
+
+  const charts = el("div", "cct-charts");
+  const specs: { id: string; title: string; groups: OrgReportGroup[] }[] = [
+    { id: "cct-org-team", title: "Monthly cost by team", groups: rep.by_team },
+    { id: "cct-org-account", title: "Monthly cost by account", groups: rep.by_account },
+    { id: "cct-org-env", title: "Monthly cost by environment", groups: rep.by_env },
+  ];
+  for (const spec of specs) {
+    const box = el("div", "cct-chart-box");
+    box.style.height = `${Math.max(160, 70 + spec.groups.length * BAR_ROW_PX)}px`;
+    box.appendChild(el("div", "cct-chart-title", spec.title));
+    const canvas = el("canvas", "cct-chart-canvas");
+    canvas.id = spec.id;
+    box.appendChild(canvas);
+    charts.appendChild(box);
+  }
+  wrap.appendChild(charts);
+  setTimeout(() => renderOrgCharts(specs), 0);
+
+  appendOrgGroups(wrap, "Teams", rep.by_team, true);
+  appendOrgGroups(wrap, "Accounts", rep.by_account, false);
+  appendOrgGroups(wrap, "Environments", rep.by_env, false);
+
+  wrap.appendChild(el("div", "cct-section-title", `Stacks (${rep.stacks.length})`));
+  const stacks = el("div", "cct-list");
+  for (const s of rep.stacks) {
+    const failed = s.status !== "ok";
+    const card = el("div", failed || s.budget_status === "over" ? "cct-card cct-card-alert" : "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", s.name));
+    header.appendChild(el("span", failed ? "cct-org-error" : "cct-card-savings", orgStackCost(s)));
+    card.appendChild(header);
+    const meta = [s.team, s.account, s.env, orgStackSource(s)];
+    if (!failed && s.potential_savings !== undefined && s.potential_savings > 0) meta.push(`savings ${usd(s.potential_savings)}/mo`);
+    const budget = orgBudgetText(s.budget, s.budget_status, s.budget_pct);
+    if (budget) meta.push(budget);
+    card.appendChild(el("div", "cct-card-body", meta.join(" · ")));
+    if (failed && s.error) {
+      card.appendChild(el("div", "cct-card-body cct-org-error", `Not estimated: ${s.error_summary ?? s.error}`));
+      if (s.error_summary) {
+        const details = document.createElement("details");
+        details.className = "cct-org-error-full";
+        details.appendChild(el("summary", "", "Full error"));
+        details.appendChild(el("pre", "", s.error));
+        card.appendChild(details);
+      }
+    }
+    stacks.appendChild(card);
+  }
+  wrap.appendChild(stacks);
+
+  wrap.appendChild(el("div", "cct-section-title", `Top savings (${rep.top_savings.length})`));
+  if (rep.top_savings.length === 0) {
+    wrap.appendChild(el("div", "cct-muted", "No cost-saving recommendations in the stacks that were estimated."));
+  } else {
+    const list = el("div", "cct-list");
+    for (const sv of rep.top_savings) {
+      const card = el("div", "cct-card");
+      const header = el("div", "cct-card-header");
+      header.appendChild(el("span", "cct-card-resource", `${sv.stack} / ${sv.resource}`));
+      header.appendChild(el("span", "cct-card-savings", `${usd(sv.monthly_savings)}/mo`));
+      card.appendChild(header);
+      card.appendChild(el("div", "cct-card-body", sv.message));
+      list.appendChild(card);
+    }
+    wrap.appendChild(list);
+  }
+
+  if (rep.by_tag) {
+    wrap.appendChild(el("div", "cct-section-title", `By tag "${rep.by_tag.key}" across all stacks`));
+    const list = el("div", "cct-list");
+    for (const g of rep.by_tag.groups) {
+      const card = el("div", "cct-card");
+      const header = el("div", "cct-card-header");
+      header.appendChild(el("span", "cct-card-resource", g.value));
+      header.appendChild(el("span", "cct-card-savings", usd(g.monthly)));
+      card.appendChild(header);
+      card.appendChild(el("div", "cct-card-body", `${g.resources} resource(s) in ${g.stacks} stack(s)`));
+      list.appendChild(card);
+    }
+    wrap.appendChild(list);
+  }
+
+  const notes = [...(rep.notes ?? [])];
+  if ((rep.unassigned_snapshots ?? []).length > 0) {
+    notes.push(`Snapshot files that belong to no stack in the org file (not counted): ${(rep.unassigned_snapshots ?? []).join(", ")}.`);
+  }
+  if (notes.length > 0) {
+    wrap.appendChild(el("div", "cct-section-title", "Notes"));
+    for (const n of notes) wrap.appendChild(el("div", "cct-note", n));
+  }
+  const meta = el("div", "cct-note", `Generated ${rep.generated_at}${rep.cli_version ? ` by CloudCostTree ${rep.cli_version}` : ""} from ${rep.org_file}.`);
+  wrap.appendChild(meta);
+  return wrap;
+}
+
+function appendOrgGroups(container: HTMLElement, title: string, groups: OrgReportGroup[], withBudget: boolean): void {
+  container.appendChild(el("div", "cct-section-title", `${title} (${groups.length})`));
+  const list = el("div", "cct-list");
+  for (const g of groups) {
+    const over = withBudget && g.budget_status === "over";
+    const card = el("div", over ? "cct-card cct-card-alert" : "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", g.key));
+    header.appendChild(el("span", "cct-card-savings", orgGroupCost(g)));
+    card.appendChild(header);
+    const parts = [`${g.stacks} stack(s)${g.stacks_failed > 0 ? `, ${g.stacks_failed} failed` : ""}`];
+    if (g.potential_savings > 0) parts.push(`savings ${usd(g.potential_savings)}/mo`);
+    const budget = withBudget ? orgBudgetText(g.budget, g.budget_status, g.budget_pct) : "";
+    if (budget) parts.push(budget);
+    card.appendChild(el("div", over ? "cct-card-body cct-org-error" : "cct-card-body", parts.join(" · ")));
+    list.appendChild(card);
+  }
+  container.appendChild(list);
+}
+
+// One horizontal bar chart per dimension, the same Chart.js setup as "Cost
+// by Resource Type"; an over-budget team's bar is drawn in the theme's
+// error color (and says OVER in its card, so color never carries it alone).
+function renderOrgCharts(specs: { id: string; groups: OrgReportGroup[] }[]): void {
+  for (const c of orgCharts) c.destroy();
+  orgCharts = [];
+  const errorColor = getComputedStyle(document.body).getPropertyValue("--vscode-errorForeground").trim() || "#f14c4c";
+  for (const spec of specs) {
+    const canvas = document.getElementById(spec.id) as HTMLCanvasElement | null;
+    if (!canvas) continue;
+    const groups = spec.groups.filter((g) => !(g.stacks > 0 && g.stacks_failed === g.stacks));
+    const hasBudget = groups.some((g) => g.budget !== undefined);
+    // Same reading as the HTML report: the budget is a gray track behind
+    // the cost bar (not grouped, so the two overlap on one row).
+    const datasets = [
+      {
+        label: "Monthly USD",
+        data: groups.map((g) => g.monthly),
+        backgroundColor: groups.map((g) => (g.budget_status === "over" ? errorColor : "#6366f1")),
+        grouped: false,
+        order: 1,
+      },
+    ];
+    if (hasBudget) {
+      datasets.push({
+        label: "Budget USD",
+        data: groups.map((g) => g.budget ?? 0),
+        backgroundColor: groups.map(() => "rgba(128, 128, 128, 0.35)"),
+        grouped: false,
+        order: 2,
+      });
+    }
+    orgCharts.push(
+      new Chart(canvas, {
+        type: "bar",
+        data: {
+          labels: groups.map((g) => truncateChartLabel(g.key)),
+          datasets,
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: hasBudget, labels: { color: textColor() } } },
+          scales: {
+            x: { ticks: { color: textColor() }, grid: { color: gridColor() } },
+            y: { ticks: { color: textColor(), autoSkip: false, font: { size: BAR_TICK_FONT_SIZE } }, grid: { display: false } },
+          },
+        },
+      })
+    );
+  }
 }
 
 function appendHistoryTypeSection(container: HTMLElement, byType: HistoryTypeDelta[]): void {

@@ -28,6 +28,7 @@ contract.
 | [`pulumi/pulumi-demo`](pulumi/pulumi-demo) | A Pulumi program; the input is its `pulumi stack export` | `cloudcosttree examples/pulumi/pulumi-demo/stack-export.json` | $196.61 |
 | [`kubernetes/rendered.yaml`](kubernetes/rendered.yaml) | Rendered Kubernetes manifests (`helm template` / `kustomize build` output) | `cloudcosttree examples/kubernetes/rendered.yaml` | $75.33 |
 | [`iam/serverless`](iam/serverless) | A serverless app for the IAM policy generator | `cloudcosttree iam examples/iam/serverless` | — (IAM policy, not a cost) |
+| [`org-report`](org-report) | **CloudCostTree Roots.** One report for a whole organization: 5 stacks of 4 teams in 2 accounts (prod and staging), team budgets, one stack read from a saved snapshot | `cloudcosttree org report examples/org-report/cloudcosttree-org.yaml` | $3,183.30 (all 5 stacks) |
 | [`policies/policies.yaml`](policies/policies.yaml) | A sample governance policy file (required tags, allowed instance types, a per-resource cost cap) | `cloudcosttree examples/terraform/webapp --policies examples/policies/policies.yaml` | — |
 
 Notes:
@@ -35,6 +36,16 @@ Notes:
 - Terraform and Terragrunt examples try a live `terraform plan` first. With no
   AWS credentials CloudCostTree falls back to a credential-free preview, which
   is what the totals above come from.
+- `org-report` writes `org-report/cloudcosttree-org-report/index.html` (a static page
+  that opens offline) and `org-report.json`. Its `web-prod` stack is the
+  snapshot in `org-report/snapshots/`, saved from `org-report/sources/web-prod`
+  with its `usage.yaml`; the snapshot is flagged as stale 14 days after it
+  was saved (`--max-snapshot-age 0` turns that off).
+  `cloudcosttree org report examples/org-report/cloudcosttree-org.yaml --check`
+  checks every stack's path and snapshot without pricing anything. To try
+  `org init` on these examples, point it at a copy
+  (`cp -R examples /tmp/ex && cloudcosttree org init /tmp/ex`): it writes
+  `cloudcosttree-org.yaml` into the folder it scans.
 - Each FinanzasRosa folder has a `usage-no-traffic.yaml` made with
   `cloudcosttree usage init --for <template>` and every value set to 0: pass
   it with `--usage` to see the fixed cost of the design.

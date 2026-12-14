@@ -1,0 +1,70 @@
+{
+  "name": "web-prod",
+  "saved_at": "2026-12-10T00:16:42.485664Z",
+  "source_path": "examples/org-report/sources/web-prod",
+  "region": "us-east-1",
+  "provider": "aws",
+  "total_monthly": 217.96000500000002,
+  "resource_count": 3,
+  "by_type": {
+    "cloudfront_distribution": 212.50000000000003,
+    "lambda_function": 2.700005,
+    "s3_bucket": 2.76
+  },
+  "resources": [
+    {
+      "path": "site#1",
+      "type": "cloudfront_distribution",
+      "monthly": 212.50000000000003,
+      "monthly_usage_quantity": 2500,
+      "tags": {
+        "environment": "prod",
+        "service": "website",
+        "team": "web"
+      }
+    },
+    {
+      "path": "ssr",
+      "type": "lambda_function",
+      "monthly": 2.700005,
+      "tags": {
+        "environment": "prod",
+        "service": "website",
+        "team": "web"
+      }
+    },
+    {
+      "path": "site#2",
+      "type": "s3_bucket",
+      "monthly": 2.76,
+      "tags": {
+        "environment": "prod",
+        "service": "website",
+        "team": "web"
+      }
+    }
+  ],
+  "potential_savings": 0.4999950000000002,
+  "recommendation_count": 2,
+  "policy_violations": 0,
+  "score_numeric": 88,
+  "score_grade": "B",
+  "catalog_last_updated": "2026-12-02T22:04:04Z",
+  "schema_version": 2,
+  "recommendations": [
+    {
+      "resource": "ssr [Lambda]",
+      "message": "Runs on x86_64. arm64 (AWS Graviton) is cheaper at the same memory_size — confirm the runtime and any compiled/native dependencies (custom layers, native npm/pip extensions) actually support arm64 before switching; this is an architecture change, not just a cheaper setting.",
+      "estimated_savings": 0.4999950000000002,
+      "severity": "low",
+      "category": "cost"
+    },
+    {
+      "resource": "site [S3]",
+      "message": "No lifecycle/storage-class transition rule declared. If this bucket holds objects that age out of frequent access, a lifecycle rule (Standard -\u003e Standard-IA -\u003e Glacier, or an expiration) can cut storage cost with no application change.",
+      "estimated_savings": 0,
+      "severity": "info",
+      "category": "governance"
+    }
+  ]
+}

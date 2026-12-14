@@ -17,6 +17,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/internal/buildinfo"
 	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
@@ -106,7 +107,7 @@ func runMCP(cfg cliConfig) {
 
 const mcpServerInstructions = `CloudCostTree prices AWS infrastructure-as-code (Terraform, Terragrunt, CloudFormation, CDK output, Pulumi stack exports, Terraform state) from its own AWS price catalog, without deploying anything.
 
-Use estimate_cost after writing or editing infrastructure code, compare_cost to show what a change adds or saves, what_if to price a hypothetical change (instance type, count, storage, region...) without editing files, and iam_policy for the least-privilege IAM policy needed to deploy it.
+Use estimate_cost after writing or editing infrastructure code, compare_cost to show what a change adds or saves, what_if to price a hypothetical change (instance type, count, storage, region...) without editing files, iam_policy for the least-privilege IAM policy needed to deploy it, and org_report for the whole organization's cost by team, account and environment from its cloudcosttree-org.yaml.
 
 When the user has a monthly budget, pass it as max_monthly_cost (and, to cap what one change may add, max_monthly_increase on compare_cost or what_if). The summary then says whether it fits and how much room is left; if it is over budget, say so and use what_if to look for a version that fits instead of presenting it as done.
 
@@ -160,6 +161,13 @@ func newMCPServer(pricesPath string) *mcp.Server {
 		Annotations: readOnly,
 	}, s.iamPolicy)
 
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "org_report",
+		Title:       "Organization cost report",
+		Description: "Cost of many stacks at once, from an org file (cloudcosttree-org.yaml) that lists each stack with its team, AWS account and environment: totals by team, account, environment and stack, team and stack budgets (who is over), stacks that could not be estimated (left out of the totals, never counted as $0) and the biggest savings across the organization. Use it for questions about the whole organization or a team's spend. It estimates every stack in turn, so it can take a minute or more with many stacks. Requires CloudCostTree Roots.",
+		Annotations: readOnly,
+	}, s.orgReport)
+
 	return server
 }
 
@@ -200,6 +208,10 @@ type mcpWhatIfInput struct {
 	MaxMonthlyIncrease string            `json:"max_monthly_increase,omitempty" jsonschema:"Optional budget for this change alone: dollars (\"200\") or a percentage of the baseline (\"15%\"). The result says whether the change fits and how much room is left. Requires CloudCostTree Roots."`
 }
 
+type mcpOrgInput struct {
+	OrgFile string `json:"org_file" jsonschema:"Path to the org file (cloudcosttree-org.yaml) that lists the stacks."`
+}
+
 type mcpIAMInput struct {
 	Path      string `json:"path" jsonschema:"Infrastructure to generate the deploy policy for."`
 	PlanPath  string `json:"plan_path,omitempty" jsonschema:"Optional terraform show -json plan file for real resolved values."`
@@ -227,6 +239,31 @@ func (s *mcpServer) estimateCost(_ context.Context, _ *mcp.CallToolRequest, in m
 	doc := tree.BuildTreeDocument(infra, breakdown, false, in.Path, sel, recs, violations, isPro(), false)
 	summary := fmt.Sprintf("Estimated monthly cost of %s: $%.2f (CloudCostTree engine, AWS on-demand list prices unless noted).", in.Path, mcpCents(breakdown.Monthly))
 	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)
+}
+
+func (s *mcpServer) orgReport(_ context.Context, _ *mcp.CallToolRequest, in mcpOrgInput) (*mcp.CallToolResult, any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	r, ok := edition.Current().(edition.OrgReporter)
+	if !ok {
+		return nil, nil, fmt.Errorf("org_report is available in the official CloudCostTree build: %s", edition.RootsURL)
+	}
+	if strings.TrimSpace(in.OrgFile) == "" {
+		return nil, nil, fmt.Errorf("org_file is required: the path to cloudcosttree-org.yaml")
+	}
+	summary, doc, err := r.OrgReport(in.OrgFile, s.pricesPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, nil, fmt.Errorf("rendering the report: %w", err)
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{
+		&mcp.TextContent{Text: summary},
+		&mcp.TextContent{Text: string(raw)},
+	}}, nil, nil
 }
 
 func (s *mcpServer) compareCost(_ context.Context, _ *mcp.CallToolRequest, in mcpCompareInput) (*mcp.CallToolResult, any, error) {

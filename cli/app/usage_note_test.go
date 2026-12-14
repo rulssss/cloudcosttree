@@ -47,8 +47,8 @@ func TestHasUnoverriddenUsageBasedResource(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := hasUnoverriddenUsageBasedResource(tc.resources); got != tc.want {
-				t.Errorf("hasUnoverriddenUsageBasedResource() = %v, want %v", got, tc.want)
+			if got := model.HasAssumedUsageVolume(tc.resources); got != tc.want {
+				t.Errorf("HasAssumedUsageVolume() = %v, want %v", got, tc.want)
 			}
 		})
 	}

@@ -206,3 +206,31 @@ export function iamProps(input: IamEventInput): TelemetryProps {
     hasScopeNotes: input.hasScopeNotes,
   });
 }
+
+export interface OrgReportEventInput {
+  outcome: "success" | "error";
+  errorKind?: string;
+  durationMs: number;
+  stacks?: number;
+  stacksFailed?: number;
+  liveStacks?: number;
+  hasBudgets?: boolean;
+  overBudget?: boolean;
+  action?: "view" | "html" | "save";
+}
+
+// Counts are bucketed like every other event; never names, paths, teams,
+// accounts or dollar figures.
+export function orgReportProps(input: OrgReportEventInput): TelemetryProps {
+  return omitUndefined({
+    outcome: input.outcome,
+    errorKind: input.errorKind,
+    durationBucket: durationBucket(input.durationMs),
+    stackBucket: input.stacks === undefined ? undefined : countBucket(input.stacks),
+    liveBucket: input.liveStacks === undefined ? undefined : countBucket(input.liveStacks),
+    someFailed: input.stacksFailed === undefined ? undefined : input.stacksFailed > 0,
+    hasBudgets: input.hasBudgets,
+    overBudget: input.overBudget,
+    action: input.action,
+  });
+}
