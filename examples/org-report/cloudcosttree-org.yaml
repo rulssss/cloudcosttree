@@ -1,0 +1,51 @@
+# Organization report example: four teams, two AWS accounts, prod and
+# staging. Run it from the repo root (CloudCostTree Roots):
+#
+#   cloudcosttree org report examples/org-report/cloudcosttree-org.yaml
+#
+# Stacks with "path" are estimated from their Terraform right now; the web
+# team's stack is read from a snapshot it saved and exported in its own CI
+# (see sources/web-prod/main.tf for how it was made). Budgets are USD/month.
+version: 1
+name: Acme platform
+
+snapshots_dir: snapshots/
+
+teams:
+  payments: { budget: 1500 }
+  search: { budget: 1200 }
+  data: { budget: 500 }
+  web: { budget: 300 }
+
+stacks:
+  - name: payments-prod
+    path: stacks/payments-prod
+    team: payments
+    account: "111122223333"
+    env: prod
+
+  - name: payments-staging
+    path: stacks/payments-staging
+    team: payments
+    account: "444455556666"
+    env: staging
+    budget: 200
+
+  - name: search-prod
+    path: stacks/search-prod
+    team: search
+    account: "111122223333"
+    env: prod
+
+  - name: data-platform-prod
+    path: stacks/data-platform-prod
+    usage: stacks/data-platform-prod/usage.yaml
+    team: data
+    account: "111122223333"
+    env: prod
+
+  - name: web-prod
+    snapshot: web-prod
+    team: web
+    account: "111122223333"
+    env: prod

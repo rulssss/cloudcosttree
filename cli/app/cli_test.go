@@ -496,10 +496,10 @@ func TestParseCLISubcommandHelpFlagsShowTheirOwnUsage(t *testing.T) {
 		})
 	}
 
-	// "policy"/"license"/"guard" come from the linked edition: their
+	// "policy"/"license"/"guard"/"org" come from the linked edition: their
 	// --help must reach the edition's own parser too (their real help text
 	// is tested with the edition that provides it).
-	for _, name := range []string{"policy", "license", "guard"} {
+	for _, name := range []string{"policy", "license", "guard", "org"} {
 		t.Run(name, func(t *testing.T) {
 			prev := edition.Swap(helpEdition{Edition: edition.Current()})
 			defer edition.Swap(prev)
@@ -542,7 +542,7 @@ func TestPrintUsageIsTheShortOverview(t *testing.T) {
 
 	for _, cmd := range []string{
 		"analyze", "diff", "demo", "update-prices", "policy",
-		"usage", "ci", "history", "license", "guard", "iam",
+		"usage", "ci", "history", "license", "guard", "org", "iam",
 	} {
 		if !strings.Contains(out, cmd) {
 			t.Errorf("top-level help does not mention the %q command", cmd)

@@ -126,6 +126,43 @@ type Snapshot struct {
 	// metadata was unavailable at save time — Compare treats that as
 	// "unknown," never as "the catalog didn't change."
 	CatalogLastUpdated string `json:"catalog_last_updated,omitempty"`
+
+	// SchemaVersion is SchemaVersionDetail (2) for a snapshot that carries
+	// UnpricedCount and Recommendations; 0 (absent) on one saved before
+	// they existed. Only that tells "no recommendations / fully priced"
+	// apart from "not recorded": readers check HasDetail, never the two
+	// fields' zero values.
+	SchemaVersion int `json:"schema_version,omitempty"`
+
+	// UnpricedCount is how many resources in this run had no rate for their
+	// exact configuration (cost.Breakdown.Unavailable): TotalMonthly leaves
+	// them out, so it is a lower bound when this is above 0.
+	UnpricedCount int `json:"unpriced_count,omitempty"`
+
+	// Recommendations is the full, uncapped FinOps recommendation list of
+	// this run (the same list PotentialSavings is totalled from), so a
+	// reader such as the organization report can list the biggest savings
+	// across stacks without re-running them.
+	Recommendations []SavedRecommendation `json:"recommendations,omitempty"`
+}
+
+// SchemaVersionDetail is the first snapshot schema that records
+// UnpricedCount and Recommendations.
+const SchemaVersionDetail = 2
+
+// HasDetail reports whether s recorded UnpricedCount and Recommendations
+// (an older snapshot leaves both unknown, not zero).
+func (s Snapshot) HasDetail() bool { return s.SchemaVersion >= SchemaVersionDetail }
+
+// SavedRecommendation is one finops.Recommendation as stored in a snapshot:
+// the human-facing fields only (the machine-actionable Fix and the internal
+// grouping keys are not needed to read a saved run back).
+type SavedRecommendation struct {
+	Resource         string  `json:"resource"`
+	Message          string  `json:"message"`
+	EstimatedSavings float64 `json:"estimated_savings"`
+	Severity         string  `json:"severity,omitempty"`
+	Category         string  `json:"category,omitempty"`
 }
 
 // BuildSnapshot assembles a Snapshot from one analysis run's results. recs
@@ -149,10 +186,21 @@ func BuildSnapshot(name, sourcePath string, infra model.Infrastructure, breakdow
 		RecommendationCount: len(recs),
 		PolicyViolations:    len(violations),
 		CatalogLastUpdated:  strings.TrimSpace(catalogLastUpdated),
+		SchemaVersion:       SchemaVersionDetail,
 	}
 
 	walkBreakdown(breakdown.Children, &snap)
 	disambiguateDuplicatePaths(snap.Resources)
+
+	for _, r := range recs {
+		snap.Recommendations = append(snap.Recommendations, SavedRecommendation{
+			Resource:         r.Resource,
+			Message:          r.Message,
+			EstimatedSavings: r.EstimatedSavings,
+			Severity:         r.Severity,
+			Category:         r.Category,
+		})
+	}
 
 	sc := score.Compute(recs, violations, snap.ResourceCount)
 	snap.ScoreNumeric = sc.Numeric
@@ -173,6 +221,9 @@ func walkBreakdown(nodes []cost.Breakdown, snap *Snapshot) {
 		t := strings.ToLower(r.Type)
 
 		snap.ResourceCount++
+		if node.Unavailable {
+			snap.UnpricedCount++
+		}
 		snap.ByType[t] += node.Monthly
 
 		moduleKey := modulePathOf(r)

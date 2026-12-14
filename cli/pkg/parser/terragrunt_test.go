@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
@@ -225,6 +226,24 @@ terraform {
 		if got[i] != w {
 			t.Errorf("RelPaths[%d] = %q, want %q (full: %v)", i, got[i], w, got)
 		}
+	}
+}
+
+func TestTerragruntUnitDirs(t *testing.T) {
+	dir := buildTerragruntFixture(t)
+	got := TerragruntUnitDirs(dir)
+	want := []string{
+		filepath.Join(dir, "live/dev/remote"),
+		filepath.Join(dir, "live/dev/storage"),
+		filepath.Join(dir, "live/dev/webapp"),
+		filepath.Join(dir, "live/prod/storage"),
+		filepath.Join(dir, "live/prod/webapp"),
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("TerragruntUnitDirs = %v, want %v", got, want)
+	}
+	if got := TerragruntUnitDirs(filepath.Join(dir, "does-not-exist")); len(got) != 0 {
+		t.Fatalf("missing dir: got %v, want none", got)
 	}
 }
 

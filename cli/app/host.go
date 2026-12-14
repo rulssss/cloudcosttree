@@ -52,7 +52,7 @@ func (cliHost) CollectRegions(infra model.Infrastructure) []string {
 
 func (cliHost) Version() string { return buildinfo.Resolved() }
 
-// parseEditionCommand dispatches "license"/"policy"/"guard" to the linked
+// parseEditionCommand dispatches "license"/"policy"/"guard"/"org" to the linked
 // edition. The returned config runs the command after Startup (mode
 // modeEditionCommand); help and usage errors finish here, exactly like
 // every other command's parser.

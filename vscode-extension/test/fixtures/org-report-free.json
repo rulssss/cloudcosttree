@@ -1,0 +1,1 @@
+{"error":"roots_required","message":"The organization report (many stacks in one report: cost by team, account and environment, team budgets, top savings) is part of CloudCostTree Roots. Grouping one stack's cost changes by tag stays free: cloudcosttree history compare \u003cbefore\u003e \u003cafter\u003e --group-by-tag team. Roots: https://cloudcosttree.com/roots"}

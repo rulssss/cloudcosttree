@@ -34,7 +34,8 @@ The only thing this extension ever sends is an anonymous usage event when
 you run a CloudCostTree command, so we know which features get used and can
 catch regressions. Each event carries the extension version, VS Code
 version, OS, and a random non-identifying id, plus — depending on the
-action — which action ran (analyze / what-if / compare / IAM policy),
+action — which action ran (analyze / what-if / compare / IAM policy /
+organization report),
 whether optional flags like `--with-usage` were on, the cloud provider
 name, the input kind (Terraform / CloudFormation / YAML …), a **coarse
 bucket** for how many resources or changes were involved (e.g. `6-20`,
@@ -61,6 +62,25 @@ extension's telemetry.
   "Select for Compare" / "Compare with Selected" two-step flow. File-based
   only for now: a Terragrunt/Atmos directory can be analyzed but not yet
   selected as a Compare baseline/target.
+- **Organization Report** (CloudCostTree Roots): run "CloudCostTree:
+  Organization Report" from the Command Palette, or right-click a
+  `cloudcosttree-org.yaml` in the Explorer. It runs `cloudcosttree org
+  report` on that org file and shows every stack of every team in one view:
+  the totals and warnings, cost by team / account / environment (bars, each
+  team's budget as a gray bar behind it; an over-budget team is drawn in
+  the error color and says OVER), each stack with its source (estimated
+  now, or a saved snapshot and its age) and its error if it couldn't be
+  estimated (one line, never counted as $0, the full log under "Full
+  error"), the top savings, and the report's notes. "Open HTML report"
+  writes the static report (`cloudcosttree-org-report/` next to the org
+  file) and opens it in your browser; "Save report…" saves it wherever you
+  choose, as one self-contained HTML file or as JSON, CSV or Markdown. On
+  the Free plan you get the CLI's explanation and a "Get Roots"
+  link instead. Stacks are estimated 4 at a time, like the CLI. No org file
+  yet? `cloudcosttree org init <folder>` writes one from the stacks it
+  finds, and `cloudcosttree org report <org-file> --check` checks it in
+  seconds. See the main README's "Organization report" section for the
+  org file format.
 - Collapsible tree grouped by module/stack, with cost, policy-violation
   coloring, and a savings badge per resource.
 - Pie + bar charts (cost distribution, cost by resource type).

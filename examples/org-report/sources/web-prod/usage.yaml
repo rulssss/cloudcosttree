@@ -1,0 +1,10 @@
+# Declared monthly traffic for the website (what the team expects, not a
+# price): replaces CloudCostTree's small assumed volumes for these
+# usage-billed resources. Used when its snapshot is saved:
+#   cloudcosttree history save web-prod examples/org-report/sources/web-prod --usage examples/org-report/sources/web-prod/usage.yaml
+version: "1.0"
+resources:
+  aws_cloudfront_distribution.site:
+    monthly_gb: 2500 # GB delivered per month
+  aws_s3_bucket.site:
+    monthly_stored_gb: 120 # GB stored (S3 Standard)

@@ -84,13 +84,13 @@ func writeMCPTestYAML(t *testing.T, instanceType string) string {
 	return path
 }
 
-func TestMCPListsFourReadOnlyTools(t *testing.T) {
+func TestMCPListsReadOnlyTools(t *testing.T) {
 	session := connectMCPTestClient(t)
 	res, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	want := map[string]bool{"estimate_cost": false, "compare_cost": false, "what_if": false, "iam_policy": false}
+	want := map[string]bool{"estimate_cost": false, "compare_cost": false, "what_if": false, "iam_policy": false, "org_report": false}
 	for _, tool := range res.Tools {
 		if _, ok := want[tool.Name]; !ok {
 			t.Errorf("unexpected tool %q", tool.Name)
@@ -269,5 +269,15 @@ resource "aws_iam_role_policy" "api" {
 	}
 	if _, isError := callMCPTool(t, session, "iam_policy", map[string]any{"path": dir, "usage_path": filepath.Join(dir, "missing.yaml")}); !isError {
 		t.Error("a missing usage_path should be a tool error")
+	}
+}
+
+// The open-source build has no organization report: the tool is listed
+// (an assistant learns it exists) and says where to get it.
+func TestMCPOrgReportOpenSourceSaysOfficialBuild(t *testing.T) {
+	session := connectMCPTestClient(t)
+	texts, isError := callMCPTool(t, session, "org_report", map[string]any{"org_file": "cloudcosttree-org.yaml"})
+	if !isError || !strings.Contains(strings.Join(texts, " "), "official CloudCostTree build") {
+		t.Errorf("org_report in the open-source build: isError=%v %v", isError, texts)
 	}
 }

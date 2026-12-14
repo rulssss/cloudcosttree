@@ -127,6 +127,16 @@ export function activate(context: vscode.ExtensionContext): void {
       await runCompareSnapshotsFlow(context.extensionUri);
     }),
 
+    // Organization report (CloudCostTree Roots): an explicitly chosen
+    // cloudcosttree-org.yaml (from the Explorer context menu), else the one
+    // in the workspace, else a pick among several, else an Open dialog.
+    vscode.commands.registerCommand("cloudcosttree.orgReport", async (uri?: vscode.Uri) => {
+      trackUsed();
+      const orgFile = uri?.fsPath && path.basename(uri.fsPath) === ORG_FILE_NAME ? uri.fsPath : await pickOrgFile();
+      if (!orgFile) return;
+      await CostTreePanel.createOrShowOrgReport(context.extensionUri, orgFile);
+    }),
+
     vscode.commands.registerCommand("cloudcosttree.runDemo", async () => {
       trackUsed();
       await CostTreePanel.createOrShow(context.extensionUri, demoInfraPath(context));
@@ -266,6 +276,29 @@ function availableTagKeys(a: HistorySnapshot, b: HistorySnapshot): string[] {
  * --group-by-tag, then CostTreePanel renders the result. See cliRunner.ts's
  * listSnapshots/compareSnapshots and panel.ts's createOrShowHistoryComparison.
  */
+const ORG_FILE_NAME = "cloudcosttree-org.yaml";
+
+async function pickOrgFile(): Promise<string | undefined> {
+  const found = await vscode.workspace.findFiles(`**/${ORG_FILE_NAME}`, "**/{node_modules,.terraform,.git}/**", 50);
+  if (found.length === 1) return found[0].fsPath;
+  if (found.length > 1) {
+    const items = found
+      .map((u) => ({ label: vscode.workspace.asRelativePath(u), uri: u }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    const picked = await vscode.window.showQuickPick(items, {
+      title: "Organization Report",
+      placeHolder: "Which org file?",
+    });
+    return picked?.uri.fsPath;
+  }
+  const picked = await vscode.window.showOpenDialog({
+    title: `Organization Report: choose an org file (${ORG_FILE_NAME})`,
+    canSelectMany: false,
+    filters: { "Org file": ["yaml", "yml"] },
+  });
+  return picked?.[0]?.fsPath;
+}
+
 async function runCompareSnapshotsFlow(extensionUri: vscode.Uri): Promise<void> {
   let snapshots: HistorySnapshot[];
   try {

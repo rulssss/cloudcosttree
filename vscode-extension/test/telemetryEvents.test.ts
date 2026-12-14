@@ -14,8 +14,43 @@ import {
   flagKeys,
   iamProps,
   omitUndefined,
+  orgReportProps,
   whatIfProps,
 } from "../src/telemetryEvents";
+
+describe("orgReportProps", () => {
+  it("carries buckets and booleans only, never counts, names or dollars", () => {
+    const props = orgReportProps({
+      outcome: "success",
+      durationMs: 12_000,
+      stacks: 7,
+      stacksFailed: 1,
+      liveStacks: 4,
+      hasBudgets: true,
+      overBudget: false,
+      action: "view",
+    });
+    expect(props).toEqual({
+      outcome: "success",
+      durationBucket: "10-30s",
+      stackBucket: "6-20",
+      liveBucket: "1-5",
+      someFailed: true,
+      hasBudgets: true,
+      overBudget: false,
+      action: "view",
+    });
+  });
+
+  it("drops what an error run doesn't know", () => {
+    expect(orgReportProps({ outcome: "error", errorKind: "requires_pro", durationMs: 500, action: "html" })).toEqual({
+      outcome: "error",
+      errorKind: "requires_pro",
+      durationBucket: "<1s",
+      action: "html",
+    });
+  });
+});
 
 describe("countBucket", () => {
   it("buckets exact counts into coarse ranges", () => {

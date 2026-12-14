@@ -1,0 +1,316 @@
+{
+  "schema_version": 1,
+  "name": "Acme platform (one stack broken)",
+  "generated_at": "2026-12-10T00:52:33.978752Z",
+  "cli_version": "v0.0.0-20261210003150-dfc46a829220+dirty",
+  "org_file": "zz-tmp-org.yaml",
+  "totals": {
+    "monthly": 3183.3,
+    "potential_savings": 669.54,
+    "stacks": 6,
+    "stacks_ok": 5,
+    "stacks_failed": 1,
+    "stacks_stale": 0,
+    "stacks_credential_free": 4,
+    "stacks_assumed_volume": 1,
+    "unpriced_resources": 0,
+    "unpriced_unknown_stacks": 0,
+    "lower_bound": true,
+    "over_budget_teams": 1,
+    "over_budget_stacks": 1,
+    "savings_detail_missing": 0
+  },
+  "by_team": [
+    {
+      "key": "payments",
+      "monthly": 1658.19,
+      "potential_savings": 589.92,
+      "stacks": 3,
+      "stacks_failed": 1,
+      "lower_bound": true,
+      "budget": 1500,
+      "budget_status": "over",
+      "budget_pct": 110.5
+    },
+    {
+      "key": "search",
+      "monthly": 985.39,
+      "potential_savings": 0,
+      "stacks": 1,
+      "stacks_failed": 0,
+      "lower_bound": false,
+      "budget": 1200,
+      "budget_status": "under",
+      "budget_pct": 82.1
+    },
+    {
+      "key": "data",
+      "monthly": 321.77,
+      "potential_savings": 79.13,
+      "stacks": 1,
+      "stacks_failed": 0,
+      "lower_bound": false,
+      "budget": 500,
+      "budget_status": "under",
+      "budget_pct": 64.4
+    },
+    {
+      "key": "web",
+      "monthly": 217.96,
+      "potential_savings": 0.5,
+      "stacks": 1,
+      "stacks_failed": 0,
+      "lower_bound": false,
+      "budget": 300,
+      "budget_status": "under",
+      "budget_pct": 72.7
+    }
+  ],
+  "by_account": [
+    {
+      "key": "111122223333",
+      "monthly": 2931.12,
+      "potential_savings": 560.53,
+      "stacks": 5,
+      "stacks_failed": 1,
+      "lower_bound": true
+    },
+    {
+      "key": "444455556666",
+      "monthly": 252.18,
+      "potential_savings": 109.02,
+      "stacks": 1,
+      "stacks_failed": 0,
+      "lower_bound": false
+    }
+  ],
+  "by_env": [
+    {
+      "key": "prod",
+      "monthly": 2931.12,
+      "potential_savings": 560.53,
+      "stacks": 5,
+      "stacks_failed": 1,
+      "lower_bound": true
+    },
+    {
+      "key": "staging",
+      "monthly": 252.18,
+      "potential_savings": 109.02,
+      "stacks": 1,
+      "stacks_failed": 0,
+      "lower_bound": false
+    }
+  ],
+  "by_tag": {
+    "key": "service",
+    "groups": [
+      {
+        "value": "payments-api",
+        "monthly": 1317.13,
+        "resources": 14,
+        "stacks": 2
+      },
+      {
+        "value": "(untagged)",
+        "monthly": 1230.02,
+        "resources": 4,
+        "stacks": 3
+      },
+      {
+        "value": "ingest",
+        "monthly": 321.77,
+        "resources": 5,
+        "stacks": 1
+      },
+      {
+        "value": "website",
+        "monthly": 217.96,
+        "resources": 3,
+        "stacks": 1
+      },
+      {
+        "value": "search-cluster",
+        "monthly": 96.43,
+        "resources": 3,
+        "stacks": 1
+      }
+    ]
+  },
+  "stacks": [
+    {
+      "name": "payments-prod",
+      "team": "payments",
+      "account": "111122223333",
+      "env": "prod",
+      "source": "live",
+      "source_path": "stacks/payments-prod",
+      "credential_free": true,
+      "status": "ok",
+      "monthly": 1406.01,
+      "resource_count": 11,
+      "unpriced_count": 0,
+      "potential_savings": 480.9,
+      "recommendation_count": 2,
+      "savings_detail": true,
+      "region": "us-east-1",
+      "catalog_last_updated": "2026-12-02T22:04:04Z"
+    },
+    {
+      "name": "payments-staging",
+      "team": "payments",
+      "account": "444455556666",
+      "env": "staging",
+      "source": "live",
+      "source_path": "stacks/payments-staging",
+      "credential_free": true,
+      "status": "ok",
+      "monthly": 252.18,
+      "resource_count": 5,
+      "unpriced_count": 0,
+      "potential_savings": 109.02,
+      "recommendation_count": 2,
+      "savings_detail": true,
+      "budget": 200,
+      "budget_status": "over",
+      "budget_pct": 126.1,
+      "region": "us-east-1",
+      "catalog_last_updated": "2026-12-02T22:04:04Z"
+    },
+    {
+      "name": "search-prod",
+      "team": "search",
+      "account": "111122223333",
+      "env": "prod",
+      "source": "live",
+      "source_path": "stacks/search-prod",
+      "credential_free": true,
+      "status": "ok",
+      "monthly": 985.39,
+      "resource_count": 5,
+      "unpriced_count": 0,
+      "potential_savings": 0,
+      "savings_detail": true,
+      "region": "us-east-1",
+      "catalog_last_updated": "2026-12-02T22:04:04Z"
+    },
+    {
+      "name": "data-platform-prod",
+      "team": "data",
+      "account": "111122223333",
+      "env": "prod",
+      "source": "live",
+      "source_path": "stacks/data-platform-prod",
+      "credential_free": true,
+      "assumed_volume": true,
+      "status": "ok",
+      "monthly": 321.77,
+      "resource_count": 5,
+      "unpriced_count": 0,
+      "potential_savings": 79.13,
+      "recommendation_count": 4,
+      "savings_detail": true,
+      "region": "us-east-1",
+      "catalog_last_updated": "2026-12-02T22:04:04Z"
+    },
+    {
+      "name": "web-prod",
+      "team": "web",
+      "account": "111122223333",
+      "env": "prod",
+      "source": "snapshot",
+      "source_path": "snapshots/web-prod.json",
+      "saved_at": "2026-12-10T00:16:42.485664Z",
+      "age_days": 0,
+      "status": "ok",
+      "monthly": 217.96,
+      "resource_count": 3,
+      "unpriced_count": 0,
+      "potential_savings": 0.5,
+      "recommendation_count": 2,
+      "savings_detail": true,
+      "region": "us-east-1",
+      "catalog_last_updated": "2026-12-02T22:04:04Z"
+    },
+    {
+      "name": "billing-prod",
+      "team": "payments",
+      "account": "111122223333",
+      "env": "prod",
+      "source": "live",
+      "source_path": "stacks/billing-prod",
+      "status": "error",
+      "error": "path not found: stacks/billing-prod",
+      "savings_detail": false
+    }
+  ],
+  "top_savings": [
+    {
+      "stack": "payments-prod",
+      "team": "payments",
+      "resource": "ledger [RDS]",
+      "message": "Multi-AZ is enabled and doubles the compute cost. Confirm this workload genuinely needs multi-AZ high availability; if not, Single-AZ reduces the cost.",
+      "monthly_savings": 386.00000000000006,
+      "severity": "high"
+    },
+    {
+      "stack": "payments-staging",
+      "team": "payments",
+      "resource": "ledger [RDS]",
+      "message": "Tagged/named as a non-production environment but priced as if it runs 24/7. If it only needs to run business hours (~40hr/week), scheduling it to stop nights and weekends (EventBridge + Lambda, AWS Instance Scheduler, or your CI/CD pipeline) can cut this cost by roughly 75%. Verify no batch job or on-call workload actually needs continuous uptime first.",
+      "monthly_savings": 97.33765753424657,
+      "severity": "high"
+    },
+    {
+      "stack": "payments-prod",
+      "team": "payments",
+      "resource": "sessions ×2 [ELASTICACHE_CLUSTER]",
+      "message": "Runs 24/7 with no autoscaling. A 1-year, no-upfront Reserved Cache Node covers the same capacity at a lower rate; confirm the workload is genuinely steady-state before committing to a term.",
+      "monthly_savings": 94.9,
+      "severity": "high"
+    },
+    {
+      "stack": "data-platform-prod",
+      "team": "data",
+      "resource": "etl_worker [EC2]",
+      "message": "Runs 24/7 with no autoscaling. A 1-year, no-upfront Reserved Instance covers the same capacity at a lower rate; confirm the workload is genuinely steady-state before committing to a term.",
+      "monthly_savings": 62.26900000000001,
+      "severity": "high"
+    },
+    {
+      "stack": "data-platform-prod",
+      "team": "data",
+      "resource": "jobs [DynamoDB]",
+      "message": "Provisioned mode with 50 RCU + 25 WCU. If actual traffic is variable or lower than provisioned, on-demand avoids paying for idle capacity — but this tool doesn't have this table's real per-request traffic, so this estimate assumes a small baseline capacity instead. A busy table running near its provisioned RCU/WCU can end up *more* expensive on-demand; confirm your real utilization (or pass --with-usage for a real number) before switching.",
+      "monthly_savings": 15.857499999999998,
+      "severity": "medium"
+    },
+    {
+      "stack": "payments-staging",
+      "team": "payments",
+      "resource": "api ×2 [EC2]",
+      "message": "t3.medium runs on x86. t4g.medium (t4g, AWS Graviton/ARM64) is cheaper at the same size — confirm your AMI/container images and any compiled dependencies actually support ARM64 before switching; this is an architecture change, not just a family swap.",
+      "monthly_savings": 11.68,
+      "severity": "low"
+    },
+    {
+      "stack": "data-platform-prod",
+      "team": "data",
+      "resource": "ingest [Lambda]",
+      "message": "Runs on x86_64. arm64 (AWS Graviton) is cheaper at the same memory_size — confirm the runtime and any compiled/native dependencies (custom layers, native npm/pip extensions) actually support arm64 before switching; this is an architecture change, not just a cheaper setting.",
+      "monthly_savings": 0.9999900000000004,
+      "severity": "low"
+    },
+    {
+      "stack": "web-prod",
+      "team": "web",
+      "resource": "ssr [Lambda]",
+      "message": "Runs on x86_64. arm64 (AWS Graviton) is cheaper at the same memory_size — confirm the runtime and any compiled/native dependencies (custom layers, native npm/pip extensions) actually support arm64 before switching; this is an architecture change, not just a cheaper setting.",
+      "monthly_savings": 0.4999950000000002,
+      "severity": "low"
+    }
+  ],
+  "catalog_dates": [
+    "2026-12-02T22:04:04Z"
+  ]
+}

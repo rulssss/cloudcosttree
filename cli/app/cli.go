@@ -26,7 +26,7 @@ const (
 	modeAnalyze           commandMode = "analyze"
 	modeUpdatePrices      commandMode = "update-prices"
 	modeGeneratePrices    commandMode = "generate-prices"
-	modeEditionCommand    commandMode = "edition-command" // license/policy/guard, run by the linked edition
+	modeEditionCommand    commandMode = "edition-command" // license/policy/guard/org, run by the linked edition
 	modeCI                commandMode = "ci"
 	modeHistory           commandMode = "history"
 	modeUsageFile         commandMode = "usage"
@@ -277,7 +277,7 @@ type cliConfig struct {
 	iamRegion    string
 
 	// editionRun is only set for mode == modeEditionCommand: the parsed
-	// license/policy/guard command, run after Startup (see
+	// license/policy/guard/org command, run after Startup (see
 	// parseEditionCommand). Its result is the process exit status.
 	editionRun func() int
 }
@@ -319,6 +319,7 @@ Try it now -- no files, no AWS account needed: cloudcosttree demo
 	history         Save cost analysis over time and compare trends
 	license         Manage your CloudCostTree Roots subscription
 	guard           Local, apply-time policy gate for "terraform apply"
+	org             One report for many stacks: cost by team, account and env (Roots)
 	iam             The least-privilege IAM policy a deployment needs (no AWS account)
 	mcp             MCP server so AI assistants (Claude, Cursor, Copilot) can price your IaC
 	version         Print the version and edition of this binary
@@ -509,6 +510,8 @@ func parseCLI() (cfg cliConfig, ok bool) {
 			return parseUsageFileCLI(os.Args[2:])
 		case "guard":
 			return parseEditionCommand("guard", os.Args[2:])
+		case "org":
+			return parseEditionCommand("org", os.Args[2:])
 		case "demo":
 			return parseDemoCLI(os.Args[2:])
 		case "iam":

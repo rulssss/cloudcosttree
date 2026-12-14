@@ -39,6 +39,15 @@ type Edition interface {
 	Command(name string) (Command, bool)
 }
 
+// OrgReporter is an optional Edition capability, found with a type
+// assertion on Current(): the organization report (many stacks in one
+// report), behind the MCP server's org_report tool. summary is a few plain
+// lines an assistant reads first; doc is the report itself, encodable as
+// JSON. An edition without it makes the tool say where to get it.
+type OrgReporter interface {
+	OrgReport(orgFile, pricesPath string) (summary string, doc any, err error)
+}
+
 // PreEstimateFunc rewrites an infrastructure before it is priced. region
 // is the inferred pricing region (may be "").
 type PreEstimateFunc func(infra model.Infrastructure, region string) (model.Infrastructure, error)

@@ -73,6 +73,22 @@ func LooksLikeTerragruntRoot(dir string) bool {
 	return err == nil && len(units) > 0
 }
 
+// TerragruntUnitDirs returns the directory of every runnable Terragrunt
+// unit under root (a terragrunt.hcl with its own terraform source), sorted,
+// by the same rule a Terragrunt directory is estimated with. A parent
+// config that only other units include is not a unit.
+func TerragruntUnitDirs(root string) []string {
+	units, err := discoverTerragruntUnits(root, false)
+	if err != nil {
+		return nil
+	}
+	dirs := make([]string, 0, len(units))
+	for _, u := range units {
+		dirs = append(dirs, u.Dir)
+	}
+	return dirs
+}
+
 // discoverTerragruntUnits walks root looking for every terragrunt.hcl that
 // declares its own `terraform` block, returning one terragruntUnit per
 // match, sorted by RelPath for deterministic merge/iteration order. When

@@ -9,18 +9,6 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
 
-// usageBasedResourceTypes lists the resource types AWS bills purely by
-// request/GB/event, no fixed capacity charge at all — mirroring
-// cost.PriceCatalog.UsageBasedMonthly's own set. Kept as its own copy here
-// rather than exporting pkg/cost's private one, since this file is a
-// display-layer disclosure concern, not a pricing one.
-var usageBasedResourceTypes = map[string]bool{
-	"lambda_function": true, "sqs": true, "sqs_fifo": true, "sns": true, "api_gateway": true,
-	"cloudfront": true, "cloudfront_distribution": true,
-	"guardduty": true, "securityhub": true, "config": true,
-	"cloudtrail": true, "kinesis_firehose": true,
-}
-
 // printUsageAssumptionNote prints a one-line, one-time-per-run disclosure
 // to stderr when infra contains at least one usage-based resource whose
 // monthly figure still rests on CloudCostTree's documented assumed volume
@@ -31,7 +19,7 @@ var usageBasedResourceTypes = map[string]bool{
 // not just in the README. No-op when every usage-based resource in infra
 // already has a real declared MonthlyUsageQuantity.
 func printUsageAssumptionNote(infra model.Infrastructure) {
-	if !hasUnoverriddenUsageBasedResource(infra.Resources) {
+	if !model.HasAssumedUsageVolume(infra.Resources) {
 		return
 	}
 	printNotice(os.Stderr, "note", "this report assumes a default monthly volume (1,000,000 requests/invocations, etc.) for at least one resource AWS bills by request/GB/event (Lambda, SQS, SNS, API Gateway, CloudFront, ...), since nothing in the infrastructure file says how much traffic it'll get. Declare your own with a --usage file for a real number: cloudcosttree usage init")
@@ -61,24 +49,12 @@ func hasLiveSpotPricedResource(resources []model.Resource) bool {
 	return false
 }
 
-func hasUnoverriddenUsageBasedResource(resources []model.Resource) bool {
-	for _, r := range resources {
-		if usageBasedResourceTypes[strings.ToLower(r.Type)] && r.MonthlyUsageQuantity <= 0 {
-			return true
-		}
-		if hasUnoverriddenUsageBasedResource(r.Children) {
-			return true
-		}
-	}
-	return false
-}
-
 // usageOnlyNoFallbackResourceTypes lists resource types with NO flat/
-// heuristic fallback at all — unlike usageBasedResourceTypes above, which
+// heuristic fallback at all — unlike model.HasAssumedUsageVolume's usage-based types, which
 // all get an assumed-volume estimate regardless of real usage data, these
 // show "[Not available]" entirely until --with-usage supplies a real
 // number (see cost.usageOnlyNoFallbackTypes, this file's display-layer
-// mirror of it, same reasoning as usageBasedResourceTypes above).
+// mirror of it, same reasoning as model.HasAssumedUsageVolume).
 var usageOnlyNoFallbackResourceTypes = map[string]bool{
 	"datasync_task":        true,
 	"kinesis_video_stream": true,
