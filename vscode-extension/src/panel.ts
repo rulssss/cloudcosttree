@@ -37,6 +37,7 @@ import {
   nextAvailableSnapshotName,
   orgReportDownloadName,
   orgSaveFormat,
+  parseOrgReportFile,
   pickAvailableDirName,
   upsertScenarioEntry,
 } from "./jsonUtil";
@@ -107,7 +108,8 @@ type OutboundMessage =
   | { type: "instanceTypePicked"; field: string; value: string | undefined }
   | { type: "comparison"; data: ComparisonResult; baselinePath: string; currentPath: string; usageNotices: string[] }
   | { type: "historyComparison"; data: HistoryCompareResult }
-  | { type: "orgReport"; data: OrgReport }
+  // savedFile: the report came from a saved org-report.json, not a CLI run.
+  | { type: "orgReport"; data: OrgReport; savedFile?: string }
   | { type: "error"; message: string }
   | { type: "loading"; loading: boolean; withUsage?: boolean }
   | { type: "scenarioUpdated"; scenario: ScenarioEntry[] };
@@ -227,6 +229,9 @@ export class CostTreePanel {
   // shows the organization report of. Takes precedence over every other
   // mode in runCurrentMode, like historyCompare.
   private orgFile: string | undefined;
+  // Set only by createOrShowOrgReportFile: a saved org-report.json (e.g. the
+  // weekly workflow's artifact) shown as is, with its trend and drift.
+  private orgJsonFile: string | undefined;
   // The last org report shown, for "Save HTML report…"'s default file name.
   private lastOrgReport: OrgReport | undefined;
   // Guards against overlapping CLI invocations against the same file (e.g.
@@ -346,6 +351,29 @@ export class CostTreePanel {
     CostTreePanel.currentPanel = created;
   }
 
+  // A saved org-report.json (cloudcosttree.openOrgReportFile): read and
+  // shown as is, re-read on Refresh. Nothing is estimated and no AWS call
+  // is made; the trend and drift are whatever the run that wrote it had.
+  static async createOrShowOrgReportFile(extensionUri: vscode.Uri, jsonFile: string): Promise<void> {
+    const column = vscode.window.activeTextEditor?.viewColumn;
+
+    if (CostTreePanel.currentPanel) {
+      CostTreePanel.currentPanel.panel.reveal(column);
+      await CostTreePanel.currentPanel.setOrgReportFile(jsonFile);
+      return;
+    }
+
+    const panel = vscode.window.createWebviewPanel("cloudcosttree.analysis", "CloudCostTree", column ?? vscode.ViewColumn.One, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [vscode.Uri.joinPath(extensionUri, "media")],
+    });
+    const created = new CostTreePanel(panel, extensionUri, jsonFile);
+    created.orgJsonFile = jsonFile;
+    created.panel.title = orgReportFileTitle(jsonFile);
+    CostTreePanel.currentPanel = created;
+  }
+
   private constructor(
     panel: vscode.WebviewPanel,
     extensionUri: vscode.Uri,
@@ -374,6 +402,7 @@ export class CostTreePanel {
   }
 
   private async setFile(filePath: string): Promise<void> {
+    this.orgJsonFile = undefined;
     this.filePath = filePath;
     this.baselinePath = undefined;
     this.historyCompare = undefined;
@@ -383,6 +412,7 @@ export class CostTreePanel {
   }
 
   private async setComparison(baselinePath: string, currentPath: string): Promise<void> {
+    this.orgJsonFile = undefined;
     this.filePath = currentPath;
     this.baselinePath = baselinePath;
     this.historyCompare = undefined;
@@ -392,6 +422,7 @@ export class CostTreePanel {
   }
 
   private async setHistoryComparison(historyCompare: { nameA: string; nameB: string; groupByTag?: string }): Promise<void> {
+    this.orgJsonFile = undefined;
     this.baselinePath = undefined;
     this.orgFile = undefined;
     this.historyCompare = historyCompare;
@@ -403,7 +434,17 @@ export class CostTreePanel {
     this.baselinePath = undefined;
     this.historyCompare = undefined;
     this.orgFile = orgFile;
+    this.orgJsonFile = undefined;
     this.panel.title = orgReportTitle(orgFile);
+    await this.runOrQueue();
+  }
+
+  private async setOrgReportFile(jsonFile: string): Promise<void> {
+    this.baselinePath = undefined;
+    this.historyCompare = undefined;
+    this.orgFile = undefined;
+    this.orgJsonFile = jsonFile;
+    this.panel.title = orgReportFileTitle(jsonFile);
     await this.runOrQueue();
   }
 
@@ -433,7 +474,9 @@ export class CostTreePanel {
   }
 
   private async runCurrentMode(): Promise<void> {
-    if (this.orgFile) {
+    if (this.orgJsonFile) {
+      await this.showOrgReportFile();
+    } else if (this.orgFile) {
       await this.runOrgReportMode();
     } else if (this.historyCompare) {
       await this.runHistoryComparison();
@@ -799,6 +842,37 @@ export class CostTreePanel {
     }
   }
 
+  private async showOrgReportFile(): Promise<void> {
+    if (this.busy || !this.orgJsonFile) return;
+    const jsonFile = this.orgJsonFile;
+    this.busy = true;
+    const started = Date.now();
+    this.post({ type: "loading", loading: true });
+    try {
+      const data = parseOrgReportFile(await fs.promises.readFile(jsonFile, "utf8"));
+      this.lastOrgReport = data;
+      this.post({ type: "orgReport", data, savedFile: jsonFile });
+      track(
+        "orgReport",
+        orgReportProps({
+          outcome: "success",
+          durationMs: Date.now() - started,
+          stacks: data.totals.stacks,
+          stacksFailed: data.totals.stacks_failed,
+          hasTrend: data.trend !== undefined,
+          hasDrift: data.drift !== undefined,
+          action: "file",
+        })
+      );
+    } catch (err) {
+      this.post({ type: "error", message: `Could not open ${jsonFile}: ${errorMessage(err)}` });
+      track("orgReport", orgReportProps({ outcome: "error", errorKind: classifyError(err), durationMs: Date.now() - started, action: "file" }));
+    } finally {
+      this.post({ type: "loading", loading: false });
+      this.release();
+    }
+  }
+
   // "Save report…": a Save dialog whose file type picks the format (HTML,
   // one self-contained file, by default; JSON, CSV or Markdown), then that
   // file at the chosen path, with Open / Reveal afterwards.
@@ -845,6 +919,20 @@ export class CostTreePanel {
   // cloudcosttree-org-report/ next to the org file, the CLI's own default
   // folder name, and opens index.html in the default browser.
   private async handleOpenOrgReportHtml(): Promise<void> {
+    if (this.orgJsonFile) {
+      // A saved report: the index.html written next to it, only when the
+      // file is the CLI's own org-report.json (a renamed copy can sit next
+      // to another run's index.html).
+      const indexPath = path.join(path.dirname(this.orgJsonFile), "index.html");
+      if (path.basename(this.orgJsonFile) === "org-report.json" && fs.existsSync(indexPath)) {
+        await vscode.env.openExternal(vscode.Uri.file(indexPath));
+      } else {
+        void vscode.window.showInformationMessage(
+          `CloudCostTree: "Open HTML report" opens the index.html written together with org-report.json in the same folder; there is none for ${this.orgJsonFile}.`
+        );
+      }
+      return;
+    }
     if (this.busy || !this.orgFile) return;
     const outDir = path.join(path.dirname(this.orgFile), "cloudcosttree-org-report");
     this.busy = true;
@@ -1114,6 +1202,10 @@ export class CostTreePanel {
 
 function orgReportTitle(orgFile: string): string {
   return `CloudCostTree: Org report (${path.basename(path.dirname(orgFile))})`;
+}
+
+function orgReportFileTitle(jsonFile: string): string {
+  return `CloudCostTree: Org report (${path.basename(path.dirname(jsonFile))}/${path.basename(jsonFile)})`;
 }
 
 // A Roots-only result on Free: the CLI's own explanation, plus a way to

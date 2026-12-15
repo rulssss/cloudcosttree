@@ -273,6 +273,11 @@ func printAnalyzeUsage() {
 	  --lambda-architecture <x86_64|arm64>
 	                                  CPU architecture (arm64 = Graviton pricing)
 
+	ecs_service, ecs_task_definition (Fargate):
+	  --ecs-vcpu <vCPU>               task cpu, e.g. 1 (= 1024 CPU units)
+	  --ecs-memory <GB>               task memory, e.g. 2 (= 2048 MiB)
+	                                  (rounded up to the next real Fargate size)
+
 	any resource type:
 	  --hours-per-month <hours>       partial-month usage (default 730h)
 

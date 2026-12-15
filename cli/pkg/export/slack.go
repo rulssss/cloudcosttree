@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 )
 
 // Slack Block Kit limits this renderer stays under: a header's plain_text
@@ -34,7 +35,7 @@ func renderSlack(doc Document, w io.Writer) error {
 	blocks := make([]map[string]any, 0, len(doc.Tables)*2+4)
 
 	blocks = append(blocks, slackHeaderBlock(truncateSlackRunes(doc.Title, slackHeaderMaxChars)))
-	blocks = append(blocks, slackContextBlock(fmt.Sprintf("Generated: %s", doc.GeneratedAt.Format("2006-01-02 3:04 PM"))))
+	blocks = append(blocks, slackContextBlock("Generated: "+slackDate(doc.GeneratedAt)))
 
 	if len(doc.Summary) > 0 {
 		blocks = append(blocks, slackSummaryFieldsBlock(doc.Summary))
@@ -228,4 +229,11 @@ func truncateSlackRunes(s string, max int) string {
 		return "…"
 	}
 	return string(r[:max-1]) + "…"
+}
+
+// slackDate renders t with Slack's date token, so each reader sees it in
+// their own time zone; the fallback text (older clients, notifications)
+// is the UTC time, labeled as such.
+func slackDate(t time.Time) string {
+	return fmt.Sprintf("<!date^%d^{date_num} {time}|%s UTC>", t.Unix(), t.UTC().Format("2006-01-02 3:04 PM"))
 }

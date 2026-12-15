@@ -30,6 +30,13 @@ export interface WhatIfFieldDef {
 // fields relevant to it. "*" entries apply to every resource type.
 const commonFields: WhatIfFieldDef[] = [{ key: "hours-per-month", label: "Hours/month", kind: "number" }];
 
+// A Fargate task's size (pkg/tree/whatif.go's ecs-vcpu / ecs-memory), shared
+// by ecs_service and ecs_task_definition.
+const ecsTaskSizeFields: WhatIfFieldDef[] = [
+  { key: "ecs-vcpu", label: "Task vCPU", kind: "number", supportsDelta: true },
+  { key: "ecs-memory", label: "Task memory (GB)", kind: "number", supportsDelta: true },
+];
+
 // The lb-type/lb-scheme pair is identical across all four load balancer
 // types pkg/tree/whatif.go's flagCompatibleTypes lists ("elb", "alb",
 // "nlb", "gwlb") — defined once and reused so the four entries below can
@@ -108,6 +115,10 @@ const resourceTypeFields: Record<string, WhatIfFieldDef[]> = {
   s3_bucket: [{ key: "retention-days", label: "Retention (days)", kind: "number", supportsDelta: true }],
   cloudwatch_log_group: [{ key: "retention-days", label: "Retention (days)", kind: "number", supportsDelta: true }],
   lambda_function: [{ key: "lambda-memory", label: "Memory (MB)", kind: "number", supportsDelta: true }],
+  // Fargate task size (--ecs-vcpu / --ecs-memory). The CLI rejects them on
+  // an EC2-launch-type service, whose cost is its instances'.
+  ecs_service: ecsTaskSizeFields,
+  ecs_task_definition: ecsTaskSizeFields,
 };
 
 /** fieldsFor returns the what-if fields applicable to a resource type, common fields last. */

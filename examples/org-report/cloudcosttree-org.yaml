@@ -6,6 +6,24 @@
 # Stacks with "path" are estimated from their Terraform right now; the web
 # team's stack is read from a snapshot it saved and exported in its own CI
 # (see sources/web-prod/main.tf for how it was made). Budgets are USD/month.
+#
+# Optional, for --reconcile and --notify slack (weekly-org-report.yml runs
+# them every Monday in GitHub Actions):
+#
+#   reconcile:
+#     tag: team                     # cost-allocation tag whose value names the team
+#   slack_webhook_env: SLACK_ORG    # NAME of the env var with the webhook URL
+#   report_url: https://costs.example.internal/   # where you publish index.html
+#   teams:
+#     payments: { budget: 1500, slack_webhook_env: SLACK_PAYMENTS }
+#     search: { budget: 1200, slack_webhook_env: SLACK_SEARCH, tag_value: search-team }
+#
+# Optional, for "org diff" on pull requests (org-diff-pr.yml): the GitHub
+# team or people mentioned in the comment when a change touches the team's
+# stacks. Without it, the owners come from CODEOWNERS.
+#
+#   teams:
+#     payments: { budget: 1500, github: "@acme/payments" }
 version: 1
 name: Acme platform
 

@@ -90,13 +90,12 @@ function countNodes(nodes: { children?: unknown[] }[]): number {
 }
 
 let mainModule: typeof import("../media/main");
+// The webview's acquireVsCodeApi() object, kept so tests can read what it
+// posted back to the extension.
+const vscodeApi = { postMessage: vi.fn(), getState: () => undefined, setState: () => {} };
 
 beforeAll(async () => {
-  (window as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => ({
-    postMessage: vi.fn(),
-    getState: () => undefined,
-    setState: () => {},
-  });
+  (window as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => vscodeApi;
   // jsdom has no real <canvas> 2D context; Chart.js just no-ops (and logs a
   // caught error) when getContext returns null, which is fine here — these
   // tests assert DOM structure, not chart pixels.
@@ -732,5 +731,71 @@ describe("assumed usage volume (assumed_volume/assumed_volume_reason)", () => {
 
     (root().querySelector(".cct-node") as HTMLElement).click();
     expect(root().querySelector(".cct-detail-assumed")).toBeNull();
+  });
+});
+
+describe("ECS assumed task size and counted What-If targets", () => {
+  const ecsAnalysis = (): AnalysisResult => ({
+    ...analysisAssumedVolumeFixture,
+    resources: [
+      {
+        name: "api",
+        type: "ecs_service",
+        count: 4,
+        hourly_usd: 0.05,
+        weekly_usd: 8.29,
+        monthly_usd: 36.04,
+        assumed_volume: true,
+        assumed_volume_reason: "the smallest Fargate task size (0.25 vCPU / 0.5 GB per task)",
+        assumed_not_measurable: true,
+      },
+    ],
+  } as AnalysisResult);
+
+  it("doesn't suggest --with-usage for a size --with-usage can't measure", () => {
+    send({ type: "analysis", data: ecsAnalysis(), filePath: "ecs.yaml" });
+    send({ type: "loading", loading: false });
+
+    const marker = root().querySelector(".cct-node-assumed-marker")!;
+    expect(marker.getAttribute("title")).toContain("smallest Fargate task size");
+    expect(marker.getAttribute("title")).not.toContain("--with-usage");
+    const cards = [...root().querySelectorAll(".cct-card-body")].map(text);
+    expect(cards.some((b) => b?.includes("smallest Fargate task size"))).toBe(true);
+    expect(cards.some((b) => b?.includes("--with-usage"))).toBe(false);
+  });
+
+  it("doesn't offer the Fargate task size on an EC2-launch-type service", () => {
+    const data = ecsAnalysis();
+    data.resources = [{ ...data.resources[0], name: "workers", count: 1, monthly_usd: 0, free: true, assumed_volume: false, ecs_ec2_launch_type: true }];
+    send({ type: "analysis", data, filePath: "ecs.yaml" });
+    send({ type: "loading", loading: false });
+    const node = [...root().querySelectorAll(".cct-node")].find((n) => text(n.querySelector(".cct-node-name")) === "workers") as HTMLElement;
+    node.click();
+    send({
+      type: "whatIfFields",
+      resourceType: "ecs_service",
+      fields: [
+        { key: "ecs-vcpu", label: "Task vCPU", kind: "number", supportsDelta: true },
+        { key: "ecs-memory", label: "Task memory (GB)", kind: "number", supportsDelta: true },
+        { key: "hours-per-month", label: "Hours/month", kind: "number", supportsDelta: true },
+      ],
+    });
+    const labels = [...root().querySelectorAll(".cct-whatif-form .cct-field-label")].map(text);
+    expect(labels).toEqual(["Hours/month"]);
+  });
+
+  it("targets a counted resource by its name, not its \"api ×4\" label", () => {
+    send({ type: "analysis", data: ecsAnalysis(), filePath: "ecs.yaml" });
+    send({ type: "loading", loading: false });
+    const node = [...root().querySelectorAll(".cct-node")].find((n) => text(n.querySelector(".cct-node-name")) === "api ×4") as HTMLElement;
+    expect(node).toBeTruthy();
+    node.click();
+    send({ type: "whatIfFields", resourceType: "ecs_service", fields: [{ key: "ecs-vcpu", label: "Task vCPU", kind: "number", supportsDelta: true }] });
+
+    const input = root().querySelector(".cct-whatif-form input") as HTMLInputElement;
+    input.value = "1";
+    vscodeApi.postMessage.mockClear();
+    (root().querySelector(".cct-whatif-form") as HTMLFormElement).dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(vscodeApi.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "whatIf", target: "api" }));
   });
 });

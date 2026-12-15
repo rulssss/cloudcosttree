@@ -1,0 +1,76 @@
+# Weekly organization cost report (CloudCostTree Roots).
+#
+# Copy this file to .github/workflows/ in the repository that holds your
+# cloudcosttree-org.yaml, then change the values marked "yours". Every Monday
+# it:
+#   1. estimates every stack in the org file and writes the report
+#      (index.html + org-report.json) and a summary in the run's Step Summary;
+#   2. keeps the report in your own S3 bucket and shows the change against
+#      last month (org-store);
+#   3. compares each team's and account's estimate with what AWS billed over
+#      the last 30 days (org-reconcile, Cost Explorer);
+#   4. posts one Slack message per team, plus the organization's summary
+#      (org-notify).
+# Steps 2-4 are optional: delete an input to turn it off.
+#
+# AWS credentials come from OpenID Connect (no stored keys). The role needs:
+#   - read access for the "terraform plan" of each stack with "path"
+#     (the stacks' own read permissions, e.g. the ReadOnlyAccess policy);
+#   - org-store:     s3:ListBucket on the bucket (prefix cloudcosttree/*),
+#                    s3:GetObject and s3:PutObject on
+#                    arn:aws:s3:::my-cost-reports/cloudcosttree/*;
+#   - org-reconcile: ce:GetCostAndUsage (2 requests per run, $0.01 each).
+#                    Use the management (payer) account to see every account;
+#                    a member account sees only itself.
+#
+# Secrets: CLOUDCOSTTREE_LICENSE_KEY, and one secret per Slack webhook. The
+# org file names the environment variables (slack_webhook_env); the URLs only
+# ever live in secrets.
+#
+# The "Full report" link in the Slack messages is the org file's report_url:
+# publish the folder in org-out where your team can open it (GitHub Pages,
+# an internal site, a static S3 website) and put that address there. Without
+# report_url the messages have no link; the report is still uploaded below
+# as an artifact of the run.
+name: Weekly cost report
+
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Mondays 09:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write # OpenID Connect, to assume the AWS role
+
+jobs:
+  org-report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/cloudcosttree-org-report # yours
+          aws-region: us-east-1
+
+      - uses: rulssss/cloudcosttree@v1
+        id: cct
+        env:
+          # One line per slack_webhook_env in your org file.
+          SLACK_ORG: ${{ secrets.SLACK_ORG }}
+          SLACK_PAYMENTS: ${{ secrets.SLACK_PAYMENTS }}
+          SLACK_SEARCH: ${{ secrets.SLACK_SEARCH }}
+        with:
+          org-file: cloudcosttree-org.yaml # yours
+          org-out: cost-report
+          org-store: s3://my-cost-reports/cloudcosttree # yours
+          org-reconcile: "true"
+          org-notify: slack
+          license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.cct.outputs.org-report-dir != ''
+        with:
+          name: cost-report
+          path: ${{ steps.cct.outputs.org-report-dir }}

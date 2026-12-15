@@ -1,0 +1,62 @@
+# Cost by team on every pull request (CloudCostTree Roots).
+#
+# Copy this file to .github/workflows/ in the repository that holds your
+# cloudcosttree-org.yaml, then change the values marked "yours". On each pull
+# request it:
+#   1. checks out the pull request (current/) and its base branch (base/);
+#   2. finds the stacks of the org file the change touches (any file a
+#      stack's estimate reads: its folder, its usage and params files, the
+#      local modules it uses, Terragrunt's parent *.hcl files);
+#   3. estimates those stacks on both sides and posts one comment grouped by
+#      team: the change per stack and per team, the team's total before and
+#      after against its budget, and @-mentions each team (teams.<team>.github
+#      in the org file, else CODEOWNERS);
+#   4. fails the check when the change raises the cost of a team that is over
+#      its budget afterwards (org-fail-on-team-budget).
+#
+# Team totals add the stacks the change doesn't touch. Without org-store
+# they are estimated on every run; with org-store (the folder or bucket the
+# weekly report keeps its reports in, see weekly-org-report.yml) they come
+# from the latest kept report, which is faster.
+#
+# AWS credentials come from OpenID Connect (no stored keys). The role needs
+# read access for the "terraform plan" of each stack with "path" (e.g. the
+# ReadOnlyAccess policy), and with org-store s3:ListBucket + s3:GetObject on
+# the bucket. Stacks that need no credentials (templates, snapshots) work
+# without the AWS step.
+name: Cost by team
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write # post the comment
+  id-token: write # OpenID Connect, to assume the AWS role
+
+jobs:
+  org-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: current
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/cloudcosttree-org-diff # yours
+          aws-region: us-east-1
+
+      - uses: rulssss/cloudcosttree@v1
+        with:
+          org-file: current/cloudcosttree-org.yaml # yours, under current/
+          org-head: current
+          baseline-path: base
+          # org-store: s3://my-cost-reports/cloudcosttree # optional, yours
+          org-fail-on-team-budget: "true"
+          license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }}

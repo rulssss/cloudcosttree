@@ -150,6 +150,21 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 		}
 	}
 	switch t {
+	case "ecs_service", "ecs_task_definition":
+		// HourlyRate's flat resourceHourly fallback is Fargate's smallest
+		// task (0.25 vCPU / 0.5 GB) whenever no real size was found: the
+		// task definition is outside this configuration, a data source an
+		// older provider doesn't expose cpu/memory for, or not
+		// FARGATE-only. EC2 launch type costs nothing here (its instances
+		// are priced), and a scaled-to-zero service costs nothing either.
+		if resource.ECSEC2LaunchType || resource.DesiredZero || resource.PodVCPU > 0 || resource.PodMemoryGB > 0 {
+			return "", false
+		}
+		why := "no single Fargate cpu/memory could be read for the task definition it runs (it's outside this configuration, its task_definition can pick more than one, or it isn't FARGATE-only)"
+		if t == "ecs_task_definition" {
+			why = "its cpu/memory aren't declared, or it isn't FARGATE-only"
+		}
+		return flat("the smallest Fargate task size (0.25 vCPU / 0.5 GB per task): " + why + "; set the real size in What-If (Task vCPU / Task memory, or --ecs-vcpu / --ecs-memory)")
 	case "s3_bucket":
 		return flat(fmt.Sprintf("%s GB stored (S3 Standard); the configuration doesn't say how much the bucket holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedBucketGB)))
 	case "ecr_repository":

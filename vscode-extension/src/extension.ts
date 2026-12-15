@@ -137,6 +137,29 @@ export function activate(context: vscode.ExtensionContext): void {
       await CostTreePanel.createOrShowOrgReport(context.extensionUri, orgFile);
     }),
 
+    // A saved org-report.json (the weekly workflow's artifact, or any
+    // report folder): shown as is, with its trend and billed-vs-estimate.
+    vscode.commands.registerCommand("cloudcosttree.openOrgReportFile", async (uri?: vscode.Uri) => {
+      trackUsed();
+      // The Explorer's file, else the org-report*.json open in the editor,
+      // else an Open dialog.
+      let jsonFile = uri?.fsPath && uri.fsPath.toLowerCase().endsWith(".json") ? uri.fsPath : undefined;
+      const active = vscode.window.activeTextEditor?.document;
+      if (!jsonFile && active?.uri.scheme === "file" && /^org-report.*\.json$/i.test(path.basename(active.uri.fsPath))) {
+        jsonFile = active.uri.fsPath;
+      }
+      if (!jsonFile) {
+        const picked = await vscode.window.showOpenDialog({
+          title: "Open a saved organization report (org-report.json)",
+          canSelectMany: false,
+          filters: { "Org report": ["json"] },
+        });
+        jsonFile = picked?.[0]?.fsPath;
+      }
+      if (!jsonFile) return;
+      await CostTreePanel.createOrShowOrgReportFile(context.extensionUri, jsonFile);
+    }),
+
     vscode.commands.registerCommand("cloudcosttree.runDemo", async () => {
       trackUsed();
       await CostTreePanel.createOrShow(context.extensionUri, demoInfraPath(context));

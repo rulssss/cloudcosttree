@@ -879,3 +879,81 @@ func TestRunWhatIfScenarioRemovesNestedResource(t *testing.T) {
 		t.Errorf("nested-nat still present under vpc-module.Children: %+v", report.SimulatedInfra.Resources[0].Children)
 	}
 }
+
+// --ecs-vcpu/--ecs-memory set a Fargate task's real size. A service still at
+// the assumed smallest size starts from it, the price follows the catalog's
+// own Fargate rates, and the result is no longer an assumption.
+func TestRunWhatIfECSTaskSize(t *testing.T) {
+	infra := model.Infrastructure{
+		Region: "us-east-1",
+		Resources: []model.Resource{
+			{Name: "api", Type: "ecs_service", Count: 4},
+			{Name: "workers", Type: "ecs_service", Count: 2, ECSEC2LaunchType: true},
+			{Name: "fn", Type: "lambda_function", LambdaMemoryMB: 1024},
+		},
+	}
+	catalog := testWhatIfCatalog(t)
+
+	report, err := RunWhatIf(infra, map[string]string{"ecs-vcpu": "1", "ecs-memory": "2"}, "api", testPricesPath(t), "")
+	if err != nil {
+		t.Fatalf("RunWhatIf: %v", err)
+	}
+	got := report.SimulatedInfra.Resources[0]
+	if got.PodVCPU != 1 || got.PodMemoryGB != 2 {
+		t.Fatalf("simulated size = %v vCPU / %v GB, want 1 / 2", got.PodVCPU, got.PodMemoryGB)
+	}
+	before, err := catalog.HourlyRate(infra.Resources[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := catalog.HourlyRate(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDelta := (after - before) * cost.HoursPerMonth // HourlyRate already covers Count (4 tasks)
+	if wantDelta <= 0 {
+		t.Fatalf("1 vCPU / 2 GB must cost more than the smallest task (delta %v)", wantDelta)
+	}
+	if diff := report.DeltaTotal - wantDelta; diff > 0.01 || diff < -0.01 {
+		t.Errorf("DeltaTotal = %v, want %v (catalog Fargate rates)", report.DeltaTotal, wantDelta)
+	}
+
+	// Relative: "+1" on the assumed 0.25 vCPU is 1.25 vCPU; memory stays 0.5.
+	rel, err := RunWhatIf(infra, map[string]string{"ecs-vcpu": "+1"}, "api", testPricesPath(t), "")
+	if err != nil {
+		t.Fatalf("RunWhatIf +1: %v", err)
+	}
+	if r := rel.SimulatedInfra.Resources[0]; r.PodVCPU != 1.25 || r.PodMemoryGB != 0.5 {
+		t.Errorf("+1 from the assumed size = %v / %v, want 1.25 / 0.5", r.PodVCPU, r.PodMemoryGB)
+	}
+
+	for name, tc := range map[string]struct {
+		flags  map[string]string
+		target string
+	}{
+		"EC2 launch type": {map[string]string{"ecs-vcpu": "2"}, "workers"},
+		"wrong type":      {map[string]string{"ecs-memory": "2"}, "fn"},
+		"zero":            {map[string]string{"ecs-vcpu": "0"}, "api"},
+		"no target":       {map[string]string{"ecs-vcpu": "1"}, ""},
+	} {
+		if _, err := RunWhatIf(infra, tc.flags, tc.target, testPricesPath(t), ""); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+// A task definition with cpu but no memory takes --ecs-vcpu: memory starts
+// from the assumed 0.5 GB on its own.
+func TestRunWhatIfECSTaskSizeCPUOnly(t *testing.T) {
+	infra := model.Infrastructure{
+		Region:    "us-east-1",
+		Resources: []model.Resource{{Name: "td", Type: "ecs_task_definition", PodVCPU: 1}},
+	}
+	report, err := RunWhatIf(infra, map[string]string{"ecs-vcpu": "2"}, "td", testPricesPath(t), "")
+	if err != nil {
+		t.Fatalf("RunWhatIf: %v", err)
+	}
+	if r := report.SimulatedInfra.Resources[0]; r.PodVCPU != 2 || r.PodMemoryGB != 0.5 {
+		t.Errorf("simulated = %v / %v, want 2 / 0.5", r.PodVCPU, r.PodMemoryGB)
+	}
+}

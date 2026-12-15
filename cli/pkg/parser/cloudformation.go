@@ -435,6 +435,10 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 		// buildTaskDefinitionFargateIndex doc comment.
 		case "AWS::ECS::TaskDefinition":
 			compat := cfnStringList(r.Properties, params, "RequiresCompatibilities")
+			if ecsCompatExcludesFargate(compat) {
+				idx.taskDefinitionFargateSize[logicalID] = taskDefinitionFargateSize{ec2Only: true}
+				continue
+			}
 			if len(compat) != 1 || !strings.EqualFold(compat[0], "FARGATE") {
 				continue
 			}
@@ -2320,11 +2324,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		} else {
 			if taskDefID, ok := cfnRefLogicalID(props["TaskDefinition"]); ok {
 				if size, ok := crossRefs.taskDefinitionFargateSize[taskDefID]; ok {
-					r.PodVCPU = size.vcpu
-					r.PodMemoryGB = size.memGB
-					r.SizeGB = int(size.ephemeralStorageGB)
-					r.ECSCPUArchitecture = size.cpuArchitecture
-					r.ECSOperatingSystemFamily = size.osFamily
+					applyTaskDefinitionSize(r, size)
 				}
 			}
 		}
@@ -2353,6 +2353,8 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			runtimePlatform := cfnNestedMap(props, "RuntimePlatform")
 			r.ECSCPUArchitecture = cfnString(runtimePlatform, params, "CpuArchitecture")
 			r.ECSOperatingSystemFamily = cfnString(runtimePlatform, params, "OperatingSystemFamily")
+		} else if ecsCompatExcludesFargate(compat) {
+			r.ECSEC2LaunchType = true
 		}
 		if crossRefs.referencedFargateTaskDefinitions[logicalID] {
 			r.Type = "ecs_task_definition_referenced"

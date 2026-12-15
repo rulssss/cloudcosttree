@@ -127,3 +127,10 @@ func TestRenderSlackTruncatesLongTable(t *testing.T) {
 		}
 	}
 }
+
+func TestSlackDateIsLocalizedWithUTCFallback(t *testing.T) {
+	got := slackDate(time.Date(2026, 12, 15, 14, 31, 0, 0, time.UTC))
+	if got != "<!date^1797345060^{date_num} {time}|2026-12-15 2:31 PM UTC>" {
+		t.Errorf("slackDate = %q", got)
+	}
+}

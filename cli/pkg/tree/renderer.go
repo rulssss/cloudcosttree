@@ -79,7 +79,7 @@ func Render(w io.Writer, infra model.Infrastructure, breakdown cost.Breakdown, d
 		}
 	}
 	if aggregateAssumedVolume(breakdown) {
-		fmt.Fprintln(w, "⚠ One or more resources are priced from an assumed usage volume, not your real usage —")
+		fmt.Fprintln(w, "⚠ One or more resources are priced from an assumed usage volume or size, not your real one —")
 		fmt.Fprintln(w, "  treat their Current Total contribution as a rough placeholder.")
 		trailer := assumedVolumeTrailer(isPro, withUsage)
 		for _, a := range collectAssumedVolumeReasons(children) {
@@ -941,6 +941,7 @@ func collapseBreakdowns(nodes []cost.Breakdown, parentKey string) ([]cost.Breakd
 		if childCarry.AssumedVolume && !node.AssumedVolume {
 			node.AssumedVolume = true
 			node.AssumedVolumeReason = childCarry.AssumedVolumeReason
+			node.AssumedNotMeasurable = childCarry.AssumedNotMeasurable
 		}
 
 		key := collapseKey(node.Resource)
@@ -957,6 +958,7 @@ func collapseBreakdowns(nodes []cost.Breakdown, parentKey string) ([]cost.Breakd
 			if node.AssumedVolume && !carry.AssumedVolume {
 				carry.AssumedVolume = true
 				carry.AssumedVolumeReason = node.AssumedVolumeReason
+				carry.AssumedNotMeasurable = node.AssumedNotMeasurable
 			}
 			continue
 		}
@@ -977,6 +979,7 @@ func collapseBreakdowns(nodes []cost.Breakdown, parentKey string) ([]cost.Breakd
 			if node.AssumedVolume && !existing.AssumedVolume {
 				existing.AssumedVolume = true
 				existing.AssumedVolumeReason = node.AssumedVolumeReason
+				existing.AssumedNotMeasurable = node.AssumedNotMeasurable
 			}
 			continue
 		}

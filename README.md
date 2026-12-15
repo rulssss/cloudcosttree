@@ -268,6 +268,7 @@ cloudcosttree license add-machines|remove-machines [packs]           # +5 machin
 cloudcosttree guard -- terraform apply                               # local apply-time policy gate (not the CI Cost Guard workflow)
 cloudcosttree org init [folder]                                      # find the stacks under a folder, write the org file (Roots)
 cloudcosttree org report <org-file> [--check]                        # many stacks in one report: by team, account, env (Roots)
+cloudcosttree org diff <org-file> --base <dir> [--head <dir>]        # what a pull request does to each team's cost and budget (Roots)
 cloudcosttree iam <path> [--plan <planfile>] [--output text|json]    # least-privilege IAM policy this deployment needs, no AWS account
 ```
 
@@ -396,8 +397,9 @@ Auto-detected regardless of file extension:
   `StatefulSet` document's real declared `resources.requests` (summed
   across every container, init containers excluded) is priced against real
   AWS Fargate per-vCPU/per-GB rates, same real-size pricing Terraform's own
-  `aws_ecs_task_definition`/`aws_ecs_service` now get too (see below) — the
-  fixed 0.25vCPU/0.5GB assumed baseline is now only `eks_fargate_profile`'s,
+  `aws_ecs_task_definition`/`aws_ecs_service` get too (see below) — a
+  manifest never needs the fixed 0.25vCPU/0.5GB assumed baseline (that is
+  for `eks_fargate_profile` and an ECS service whose size can't be known),
   since the real requested size is right there in
   the manifest. A declared request is rounded up to the nearest size AWS
   Fargate actually bills (its own published vCPU/memory combination table,
@@ -483,10 +485,22 @@ Windows `runtime_platform` (plus Windows Fargate's own per-vCPU OS-license
 fee), not a multiplier; an explicit `launch_type = "EC2"`/`"EXTERNAL"`
 service is a real **$0** instead (ECS on an EC2/external capacity pool has
 no per-task charge at all — that cost is entirely in the EC2 instances,
-priced separately as an ASG/`aws_instance` fleet), and a
-mixed-compatibility task or CloudFormation/Pulumi input (which read
-`desired_count` but don't yet resolve the task definition cross-reference)
-falls back to the flat 0.25vCPU/0.5GB baseline), RDS Proxy (`$0.015` per
+priced separately as an ASG/`aws_instance` fleet). The service finds its
+task definition through the reference itself (`aws_ecs_task_definition.api.arn`,
+also inside modules and with a literal `count` index), so a fresh plan where
+the ARN is still "known after apply" gets the real size; CloudFormation
+(`Ref`) and Pulumi do the same. A task definition created elsewhere and read
+with `data "aws_ecs_task_definition"` gets its real size too when the plan
+runs with AWS credentials and the AWS provider exposes `cpu`/`memory` on that
+data source (recent versions do). When the size still can't be known (a
+variable or hard-coded ARN, an expression that can pick more than one task
+definition or instances of different sizes, no credentials, a
+mixed-compatibility task), the
+service is priced at the smallest Fargate task, 0.25 vCPU / 0.5 GB, and the
+report says so next to it; set the real size with `--ecs-vcpu`/`--ecs-memory`
+in What-If. A task definition declared only for EC2 (`requires_compatibilities
+= ["EC2"]`) has no Fargate charge, and neither does a service that runs one:
+its cost is the EC2 instances'), RDS Proxy (`$0.015` per
 vCPU-hour of its target DB instances' summed vCPU, AWS's real 2-vCPU
 per-proxy minimum applied), Lambda
 (invocations + GB-seconds), CloudFront, CloudWatch (Logs ingestion, custom
@@ -1862,7 +1876,8 @@ declared, priced attribute has a matching flag: `--instance-type`/
 `--snapshot-size`, `--nat-data`, `--nat-type`, `--data-out`/`--data-in`,
 `--elastic-ips`, `--dynamo-rcu`/`--dynamo-wcu`/`--dynamo-mode`,
 `--table-class`, `--lb-type`/`--lb-scheme`, `--retention-days`,
-`--hours-per-month`, `--lambda-memory`, and more; run
+`--hours-per-month`, `--lambda-memory`, `--ecs-vcpu`/`--ecs-memory` (Fargate
+task size), and more; run
 `cloudcosttree analyze --help` for the complete, resource-scoped list.
 
 ### Multi-resource scenarios (`--scenario`)
@@ -2468,6 +2483,13 @@ the **biggest savings** across the organization. It writes a static
 report (HTML + JSON) that you publish wherever you like (GitHub Pages, an
 S3 bucket, a CI artifact). Nothing is hosted by CloudCostTree.
 
+Run every week, it also shows how each team's cost **changed month over
+month** (`--store`, in your own folder or S3 bucket), **compares each
+team and account with what AWS actually billed** (`--reconcile`, Cost
+Explorer) and **posts one Slack message per team** (`--notify slack`).
+[Every week in GitHub Actions](#every-week-in-github-actions) puts the
+three together.
+
 ```sh
 cloudcosttree org init infra/                     # finds your stacks, writes infra/cloudcosttree-org.yaml
 cloudcosttree org report infra/cloudcosttree-org.yaml --check   # every path/snapshot there? (seconds, nothing priced)
@@ -2561,6 +2583,11 @@ Every key the file accepts:
 | `name` | top level | The report's title |
 | `snapshots_dir` | top level | Folder of saved snapshots (`*.json`), relative to the org file. Needed to name a snapshot instead of giving its path |
 | `teams.<team>.budget` | top level | That team's monthly budget (USD) |
+| `teams.<team>.slack_webhook_env` | top level | The **name** of the environment variable that holds that team's Slack webhook URL, for `--notify slack` (never the URL itself) |
+| `teams.<team>.tag_value` | top level | For `--reconcile`: the value of the cost-allocation tag that marks this team's resources, when it isn't the team's name |
+| `slack_webhook_env` | top level | Same as the team key, for the organization's summary message |
+| `report_url` | top level | Where you publish `index.html`; the Slack messages link to it ("Full report") |
+| `reconcile.tag` | top level | The cost-allocation tag key whose value names the team (e.g. `team`), for `--reconcile` per team |
 | `name` | stack | Unique stack name |
 | `path` | stack | Estimate the stack now. A **folder** for Terraform, Terragrunt or Atmos; the **file** itself for CloudFormation (a CDK app's `cdk.out/<Stack>.template.json`), a Pulumi stack export, Kubernetes YAML or CloudCostTree's own YAML/JSON |
 | `snapshot` | stack | Read a saved snapshot instead: a `.json` path, or a name. A name means `snapshots_dir/<name>.json`, or the newest file in `snapshots_dir` saved under that name |
@@ -2641,6 +2668,10 @@ CSV or Markdown (the file type you pick).
 | `--fail-on-over-budget` | Exit 2 when a team or stack is over its budget |
 | `--strict` | Exit 2 when any stack could not be estimated |
 | `--jobs <n>` | Estimate up to `n` path stacks at once (default 4, `1` = one after another) |
+| `--store <folder \| s3://bucket/prefix>` | Keep each report there and show the [month-over-month trend](#month-over-month---store) |
+| `--reconcile` | Compare each team and account with what AWS billed ([billed vs estimate](#billed-vs-estimate---reconcile)) |
+| `--reconcile-days <n>` | Lookback window for `--reconcile` (default 30, 1 to 365) |
+| `--notify slack` | Post one [Slack message](#slack-message-per-team---notify-slack) per team, plus the organization's summary |
 | `--check` | Only check the org file and every stack's path, files and snapshot, plus the price catalog; writes nothing, exit 1 listing every problem |
 | `-prices <path>`, `--price-overrides <path>` | Same as for `analyze` |
 
@@ -2648,6 +2679,231 @@ Exit status: `0` report written (even with failed stacks) or `--check`
 found nothing, `1` usage or org-file error or a problem `--check` found,
 `2` `--strict`/`--fail-on-over-budget` tripped, `3` needs CloudCostTree
 Roots.
+
+### Month over month (`--store`)
+
+`--store <folder>` or `--store s3://your-bucket/prefix` keeps every report
+in **your** folder or bucket (as `<org-name>/<time>.json`, the same
+`org-report.json`), and each run compares itself with the reports kept
+before:
+
+- the total for each of the last 12 months plus this one (each month is
+  that month's latest report), with the change from month to month;
+- the change since the previous month and since the last report;
+- each team's change against the previous month: a team with no stack
+  this month, a new team, or a team that couldn't be estimated one of
+  the two months is said in words, never shown as a $0 change.
+
+A month whose report left costs out (a failed stack, an unpriced
+resource, an old snapshot) is marked *incomplete*: part of its change can
+be what was left out. Files in the store that aren't reports of this org
+(another org file, an unreadable file, a newer CloudCostTree's) are
+skipped and listed. Without `--store` the report has no trend and says
+so. `--check` only reads the store, to confirm it can.
+
+An S3 store uses your usual AWS credentials (`AWS_PROFILE`, environment
+variables, a CI role) and finds the bucket's region by itself. They need
+`s3:ListBucket` on the bucket and `s3:GetObject` + `s3:PutObject` on the
+prefix:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::your-bucket",
+      "Condition": { "StringLike": { "s3:prefix": "cloudcosttree/*" } } },
+    { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::your-bucket/cloudcosttree/*" }
+  ]
+}
+```
+
+The store is checked before anything is estimated, so a wrong bucket or a
+missing permission fails in seconds, saying which permission is missing.
+If the report was written but couldn't be kept, the run exits 1 so a
+scheduled job doesn't silently lose its history.
+
+### Billed vs estimate (`--reconcile`)
+
+`--reconcile` reads what AWS actually billed over the last 30 days
+(`--reconcile-days`) from Cost Explorer, with your credentials and
+read-only (`ce:GetCostAndUsage`), scales it to a month and puts it next to
+the estimate:
+
+- **per account**, for every stack whose `account` is a 12-digit AWS
+  account ID;
+- **per team**, when the org file says which cost-allocation tag names
+  the team (`reconcile: { tag: team }`; a team's `tag_value` overrides
+  its name). Spend under a tag value no team uses, and spend without the
+  tag, are listed too.
+
+Each row is *on track* (within max($1, 3%)), *billed more than estimated*
+or *billed less than estimated*. What can't be compared is said, never
+counted as $0: a team or account whose stacks all failed, a tag value
+with no spend, or an account missing from Cost Explorer's answer when
+that answer has only the credentials' own account (a member account's
+credentials only see their own account, and a management account's
+linked accounts with no spend look the same; use the management, or
+payer, account's credentials to tell them apart). The estimate is list price from
+each stack's IaC and the bill is after credits and discounts, and
+resources made by hand, data transfer and support are billed but never in
+any stack, so the difference is where to look, not an error. A tag only
+shows up in Cost Explorer after it is activated as a cost-allocation tag
+(Billing → Cost allocation tags), and only from then on; the report says
+so when no spend carries it. Each run makes 2 Cost Explorer requests, which
+AWS charges at $0.01 each.
+
+```yaml
+reconcile:
+  tag: team
+teams:
+  payments: { budget: 1500 }
+  search: { budget: 1200, tag_value: search-team }
+```
+
+### Slack message per team (`--notify slack`)
+
+After the report is written, `--notify slack` posts one message to each
+team that has a webhook: its cost, budget, change since last month (with
+`--store`), billed vs estimate (with `--reconcile`), its stacks (a failed
+one with its reason) and its three biggest savings. With
+`slack_webhook_env` at the top, the organization gets a summary too.
+`report_url` adds a "Full report" link.
+
+The org file holds only the **names** of the environment variables; the
+webhook URLs stay in your CI secrets (an org file with a URL in it is
+refused, without repeating the URL). A post that fails is a warning and
+never changes the exit status; a team whose variable isn't set is
+skipped and named. `--check` lists which variables are set, without their
+values.
+
+```yaml
+slack_webhook_env: SLACK_ORG          # the organization's summary
+report_url: https://costs.example.internal/
+teams:
+  payments: { budget: 1500, slack_webhook_env: SLACK_PAYMENTS }
+```
+
+```sh
+SLACK_ORG=... SLACK_PAYMENTS=... cloudcosttree org report cloudcosttree-org.yaml --notify slack
+```
+
+Create the webhooks in your own Slack workspace (api.slack.com/apps → an
+app → Incoming Webhooks → one per channel).
+
+### Every week in GitHub Actions
+
+The [GitHub Action](#github-action) runs the report when you give it
+`org-file`, and puts its Markdown in the run's Step Summary.
+[`examples/org-report/weekly-org-report.yml`](examples/org-report/weekly-org-report.yml)
+is a complete workflow: every Monday it estimates every stack, keeps the
+report in your bucket, compares it with the bill and posts to Slack, with
+AWS credentials from OpenID Connect (no stored keys) and the webhooks
+and license key from secrets. Then it uploads the report folder as an
+artifact; publish it wherever your team can open it and put that address
+in `report_url`.
+
+```yaml
+- uses: rulssss/cloudcosttree@v1
+  env:
+    SLACK_PAYMENTS: ${{ secrets.SLACK_PAYMENTS }}
+  with:
+    org-file: cloudcosttree-org.yaml
+    org-store: s3://your-bucket/cloudcosttree
+    org-reconcile: "true"
+    org-notify: slack
+    license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }}
+```
+
+| Input | Meaning |
+|---|---|
+| `org-file` | The org file; setting it runs `org report` instead of analyzing `infra-path` |
+| `org-out` | Where to write `index.html` + `org-report.json` (default next to the org file); also the `org-report-dir` output |
+| `org-store` | `--store` |
+| `org-reconcile`, `org-reconcile-days` | `"true"` for `--reconcile`, and its window |
+| `org-notify` | `slack` for `--notify slack` |
+| `org-fail-on-over-budget` | `"true"` fails the step when a team or stack is over its budget |
+
+### On every pull request: cost by team (`org diff`)
+
+`org report` shows where the organization stands; `org diff` shows what
+one pull request does to it. Give it the base branch's checkout and the
+pull request's, side by side as a CI job checks them out:
+
+```sh
+cloudcosttree org diff current/cloudcosttree-org.yaml --base base --head current \
+  --export md:comment.md --fail-on-team-budget
+```
+
+It writes one comment grouped by team, for monorepos where a change can
+touch several teams' stacks at once:
+
+- **Which stacks changed.** A stack counts as changed when a file its
+  estimate reads differs between the two checkouts: everything under its
+  `path` (the whole folder when the path names a `.tf` or `.hcl` file),
+  its `usage` and `params` files, the local modules it sources (`./x`,
+  `../modules/y`, Terragrunt's `../modules//vpc`, followed from module to
+  module), the files it reads by name (`file()`, `templatefile()` and the
+  other file functions, with `${path.module}` resolved; Terragrunt's
+  `include` paths, `read_terragrunt_config()`, `dependency` `config_path`
+  and `find_in_parent_folders("env.yaml")`) and Terragrunt's `*.hcl` files
+  in the folders above it. Symlinks are followed; the provider lock file
+  is left out (a version pin doesn't change a list price). A stack whose
+  entry in the org file changed (path, team, account, env, usage) counts
+  too, and so does a reference that can't be followed (built from a
+  variable or a function, or outside the checkout): estimating a stack
+  for nothing only costs time, skipping one that changed would hide its
+  cost. Only changed stacks
+  are estimated, on both sides. `--all-stacks` skips the comparison and
+  estimates every stack.
+- **Per stack:** before, after and the difference; a new stack, a removed
+  one, and one that moved to another team are labeled as such. A stack
+  that couldn't be estimated on either side says so with its reason and
+  is never counted as $0.
+- **Per team:** the difference, and the team's total before and after
+  against its `budget` from the org file ("goes over budget", "over
+  budget, as before", "within budget (47%)"). The total adds the team's
+  stacks the change doesn't touch: estimated now, or, with `--store`, read
+  from the latest report `org report --store` kept there (faster; the
+  comment says which date). When a stack can't be estimated, the total is
+  marked incomplete instead of guessed.
+- **Who to tell:** each team's owners are @-mentioned. They come from
+  `github` in the org file, or, without it, from the repository's
+  `CODEOWNERS` (`.github/`, the root or `docs/`; the last matching rule
+  for the stack's folder wins). A team that loses a stack (removed, or
+  moved to another team) is mentioned too. `--no-mentions` writes them as
+  code so nobody is notified (the JSON's `mentions` is then `false`).
+
+```yaml
+teams:
+  payments: { budget: 1500, github: "@acme/payments" }
+  search: { budget: 1200 }        # owners from CODEOWNERS
+```
+
+`--fail-on-team-budget` exits 2 when the change adds to the cost of a
+team that is over its budget afterwards; a change that lowers the cost of
+a team that was already over passes. `--export json` writes the same data
+for your own tooling (`schema_version` 1).
+
+In GitHub Actions, give the [Action](#github-action) `org-file` and
+`baseline-path` (the base branch's checkout) and it runs `org diff` and
+posts the comment on the pull request. Each run updates its own comment
+(found by a hidden marker), so it sits next to the per-stack `diff`
+comment without either overwriting the other.
+[`examples/org-report/org-diff-pr.yml`](examples/org-report/org-diff-pr.yml)
+is a complete workflow.
+
+| Input | Meaning |
+|---|---|
+| `org-file` + `baseline-path` | The pull request's org file and the base branch's checkout folder; together they run `org diff` |
+| `org-head` | The folder the pull request is checked out in (required; `.` for the workspace root) |
+| `org-store` | `--store` |
+| `org-fail-on-team-budget` | `"true"` fails the check like `--fail-on-team-budget` |
+| `org-mentions` | `"false"` for `--no-mentions` |
+
+The MCP server and the VS Code extension don't run `org diff`: it
+compares two checkouts, which is a CI job's work.
+
+### In CI, from each team's snapshots
 
 In CI, every team keeps saving its own snapshot and the platform team
 builds the report from the synced folder, with the AWS credentials the
@@ -2666,9 +2922,12 @@ cloudcosttree org report cloudcosttree-org.yaml --out site/costs
 
 Assistants get the same report through the [MCP server](#ai-assistants-mcp-server)'s
 `org_report` tool ("how much does each team spend?", "who is over budget?").
+The tool estimates the org file as it is now, without `--store`,
+`--reconcile` or `--notify`, so asking never adds to your history, reads
+your bill or posts anything.
 
-On the open-source/Free plan, `org init` and `org report` (with or
-without `--check`) print what they are and exit 3.
+On the open-source/Free plan, `org init`, `org report` (with or
+without `--check`) and `org diff` print what they are and exit 3.
 Grouping one stack's cost changes by tag stays free:
 `history compare <before> <after> --group-by-tag team` (see [Cost
 allocation by tag](#cost-allocation-by-tag)).
@@ -2692,7 +2951,8 @@ identically on every command that already supports `--export`
 report`/`check`/`diff`): pair it with `history compare
 --fail-on-drift-pct` (cost drift) or `ci check` (policy violations) to
 turn an actionable event into a Slack message instead of a passive digest
-nobody reads.
+nobody reads. When a post fails, the error says what Slack answered, never
+the webhook URL, so the URL doesn't end up in CI logs.
 
 ## CI/CD
 
@@ -2709,7 +2969,8 @@ A ready-to-use composite action lives at the root of the public
 It downloads a prebuilt `cloudcosttree` binary + price catalog from that
 repo's Releases and runs `cloudcosttree ci report|check|diff` against your
 infrastructure — it never builds from, exposes, or depends on the private
-source.
+source. With `org-file` it runs the
+[organization report](#every-week-in-github-actions) instead (Roots).
 
 Using it is optional — the
 [example workflows](.github/workflows/cloudcosttree.yml) call it, but you
@@ -3074,6 +3335,13 @@ HTML report" writes the static report next to the org file and opens it in
 your browser; "Save report…" saves it wherever you choose (HTML, JSON, CSV
 or Markdown). Roots.
 
+"CloudCostTree: Open Saved Organization Report" (Command Palette, or
+right-click an `org-report.json`) shows a report that was already written,
+for example the weekly workflow's artifact, with its month-over-month
+trend and billed vs estimate. It reads the file and nothing else: nothing
+is estimated, no AWS call is made. The panel's own run of the org file
+never passes `--store`, so opening it doesn't add to your history.
+
 ## Open source vs Roots
 
 Everything that works from your own files is open source and free, with no
@@ -3106,7 +3374,7 @@ when it starts).
 | Confidence range on the total (`--with-usage`: ±1σ measured usage variance) | Not included | Included |
 | Reconcile against your real bill (`--reconcile`: Cost Explorer estimate-vs-actual) | Not included | Included |
 | Multiple AWS accounts (`--accounts`) | Not included | Included |
-| Organization report (`org init` + `org report`: many stacks in one report, by team/account/env, team budgets, top savings) | Not included (grouping one stack's changes by tag stays free) | Included |
+| Organization report (`org init` + `org report`: many stacks in one report, by team/account/env, team budgets, top savings; month-over-month trend, billed vs estimate, Slack message per team; `org diff`: a pull request's cost by team, owners mentioned, team budget gate) | Not included (grouping one stack's changes by tag stays free) | Included |
 | Budget cap on the total (`--max-monthly-cost`, fails the build when the monthly total is over it) | Included | Included |
 | Budget cap per change (`--max-monthly-increase`: $ or % a single PR may add) | Not included | Included |
 | Cost guardrails & tag/FinOps policies (`policy check`, `policies.yaml`, `guard`, enforcement inside tree/analyze/diff/ci) | Not included: cost data stays informational | Included, can fail a build on violation |

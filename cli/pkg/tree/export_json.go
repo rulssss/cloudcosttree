@@ -53,6 +53,12 @@ type resourceCostNode struct {
 	// baseline (e.g. "1M requests/month"), present only alongside
 	// AssumedVolume.
 	AssumedVolumeReason string `json:"assumed_volume_reason,omitempty"`
+	// AssumedNotMeasurable marks an AssumedVolume baseline --with-usage
+	// can't replace (a size no IaC attribute declares: an S3 bucket's GB, an
+	// ECS task size), so a consumer doesn't suggest --with-usage for it
+	// (cost.Breakdown.AssumedNotMeasurable; the console renderer already
+	// skips that nudge).
+	AssumedNotMeasurable bool `json:"assumed_not_measurable,omitempty"`
 	// MonthlyRangeLowUSD/HighUSD are a confidence range around MonthlyUSD,
 	// present only when cost.Breakdown.HasMonthlyRange is true — real
 	// measured --with-usage variance (see cost.PriceCatalog.
@@ -87,6 +93,7 @@ func buildResourceCostNodes(nodes []cost.Breakdown) []resourceCostNode {
 		}
 		if node.AssumedVolume {
 			costNode.AssumedVolumeReason = node.AssumedVolumeReason
+			costNode.AssumedNotMeasurable = node.AssumedNotMeasurable
 		}
 		if node.HasMonthlyRange {
 			costNode.MonthlyRangeLowUSD = round2(node.MonthlyRangeLow)

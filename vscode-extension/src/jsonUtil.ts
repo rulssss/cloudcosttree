@@ -353,6 +353,31 @@ export function parseOrgReportOutput(stdout: string): { kind: "report"; report: 
   return { kind: "report", report: parsed as OrgReport };
 }
 
+/** The newest org report schema this extension knows how to show. */
+export const ORG_REPORT_SCHEMA_MAX = 2;
+
+/**
+ * Reads a saved org-report.json (what `org report` writes next to
+ * index.html, e.g. the weekly workflow's artifact). Throws a message for the
+ * user when the text is not an org report, or is from a newer CloudCostTree.
+ */
+export function parseOrgReportFile(text: string): OrgReport {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("This file is not JSON. Choose the org-report.json that `cloudcosttree org report` wrote next to index.html.");
+  }
+  const r = parsed as Partial<OrgReport> | null;
+  if (!r || typeof r !== "object" || typeof r.schema_version !== "number" || !r.totals || !Array.isArray(r.stacks) || !Array.isArray(r.by_team)) {
+    throw new Error("This file is not an organization report. Choose the org-report.json that `cloudcosttree org report` wrote next to index.html.");
+  }
+  if (r.schema_version > ORG_REPORT_SCHEMA_MAX) {
+    throw new Error(`This report was written by a newer CloudCostTree (schema ${r.schema_version}); update the extension to open it.`);
+  }
+  return r as OrgReport;
+}
+
 // outdatedBinaryMessage explains the one failure that otherwise reads as a
 // bare "Command failed": a CloudCostTree older than the command this
 // extension runs (e.g. `org report`) doesn't know it, takes it for a file

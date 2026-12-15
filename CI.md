@@ -276,16 +276,38 @@ forward automatically on compatible releases), an exact version such as
 - name: CloudCostTree
   uses: rulssss/cloudcosttree@v1
   with:
-    infra-path: ./infra # required
+    infra-path: ./infra # required, unless org-file is set
     baseline-path: "" # optional, set it to run in "diff" mode
     policies-path: policies.yaml # optional, falls back like the CLI does
-    mode: "" # "report" | "check" | "diff"; inferred from baseline-path if empty
+    mode: "" # "report" | "check" | "diff" | "org" | "org-diff"; inferred from org-file / baseline-path if empty
     comment-on-pr: "true" # post/update a PR comment when on a pull_request event
     max-monthly-cost: "" # optional, budget cap on the total in $, every plan
     max-monthly-increase: "" # optional, "200" or "15%" per change, needs baseline-path, Roots
     fail-on-blocking: "true" # fail the step on exit code 2 (blocking violations, exceeded caps)
     license-key: ${{ secrets.CLOUDCOSTTREE_LICENSE_KEY }} # optional, Roots, omit to run as Free
 ```
+
+Organization report (Roots): give `org-file` instead of `infra-path` and
+the action runs `cloudcosttree org report`, writes `index.html` +
+`org-report.json` (to `org-out`, also the `org-report-dir` output) and puts
+the report's Markdown in the Step Summary. `org-store`, `org-reconcile`
+(+ `org-reconcile-days`), `org-notify: slack` and
+`org-fail-on-over-budget` map to `--store`, `--reconcile`, `--notify slack`
+and `--fail-on-over-budget`; pass the Slack webhook variables the org file
+names from secrets in the step's `env:`. A weekly scheduled workflow is in
+[`examples/org-report/weekly-org-report.yml`](examples/org-report/weekly-org-report.yml);
+see the README's "Organization report" section for what each part does.
+
+Cost by team on a pull request (Roots): give `org-file` (the pull
+request's org file) and `baseline-path` (the base branch's checkout
+folder) and the action runs `cloudcosttree org diff`: it estimates only
+the stacks the change touches, on both sides, and posts one comment
+grouped by team, each team's owners @-mentioned, with its total against
+its budget. `org-head` (required) is the folder the pull request is checked
+out in (`.` for the workspace root); `org-store`, `org-fail-on-team-budget` and
+`org-mentions: "false"` map to `--store`, `--fail-on-team-budget` and
+`--no-mentions`. A complete workflow is in
+[`examples/org-report/org-diff-pr.yml`](examples/org-report/org-diff-pr.yml).
 
 Outputs: `exit-code` (0/1/2, same convention as `ci check`/`ci diff`) and
 `violations-found` (`"true"`/`"false"`), so a downstream step can branch on

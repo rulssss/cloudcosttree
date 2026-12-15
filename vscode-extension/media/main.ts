@@ -17,9 +17,13 @@ import type {
   HistoryCompareResult,
   HistoryResourceDelta,
   HistoryTypeDelta,
+  OrgChange,
+  OrgDrift,
+  OrgDriftRow,
   OrgReport,
   OrgReportGroup,
   OrgReportStack,
+  OrgTeamChange,
   PolicyViolation,
   Reconciliation,
   ResourceCostNode,
@@ -67,6 +71,8 @@ interface State {
   // not a branch inside the existing tree/toolbar layout.
   historyComparison?: HistoryCompareResult;
   orgReport?: OrgReport;
+  // Set when orgReport came from a saved org-report.json (no CLI run).
+  orgReportFile?: string;
   selectedPath?: string;
   // Cached per resource type (ec2, rds, ...), not a single flat list — a
   // flat list meant "once any resource's fields were fetched, every other
@@ -189,6 +195,7 @@ window.addEventListener("message", (event) => {
       break;
     case "orgReport":
       state.orgReport = message.data;
+      state.orgReportFile = message.savedFile;
       state.historyComparison = undefined;
       state.analysis = undefined;
       state.whatIf = undefined;
@@ -337,7 +344,10 @@ function activeWithUsage(): boolean {
 //   - Roots, --with-usage not passed this run: nudge to pass the flag.
 //   - Roots, --with-usage passed: the flag is already on, so this resource
 //     simply had no real CloudWatch data to use this run.
-function assumedVolumeTrailer(): string {
+function assumedVolumeTrailer(node?: AnyResourceNode): string {
+  // A size no IaC attribute declares: --with-usage can't measure it either
+  // (the CLI console renderer skips the nudge the same way).
+  if (node && "assumed_not_measurable" in node && node.assumed_not_measurable) return "";
   if (isFreeTier()) return "Add --with-usage for a real number (CloudCostTree Roots).";
   if (!activeWithUsage()) return "Add --with-usage to this run for a real number.";
   return "No real usage data was available for this resource this run — showing the assumed baseline.";
@@ -456,7 +466,7 @@ function render(): void {
   // Same bypass as the snapshot comparison below: an org report has its own
   // layout (no single resource tree to show).
   if (state.orgReport) {
-    root.appendChild(buildOrgReportView(state.orgReport));
+    root.appendChild(buildOrgReportView(state.orgReport, state.orgReportFile));
     if (state.loading) {
       root.appendChild(el("div", "cct-loading-overlay", "Working…"));
     }
@@ -1102,7 +1112,7 @@ export function orgBudgetText(budget: number | undefined, status: string | undef
     case "over":
       return `OVER budget ${usd(budget)}${p}`;
     case "incomplete":
-      return `budget ${usd(budget)}: incomplete, not every cost is known${p}`;
+      return pct === undefined ? `budget ${usd(budget)} (incomplete: not every cost is known)` : `budget ${usd(budget)} (≥ ${pct.toFixed(1)}%, incomplete: not every cost is known)`;
     default:
       return `budget ${usd(budget)}${p}`;
   }
@@ -1148,19 +1158,217 @@ export function orgNoticeLines(t: OrgReport["totals"]): string[] {
   return lines;
 }
 
-function buildOrgReportView(rep: OrgReport): HTMLElement {
+// ---- org report: month over month (--store) and billed vs estimate (--reconcile) ----
+// Mirrors trend_render.go and drift.go, so the panel reads like the report.
+
+// orgSignedUsd is "+$12.00" / "-$12.00" / "$0.00" (half a cent counts as 0).
+export function orgSignedUsd(v: number): string {
+  if (v > 0.004) return `+${usd(v)}`;
+  if (v < -0.004) return `-${usd(-v)}`;
+  return usd(0);
+}
+
+function pctSuffix(pct: number | undefined): string {
+  return pct === undefined ? "" : ` (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`;
+}
+
+export function orgChangeText(c: OrgChange | undefined): string {
+  if (!c) return "—";
+  return `${orgSignedUsd(c.delta)}${pctSuffix(c.delta_pct)}${c.incomplete ? ", incomplete" : ""}`;
+}
+
+export function orgTeamChangeText(tc: OrgTeamChange): string {
+  if (tc.removed) return "no stack this month";
+  if (tc.new) return "new";
+  if (tc.current === undefined) return "not estimated this month";
+  if (tc.previous === undefined || tc.delta === undefined) return "not estimated the previous month";
+  return `${orgSignedUsd(tc.delta)}${pctSuffix(tc.delta_pct)}${tc.incomplete ? ", incomplete" : ""}`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function orgMonthLabel(m: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(m);
+  if (!match) return m;
+  const i = Number(match[2]) - 1;
+  return i >= 0 && i < 12 ? `${MONTHS[i]} ${match[1]}` : m;
+}
+
+export function orgTrendLines(rep: OrgReport): string[] {
+  const t = rep.trend;
+  if (!t) return [];
+  const lines: string[] = [];
+  if (t.since_prev_month) lines.push(`Change vs ${orgMonthLabel(t.since_prev_month.from_month)}: ${orgChangeText(t.since_prev_month)}`);
+  if (t.since_last && (!t.since_prev_month || Date.parse(t.since_last.from) !== Date.parse(t.since_prev_month.from))) {
+    lines.push(`Change since the last report (${t.since_last.from.slice(0, 10)}): ${orgChangeText(t.since_last)}`);
+  }
+  if (!t.since_last) lines.push("First report in the store: the trend starts with the next run");
+  return lines;
+}
+
+// orgTrendNotes: savedFile says whether the report was opened from a file
+// (it was written without --store) or run by the panel (which never
+// passes --store, so the trend never piles up a report per panel open).
+export function orgTrendNotes(rep: OrgReport, savedFile: boolean): string[] {
+  const t = rep.trend;
+  if (!t) {
+    return [
+      savedFile
+        ? "No month-over-month trend: this report was written without --store."
+        : "No month-over-month trend here: the panel runs the report without --store, so opening it never adds a report to your history. To see the trend, open the org-report.json of a run with --store (CloudCostTree: Open Saved Organization Report), e.g. the weekly workflow's.",
+    ];
+  }
+  const notes = [`Trend: each month is that month's latest report in the store (${t.store}); this report is the current month's.`];
+  if (t.months.some((m) => m.change?.incomplete) || t.since_last?.incomplete) {
+    notes.push('A change marked "incomplete" compares a report that left costs out (a failed stack, an unpriced resource or an old snapshot): part of the difference can be what was left out.');
+  }
+  if ((t.skipped ?? []).length > 0) notes.push(`${t.skipped!.length} file(s) in the store were not used: ${t.skipped!.join("; ")}.`);
+  return notes;
+}
+
+export function orgDriftStatusText(r: OrgDriftRow): string {
+  switch (r.status) {
+    case "on-track":
+      return "on track";
+    case "under-estimate":
+      return "billed more than estimated";
+    case "over-estimate":
+      return "billed less than estimated";
+    case "no-estimate":
+      return "not estimated (every stack failed)";
+    case "no-tagged-spend":
+      return "no spend with this tag value";
+    case "not-visible":
+      return "no spend seen: none, or not visible to these credentials";
+    case "unmodeled":
+      return "billed, no team uses this value";
+  }
+  return r.status;
+}
+
+export function orgDriftDiffText(r: OrgDriftRow): string {
+  if (r.delta === undefined) return "—";
+  return `${orgSignedUsd(r.delta)}${pctSuffix(r.delta_pct)}${r.incomplete ? ", incomplete" : ""}`;
+}
+
+// orgDriftWindow is "2026-11-15 to 2026-12-14, 30 days" (end is exclusive).
+export function orgDriftWindow(d: OrgDrift): string {
+  let last = d.end;
+  const end = Date.parse(`${d.end}T00:00:00Z`);
+  if (!Number.isNaN(end)) last = new Date(end - 86400000).toISOString().slice(0, 10);
+  return `${d.start} to ${last}, ${d.days} days`;
+}
+
+export function orgDriftLine(d: OrgDrift): string {
+  const rows = [...(d.teams ?? []), ...d.accounts];
+  const compared = rows.filter((r) => r.delta !== undefined).length;
+  const off = rows.filter((r) => r.status === "under-estimate" || r.status === "over-estimate").length;
+  const head = `Billed vs estimate (Cost Explorer, ${orgDriftWindow(d)}): `;
+  if (compared === 0) return head + "nothing to compare yet, no team or account has both figures (see the notes)";
+  if (off === 0) return head + `all ${compared} team(s)/account(s) with both figures are on track`;
+  return head + `${off} team(s)/account(s) off by more than max($1, 3%)`;
+}
+
+export function orgDriftNotes(d: OrgDrift): string[] {
+  const w = orgDriftWindow(d);
+  const notes = [
+    `Billed is Cost Explorer's unblended cost over ${w}, scaled to a 30.44-day month: what AWS charged, after any credits and discounts on the bill. The estimate is list price from each stack's IaC; spend no stack describes (resources made by hand, data transfer, support) is billed but never estimated.`,
+    `Reading it took ${d.cost_explorer_requests} Cost Explorer request(s), which AWS charges at $0.01 each.`,
+  ];
+  if (d.tag_not_on_bill) {
+    notes.push(`No spend in the window carries the tag "${d.tag_key ?? ""}". Cost Explorer only shows a tag after it is activated as a cost-allocation tag (Billing → Cost allocation tags), and only from then on.`);
+  }
+  if (d.only_account) {
+    notes.push(`Cost Explorer returned spend only for account ${d.only_account}, the credentials' own. Either the other accounts had no spend in the window, or these are a member account's credentials, which only see their own account; run with the management (payer) account's to know which.`);
+  }
+  if ((d.not_account_ids ?? []).length > 0) {
+    notes.push(`Not compared per account (not a 12-digit AWS account ID): ${d.not_account_ids!.join(", ")}.`);
+  }
+  if (d.aws_estimated_days) notes.push("AWS still marks some of the window's most recent days as estimated; those amounts can change.");
+  return notes;
+}
+
+function orgTrendSection(wrap: HTMLElement, rep: OrgReport): void {
+  const t = rep.trend;
+  if (!t || t.months.length === 0) return;
+  wrap.appendChild(el("div", "cct-section-title", "Month over month"));
+  for (const line of orgTrendLines(rep)) wrap.appendChild(el("div", "cct-card-body", line));
+  const months = el("div", "cct-list");
+  for (const m of t.months) {
+    const card = el("div", "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", orgMonthLabel(m.month)));
+    header.appendChild(el("span", "cct-card-savings", `${m.lower_bound ? "≥ " : ""}${usd(m.monthly)}`));
+    card.appendChild(header);
+    card.appendChild(el("div", "cct-card-body", `Change: ${orgChangeText(m.change)}`));
+    months.appendChild(card);
+  }
+  wrap.appendChild(months);
+  if (t.since_prev_month && t.teams.length > 0) {
+    const prev = orgMonthLabel(t.since_prev_month.from_month);
+    wrap.appendChild(el("div", "cct-section-title", `By team, vs ${prev}`));
+    const teams = el("div", "cct-list");
+    for (const tc of t.teams) {
+      const card = el("div", "cct-card");
+      const header = el("div", "cct-card-header");
+      header.appendChild(el("span", "cct-card-resource", tc.team));
+      header.appendChild(el("span", "cct-card-savings", orgTeamChangeText(tc)));
+      card.appendChild(header);
+      card.appendChild(el("div", "cct-card-body", `This month: ${tc.current === undefined ? "—" : usd(tc.current)} · ${prev}: ${tc.previous === undefined ? "—" : usd(tc.previous)}`));
+      teams.appendChild(card);
+    }
+    wrap.appendChild(teams);
+  }
+}
+
+function orgDriftSection(wrap: HTMLElement, d: OrgDrift): void {
+  wrap.appendChild(el("div", "cct-section-title", "Billed vs estimate"));
+  wrap.appendChild(el("div", "cct-card-body", orgDriftLine(d)));
+  const list = el("div", "cct-list");
+  const row = (label: string, r: OrgDriftRow) => {
+    const off = r.status === "under-estimate" || r.status === "over-estimate";
+    const card = el("div", off ? "cct-card cct-card-alert" : "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", label));
+    header.appendChild(el("span", off ? "cct-org-error" : "cct-card-savings", orgDriftStatusText(r)));
+    card.appendChild(header);
+    const est = r.estimate === undefined ? "—" : `${r.incomplete ? "≥ " : ""}${usd(r.estimate)}`;
+    card.appendChild(el("div", "cct-card-body", `Estimate ${est} · Billed ${r.billed === undefined ? "—" : usd(r.billed)} · Difference ${orgDriftDiffText(r)}`));
+    list.appendChild(card);
+  };
+  for (const r of d.teams ?? []) row(`Team ${r.key}${r.tag_value && r.tag_value !== r.key ? ` (tag ${d.tag_key}=${r.tag_value})` : ""}`, r);
+  for (const r of d.other_tag_values ?? []) row(`${d.tag_key}=${r.tag_value ?? r.key}`, r);
+  if (d.untagged_billed !== undefined) {
+    const card = el("div", "cct-card");
+    const header = el("div", "cct-card-header");
+    header.appendChild(el("span", "cct-card-resource", "(untagged)"));
+    header.appendChild(el("span", "cct-card-savings", usd(d.untagged_billed)));
+    card.appendChild(header);
+    card.appendChild(el("div", "cct-card-body", `Spend without the tag "${d.tag_key ?? ""}"`));
+    list.appendChild(card);
+  }
+  for (const r of d.accounts) row(`Account ${r.key}`, r);
+  wrap.appendChild(list);
+}
+
+function buildOrgReportView(rep: OrgReport, savedFile?: string): HTMLElement {
   const wrap = el("div", "cct-tree-section");
 
   const bar = el("div", "cct-toolbar");
   bar.appendChild(el("div", "cct-title", rep.name));
   const actions = el("div", "cct-actions");
   const open = el("button", "cct-btn cct-btn-primary", "Open HTML report");
-  open.title = "Write the static report (index.html + org-report.json) next to the org file and open it in your browser";
+  open.title = savedFile
+    ? "Open the index.html saved next to this org-report.json in your browser"
+    : "Write the static report (index.html + org-report.json) next to the org file and open it in your browser";
   open.onclick = () => vscode.postMessage({ type: "openOrgReportHtml" });
-  const save = el("button", "cct-btn", "Save report…");
-  save.title = "Save the report wherever you choose: HTML (one self-contained file, opens offline), JSON, CSV or Markdown";
-  save.onclick = () => vscode.postMessage({ type: "saveOrgReport" });
-  actions.appendChild(save);
+  if (!savedFile) {
+    // A saved report is already a file; saving re-runs the org file.
+    const save = el("button", "cct-btn", "Save report…");
+    save.title = "Save the report wherever you choose: HTML (one self-contained file, opens offline), JSON, CSV or Markdown";
+    save.onclick = () => vscode.postMessage({ type: "saveOrgReport" });
+    actions.appendChild(save);
+  }
   actions.appendChild(open);
   bar.appendChild(actions);
   wrap.appendChild(bar);
@@ -1203,6 +1411,9 @@ function buildOrgReportView(rep: OrgReport): HTMLElement {
   }
   wrap.appendChild(charts);
   setTimeout(() => renderOrgCharts(specs), 0);
+
+  orgTrendSection(wrap, rep);
+  if (rep.drift) orgDriftSection(wrap, rep.drift);
 
   appendOrgGroups(wrap, "Teams", rep.by_team, true);
   appendOrgGroups(wrap, "Accounts", rep.by_account, false);
@@ -1268,7 +1479,8 @@ function buildOrgReportView(rep: OrgReport): HTMLElement {
     wrap.appendChild(list);
   }
 
-  const notes = [...(rep.notes ?? [])];
+  const notes = [...(rep.notes ?? []), ...orgTrendNotes(rep, savedFile !== undefined)];
+  if (rep.drift) notes.push(...orgDriftNotes(rep.drift));
   if ((rep.unassigned_snapshots ?? []).length > 0) {
     notes.push(`Snapshot files that belong to no stack in the org file (not counted): ${(rep.unassigned_snapshots ?? []).join(", ")}.`);
   }
@@ -1276,7 +1488,7 @@ function buildOrgReportView(rep: OrgReport): HTMLElement {
     wrap.appendChild(el("div", "cct-section-title", "Notes"));
     for (const n of notes) wrap.appendChild(el("div", "cct-note", n));
   }
-  const meta = el("div", "cct-note", `Generated ${rep.generated_at}${rep.cli_version ? ` by CloudCostTree ${rep.cli_version}` : ""} from ${rep.org_file}.`);
+  const meta = el("div", "cct-note", `Generated ${rep.generated_at}${rep.cli_version ? ` by CloudCostTree ${rep.cli_version}` : ""} from ${rep.org_file}.${savedFile ? ` Opened from ${savedFile}.` : ""}`);
   wrap.appendChild(meta);
   return wrap;
 }
@@ -1815,7 +2027,11 @@ function buildTreeNode(node: AnyResourceNode, parentPath: string, readOnly = fal
   if ("assumed_volume" in node && node.assumed_volume) {
     const marker = el("span", "cct-node-assumed-marker", "≈");
     const reason = node.assumed_volume_reason ?? "an assumed usage volume";
-    marker.title = `Priced from ${reason}, not your real usage. ${assumedVolumeTrailer()}`;
+    // An assumed size isn't "usage": no usage wording for those.
+    const notMeasurable = "assumed_not_measurable" in node && node.assumed_not_measurable;
+    marker.title = notMeasurable
+      ? `Priced from ${reason}.`
+      : `Priced from ${reason}, not your real usage. ${assumedVolumeTrailer(node)}`.trim();
     row.appendChild(marker);
   }
 
@@ -1932,7 +2148,7 @@ function buildAssumedVolumeCard(node: AnyResourceNode): HTMLElement {
   header.appendChild(el("span", "cct-card-resource", nodeLabel(node)));
   card.appendChild(header);
   const reason = "assumed_volume_reason" in node ? node.assumed_volume_reason : undefined;
-  card.appendChild(el("div", "cct-card-body", `Assumed ${reason ?? "usage volume"}. ${assumedVolumeTrailer()}`));
+  card.appendChild(el("div", "cct-card-body", `Assumed ${reason ?? "usage volume"}. ${assumedVolumeTrailer(node)}`.trim()));
   return card;
 }
 
@@ -1967,7 +2183,7 @@ function buildDetailPanel(path: string): HTMLElement {
 
   if ("assumed_volume" in node && node.assumed_volume) {
     const reason = node.assumed_volume_reason ?? "an assumed usage volume";
-    wrap.appendChild(el("div", "cct-detail-assumed", `≈ Assumed ${reason}. ${assumedVolumeTrailer()}`));
+    wrap.appendChild(el("div", "cct-detail-assumed", `≈ Assumed ${reason}. ${assumedVolumeTrailer(node)}`.trim()));
   }
 
   const fields = el("div", "cct-fields");
@@ -2014,7 +2230,10 @@ function buildWhatIfForm(node: AnyResourceNode): HTMLElement {
   const wrap = el("div", "cct-whatif");
   wrap.appendChild(el("div", "cct-section-title", "What-If Simulator"));
 
-  const fields = state.whatIfFieldsByType[node.type];
+  const typeFields = state.whatIfFieldsByType[node.type];
+  // The CLI rejects --ecs-vcpu/--ecs-memory on an EC2-launch-type service
+  // (its cost is the EC2 instances'), so don't offer them there.
+  const fields = typeFields && "ecs_ec2_launch_type" in node && node.ecs_ec2_launch_type ? typeFields.filter((f) => f.key !== "ecs-vcpu" && f.key !== "ecs-memory") : typeFields;
   if (!fields) {
     vscode.postMessage({ type: "getWhatIfFields", resourceType: node.type });
     wrap.appendChild(el("div", "cct-muted", "Loading available fields…"));
@@ -2112,14 +2331,16 @@ function collectFlags(inputs: Record<string, HTMLInputElement | HTMLSelectElemen
     .filter((f) => f.value !== "");
 }
 
-// Prefer the resource's own Terraform address (always globally unique) over
-// its bare display name — two resources can share a name (e.g. a security
-// group and an EC2 instance both named "web"), which the CLI then rejects
-// as ambiguous. address is only ever unset for non-Terraform input
-// (CloudFormation, Pulumi, this tool's own YAML/JSON schema), where the
-// name is the only identifier there is.
+// The CLI's What-If target. Prefer the resource's own Terraform address
+// (always globally unique) over its bare name: two resources can share a
+// name (a security group and an EC2 instance both named "web"), which the
+// CLI rejects as ambiguous. address is only unset for non-Terraform input
+// (CloudFormation, Pulumi, this tool's own YAML/JSON schema), where the name
+// is the only identifier. Never nodeLabel(): its " ×N" count suffix is
+// display-only, and the CLI answered "target "api ×4" not found" for any
+// counted resource from such a file (found by the ECS task-size e2e).
 function resolveTarget(node: AnyResourceNode): string {
-  return node.address?.trim() || nodeLabel(node);
+  return node.address?.trim() || node.name?.trim() || node.type;
 }
 
 function buildScenarioBar(): HTMLElement {
