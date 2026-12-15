@@ -29,7 +29,7 @@ import (
 // scratch), neptune_analytics (price per graph size),
 // opensearch_extended_support (per-type surcharge + instance rates rebuilt
 // from the ESInstance rows only), aurora_instances (one table per engine),
-// db_extended_support (RDS / Aurora per
+// amplify (Amplify Hosting rates), db_extended_support (RDS / Aurora per
 // vCPU / ACU and ElastiCache per node), and ebs
 // (only in the regions CCT_REFETCH_EBS_REGIONS lists).
 //
@@ -256,6 +256,18 @@ func TestRefetchDimensions(t *testing.T) {
 					rp.UsageBasedPerUnitRates = map[string]float64{}
 				}
 				rp.UsageBasedPerUnitRates[spec.key] = rate
+			}
+		}
+		if dims["amplify"] {
+			if rates, err := amplifyHostingRates(ctx, bc, region); err == nil {
+				if rp.UsageBasedPerUnitRates == nil {
+					rp.UsageBasedPerUnitRates = map[string]float64{}
+				}
+				for k, v := range rates {
+					rp.UsageBasedPerUnitRates[k] = v
+				}
+			} else {
+				fail("amplify", err)
 			}
 		}
 		if dims["derived"] {

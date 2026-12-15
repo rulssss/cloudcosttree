@@ -1100,6 +1100,23 @@ type Resource struct {
 	StoredGB           float64 `yaml:"stored_gb,omitempty" json:"stored_gb,omitempty"`
 	AmplifyServedGB    float64 `yaml:"amplify_served_gb,omitempty" json:"amplify_served_gb,omitempty"`
 	AmplifySSRRequests float64 `yaml:"amplify_ssr_requests,omitempty" json:"amplify_ssr_requests,omitempty"`
+	// AmplifySSRComputeGBHours is an amplify_app's monthly SSR compute in
+	// GB-hours (usage file monthly_compute_gb_hours; AWS bills it per
+	// GB-second as HostingComputeRequestDuration).
+	AmplifySSRComputeGBHours float64 `yaml:"amplify_ssr_compute_gb_hours,omitempty" json:"amplify_ssr_compute_gb_hours,omitempty"`
+	// AmplifyBuildComputeType is an amplify_app's declared build instance
+	// size (job_config build_compute_type: STANDARD_8GB, LARGE_16GB or
+	// XLARGE_72GB). Empty means not declared: AWS then uses STANDARD_8GB
+	// (documented default in the Amplify API's JobConfig).
+	// AmplifyBuildComputeTypeUnresolved marks a size that is set but could
+	// not be read (a CloudFormation Fn::If, a parameter with no default, a
+	// Pulumi secret): the app is then unpriced, never billed at Standard.
+	AmplifyBuildComputeType string `yaml:"amplify_build_compute_type,omitempty" json:"amplify_build_compute_type,omitempty"`
+	// AmplifyWAF is set when a WAFv2 web ACL association in the same
+	// infrastructure targets this amplify_app (its resource ARN is the
+	// app's): Amplify then bills its firewall fee per app per month, on top
+	// of AWS WAF's own web ACL charges.
+	AmplifyWAF bool `yaml:"amplify_waf,omitempty" json:"amplify_waf,omitempty"`
 
 	// CognitoUserPoolTier is a Cognito user pool's feature plan as declared
 	// (UserPoolTier / user_pool_tier: LITE, ESSENTIALS or PLUS). Empty
@@ -1472,3 +1489,7 @@ func MQBrokerKey(engineType string, multiAZ bool) string {
 	}
 	return strings.ToLower(strings.TrimSpace(engineType)) + "|" + az
 }
+
+// AmplifyBuildComputeTypeUnresolved is the AmplifyBuildComputeType of an
+// app whose build size is declared but could not be resolved to a value.
+const AmplifyBuildComputeTypeUnresolved = "<unresolved>"

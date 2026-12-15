@@ -43,7 +43,8 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #   service_discovery_service -> monthly_requests (Cloud Map API calls)
 #   cloudfront_function       -> monthly_invocations
 #   amplify_app               -> monthly_build_minutes, monthly_stored_gb,
-#                                monthly_served_gb, monthly_requests (SSR)
+#                                monthly_served_gb, monthly_requests (SSR),
+#                                monthly_compute_gb_hours (SSR compute)
 #   docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests
 #                                for I/Os on standard storage)
 #   redshiftserverless_namespace -> monthly_stored_gb (managed storage)

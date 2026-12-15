@@ -1,0 +1,6 @@
+name: amplify-waf
+runtime: nodejs
+description: >
+  Amplify Hosting behind AWS WAF, the Pulumi version of
+  examples/terraform/amplify-waf. Price it from stack-export.json (a
+  hand-written `pulumi stack export` of this program).

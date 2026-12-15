@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -768,6 +769,7 @@ func buildTerraformInfrastructure(data []byte) (model.Infrastructure, error) {
 	applyRDSClusterInstanceStorageType(resources, rdsClusterInstanceStorageTypes(show))
 	applyRDSClusterInstanceEngines(resources, rdsClusterInstanceEngines(show))
 	applyClientVPNAssociationCounts(resources, clientVPNAssociationCounts(show))
+	applyAmplifyWAFApps(resources, amplifyWAFApps(show))
 	applyCloudMapRegisteredInstances(resources, cloudMapRegisteredInstances(show))
 
 	infra := model.Infrastructure{
@@ -1002,6 +1004,7 @@ func buildResourceTree(all []terraformResource, providerRegions map[string]strin
 	referencedTaskDefs := referencedFargateTaskDefinitions(all, taskDefFargate)
 	lambdaFunctionArchitectures := buildLambdaFunctionArchitectureIndex(all)
 	clientVPNAssociations := buildClientVPNAssociationIndex(all)
+	amplifyWAFARNs := buildAmplifyWAFIndex(all)
 
 	nodes := make(map[string]*terraformNode, len(all))
 	order := make([]string, 0, len(all))
@@ -1023,6 +1026,9 @@ func buildResourceTree(all []terraformResource, providerRegions map[string]strin
 		converted.ResourceID = getStringAttr(r.Values, "id")
 		converted.ARN = getStringAttr(r.Values, "arn")
 		converted.Address = r.Address
+		if converted.Type == "amplify_app" && converted.ARN != "" && amplifyWAFARNs[converted.ARN] {
+			converted.AmplifyWAF = true
+		}
 		nodes[r.Address] = &terraformNode{address: r.Address, resource: *converted, depends: r.DependsOn}
 		order = append(order, r.Address)
 	}
@@ -2770,6 +2776,103 @@ func buildClientVPNAssociationIndex(all []terraformResource) map[string]int {
 	return idx
 }
 
+// buildAmplifyWAFIndex collects the literal resource_arn of every
+// aws_wafv2_web_acl_association that targets an Amplify app
+// ("arn:<partition>:amplify:<region>:<account>:apps/<app-id>", the form
+// AWS WAF's AssociateWebACL documents for Amplify). Amplify bills a fixed
+// firewall fee per app with a web ACL attached (AWSAmplify "AmplifyWAF"),
+// so buildResourceTree sets AmplifyWAF on the aws_amplify_app whose own arn
+// is in this set. Values-based: it resolves in a state file and for an
+// already-applied app in a plan; a not-yet-created app's arn is unknown in
+// planned_values, which amplifyWAFApps covers from the config graph.
+func buildAmplifyWAFIndex(all []terraformResource) map[string]bool {
+	idx := map[string]bool{}
+	for _, r := range all {
+		if r.Type != "aws_wafv2_web_acl_association" {
+			continue
+		}
+		if arn := getString(r.Values, "resource_arn"); isAmplifyAppARN(arn) {
+			idx[arn] = true
+		}
+	}
+	return idx
+}
+
+// isAmplifyAppARN reports whether arn names an Amplify (Gen 1/2 Hosting)
+// app: "arn:<partition>:amplify:<region>:<account>:apps/<app-id>". Gen 3
+// apps ("amplifygen3") are billed by account plan and not matched here.
+func isAmplifyAppARN(arn string) bool {
+	parts := strings.SplitN(arn, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "amplify" {
+		return false
+	}
+	appID, ok := strings.CutPrefix(parts[5], "apps/")
+	return ok && appID != "" && !strings.Contains(appID, "/")
+}
+
+// amplifyWAFApps resolves, from the plan's config reference graph, which
+// aws_amplify_app addresses an aws_wafv2_web_acl_association's resource_arn
+// references (e.g. resource_arn = aws_amplify_app.site.arn) — the case
+// buildAmplifyWAFIndex can't see, since a not-yet-created app's arn is
+// "known after apply". Same config-graph join as clientVPNAssociationCounts.
+// An association whose resource_arn is a variable or another module's
+// output resolves to nothing: no fee is added rather than a guessed one.
+func amplifyWAFApps(show terraformShow) map[string]bool {
+	out := map[string]bool{}
+	configIndex := map[string]terraformConfigResource{}
+	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
+	for _, cr := range configIndex {
+		if cr.Type != "aws_wafv2_web_acl_association" {
+			continue
+		}
+		if appAddr, ok := referencedResourceAddress(cr.Expressions["resource_arn"], "aws_amplify_app"); ok {
+			// Kept as referenced: "aws_amplify_app.site[0]" names one
+			// instance, "aws_amplify_app.site" (also what Terraform lists
+			// for site[each.key]) the whole block. Config addresses never
+			// carry module instance keys.
+			out[appAddr] = true
+		}
+	}
+	return out
+}
+
+// amplifyAddressIndexRE matches one instance key ("[0]", "[\"prod\"]").
+var amplifyAddressIndexRE = regexp.MustCompile(`\[[^\]]*\]`)
+
+// applyAmplifyWAFApps sets AmplifyWAF on every "amplify_app" that apps
+// names. An app's planned address carries module and resource instance
+// keys (module.site["prod"].aws_amplify_app.this[0]) the config-graph keys
+// don't have: with the module keys removed it matches a reference to that
+// one instance, and with every key removed it matches a reference to the
+// whole block. A reference to site[0] never adds the fee to site[1].
+func applyAmplifyWAFApps(resources []model.Resource, apps map[string]bool) {
+	if len(apps) == 0 {
+		return
+	}
+	var walk func([]model.Resource)
+	walk = func(rs []model.Resource) {
+		for i := range rs {
+			if rs[i].Type == "amplify_app" && amplifyWAFAppMatches(rs[i].Address, apps) {
+				rs[i].AmplifyWAF = true
+			}
+			walk(rs[i].Children)
+		}
+	}
+	walk(resources)
+}
+
+func amplifyWAFAppMatches(address string, apps map[string]bool) bool {
+	if apps[address] || apps[amplifyAddressIndexRE.ReplaceAllString(address, "")] {
+		return true
+	}
+	// Remove only the module instance keys: every "[...]" before the
+	// resource's own "<type>.<name>" segment.
+	if cut := strings.LastIndex(address, "aws_amplify_app."); cut > 0 {
+		return apps[amplifyAddressIndexRE.ReplaceAllString(address[:cut], "")+address[cut:]]
+	}
+	return false
+}
+
 // s3LifecycleConfigIndex resolves an aws_s3_bucket's real lifecycle
 // configuration status — whether pkg/finops's ruleS3NoLifecyclePolicy
 // should nudge it — via the modern, separate
@@ -4174,6 +4277,17 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			Count:  len(getBlockList(res.Values, "subnet_mapping")),
 			Region: region,
 		}, nil
+	// aws_amplify_app's job_config.build_compute_type picks the build
+	// minute rate (STANDARD_8GB $0.01, LARGE_16GB $0.025, XLARGE_72GB
+	// $0.10 in us-east-1); unset is AWS's STANDARD_8GB default. Volumes
+	// come from a usage file; the firewall fee from a WAF association
+	// (buildAmplifyWAFIndex / amplifyWAFApps).
+	case "aws_amplify_app":
+		r := &model.Resource{Type: "amplify_app", Name: name, Region: region}
+		if jc := getBlockList(res.Values, "job_config"); len(jc) > 0 {
+			r.AmplifyBuildComputeType = getString(jc[0], "build_compute_type")
+		}
+		return r, nil
 	case "aws_wafv2_web_acl":
 		return &model.Resource{
 			Type:         "waf_web_acl",

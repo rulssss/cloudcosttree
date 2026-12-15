@@ -1236,6 +1236,18 @@ Pulumi can't know ahead of time either. `avg_lcus` declares your real
 average consumed LCUs; with no entry, only the flat attachment fee is
 priced, exactly as before this field existed.
 
+Amplify Hosting (`aws_amplify_app`, CloudFormation `AWS::Amplify::App`,
+Pulumi `aws:amplify/app:App`) is priced from `monthly_build_minutes`,
+`monthly_stored_gb`, `monthly_served_gb`, `monthly_requests` (SSR
+requests) and `monthly_compute_gb_hours` (SSR compute). Build minutes are
+priced at the build size the app declares (`job_config` /
+`JobConfig.BuildComputeType`: Standard, or the pricier Large 16 GB and
+XLarge 72 GB; unset is AWS's Standard default; a size the template sets
+but that can't be read, such as a CloudFormation `Fn::If`, leaves the app
+unpriced rather than billed at Standard). When a WAFv2 web ACL
+association in the same infrastructure targets the app, Amplify's fixed
+per-app firewall fee is added on top of AWS WAF's own web ACL charges.
+
 No file, or no entry for a given resource, changes nothing: the
 documented assumed volume applies exactly as it always has, so this is
 purely additive. Lambda's `memory_size` is priced for real regardless of

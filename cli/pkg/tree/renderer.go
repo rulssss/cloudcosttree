@@ -3,6 +3,7 @@ package tree
 import (
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -1073,18 +1074,11 @@ func computeTopCostDrivers(breakdown cost.Breakdown, detailed bool) []distributi
 		return drivers[i].Monthly > drivers[j].Monthly
 	})
 
-	percentages := make([]int, len(drivers))
-	remaining := 100
+	shares := make([]float64, len(drivers))
 	for i, d := range drivers {
-		if i == len(drivers)-1 {
-			percentages[i] = remaining
-			break
-		}
-
-		percent := int((d.Monthly / total) * 100)
-		percentages[i] = percent
-		remaining -= percent
+		shares[i] = d.Monthly / total * 100
 	}
+	percentages := largestRemainderPercents(shares)
 
 	if detailed {
 		rows := make([]distributionRow, 0, len(drivers))
@@ -1135,6 +1129,39 @@ func computeTopCostDrivers(breakdown cost.Breakdown, detailed bool) []distributi
 	})
 
 	return rows
+}
+
+// largestRemainderPercents rounds shares (percent values, in descending
+// order) to whole percents that sum to 100: every share is floored, then the
+// points still missing go one each to the largest fractional parts (the
+// earlier, costlier row on a tie). Since the shares are sorted, a row never
+// ends up above a costlier row. Before this, every share was truncated and
+// the last row took the whole leftover, so $7.52 of $192.64 (3.9%) printed
+// 5% while $9.00 (4.7%) printed 4%.
+func largestRemainderPercents(shares []float64) []int {
+	out := make([]int, len(shares))
+	missing := 100
+	for i, s := range shares {
+		out[i] = int(math.Floor(s))
+		missing -= out[i]
+	}
+	if missing <= 0 {
+		return out
+	}
+	order := make([]int, len(shares))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		fa := shares[order[a]] - math.Floor(shares[order[a]])
+		fb := shares[order[b]] - math.Floor(shares[order[b]])
+		return fa > fb
+	})
+	for i := 0; missing > 0 && len(order) > 0; i = (i + 1) % len(order) {
+		out[order[i]]++
+		missing--
+	}
+	return out
 }
 
 type distributionRow struct {

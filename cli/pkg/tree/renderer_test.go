@@ -103,7 +103,7 @@ func TestComputeTopCostDriversFiltersOutNonPositiveDrivers(t *testing.T) {
 
 func TestComputeTopCostDriversPercentagesSumTo100(t *testing.T) {
 	// Percentages that individually round down (33%, 33%, 33%) must still
-	// sum to 100 — the last driver absorbs the remainder.
+	// sum to 100 (largest-remainder rounding hands out the leftover points).
 	breakdown := cost.Breakdown{
 		Monthly: 90,
 		Children: []cost.Breakdown{
@@ -126,6 +126,57 @@ func TestComputeTopCostDriversPercentagesSumTo100(t *testing.T) {
 	}
 	if total != 100 {
 		t.Errorf("percentages summed to %d, want 100 (remainder-distributed rounding)", total)
+	}
+}
+
+// The amplify-waf example: $176.12 / $9.00 / $7.52 of $192.64 are 91.4%,
+// 4.7% and 3.9%. Truncating every share and handing the leftover to the
+// last row printed 91% / 4% / 5%: a cheaper resource with a bigger share.
+// Largest-remainder rounding gives 91% / 5% / 4% and still sums to 100.
+func TestComputeTopCostDriversRoundsToNearestNotLastRow(t *testing.T) {
+	breakdown := cost.Breakdown{
+		Monthly: 192.64,
+		Children: []cost.Breakdown{
+			{Resource: model.Resource{Name: "storefront", Type: "amplify_app"}, Monthly: 176.12},
+			{Resource: model.Resource{Name: "acl", Type: "waf_web_acl"}, Monthly: 9.00},
+			{Resource: model.Resource{Name: "docs", Type: "amplify_app"}, Monthly: 7.52},
+		},
+	}
+	rows := computeTopCostDrivers(breakdown, false)
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.pct)
+	}
+	if strings.Join(got, " ") != "91% 5% 4%" {
+		t.Errorf("percentages = %v, want [91%% 5%% 4%%]", got)
+	}
+}
+
+// Shares are never printed out of order: a row never shows a bigger
+// percentage than a costlier row above it, and the rollup still sums to 100.
+func TestComputeTopCostDriversPercentagesNeverInverted(t *testing.T) {
+	costs := []float64{50.4, 20.6, 10.5, 9.7, 4.4, 2.2, 1.1, 0.6, 0.5}
+	total := 0.0
+	var children []cost.Breakdown
+	for i, c := range costs {
+		total += c
+		children = append(children, cost.Breakdown{Resource: model.Resource{Name: string(rune('a' + i)), Type: "ec2"}, Monthly: c})
+	}
+	rows := computeTopCostDrivers(cost.Breakdown{Monthly: total, Children: children}, false)
+	sum, prev := 0, 101
+	for i, r := range rows {
+		pct, err := strconv.Atoi(strings.TrimSuffix(r.pct, "%"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum += pct
+		if r.label != "others" && pct > prev {
+			t.Errorf("row %d (%s) = %d%%, above the costlier row before it (%d%%)", i, r.label, pct, prev)
+		}
+		prev = pct
+	}
+	if sum != 100 {
+		t.Errorf("percentages summed to %d, want 100", sum)
 	}
 }
 
