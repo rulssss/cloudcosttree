@@ -5,15 +5,29 @@
 //   org-report-failed.json the same org file plus a stack whose path doesn't
 //                          exist, with --group-by-tag service
 //   org-report-free.json   the same command on the Free plan (exit status 3)
+//   org-report-v2.json     schema 2: the example run with --store against two
+//                          earlier stored reports (trend), plus the "drift"
+//                          section of a real --reconcile run on the same
+//                          example (its account ID replaced with the
+//                          example's 444455556666)
 import { readFileSync } from "fs";
 import { join } from "path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ORG_EXIT_ROOTS_REQUIRED, orgReportDownloadName, orgSaveFormat, outdatedBinaryMessage, parseOrgReportOutput, rootsNoticeText } from "../src/jsonUtil";
+import {
+  ORG_EXIT_ROOTS_REQUIRED,
+  orgReportDownloadName,
+  orgSaveFormat,
+  outdatedBinaryMessage,
+  parseOrgReportFile,
+  parseOrgReportOutput,
+  rootsNoticeText,
+} from "../src/jsonUtil";
 import type { AnalysisResult, OrgReport, OrgReportGroup, OrgReportStack } from "../src/types";
 
 const raw = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 const report: OrgReport = JSON.parse(raw("org-report.json"));
 const failed: OrgReport = JSON.parse(raw("org-report-failed.json"));
+const v2: OrgReport = JSON.parse(raw("org-report-v2.json"));
 const analysis: AnalysisResult = JSON.parse(raw("analysis.json"));
 
 let mainModule: typeof import("../media/main");
@@ -193,7 +207,7 @@ describe("org report labels", () => {
   it("orgStackSource and orgBudgetText", () => {
     expect(mainModule.orgStackSource(stack({ source: "snapshot", age_days: 20, stale: true }))).toBe("snapshot, 20 days old (stale)");
     expect(mainModule.orgStackSource(stack({ source: "snapshot", age_days: 0 }))).toBe("snapshot, today");
-    expect(mainModule.orgBudgetText(100, "incomplete", 40)).toBe("budget $100.00: incomplete, not every cost is known (40.0%)");
+    expect(mainModule.orgBudgetText(100, "incomplete", 40)).toBe("budget $100.00 (≥ 40.0%, incomplete: not every cost is known)");
     expect(mainModule.orgBudgetText(undefined, undefined, undefined)).toBe("");
     expect(mainModule.orgStackSource(stack({ source: "live", credential_free: true, assumed_volume: true }))).toBe(
       "live · no AWS creds · assumed usage"
@@ -235,5 +249,83 @@ describe("rootsNoticeText", () => {
 
   it("is empty when stderr has no Roots notice", () => {
     expect(rootsNoticeText("error: could not write x.html: permission denied\n")).toBe("");
+  });
+});
+
+describe("parseOrgReportFile", () => {
+  it("reads a saved report, schema 1 or 2", () => {
+    expect(parseOrgReportFile(raw("org-report.json")).totals.stacks).toBe(5);
+    expect(parseOrgReportFile(raw("org-report-v2.json")).trend?.months).toHaveLength(3);
+  });
+
+  it("says what is wrong with anything else", () => {
+    expect(() => parseOrgReportFile("not json")).toThrow(/not JSON/);
+    expect(() => parseOrgReportFile(raw("analysis.json"))).toThrow(/not an organization report/);
+    expect(() => parseOrgReportFile(raw("org-report-free.json"))).toThrow(/not an organization report/);
+    expect(() => parseOrgReportFile(JSON.stringify({ ...v2, schema_version: 3 }))).toThrow(/newer CloudCostTree \(schema 3\)/);
+  });
+});
+
+describe("organization report: month over month and billed vs estimate", () => {
+  it("text helpers mirror the CLI's", () => {
+    expect(mainModule.orgSignedUsd(12)).toBe("+$12.00");
+    expect(mainModule.orgSignedUsd(-12)).toBe("-$12.00");
+    expect(mainModule.orgSignedUsd(0.003)).toBe("$0.00");
+    expect(mainModule.orgMonthLabel("2026-11")).toBe("Nov 2026");
+    expect(mainModule.orgMonthLabel("x")).toBe("x");
+    expect(mainModule.orgTeamChangeText({ team: "a", removed: true })).toBe("no stack this month");
+    expect(mainModule.orgTeamChangeText({ team: "a", new: true, current: 5 })).toBe("new");
+    expect(mainModule.orgTeamChangeText({ team: "a", previous: 5 })).toBe("not estimated this month");
+    expect(mainModule.orgTeamChangeText({ team: "a", current: 5 })).toBe("not estimated the previous month");
+    expect(mainModule.orgTeamChangeText({ team: "a", current: 5, previous: 4, delta: 1, delta_pct: 25, incomplete: true })).toBe("+$1.00 (+25.0%), incomplete");
+  });
+
+  it("trend headline: the change vs last month, not repeated when the last report is that month's", () => {
+    expect(mainModule.orgTrendLines(v2)).toEqual(["Change vs Nov 2026: +$985.39 (+44.8%), incomplete"]);
+    expect(mainModule.orgTrendLines(report)).toEqual([]);
+  });
+
+  it("explains a missing trend differently for the panel's own run and a saved file", () => {
+    expect(mainModule.orgTrendNotes(report, false)[0]).toContain("Open Saved Organization Report");
+    expect(mainModule.orgTrendNotes(report, true)[0]).toContain("written without --store");
+    const notes = mainModule.orgTrendNotes(v2, true);
+    expect(notes[0]).toContain("(v2store)");
+    expect(notes.some((n) => n.includes('marked "incomplete"'))).toBe(true);
+  });
+
+  it("drift headline, window and notes", () => {
+    const d = v2.drift!;
+    expect(mainModule.orgDriftWindow(d)).toBe("2026-11-15 to 2026-12-14, 30 days");
+    expect(mainModule.orgDriftLine(d)).toBe("Billed vs estimate (Cost Explorer, 2026-11-15 to 2026-12-14, 30 days): 1 team(s)/account(s) off by more than max($1, 3%)");
+    const notes = mainModule.orgDriftNotes(d);
+    expect(notes[1]).toBe("Reading it took 2 Cost Explorer request(s), which AWS charges at $0.01 each.");
+    expect(notes.some((n) => n.includes('carries the tag "team"'))).toBe(true);
+    expect(notes.some((n) => n.includes("spend only for account 444455556666, the credentials' own"))).toBe(true);
+    expect(mainModule.orgDriftLine({ ...d, accounts: [] })).toContain("nothing to compare yet");
+  });
+
+  it("shows both sections, never a $0 for what could not be compared", () => {
+    send({ type: "orgReport", data: v2, savedFile: "/r/org-report.json" });
+    const titles = texts(".cct-section-title");
+    expect(titles).toContain("Month over month");
+    expect(titles).toContain("By team, vs Nov 2026");
+    expect(titles).toContain("Billed vs estimate");
+    const cards = [...document.querySelectorAll(".cct-card")].map((c) => c.textContent ?? "");
+    expect(cards.some((t) => t.startsWith("Account 444455556666billed less than estimated") && t.includes("Estimate $252.18 · Billed $1.22 · Difference -$250.96 (-99.5%)"))).toBe(true);
+    expect(cards.some((t) => t.startsWith("Account 111122223333no spend seen: none, or not visible to these credentials") && t.includes("Billed — · Difference —"))).toBe(true);
+    expect(cards.some((t) => t.startsWith("Team paymentsno spend with this tag value"))).toBe(true);
+    expect(cards.some((t) => t.startsWith("(untagged)$1.22"))).toBe(true);
+    expect(cards.some((t) => t.startsWith("Nov 2026≥ $2197.91") && t.includes("Change: -$785.39 (-26.3%), incomplete"))).toBe(true);
+    expect(texts(".cct-note").some((n) => n.includes("Opened from /r/org-report.json."))).toBe(true);
+  });
+
+  it("a saved report has no Save button (it is already a file); Open HTML opens the one next to it", () => {
+    send({ type: "orgReport", data: v2, savedFile: "/r/org-report.json" });
+    const buttons = texts(".cct-actions button");
+    expect(buttons).toEqual(["Open HTML report"]);
+    (document.querySelector(".cct-actions button") as HTMLButtonElement).click();
+    expect(postMessage).toHaveBeenCalledWith({ type: "openOrgReportHtml" });
+    send({ type: "orgReport", data: report });
+    expect(texts(".cct-actions button")).toEqual(["Save report…", "Open HTML report"]);
   });
 });

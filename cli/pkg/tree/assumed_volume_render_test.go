@@ -215,3 +215,64 @@ func TestBuildTreeDocumentCSVIncludesAssumedVolumeColumn(t *testing.T) {
 		t.Errorf("assumed_volume_reason cell = %q, want %q", sqsRow[reasonCol], "1M requests/month")
 	}
 }
+
+// A size no IaC attribute declares (an ECS task size, an S3 bucket's GB)
+// can't be measured by --with-usage either; the JSON export must say so, so
+// the VS Code view doesn't suggest --with-usage for it the way the console
+// renderer already doesn't.
+func TestBuildTreeDocumentJSONMarksNotMeasurableAssumption(t *testing.T) {
+	b := cost.Breakdown{
+		Monthly: 37,
+		Children: []cost.Breakdown{
+			{
+				Resource:             model.Resource{Name: "api", Type: "ecs_service", Count: 4},
+				Monthly:              36.04,
+				AssumedVolume:        true,
+				AssumedVolumeReason:  "the smallest Fargate task size",
+				AssumedNotMeasurable: true,
+			},
+			{
+				Resource:            model.Resource{Name: "jobs", Type: "sqs"},
+				Monthly:             1,
+				AssumedVolume:       true,
+				AssumedVolumeReason: "1M requests/month",
+			},
+		},
+	}
+	doc := BuildTreeDocument(model.Infrastructure{Name: "prod", Provider: "aws"}, b, false, "main.tf", finops.Selection{}, nil, nil, false, false)
+	got, ok := doc.JSON.(treeJSON)
+	if !ok {
+		t.Fatalf("doc.JSON is %T, want treeJSON", doc.JSON)
+	}
+	byType := map[string]resourceCostNode{}
+	for _, r := range got.Resources {
+		byType[r.Type] = r
+	}
+	if !byType["ecs_service"].AssumedNotMeasurable {
+		t.Error("ecs_service AssumedNotMeasurable = false, want true")
+	}
+	if byType["sqs"].AssumedNotMeasurable {
+		t.Error("sqs AssumedNotMeasurable = true, want false (--with-usage can measure requests)")
+	}
+}
+
+// Same-label rows merged into one "xN" row (or carried up into a parent)
+// must keep AssumedNotMeasurable with the reason they keep, or the merged
+// row would suggest --with-usage for a size it can't measure.
+func TestCollapseBreakdownsKeepsAssumedNotMeasurable(t *testing.T) {
+	sized := cost.Breakdown{Resource: model.Resource{Name: "api", Type: "ecs_service"}, Monthly: 144}
+	assumed := cost.Breakdown{
+		Resource:             model.Resource{Name: "api", Type: "ecs_service"},
+		Monthly:              36,
+		AssumedVolume:        true,
+		AssumedVolumeReason:  "the smallest Fargate task size",
+		AssumedNotMeasurable: true,
+	}
+	rows, _ := collapseBreakdowns([]cost.Breakdown{sized, assumed}, "")
+	if len(rows) != 1 {
+		t.Fatalf("got %d rows, want 1 merged row", len(rows))
+	}
+	if !rows[0].AssumedVolume || !rows[0].AssumedNotMeasurable {
+		t.Errorf("merged row AssumedVolume=%v AssumedNotMeasurable=%v, want both true", rows[0].AssumedVolume, rows[0].AssumedNotMeasurable)
+	}
+}

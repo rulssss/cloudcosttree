@@ -579,6 +579,16 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 		// as parser.go's buildTaskDefinitionFargateIndex doc comment.
 		case "aws:ecs/taskDefinition:TaskDefinition":
 			compat := pulumiStringList(r.Inputs, "requiresCompatibilities")
+			if ecsCompatExcludesFargate(compat) {
+				ec2Only := taskDefinitionFargateSize{ec2Only: true}
+				if family := pulumiString(r.Inputs, "family"); family != "" {
+					idx.taskDefinitionFargateSize[family] = ec2Only
+				}
+				if arn := pulumiOutputString(r, "arn"); arn != "" {
+					idx.taskDefinitionFargateSize[arn] = ec2Only
+				}
+				continue
+			}
 			if len(compat) != 1 || !strings.EqualFold(compat[0], "FARGATE") {
 				continue
 			}
@@ -1454,11 +1464,7 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			r.ECSEC2LaunchType = true
 		} else {
 			if size, ok := resolveTaskDefinitionFargateSize(crossRefs.taskDefinitionFargateSize, pulumiString(inputs, "taskDefinition")); ok {
-				r.PodVCPU = size.vcpu
-				r.PodMemoryGB = size.memGB
-				r.SizeGB = int(size.ephemeralStorageGB)
-				r.ECSCPUArchitecture = size.cpuArchitecture
-				r.ECSOperatingSystemFamily = size.osFamily
+				applyTaskDefinitionSize(r, size)
 			}
 		}
 		return r
@@ -1486,6 +1492,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			runtimePlatform := pulumiNestedMap(inputs, "runtimePlatform")
 			r.ECSCPUArchitecture = pulumiString(runtimePlatform, "cpuArchitecture")
 			r.ECSOperatingSystemFamily = pulumiString(runtimePlatform, "operatingSystemFamily")
+		} else if ecsCompatExcludesFargate(compat) {
+			r.ECSEC2LaunchType = true
 		}
 		family := pulumiString(inputs, "family")
 		arn := pulumiOutputString(res, "arn")

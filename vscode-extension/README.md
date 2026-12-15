@@ -81,6 +81,16 @@ extension's telemetry.
   finds, and `cloudcosttree org report <org-file> --check` checks it in
   seconds. See the main README's "Organization report" section for the
   org file format.
+- **Open Saved Organization Report**: run "CloudCostTree: Open Saved
+  Organization Report", or right-click an `org-report.json` (with one open
+  in the editor, it opens that one). It shows a report that was already
+  written, for example the weekly GitHub Actions run's artifact, with what
+  that run had: the month-over-month trend (`--store`) and each team's and
+  account's estimate next to what AWS billed (`--reconcile`). Only the file
+  is read: nothing is estimated and no AWS call is made. "Open HTML report"
+  opens the `index.html` saved next to it. The Organization Report command
+  above never keeps its runs, so opening the panel doesn't add to your
+  history.
 - Collapsible tree grouped by module/stack, with cost, policy-violation
   coloring, and a savings badge per resource.
 - Pie + bar charts (cost distribution, cost by resource type).

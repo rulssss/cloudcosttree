@@ -11,7 +11,7 @@ exercises the webview module in jsdom.
 
 | script | specs | binary |
 |---|---|---|
-| `npm run test:e2e` | what-if, scenario, optimize, compare, cost score, consent modals, demo, IAM policy, Free file/snapshot generation | Free (`cloudcosttree-free`) |
+| `npm run test:e2e` | what-if, scenario, optimize, compare, cost score, consent modals, demo, IAM policy, Free file/snapshot generation, opening a saved org report | Free (`cloudcosttree-free`) |
 | `npm run test:e2e:pro` | Roots file / snapshot generation, IAM policy ARN-scoping | Roots devtest build (`cloudcosttree-pro`) |
 
 The Free suite makes **no network calls** — the Free binary never touches AWS.

@@ -216,7 +216,10 @@ export interface OrgReportEventInput {
   liveStacks?: number;
   hasBudgets?: boolean;
   overBudget?: boolean;
-  action?: "view" | "html" | "save";
+  hasTrend?: boolean;
+  hasDrift?: boolean;
+  // "file": a saved org-report.json opened in the panel (no CLI run).
+  action?: "view" | "html" | "save" | "file";
 }
 
 // Counts are bucketed like every other event; never names, paths, teams,
@@ -231,6 +234,8 @@ export function orgReportProps(input: OrgReportEventInput): TelemetryProps {
     someFailed: input.stacksFailed === undefined ? undefined : input.stacksFailed > 0,
     hasBudgets: input.hasBudgets,
     overBudget: input.overBudget,
+    hasTrend: input.hasTrend,
+    hasDrift: input.hasDrift,
     action: input.action,
   });
 }

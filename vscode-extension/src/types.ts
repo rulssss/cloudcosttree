@@ -29,6 +29,10 @@ export interface ResourceCostNode {
   module_path?: string;
   stack_path?: string;
   tags?: Record<string, string>;
+  // ecs_ec2_launch_type: an ECS service/task definition that runs on an
+  // EC2/external capacity pool (its cost is the instances'); the Fargate
+  // task-size What-If fields don't apply to it.
+  ecs_ec2_launch_type?: boolean;
 
   hourly_usd: number;
   weekly_usd: number;
@@ -54,6 +58,10 @@ export interface ResourceCostNode {
   // baseline (e.g. "1M requests/month"), present only alongside
   // assumed_volume. Deliberately tier/flag-agnostic.
   assumed_volume_reason?: string;
+  // assumed_not_measurable: --with-usage can't replace this baseline (a
+  // size no IaC attribute declares, e.g. an S3 bucket's GB or an ECS task
+  // size), so no --with-usage nudge is shown for it.
+  assumed_not_measurable?: boolean;
   // monthly_range_low_usd/high_usd are a confidence range around
   // monthly_usd, present only when the CLI measured real day-to-day usage
   // variance for this resource via --with-usage (CloudWatch daily
@@ -594,7 +602,7 @@ export interface ReconService {
 
 // ---- Organization report (`cloudcosttree org report --export json:-`) ----
 // Hand-mirrored from the official edition's org report JSON (schema_version
-// 1). Money is USD/month. A failed stack has status "error", an error
+// 2: v1 plus the optional trend and drift). Money is USD/month. A failed stack has status "error", an error
 // message and NO monthly figure (it is never counted as $0); totals only sum
 // the stacks that produced numbers.
 
@@ -682,6 +690,87 @@ export interface OrgReport {
   unassigned_snapshots?: string[];
   catalog_dates?: string[];
   notes?: string[];
+  // Set when the report was built with --store / --reconcile.
+  trend?: OrgTrend;
+  drift?: OrgDrift;
+}
+
+// A change between two reports. delta_pct is absent when previous was 0;
+// incomplete when either side left costs out.
+export interface OrgChange {
+  from: string;
+  from_month: string;
+  previous: number;
+  current: number;
+  delta: number;
+  delta_pct?: number;
+  incomplete?: boolean;
+}
+
+export interface OrgTrendMonth {
+  month: string; // "2026-12"
+  report_at: string;
+  monthly: number;
+  lower_bound: boolean;
+  stacks_failed: number;
+  change?: OrgChange;
+}
+
+export interface OrgTeamChange {
+  team: string;
+  current?: number;
+  previous?: number;
+  delta?: number;
+  delta_pct?: number;
+  incomplete?: boolean;
+  removed?: boolean;
+  new?: boolean;
+}
+
+export interface OrgTrend {
+  store: string;
+  reports_read: number;
+  skipped?: string[];
+  months: OrgTrendMonth[]; // oldest first; the last is this report's month
+  since_last?: OrgChange;
+  since_prev_month?: OrgChange;
+  teams: OrgTeamChange[];
+}
+
+export type OrgDriftStatus =
+  | "on-track"
+  | "under-estimate"
+  | "over-estimate"
+  | "no-estimate"
+  | "no-tagged-spend"
+  | "not-visible"
+  | "unmodeled";
+
+export interface OrgDriftRow {
+  key: string;
+  tag_value?: string;
+  estimate?: number;
+  incomplete?: boolean;
+  billed?: number;
+  delta?: number; // billed - estimate
+  delta_pct?: number;
+  status: OrgDriftStatus | string;
+}
+
+export interface OrgDrift {
+  start: string;
+  end: string; // exclusive
+  days: number;
+  tag_key?: string;
+  cost_explorer_requests: number;
+  aws_estimated_days?: boolean;
+  teams?: OrgDriftRow[];
+  other_tag_values?: OrgDriftRow[];
+  untagged_billed?: number;
+  tag_not_on_bill?: boolean;
+  accounts: OrgDriftRow[];
+  only_account?: string;
+  not_account_ids?: string[];
 }
 
 // What a Free plan gets on stdout instead of a report (exit status 3).

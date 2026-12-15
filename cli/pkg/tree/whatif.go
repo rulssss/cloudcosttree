@@ -131,7 +131,7 @@ func validateWhatIfFlagValue(key, raw string) error {
 		"rds-backup-retention", "dynamo-rcu", "dynamo-wcu", "root-volume-size",
 		"volume-size", "allocated-storage", "backup-storage", "retention-days",
 		"hours-per-month", "count", "desired-capacity", "auto-scaling-min", "auto-scaling-max",
-		"lambda-memory":
+		"lambda-memory", "ecs-vcpu", "ecs-memory":
 		_, err := parseNumericOperand(raw, key)
 		return err
 
@@ -238,6 +238,8 @@ var orderedWhatIfFlags = []string{
 	"hours-per-month",
 	"lambda-memory",
 	"lambda-architecture",
+	"ecs-vcpu",
+	"ecs-memory",
 	"os",
 	"region",
 }
@@ -1204,6 +1206,8 @@ var requiredTargetFlags = map[string]bool{
 	"hours-per-month":      true,
 	"lambda-memory":        true,
 	"lambda-architecture":  true,
+	"ecs-vcpu":             true,
+	"ecs-memory":           true,
 }
 
 func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, string, bool, error) {
@@ -1687,6 +1691,27 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			arch = ""
 		}
 		ref.LambdaArchitecture = arch
+		return true, targetName(*ref), false, nil
+
+	case "ecs-vcpu", "ecs-memory":
+		op, err := parseNumericOperand(raw, key)
+		if err != nil {
+			return false, "", false, err
+		}
+		ref, err := resolveExplicitTarget(infra, key, target)
+		if err != nil {
+			return false, "", false, err
+		}
+		if ref.ECSEC2LaunchType {
+			what := "runs on the EC2 launch type"
+			if ref.Type == "ecs_task_definition" {
+				what = "is declared only for EC2/EXTERNAL"
+			}
+			return false, "", false, fmt.Errorf("--%s: %s %s; its cost is the EC2 instances', not a Fargate task size", key, targetName(*ref), what)
+		}
+		if err := applyECSTaskSize(ref, key, op); err != nil {
+			return false, "", false, err
+		}
 		return true, targetName(*ref), false, nil
 
 	case "os":
@@ -2231,4 +2256,40 @@ func formatSignedPercent(base, delta float64) string {
 		sign = "-"
 	}
 	return fmt.Sprintf("%s%.1f%%", sign, math.Abs(pct))
+}
+
+// assumedFargateVCPU/assumedFargateMemoryGB are the smallest Fargate task
+// size, the flat fallback an ecs_service/ecs_task_definition is priced at
+// when its real size is unknown (pkg/cost's assumedSizeInfo discloses it).
+const (
+	assumedFargateVCPU     = 0.25
+	assumedFargateMemoryGB = 0.5
+)
+
+// applyECSTaskSize sets --ecs-vcpu/--ecs-memory on a Fargate service or task
+// definition. A resource still at the assumed size starts from that size,
+// so a relative value ("+1") means "one more than what was priced" and the
+// dimension not being changed stays where it was. The result is snapped to
+// a real Fargate size at pricing time (pkg/cost snapToValidFargateSize).
+func applyECSTaskSize(ref *model.Resource, key string, op numericOperand) error {
+	// A dimension that isn't declared starts from the size it's priced at
+	// (the smallest Fargate task), each on its own: a task definition with
+	// cpu but no memory still takes --ecs-vcpu.
+	vcpu, memGB := ref.PodVCPU, ref.PodMemoryGB
+	if vcpu == 0 {
+		vcpu = assumedFargateVCPU
+	}
+	if memGB == 0 {
+		memGB = assumedFargateMemoryGB
+	}
+	if key == "ecs-vcpu" {
+		vcpu = op.applyTo(vcpu)
+	} else {
+		memGB = op.applyTo(memGB)
+	}
+	if vcpu <= 0 || memGB <= 0 {
+		return fmt.Errorf("--%s: a Fargate task needs more than 0 vCPU and 0 GB (got %g vCPU / %g GB)", key, vcpu, memGB)
+	}
+	ref.PodVCPU, ref.PodMemoryGB = vcpu, memGB
+	return nil
 }

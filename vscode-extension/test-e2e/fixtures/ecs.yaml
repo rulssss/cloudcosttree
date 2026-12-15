@@ -1,0 +1,12 @@
+# Fixture for test-e2e/ecsTaskSize.test.ts: one Fargate service whose task
+# size isn't declared, so it is priced at the smallest Fargate task
+# (0.25 vCPU / 0.5 GB) with an assumption note, and the What-If form offers
+# Task vCPU / Task memory (GB).
+name: vscode-e2e-ecs
+provider: aws
+region: us-east-1
+
+resources:
+  - type: ecs_service
+    name: api
+    count: 4

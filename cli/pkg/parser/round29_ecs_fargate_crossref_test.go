@@ -150,3 +150,50 @@ func TestLoadPulumiResolvesECSServiceFargateSizeFromTaskDefinition(t *testing.T)
 		t.Fatalf("task definition never flipped to ecs_task_definition_referenced (double-count risk): %+v", infra.Resources)
 	}
 }
+
+// A CloudFormation / Pulumi service with no LaunchType running a task
+// definition declared only for EC2 is on EC2 capacity: no Fargate charge.
+func TestCFNAndPulumiServiceRunningEC2OnlyTaskDefinitionIsNotFargate(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Td": {"Type": "AWS::ECS::TaskDefinition", "Properties": {"RequiresCompatibilities": ["EC2"], "Cpu": "1024", "Memory": "2048"}},
+    "Svc": {"Type": "AWS::ECS::Service", "Properties": {"DesiredCount": 2, "TaskDefinition": {"Ref": "Td"}}}
+  }
+}`
+	infra, err := loadCloudFormationBytes([]byte(cfn), nil)
+	if err != nil {
+		t.Fatalf("loadCloudFormationBytes: %v", err)
+	}
+	for _, r := range infra.Resources {
+		if r.Name == "Svc" && (!r.ECSEC2LaunchType || r.PodVCPU != 0) {
+			t.Errorf("CFN Svc: ECSEC2LaunchType=%v PodVCPU=%v, want EC2", r.ECSEC2LaunchType, r.PodVCPU)
+		}
+	}
+
+	const pulumi = `{
+  "deployment": {
+    "resources": [
+      {"urn": "urn:pulumi:stack::proj::aws:ecs/taskDefinition:TaskDefinition::td", "type": "aws:ecs/taskDefinition:TaskDefinition", "custom": true,
+       "inputs": {"family": "batch", "requiresCompatibilities": ["EC2"], "cpu": "1024", "memory": "2048"}},
+      {"urn": "urn:pulumi:stack::proj::aws:ecs/service:Service::svc", "type": "aws:ecs/service:Service", "custom": true,
+       "inputs": {"desiredCount": 2, "taskDefinition": "batch"}}
+    ]
+  }
+}`
+	pinfra, err := loadPulumiBytes([]byte(pulumi))
+	if err != nil {
+		t.Fatalf("loadPulumiBytes: %v", err)
+	}
+	var found bool
+	for _, r := range pinfra.Resources {
+		if r.Type == "ecs_service" {
+			found = true
+			if !r.ECSEC2LaunchType || r.PodVCPU != 0 {
+				t.Errorf("Pulumi svc: ECSEC2LaunchType=%v PodVCPU=%v, want EC2", r.ECSEC2LaunchType, r.PodVCPU)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no Pulumi ecs_service")
+	}
+}

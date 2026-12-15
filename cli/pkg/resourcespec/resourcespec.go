@@ -190,6 +190,17 @@ var Registry = map[string][]FlagTarget{
 	"lambda-architecture": {
 		{Type: "lambda_function", TFType: "aws_lambda_function", Path: []string{"architectures"}},
 	},
+	// The size lives on the task definition, often outside the
+	// configuration entirely, so there is no single attribute of the
+	// targeted resource to write back: priced, not written.
+	"ecs-vcpu": {
+		{Type: "ecs_service"},
+		{Type: "ecs_task_definition"},
+	},
+	"ecs-memory": {
+		{Type: "ecs_service"},
+		{Type: "ecs_task_definition"},
+	},
 }
 
 // TypesFor returns every internal resource type flag may target, in

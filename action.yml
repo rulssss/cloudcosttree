@@ -17,6 +17,15 @@
 # The calling workflow must check out its own repo first — infra-path is
 # resolved relative to that checkout.
 #
+# Organization report (CloudCostTree Roots): set org-file instead of
+# infra-path to run `cloudcosttree org report` — every team's stacks in one
+# report, written to org-out and summarized in the Step Summary. See
+# examples/org-report/weekly-org-report.yml for a weekly schedule. Set
+# org-file and baseline-path (the base branch's checkout) on a pull request
+# to run `cloudcosttree org diff` instead: one comment with what the change
+# does to each team's cost and budget, see
+# examples/org-report/org-diff-pr.yml.
+#
 # Released to the GitHub Marketplace — see RELEASING.md for the tag flow.
 name: "CloudCostTree"
 description: "Analyze Terraform/CloudFormation/Pulumi cost impact and policy compliance, and comment on the PR."
@@ -28,10 +37,11 @@ branding:
 
 inputs:
   infra-path:
-    description: "Path to the infrastructure to analyze (Terraform root, .tfstate, CloudFormation template, ...). For 'diff' mode this is the current/PR-branch side."
-    required: true
+    description: "Path to the infrastructure to analyze (Terraform root, .tfstate, CloudFormation template, ...). For 'diff' mode this is the current/PR-branch side. Required unless org-file is set."
+    required: false
+    default: ""
   baseline-path:
-    description: "Baseline infrastructure to compare infra-path against. Setting this switches the default mode to 'diff'."
+    description: "Baseline infrastructure to compare infra-path against. Setting this switches the default mode to 'diff'. With org-file it is the base branch's checkout folder and the default mode is 'org-diff'."
     required: false
     default: ""
   policies-path:
@@ -47,11 +57,51 @@ inputs:
     required: false
     default: ""
   mode:
-    description: "'report' (never fails the build), 'check' (fails on blocking policy violations and budget caps), or 'diff' (report + check against a baseline). Defaults to 'diff' when baseline-path is set, otherwise 'check' when max-monthly-cost is set, otherwise 'report'."
+    description: "'report' (never fails the build), 'check' (fails on blocking policy violations and budget caps), 'diff' (report + check against a baseline), 'org' (organization report from org-file), or 'org-diff' (what a pull request does to each team's cost, from org-file and baseline-path). Defaults to 'org-diff' when org-file and baseline-path are set, 'org' when only org-file is set, 'diff' when baseline-path is set, otherwise 'check' when max-monthly-cost is set, otherwise 'report'."
     required: false
     default: ""
+  org-file:
+    description: "Organization report (CloudCostTree Roots): path to cloudcosttree-org.yaml. Setting it runs `cloudcosttree org report` instead of analyzing infra-path; the report's Markdown goes to the Step Summary."
+    required: false
+    default: ""
+  org-out:
+    description: "Folder the organization report (index.html + org-report.json) is written to, e.g. to upload as an artifact or publish. Defaults to cloudcosttree-org-report/ next to the org file."
+    required: false
+    default: ""
+  org-store:
+    description: "Keep each organization report in your own folder or S3 bucket (s3://bucket/prefix) and show the month-over-month trend. The job's AWS credentials need s3:ListBucket, s3:GetObject and s3:PutObject there."
+    required: false
+    default: ""
+  org-reconcile:
+    description: "\"true\" compares each team's and account's estimate with what AWS billed (Cost Explorer, read-only: ce:GetCostAndUsage; 2 requests per run at $0.01 each)."
+    required: false
+    default: "false"
+  org-reconcile-days:
+    description: "Lookback window in days for org-reconcile (default 30)."
+    required: false
+    default: ""
+  org-notify:
+    description: "\"slack\" posts one message per team, plus the organization's summary, to the Slack webhooks the org file names by environment variable (slack_webhook_env). Pass those variables from secrets in the step's env. A failed post is a warning; it never fails the step."
+    required: false
+    default: ""
+  org-fail-on-over-budget:
+    description: "\"true\" fails the step (exit code 2, with fail-on-blocking) when a team or a stack is over its budget."
+    required: false
+    default: "false"
+  org-head:
+    description: "org-diff mode (required there): the folder the pull request is checked out in, the one org-file is in, e.g. \"current\"; \".\" for the workspace root. Stack paths are compared relative to it and to baseline-path."
+    required: false
+    default: ""
+  org-fail-on-team-budget:
+    description: "org-diff mode: \"true\" fails the step (exit code 2, with fail-on-blocking) when the pull request raises the cost of a team that is over its budget afterwards."
+    required: false
+    default: "false"
+  org-mentions:
+    description: "org-diff mode: \"false\" writes each team's GitHub handle (teams.<team>.github in the org file, else CODEOWNERS) as code, so the comment notifies nobody."
+    required: false
+    default: "true"
   comment-on-pr:
-    description: "Post (or update) the analysis as a PR comment when running on a pull_request event."
+    description: "Post (or update) the analysis as a PR comment when running on a pull_request event. org-diff mode comments too; the organization report never does, it goes to the Step Summary."
     required: false
     default: "true"
   fail-on-blocking:
@@ -77,8 +127,11 @@ inputs:
 
 outputs:
   exit-code:
-    description: "cloudcosttree's own exit code: 0 clean, 1 non-blocking violations only, 2 a blocking violation."
+    description: "cloudcosttree's own exit code: 0 clean, 1 non-blocking violations only, 2 a blocking violation (org mode: 2 = over budget with org-fail-on-over-budget; org-diff mode: 2 = a team over budget with org-fail-on-team-budget)."
     value: ${{ steps.run.outputs.exit_code }}
+  org-report-dir:
+    description: "Org mode: the folder with index.html and org-report.json."
+    value: ${{ steps.run.outputs.org_report_dir }}
   violations-found:
     description: "\"true\" when exit-code is non-zero (any violation, blocking or not)."
     value: ${{ steps.run.outputs.violations_found }}
@@ -120,8 +173,19 @@ runs:
         url="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/${zip}"
         mkdir -p "$RUNNER_TEMP/terraform-dist"
         curl -fsSL "$url" -o "$RUNNER_TEMP/terraform-dist/$zip"
-        unzip -o -q "$RUNNER_TEMP/terraform-dist/$zip" -d "$RUNNER_TEMP/terraform-dist"
-        chmod +x "$RUNNER_TEMP/terraform-dist/terraform"
+        if command -v unzip >/dev/null 2>&1; then
+          unzip -o -q "$RUNNER_TEMP/terraform-dist/$zip" -d "$RUNNER_TEMP/terraform-dist"
+        elif [ "$os" = "windows" ]; then
+          # Git Bash on GitHub's Windows runners has no unzip.
+          powershell -NoProfile -NonInteractive -Command \
+            "Expand-Archive -Force -LiteralPath '$(cygpath -w "$RUNNER_TEMP/terraform-dist/$zip")' -DestinationPath '$(cygpath -w "$RUNNER_TEMP/terraform-dist")'"
+        else
+          echo "::error::unzip is needed to install Terraform; install it, or set up Terraform before this action (hashicorp/setup-terraform)."
+          exit 1
+        fi
+        if [ "$os" != "windows" ]; then
+          chmod +x "$RUNNER_TEMP/terraform-dist/terraform"
+        fi
         echo "$RUNNER_TEMP/terraform-dist" >> "$GITHUB_PATH"
 
     - name: Download CloudCostTree
@@ -210,15 +274,135 @@ runs:
         MODE: ${{ inputs.mode }}
         MAX_MONTHLY_COST: ${{ inputs.max-monthly-cost }}
         MAX_MONTHLY_INCREASE: ${{ inputs.max-monthly-increase }}
+        ORG_FILE: ${{ inputs.org-file }}
+        ORG_OUT: ${{ inputs.org-out }}
+        ORG_STORE: ${{ inputs.org-store }}
+        ORG_RECONCILE: ${{ inputs.org-reconcile }}
+        ORG_RECONCILE_DAYS: ${{ inputs.org-reconcile-days }}
+        ORG_NOTIFY: ${{ inputs.org-notify }}
+        ORG_FAIL_ON_OVER_BUDGET: ${{ inputs.org-fail-on-over-budget }}
+        ORG_HEAD: ${{ inputs.org-head }}
+        ORG_FAIL_ON_TEAM_BUDGET: ${{ inputs.org-fail-on-team-budget }}
+        ORG_MENTIONS: ${{ inputs.org-mentions }}
         CLOUDCOSTTREE_LICENSE_KEY: ${{ inputs.license-key }}
       run: |
         set -euo pipefail
 
         mode="$MODE"
         if [ -z "$mode" ]; then
-          if [ -n "$BASELINE_PATH" ]; then mode="diff"
+          if [ -n "$ORG_FILE" ] && [ -n "$BASELINE_PATH" ]; then mode="org-diff"
+          elif [ -n "$ORG_FILE" ]; then mode="org"
+          elif [ -n "$BASELINE_PATH" ]; then mode="diff"
           elif [ -n "$MAX_MONTHLY_COST" ]; then mode="check"
           else mode="report"; fi
+        fi
+
+        if [ "$mode" = "org-diff" ]; then
+          if [ -z "$ORG_FILE" ] || [ -z "$BASELINE_PATH" ]; then
+            echo "::error::mode 'org-diff' needs org-file (the pull request's cloudcosttree-org.yaml) and baseline-path (the base branch's checkout folder)."
+            exit 1
+          fi
+          head="$ORG_HEAD"
+          if [ -z "$head" ]; then
+            # No default: guessing wrong compares the wrong folders and
+            # every stack reads as added.
+            echo "::error::mode 'org-diff' needs org-head: the folder the pull request is checked out in (the one org-file is in), e.g. \"current\", or \".\" for the workspace root."
+            exit 1
+          fi
+          comment_file="$RUNNER_TEMP/cloudcosttree-comment.md"
+          rm -f "$comment_file"
+          # org diff writes the Step Summary itself.
+          args=(org diff "$ORG_FILE" --base "$BASELINE_PATH" --head "$head" --export "md:$comment_file" --prices "$CLOUDCOSTTREE_PRICES")
+          if [ -n "$ORG_STORE" ]; then args+=(--store "$ORG_STORE"); fi
+          if [ "$ORG_FAIL_ON_TEAM_BUDGET" = "true" ]; then args+=(--fail-on-team-budget); fi
+          if [ "$ORG_MENTIONS" = "false" ]; then args+=(--no-mentions); fi
+
+          set +e
+          cloudcosttree "${args[@]}"
+          code=$?
+          set -e
+
+          # org diff: 0 written, 1 usage/org-file error, 2 a team over
+          # budget (--fail-on-team-budget), 3 needs CloudCostTree Roots.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+            if [ "$code" -eq 3 ]; then
+              echo "::error::The pull request's cost by team is a CloudCostTree Roots feature: pass license-key from a secret."
+            else
+              echo "::error::The cost by team could not be computed (exit code $code): an org-file or checkout-folder error, see the command output above."
+            fi
+            rm -f "$comment_file"
+            echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+            echo "violations_found=false" >> "$GITHUB_OUTPUT"
+            echo "hard_error=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "hard_error=false" >> "$GITHUB_OUTPUT"
+          if [ "$code" -eq 2 ]; then
+            echo "violations_found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "violations_found=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit 0
+        fi
+
+        if [ "$mode" = "org" ]; then
+          if [ -z "$ORG_FILE" ]; then
+            echo "::error::mode 'org' needs org-file (the path to cloudcosttree-org.yaml)."
+            exit 1
+          fi
+          out="$ORG_OUT"
+          if [ -z "$out" ]; then out="$(dirname "$ORG_FILE")/cloudcosttree-org-report"; fi
+          summary="$RUNNER_TEMP/cloudcosttree-org-summary.md"
+          rm -f "$summary"
+          args=(org report "$ORG_FILE" --out "$out" --export "md:$summary" --prices "$CLOUDCOSTTREE_PRICES")
+          if [ -n "$ORG_STORE" ]; then args+=(--store "$ORG_STORE"); fi
+          if [ "$ORG_RECONCILE" = "true" ]; then
+            args+=(--reconcile)
+            if [ -n "$ORG_RECONCILE_DAYS" ]; then args+=(--reconcile-days "$ORG_RECONCILE_DAYS"); fi
+          elif [ -n "$ORG_RECONCILE_DAYS" ]; then
+            echo "::warning::org-reconcile-days is only used with org-reconcile: \"true\"; billed spend was not compared."
+          fi
+          if [ -n "$ORG_NOTIFY" ]; then args+=(--notify "$ORG_NOTIFY"); fi
+          if [ "$ORG_FAIL_ON_OVER_BUDGET" = "true" ]; then args+=(--fail-on-over-budget); fi
+
+          set +e
+          cloudcosttree "${args[@]}"
+          code=$?
+          set -e
+
+          if [ -f "$summary" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "org_report_dir=$out" >> "$GITHUB_OUTPUT"
+          # org report: 0 written, 1 usage/org-file error, 2 a gate tripped
+          # (--fail-on-over-budget), 3 needs CloudCostTree Roots. Only 2
+          # means the report was written and judged; the rest never
+          # produced one.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+            if [ "$code" -eq 3 ]; then
+              echo "::error::The organization report is a CloudCostTree Roots feature: pass license-key from a secret."
+            else
+              echo "::error::The organization report failed (exit code $code): an org-file error, or the report was written but could not be kept in org-store — see the command output above."
+            fi
+            echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+            echo "violations_found=false" >> "$GITHUB_OUTPUT"
+            echo "hard_error=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "hard_error=false" >> "$GITHUB_OUTPUT"
+          if [ "$code" -eq 2 ]; then
+            echo "violations_found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "violations_found=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit 0
+        fi
+
+        if [ -z "$INFRA_PATH" ]; then
+          echo "::error::infra-path is required (or set org-file for the organization report)."
+          exit 1
         fi
 
         args=("$mode")
@@ -300,22 +484,36 @@ runs:
         # current/ and base/), so every comment failed with "not a git
         # repository".
         comment_file="$RUNNER_TEMP/cloudcosttree-comment.md"
+        pr="${{ github.event.pull_request.number }}"
         if [ -f "$comment_file" ]; then
-          gh pr comment "${{ github.event.pull_request.number }}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --body-file "$comment_file" \
-            --edit-last || \
-          gh pr comment "${{ github.event.pull_request.number }}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --body-file "$comment_file" || \
-          echo "::warning::Could not post the PR comment (see the gh error above; a pull request from a fork gets a read-only GITHUB_TOKEN). The annotations and the Step Summary still have the full analysis."
+          # Each kind of comment starts with its own hidden marker
+          # (<!-- cloudcosttree-report --> for diff mode,
+          # <!-- cloudcosttree-org-diff --> for org-diff): update the one
+          # with the same marker, so the two kinds never overwrite each
+          # other, and post a new one otherwise.
+          marker="$(head -n 1 "$comment_file")"
+          existing=""
+          marker_re='^<!-- cloudcosttree-[a-z-]+ -->$'
+          if [[ "$marker" =~ $marker_re ]]; then
+            existing="$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate \
+              --jq ".[] | select(.body | startswith(\"$marker\")) | .id" 2>/dev/null | tail -n 1)" || existing=""
+          fi
+          if [ -n "$existing" ] && gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" \
+              -F "body=@$comment_file" > /dev/null; then
+            :
+          else
+            gh pr comment "$pr" \
+              --repo "$GITHUB_REPOSITORY" \
+              --body-file "$comment_file" || \
+            echo "::warning::Could not post the PR comment (see the gh error above; a pull request from a fork gets a read-only GITHUB_TOKEN). The annotations and the Step Summary still have the full analysis."
+          fi
         fi
 
     - name: Fail the build on blocking policy violations
       if: inputs.fail-on-blocking == 'true' && steps.run.outputs.exit_code == '2'
       shell: bash
       run: |
-        echo "::error::CloudCostTree found blocking policy violations or a budget cap was exceeded — see the annotations above and the Step Summary for details."
+        echo "::error::CloudCostTree found blocking policy violations or a budget cap was exceeded (org mode: a team or stack is over its budget; org-diff mode: the pull request raises the cost of a team over its budget) — see the annotations above and the Step Summary for details."
         exit 1
 
     - name: Note non-blocking warnings

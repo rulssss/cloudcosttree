@@ -601,6 +601,8 @@ var whatIfValueFlags = map[string]bool{
 	"hours-per-month":      true,
 	"lambda-memory":        true,
 	"lambda-architecture":  true,
+	"ecs-vcpu":             true,
+	"ecs-memory":           true,
 }
 
 func parseAnalyzeCLI(args []string) (cfg cliConfig, ok bool) {

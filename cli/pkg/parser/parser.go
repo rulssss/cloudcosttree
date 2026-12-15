@@ -587,6 +587,15 @@ type terraformShow struct {
 	PlannedValues struct {
 		RootModule *terraformModule `json:"root_module"`
 	} `json:"planned_values"`
+	// PriorState holds the data sources Terraform read while planning
+	// (addresses "data.<type>.<name>", module-qualified when nested):
+	// they never appear in planned_values. Only read by
+	// buildECSTaskDefPlans today.
+	PriorState struct {
+		Values struct {
+			RootModule *terraformModule `json:"root_module"`
+		} `json:"values"`
+	} `json:"prior_state"`
 	Variables       map[string]terraformVariable `json:"variables"`
 	ResourceChanges []terraformResourceChange    `json:"resource_changes"`
 	Configuration   struct {
@@ -711,8 +720,10 @@ type terraformModule struct {
 
 type terraformResource struct {
 	Address string `json:"address"`
-	Type    string `json:"type"`
-	Name    string `json:"name"`
+	// Mode is "managed" or "data" (a data source read during the plan).
+	Mode string `json:"mode"`
+	Type string `json:"type"`
+	Name string `json:"name"`
 	// ProviderConfigKey is Terraform's own "which provider block this
 	// resource actually uses" identifier — "aws" for the default/unaliased
 	// provider, "aws.eu" for a root-declared `provider "aws" { alias = "eu"
@@ -749,7 +760,7 @@ func buildTerraformInfrastructure(data []byte) (model.Infrastructure, error) {
 	}
 	applyAPIGatewayLambdaProxyTargets(resources, apiGatewayLambdaProxyTargets(show))
 	applyKinesisConsumerShardCounts(resources, kinesisConsumerShardCounts(show))
-	applyReferencedFargateTaskDefinitions(resources, referencedFargateTaskDefinitionAddresses(show))
+	applyECSTaskDefinitionPlans(resources, buildECSTaskDefPlans(show))
 	applyASGLaunchTemplateInstanceTypes(resources, asgLaunchTemplateInstanceTypes(show))
 	applyEIPAssociatedPublicIPs(resources, eipAssociatedInstanceAddrs(show))
 	applyRDSReplicaSourceAttributes(resources, rdsReplicaSourceAttributes(show))
@@ -1647,68 +1658,6 @@ func kinesisConsumerShardCounts(show terraformShow) map[string]int {
 		}
 	}
 	return out
-}
-
-// referencedFargateTaskDefinitionAddresses returns the config addresses
-// (e.g. "aws_ecs_task_definition.app") of every aws_ecs_task_definition some
-// aws_ecs_service's task_definition attribute references, resolved from the
-// plan's static reference graph rather than the resolved value the way
-// referencedFargateTaskDefinitions (used for CloudFormation/Pulumi/state-
-// file input, and a re-run against already-applied Terraform infra) does. A
-// fresh Terraform plan's task_definition = aws_ecs_task_definition.app.arn —
-// the standard, idiomatic way to wire an ECS service to its task definition
-// — leaves the referenced arn genuinely "known after apply" until the task
-// definition is actually created, so matching by resolved value (like
-// resolveTaskDefinitionFargateSize does) almost never catches this, the
-// exact same gap kinesisConsumerShardCounts' doc comment describes for
-// Kinesis stream consumers. Without this, a task definition + the service
-// that runs it — Terraform's standard, idiomatic ECS Fargate pattern,
-// declared together in essentially every real-world config — used to each
-// get their own separate Fargate compute line, since both independently
-// fall back to the same flat-baseline guess when the cross-reference can't
-// resolve, roughly doubling the estimated cost of the single most common
-// real-world way to run ECS. See applyReferencedFargateTaskDefinitions.
-func referencedFargateTaskDefinitionAddresses(show terraformShow) map[string]bool {
-	configIndex := map[string]terraformConfigResource{}
-	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	if len(configIndex) == 0 {
-		return nil
-	}
-	out := map[string]bool{}
-	for _, cr := range configIndex {
-		if cr.Type != "aws_ecs_service" {
-			continue
-		}
-		if taskDefAddr, ok := referencedResourceAddress(cr.Expressions["task_definition"], "aws_ecs_task_definition"); ok {
-			out[taskDefAddr] = true
-		}
-	}
-	return out
-}
-
-// applyReferencedFargateTaskDefinitions mirrors
-// applyKinesisConsumerShardCounts's tree-walk-and-match-by-Address pattern:
-// any "ecs_task_definition" node whose real Address is in referenced (see
-// referencedFargateTaskDefinitionAddresses) becomes
-// "ecs_task_definition_referenced" instead — a type pkg/cost.HourlyRate has
-// no rate for, so it prices as (free) rather than a second Fargate compute
-// charge duplicating its aws_ecs_service. Descriptive fields (PodVCPU,
-// architecture, ephemeral storage size) stay populated for introspection;
-// only the Type changes.
-func applyReferencedFargateTaskDefinitions(resources []model.Resource, referenced map[string]bool) {
-	if len(referenced) == 0 {
-		return
-	}
-	var walk func([]model.Resource)
-	walk = func(rs []model.Resource) {
-		for i := range rs {
-			if rs[i].Type == "ecs_task_definition" && referenced[rs[i].Address] {
-				rs[i].Type = "ecs_task_definition_referenced"
-			}
-			walk(rs[i].Children)
-		}
-	}
-	walk(resources)
 }
 
 // asgLaunchTemplateInstanceTypes resolves, for every aws_autoscaling_group
@@ -3048,6 +2997,25 @@ type taskDefinitionFargateSize struct {
 	ephemeralStorageGB float64
 	cpuArchitecture    string
 	osFamily           string
+	// ec2Only: requires_compatibilities excludes FARGATE (EC2/EXTERNAL
+	// only), so a service running it is on an EC2/external capacity pool
+	// whatever its launch_type says (e.g. none, with an EC2 capacity
+	// provider): no Fargate charge, its cost is the instances'.
+	ec2Only bool
+}
+
+// applyTaskDefinitionSize gives a service the size of the task definition
+// it runs, or marks it EC2/external-only (no Fargate charge).
+func applyTaskDefinitionSize(r *model.Resource, size taskDefinitionFargateSize) {
+	if size.ec2Only {
+		r.ECSEC2LaunchType = true
+		return
+	}
+	r.PodVCPU = size.vcpu
+	r.PodMemoryGB = size.memGB
+	r.SizeGB = int(size.ephemeralStorageGB)
+	r.ECSCPUArchitecture = size.cpuArchitecture
+	r.ECSOperatingSystemFamily = size.osFamily
 }
 
 // taskDefinitionFargateIndex maps an aws_ecs_task_definition's own real
@@ -3078,22 +3046,9 @@ func buildTaskDefinitionFargateIndex(all []terraformResource) taskDefinitionFarg
 		if r.Type != "aws_ecs_task_definition" {
 			continue
 		}
-		compat := getStringList(r.Values, "requires_compatibilities")
-		if len(compat) != 1 || !strings.EqualFold(compat[0], "FARGATE") {
+		size, ok := fargateSizeFromTaskDefinition(r.Values)
+		if !ok {
 			continue
-		}
-		cpuUnits := getNumericString(r.Values, "cpu")
-		memoryMB := getNumericString(r.Values, "memory")
-		if cpuUnits <= 0 || memoryMB <= 0 {
-			continue
-		}
-		runtimePlatform := getNestedBlock(r.Values, "runtime_platform")
-		size := taskDefinitionFargateSize{
-			vcpu:               cpuUnits / 1024,
-			memGB:              memoryMB / 1024,
-			ephemeralStorageGB: getFloat(getNestedBlock(r.Values, "ephemeral_storage"), "size_in_gib"),
-			cpuArchitecture:    getString(runtimePlatform, "cpu_architecture"),
-			osFamily:           getString(runtimePlatform, "operating_system_family"),
 		}
 		if family := getString(r.Values, "family"); family != "" {
 			idx[family] = size
@@ -3103,6 +3058,53 @@ func buildTaskDefinitionFargateIndex(all []terraformResource) taskDefinitionFarg
 		}
 	}
 	return idx
+}
+
+// fargateSizeFromTaskDefinition reads one aws_ecs_task_definition's real
+// Fargate size from its planned values, with the rules documented on
+// buildTaskDefinitionFargateIndex: requires_compatibilities exactly
+// ["FARGATE"], cpu and memory both declared.
+func fargateSizeFromTaskDefinition(values map[string]interface{}) (taskDefinitionFargateSize, bool) {
+	compat := getStringList(values, "requires_compatibilities")
+	if ecsCompatExcludesFargate(compat) {
+		return taskDefinitionFargateSize{ec2Only: true}, true
+	}
+	if len(compat) != 1 || !strings.EqualFold(compat[0], "FARGATE") {
+		return taskDefinitionFargateSize{}, false
+	}
+	cpuUnits := getNumericString(values, "cpu")
+	memoryMB := getNumericString(values, "memory")
+	if cpuUnits <= 0 || memoryMB <= 0 {
+		return taskDefinitionFargateSize{}, false
+	}
+	runtimePlatform := getNestedBlock(values, "runtime_platform")
+	return taskDefinitionFargateSize{
+		vcpu:               cpuUnits / 1024,
+		memGB:              memoryMB / 1024,
+		ephemeralStorageGB: getFloat(getNestedBlock(values, "ephemeral_storage"), "size_in_gib"),
+		cpuArchitecture:    getString(runtimePlatform, "cpu_architecture"),
+		osFamily:           getString(runtimePlatform, "operating_system_family"),
+	}, true
+}
+
+// ecsCompatExcludesFargate reports a task definition declared only for EC2
+// and/or EXTERNAL (["EC2"], ["EXTERNAL"], ["EC2","EXTERNAL"]): it can only
+// run on an EC2/external capacity pool whose cost is the instances', so it
+// carries no Fargate charge of its own. An empty list (not declared), any
+// FARGATE, or any other value (MANAGED_INSTANCES, whose instances and
+// management fee aren't modelled) stays undecided: never priced as free.
+func ecsCompatExcludesFargate(compat []string) bool {
+	if len(compat) == 0 {
+		return false
+	}
+	for _, c := range compat {
+		switch strings.ToUpper(strings.TrimSpace(c)) {
+		case "EC2", "EXTERNAL":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // ecsClusterShortName reduces an aws_ecs_service "cluster" attribute (a bare
@@ -5150,11 +5152,7 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			r.ECSEC2LaunchType = true
 		} else {
 			if size, ok := resolveTaskDefinitionFargateSize(taskDefFargate, getString(res.Values, "task_definition")); ok {
-				r.PodVCPU = size.vcpu
-				r.PodMemoryGB = size.memGB
-				r.SizeGB = int(size.ephemeralStorageGB)
-				r.ECSCPUArchitecture = size.cpuArchitecture
-				r.ECSOperatingSystemFamily = size.osFamily
+				applyTaskDefinitionSize(r, size)
 			}
 		}
 		return r, nil
@@ -5181,6 +5179,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			runtimePlatform := getNestedBlock(res.Values, "runtime_platform")
 			r.ECSCPUArchitecture = getString(runtimePlatform, "cpu_architecture")
 			r.ECSOperatingSystemFamily = getString(runtimePlatform, "operating_system_family")
+		} else if ecsCompatExcludesFargate(compat) {
+			r.ECSEC2LaunchType = true
 		}
 		// Already resolved by (and priced through) some aws_ecs_service in
 		// this same plan -- see referencedFargateTaskDefinitions' doc
