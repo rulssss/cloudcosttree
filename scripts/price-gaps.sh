@@ -27,6 +27,7 @@ inputs=(
   examples/terraform/webapp
   examples/terraform/full-stack
   examples/terraform/complex-full-stack
+  examples/terraform/amplify-waf
   examples/terragrunt/terragrunt-demo
   examples/atmos/basic
   examples/atmos/advanced
@@ -35,7 +36,9 @@ inputs=(
   examples/cloudformation/finanzas-a/amplify/main.tf
   examples/cloudformation/finanzas-b/cdk.out/FinanzasRosa-arq-b.template.json
   examples/cloudformation/finanzas-d/cdk.out/FinanzasRosa-arq-d.template.json
+  examples/cloudformation/amplify-waf/template.json
   examples/pulumi/pulumi-demo/stack-export.json
+  examples/pulumi/amplify-waf/stack-export.json
   examples/kubernetes/rendered.yaml
 )
 for in in "${inputs[@]}"; do

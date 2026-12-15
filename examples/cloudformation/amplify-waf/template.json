@@ -1,0 +1,104 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Amplify Hosting behind AWS WAF: a Next.js SSR storefront on LARGE_16GB builds with a WAFv2 web ACL, and a static docs site with neither. Same design as examples/terraform/amplify-waf. Deploy in us-east-1 (a web ACL for Amplify uses the CLOUDFRONT scope).",
+  "Resources": {
+    "Storefront": {
+      "Type": "AWS::Amplify::App",
+      "Properties": {
+        "Name": "storefront",
+        "Repository": "https://github.com/example-org/storefront",
+        "Platform": "WEB_COMPUTE",
+        "JobConfig": { "BuildComputeType": "LARGE_16GB" },
+        "EnvironmentVariables": [
+          { "Name": "NEXT_PUBLIC_API_URL", "Value": "https://api.example.com" }
+        ],
+        "Tags": [
+          { "Key": "team", "Value": "web" },
+          { "Key": "environment", "Value": "prod" }
+        ]
+      }
+    },
+    "StorefrontMain": {
+      "Type": "AWS::Amplify::Branch",
+      "Properties": {
+        "AppId": { "Fn::GetAtt": ["Storefront", "AppId"] },
+        "BranchName": "main",
+        "Stage": "PRODUCTION",
+        "Framework": "Next.js - SSR"
+      }
+    },
+    "StorefrontWebAcl": {
+      "Type": "AWS::WAFv2::WebACL",
+      "Properties": {
+        "Name": "storefront",
+        "Scope": "CLOUDFRONT",
+        "DefaultAction": { "Allow": {} },
+        "Rules": [
+          {
+            "Name": "aws-common",
+            "Priority": 1,
+            "OverrideAction": { "None": {} },
+            "Statement": { "ManagedRuleGroupStatement": { "VendorName": "AWS", "Name": "AWSManagedRulesCommonRuleSet" } },
+            "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "aws-common", "SampledRequestsEnabled": true }
+          },
+          {
+            "Name": "aws-known-bad-inputs",
+            "Priority": 2,
+            "OverrideAction": { "None": {} },
+            "Statement": { "ManagedRuleGroupStatement": { "VendorName": "AWS", "Name": "AWSManagedRulesKnownBadInputsRuleSet" } },
+            "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "aws-known-bad-inputs", "SampledRequestsEnabled": true }
+          },
+          {
+            "Name": "aws-ip-reputation",
+            "Priority": 3,
+            "OverrideAction": { "None": {} },
+            "Statement": { "ManagedRuleGroupStatement": { "VendorName": "AWS", "Name": "AWSManagedRulesAmazonIpReputationList" } },
+            "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "aws-ip-reputation", "SampledRequestsEnabled": true }
+          },
+          {
+            "Name": "rate-limit-per-ip",
+            "Priority": 4,
+            "Action": { "Block": {} },
+            "Statement": { "RateBasedStatement": { "Limit": 2000, "AggregateKeyType": "IP" } },
+            "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "rate-limit-per-ip", "SampledRequestsEnabled": true }
+          }
+        ],
+        "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "MetricName": "storefront", "SampledRequestsEnabled": true },
+        "Tags": [
+          { "Key": "team", "Value": "web" },
+          { "Key": "environment", "Value": "prod" }
+        ]
+      }
+    },
+    "StorefrontWebAclAssociation": {
+      "Type": "AWS::WAFv2::WebACLAssociation",
+      "Properties": {
+        "ResourceArn": { "Fn::GetAtt": ["Storefront", "Arn"] },
+        "WebACLArn": { "Fn::GetAtt": ["StorefrontWebAcl", "Arn"] }
+      }
+    },
+    "Docs": {
+      "Type": "AWS::Amplify::App",
+      "Properties": {
+        "Name": "docs",
+        "Repository": "https://github.com/example-org/docs",
+        "Platform": "WEB",
+        "CustomRules": [
+          { "Source": "/<*>", "Target": "/index.html", "Status": "404-200" }
+        ],
+        "Tags": [
+          { "Key": "team", "Value": "web" },
+          { "Key": "environment", "Value": "prod" }
+        ]
+      }
+    },
+    "DocsMain": {
+      "Type": "AWS::Amplify::Branch",
+      "Properties": {
+        "AppId": { "Fn::GetAtt": ["Docs", "AppId"] },
+        "BranchName": "main",
+        "Stage": "PRODUCTION"
+      }
+    }
+  }
+}

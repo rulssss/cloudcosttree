@@ -1,0 +1,21 @@
+# Monthly volumes for the two Amplify apps in main.tf. Amplify Hosting bills
+# only by use, and nothing in the Terraform says how much, so these come
+# from you (an Amplify app's monthly metrics, or your best estimate).
+#
+#   cloudcosttree examples/terraform/amplify-waf --usage examples/terraform/amplify-waf/usage.yaml
+
+version: "1.0"
+resources:
+  # Next.js SSR storefront: ~40 builds a day of ~1 minute on LARGE_16GB.
+  aws_amplify_app.storefront:
+    monthly_build_minutes: 1200     # build minutes, at the app's build size
+    monthly_stored_gb: 5            # build artifacts stored
+    monthly_served_gb: 300          # GB served to visitors
+    monthly_requests: 20000000      # SSR requests
+    monthly_compute_gb_hours: 400   # SSR compute, GB-hours
+
+  # Static docs site: a few builds a day on the standard instance.
+  aws_amplify_app.docs:
+    monthly_build_minutes: 150
+    monthly_stored_gb: 1
+    monthly_served_gb: 40

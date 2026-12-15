@@ -62,6 +62,8 @@ type ResourceUsage struct {
 	// Amplify Hosting (amplify_app) monthly volumes.
 	MonthlyBuildMinutes float64 `yaml:"monthly_build_minutes,omitempty"`
 	MonthlyStoredGB     float64 `yaml:"monthly_stored_gb,omitempty"`
+	// MonthlyComputeGBHours is an Amplify app's SSR compute in GB-hours.
+	MonthlyComputeGBHours float64 `yaml:"monthly_compute_gb_hours,omitempty"`
 	// ScanIntended says a DynamoDB Scan this table (or this IAM policy)
 	// allows is wanted: the Roots `iam` cost review stops flagging it.
 	ScanIntended    bool    `yaml:"scan_intended,omitempty"`
@@ -199,7 +201,7 @@ func Load(path string) (File, error) {
 // means "no traffic".
 var zeroableVolumeFields = map[string]bool{
 	"monthly_invocations": true, "monthly_requests": true, "monthly_gb": true,
-	"monthly_events": true, "monthly_checks": true, "monthly_config_items": true, "monthly_active_users": true, "monthly_build_minutes": true, "monthly_stored_gb": true, "monthly_served_gb": true,
+	"monthly_events": true, "monthly_checks": true, "monthly_config_items": true, "monthly_active_users": true, "monthly_build_minutes": true, "monthly_stored_gb": true, "monthly_served_gb": true, "monthly_compute_gb_hours": true,
 	"monthly_read_gb": true, "monthly_put_payload_units": true, "partitions": true, "monthly_managed_storage_gb": true,
 	"monthly_retained_gb": true, "monthly_long_term_read_gb": true, "monthly_efo_read_gb": true,
 	"monthly_tiered_stored_gb": true, "monthly_tiered_read_gb": true,
@@ -277,6 +279,7 @@ func applyResources(resources []model.Resource, file File) []model.Resource {
 				r.AmplifyBuildMinutes = usage.MonthlyBuildMinutes
 				r.StoredGB = usage.MonthlyStoredGB
 				r.AmplifyServedGB = usage.MonthlyServedGB
+				r.AmplifySSRComputeGBHours = usage.MonthlyComputeGBHours
 				if usage.AvgDurationMs > 0 {
 					r.LambdaAvgDurationMs = usage.AvgDurationMs
 				}

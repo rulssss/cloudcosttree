@@ -4861,6 +4861,19 @@ func cloudFrontFunctionRate(ctx context.Context, bc *bulkClient, region string) 
 //   - amplify_storage_gb: "<REGION>-DataStorage", $0.023 per GB-month
 //   - amplify_served_gb: "<REGION>-DataTransferOut", $0.15 per GB served
 //   - amplify_ssr_request: "<REGION>-HostingComputeRequestCount", $0.30 per million
+//
+// and (verified us-east-1, eu-west-1, ap-northeast-1, sa-east-1, 2026-12-09):
+//   - amplify_build_minute_large16gb: "<REGION>-BuildDuration-Large16GB",
+//     $0.025 per build minute (job_config build_compute_type LARGE_16GB)
+//   - amplify_build_minute_xlarge72gb: "<REGION>-BuildDuration-XLarge72GB",
+//     $0.10 per build minute (XLARGE_72GB)
+//   - amplify_ssr_compute_gb_second: "<REGION>-HostingComputeRequestDuration",
+//     $0.0000555556 per GB-second ($0.20 per GB-hour), kept in AWS's unit
+//   - amplify_waf_month: "<REGION>-AmplifyWAF", $15 per month per app with a
+//     WAF web ACL attached (AWS WAF's own ACL/rule/request charges are apart)
+//
+// The suffix match is exact per hyphen boundary, so "BuildDuration" never
+// picks up the Large16GB/XLarge72GB rows.
 func amplifyHostingRates(ctx context.Context, bc *bulkClient, region string) (map[string]float64, error) {
 	f, err := bc.region(ctx, "AWSAmplify", region)
 	if err != nil {
@@ -4872,6 +4885,11 @@ func amplifyHostingRates(ctx context.Context, bc *bulkClient, region string) (ma
 		"amplify_storage_gb":   "DataStorage",
 		"amplify_served_gb":    "DataTransferOut",
 		"amplify_ssr_request":  "HostingComputeRequestCount",
+
+		"amplify_build_minute_large16gb":  "BuildDuration-Large16GB",
+		"amplify_build_minute_xlarge72gb": "BuildDuration-XLarge72GB",
+		"amplify_ssr_compute_gb_second":   "HostingComputeRequestDuration",
+		"amplify_waf_month":               "AmplifyWAF",
 	} {
 		price, ok := findProduct(f.products(func(a map[string]string) bool {
 			return hasUsageTypeSuffix(a["usagetype"], usage)

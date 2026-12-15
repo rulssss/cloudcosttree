@@ -2634,19 +2634,42 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			}
 		}
 
-		// Amplify Hosting bills only by use: build minutes, stored GB, GB
-		// served and SSR requests, all from a usage file.
+		// Amplify Hosting bills by use: build minutes (at the declared
+		// build size's rate), stored GB, GB served, SSR requests and SSR
+		// compute GB-hours, all from a usage file; plus a fixed firewall fee
+		// per app when a WAF web ACL is attached (AmplifyWAF, from IaC).
 		if lookupType == "amplify_app" {
 			if _, ok := p.usageBasedPerUnitRates["amplify_build_minute"]; ok {
-				monthly := resource.AmplifyBuildMinutes*p.usageBasedPerUnitRates["amplify_build_minute"] +
+				buildRate, err := p.amplifyBuildMinuteRate(resource)
+				if err != nil {
+					return 0, err
+				}
+				monthly := resource.AmplifyBuildMinutes*buildRate +
 					resource.StoredGB*p.usageBasedPerUnitRates["amplify_storage_gb"] +
 					resource.AmplifyServedGB*p.usageBasedPerUnitRates["amplify_served_gb"] +
 					resource.MonthlyUsageQuantity*p.usageBasedPerUnitRates["amplify_ssr_request"]
+				if resource.AmplifySSRComputeGBHours > 0 {
+					perGBSecond, ok := p.usageBasedPerUnitRates["amplify_ssr_compute_gb_second"]
+					if !ok {
+						return 0, unpricedf("amplify_app %q: SSR compute rate (HostingComputeRequestDuration) not in the price catalog for this region", resource.Name)
+					}
+					monthly += resource.AmplifySSRComputeGBHours * 3600 * perGBSecond
+				}
+				if resource.AmplifyWAF {
+					fee, ok := p.usageBasedPerUnitRates["amplify_waf_month"]
+					if !ok {
+						return 0, unpricedf("amplify_app %q has a WAF web ACL attached, but the Amplify firewall fee is not in the price catalog for this region", resource.Name)
+					}
+					monthly += fee
+				}
 				if monthly == 0 && !resource.DeclaredZeroUsage {
-					devLogZero(resource, "Amplify: no usage declared (monthly_build_minutes, monthly_stored_gb, monthly_served_gb, monthly_requests)")
+					devLogZero(resource, "Amplify: no usage declared (monthly_build_minutes, monthly_stored_gb, monthly_served_gb, monthly_requests, monthly_compute_gb_hours)")
 				}
 				hourly = monthlyToHourly(monthly)
 				break
+			}
+			if resource.AmplifyWAF {
+				return 0, unpricedf("amplify_app %q has a WAF web ACL attached, but Amplify Hosting rates are not in the price catalog for this region", resource.Name)
 			}
 		}
 
@@ -4838,4 +4861,33 @@ func (p *PriceCatalog) clusterStorageHourly(resource model.Resource, prefix stri
 		devLogZero(resource, prefix+": storage not declared (usage file monthly_stored_gb, monthly_requests for I/Os)")
 	}
 	return monthlyToHourly(monthly)
+}
+
+// amplifyBuildMinuteRate is the per-minute build rate for an amplify_app's
+// declared build size (job_config build_compute_type). Unset means
+// STANDARD_8GB, AWS's documented default. An unrecognized size, or a size
+// whose rate the catalog lacks for this region, is unpriced when build
+// minutes are declared: never billed at another size's rate.
+func (p *PriceCatalog) amplifyBuildMinuteRate(resource model.Resource) (float64, error) {
+	if resource.AmplifyBuildMinutes == 0 {
+		return 0, nil
+	}
+	size := strings.ToUpper(strings.TrimSpace(resource.AmplifyBuildComputeType))
+	key := map[string]string{
+		"":             "amplify_build_minute",
+		"STANDARD_8GB": "amplify_build_minute",
+		"LARGE_16GB":   "amplify_build_minute_large16gb",
+		"XLARGE_72GB":  "amplify_build_minute_xlarge72gb",
+	}[size]
+	if resource.AmplifyBuildComputeType == model.AmplifyBuildComputeTypeUnresolved {
+		return 0, unpricedf("amplify_app %q: build_compute_type is set but could not be resolved from the template, so the build-minute rate is unknown", resource.Name)
+	}
+	if key == "" {
+		return 0, unpricedf("amplify_app %q: unknown build_compute_type %q", resource.Name, resource.AmplifyBuildComputeType)
+	}
+	rate, ok := p.usageBasedPerUnitRates[key]
+	if !ok {
+		return 0, unpricedf("amplify_app %q: %s build rate not in the price catalog for this region", resource.Name, size)
+	}
+	return rate, nil
 }

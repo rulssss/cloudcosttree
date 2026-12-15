@@ -1,0 +1,193 @@
+{
+  "version": 3,
+  "deployment": {
+    "resources": [
+      {
+        "urn": "urn:pulumi:prod::amplify-waf::aws:amplify/app:App::storefront",
+        "type": "aws:amplify/app:App",
+        "custom": true,
+        "inputs": {
+          "name": "storefront",
+          "repository": "https://github.com/example-org/storefront",
+          "platform": "WEB_COMPUTE",
+          "jobConfig": {
+            "buildComputeType": "LARGE_16GB"
+          },
+          "environmentVariables": {
+            "NEXT_PUBLIC_API_URL": "https://api.example.com"
+          },
+          "tags": {
+            "team": "web",
+            "environment": "prod"
+          }
+        },
+        "outputs": {
+          "id": "d2storefront01",
+          "arn": "arn:aws:amplify:us-east-1:123456789012:apps/d2storefront01",
+          "defaultDomain": "d2storefront01.amplifyapp.com"
+        }
+      },
+      {
+        "urn": "urn:pulumi:prod::amplify-waf::aws:amplify/branch:Branch::storefront-main",
+        "type": "aws:amplify/branch:Branch",
+        "custom": true,
+        "inputs": {
+          "appId": "d2storefront01",
+          "branchName": "main",
+          "stage": "PRODUCTION",
+          "framework": "Next.js - SSR"
+        },
+        "outputs": {
+          "arn": "arn:aws:amplify:us-east-1:123456789012:apps/d2storefront01/branches/main"
+        }
+      },
+      {
+        "urn": "urn:pulumi:prod::amplify-waf::aws:wafv2/webAcl:WebAcl::storefront-waf",
+        "type": "aws:wafv2/webAcl:WebAcl",
+        "custom": true,
+        "inputs": {
+          "name": "storefront",
+          "scope": "CLOUDFRONT",
+          "defaultAction": {
+            "allow": {}
+          },
+          "rules": [
+            {
+              "name": "aws-common",
+              "priority": 1,
+              "overrideAction": {
+                "none": {}
+              },
+              "statement": {
+                "managedRuleGroupStatement": {
+                  "vendorName": "AWS",
+                  "name": "AWSManagedRulesCommonRuleSet"
+                }
+              },
+              "visibilityConfig": {
+                "cloudwatchMetricsEnabled": true,
+                "metricName": "aws-common",
+                "sampledRequestsEnabled": true
+              }
+            },
+            {
+              "name": "aws-known-bad-inputs",
+              "priority": 2,
+              "overrideAction": {
+                "none": {}
+              },
+              "statement": {
+                "managedRuleGroupStatement": {
+                  "vendorName": "AWS",
+                  "name": "AWSManagedRulesKnownBadInputsRuleSet"
+                }
+              },
+              "visibilityConfig": {
+                "cloudwatchMetricsEnabled": true,
+                "metricName": "aws-known-bad-inputs",
+                "sampledRequestsEnabled": true
+              }
+            },
+            {
+              "name": "aws-ip-reputation",
+              "priority": 3,
+              "overrideAction": {
+                "none": {}
+              },
+              "statement": {
+                "managedRuleGroupStatement": {
+                  "vendorName": "AWS",
+                  "name": "AWSManagedRulesAmazonIpReputationList"
+                }
+              },
+              "visibilityConfig": {
+                "cloudwatchMetricsEnabled": true,
+                "metricName": "aws-ip-reputation",
+                "sampledRequestsEnabled": true
+              }
+            },
+            {
+              "name": "rate-limit-per-ip",
+              "priority": 4,
+              "action": {
+                "block": {}
+              },
+              "statement": {
+                "rateBasedStatement": {
+                  "limit": 2000,
+                  "aggregateKeyType": "IP"
+                }
+              },
+              "visibilityConfig": {
+                "cloudwatchMetricsEnabled": true,
+                "metricName": "rate-limit-per-ip",
+                "sampledRequestsEnabled": true
+              }
+            }
+          ],
+          "visibilityConfig": {
+            "cloudwatchMetricsEnabled": true,
+            "metricName": "storefront",
+            "sampledRequestsEnabled": true
+          },
+          "tags": {
+            "team": "web",
+            "environment": "prod"
+          }
+        },
+        "outputs": {
+          "arn": "arn:aws:wafv2:us-east-1:123456789012:global/webacl/storefront/5f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      {
+        "urn": "urn:pulumi:prod::amplify-waf::aws:wafv2/webAclAssociation:WebAclAssociation::storefront-waf-association",
+        "type": "aws:wafv2/webAclAssociation:WebAclAssociation",
+        "custom": true,
+        "inputs": {
+          "resourceArn": "arn:aws:amplify:us-east-1:123456789012:apps/d2storefront01",
+          "webAclArn": "arn:aws:wafv2:us-east-1:123456789012:global/webacl/storefront/5f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b"
+        },
+        "outputs": {}
+      },
+      {
+        "urn": "urn:pulumi:prod::amplify-waf::aws:amplify/app:App::docs",
+        "type": "aws:amplify/app:App",
+        "custom": true,
+        "inputs": {
+          "name": "docs",
+          "repository": "https://github.com/example-org/docs",
+          "platform": "WEB",
+          "customRules": [
+            {
+              "source": "/<*>",
+              "target": "/index.html",
+              "status": "404-200"
+            }
+          ],
+          "tags": {
+            "team": "web",
+            "environment": "prod"
+          }
+        },
+        "outputs": {
+          "id": "d2docs0000001",
+          "arn": "arn:aws:amplify:us-east-1:123456789012:apps/d2docs0000001",
+          "defaultDomain": "d2docs0000001.amplifyapp.com"
+        }
+      },
+      {
+        "urn": "urn:pulumi:prod::amplify-waf::aws:amplify/branch:Branch::docs-main",
+        "type": "aws:amplify/branch:Branch",
+        "custom": true,
+        "inputs": {
+          "appId": "d2docs0000001",
+          "branchName": "main",
+          "stage": "PRODUCTION"
+        },
+        "outputs": {
+          "arn": "arn:aws:amplify:us-east-1:123456789012:apps/d2docs0000001/branches/main"
+        }
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Resource types allowed to price $0 without a rate (scripts/price-gaps.sh).
 # Format: <type> | <why there is no price>. Filled after the 2026-12-01 regeneration.
-amplify_app | billed only by use; priced from usage-file monthly_build_minutes / monthly_stored_gb / monthly_served_gb / monthly_requests
+amplify_app | billed only by use (plus a per-app firewall fee when a WAF web ACL is attached); priced from usage-file monthly_build_minutes / monthly_stored_gb / monthly_served_gb / monthly_requests / monthly_compute_gb_hours
 cloudfront_function | billed only by executions beyond 2M/month; priced from usage-file monthly_invocations
 cognito_userpool | billed only by monthly active users; priced from usage-file monthly_active_users
 cognito_user_pool | same (Terraform type name)

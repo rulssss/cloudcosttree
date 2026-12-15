@@ -1,0 +1,20 @@
+# Monthly volumes for the two Amplify apps in template.json, keyed by logical
+# ID. Same numbers as examples/terraform/amplify-waf/usage.yaml.
+#
+#   cloudcosttree examples/cloudformation/amplify-waf/template.json --usage examples/cloudformation/amplify-waf/usage.yaml
+
+version: "1.0"
+resources:
+  # Next.js SSR storefront: ~40 builds a day of ~1 minute on LARGE_16GB.
+  Storefront:
+    monthly_build_minutes: 1200     # build minutes, at the app's build size
+    monthly_stored_gb: 5            # build artifacts stored
+    monthly_served_gb: 300          # GB served to visitors
+    monthly_requests: 20000000      # SSR requests
+    monthly_compute_gb_hours: 400   # SSR compute, GB-hours
+
+  # Static docs site: a few builds a day on the standard instance.
+  Docs:
+    monthly_build_minutes: 150
+    monthly_stored_gb: 1
+    monthly_served_gb: 40

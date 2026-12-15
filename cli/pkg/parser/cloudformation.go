@@ -361,6 +361,12 @@ type cfnCrossRefIndex struct {
 	// clientVPNAssociationCounts (see their doc comments for why: AWS bills
 	// the endpoint-hours rate per associated subnet, not per endpoint).
 	clientVPNAssociationCount map[string]int
+	// amplifyWAFApps holds the logical ID of every AWS::Amplify::App an
+	// AWS::WAFv2::WebACLAssociation's ResourceArn points at ({"Ref": app},
+	// whose value is the app ARN per the registry schema's primaryIdentifier,
+	// or Fn::GetAtt [app, Arn]) — the CFN counterpart to parser.go's
+	// buildAmplifyWAFIndex/amplifyWAFApps (Amplify's per-app firewall fee).
+	amplifyWAFApps map[string]bool
 	// rdsInstanceSourceAttrs maps an AWS::RDS::DBInstance's own logical ID to
 	// its declared storage/engine attributes, so a read replica
 	// (SourceDBInstanceIdentifier = {"Ref": "<source logical id>"}) can
@@ -395,6 +401,7 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 		eipAssociatedInstances:           map[string]bool{},
 		rdsInstanceSourceAttrs:           map[string]rdsReplicaSourceAttrs{},
 		clientVPNAssociationCount:        map[string]int{},
+		amplifyWAFApps:                   map[string]bool{},
 	}
 	for logicalID, r := range all {
 		switch r.Type {
@@ -405,6 +412,17 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 		case "AWS::EC2::ClientVpnTargetNetworkAssociation":
 			if endpointID, ok := cfnRefLogicalID(r.Properties["ClientVpnEndpointId"]); ok {
 				idx.clientVPNAssociationCount[endpointID]++
+			}
+		case "AWS::WAFv2::WebACLAssociation":
+			// Only kept when the target is an AWS::Amplify::App (checked in
+			// the app's own case), so a Ref to a load balancer or API stage
+			// never adds the Amplify fee.
+			target, ok := cfnRefLogicalID(r.Properties["ResourceArn"])
+			if !ok {
+				target = cfnGetAttTarget(r.Properties["ResourceArn"])
+			}
+			if target != "" {
+				idx.amplifyWAFApps[target] = true
 			}
 		// Every standalone AWS::RDS::DBInstance's declared storage/engine, so
 		// a read replica pointing at it via SourceDBInstanceIdentifier can
@@ -1458,6 +1476,26 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			Name:  logicalID,
 			Count: len(cfnMapList(props, params, "SubnetMappings")),
 		}
+	// AWS::Amplify::App: JobConfig.BuildComputeType picks the build-minute
+	// rate (unset is AWS's STANDARD_8GB default); a WAFv2 association
+	// targeting it adds Amplify's per-app firewall fee.
+	case "AWS::Amplify::App":
+		r := &model.Resource{Type: "amplify_app", Name: logicalID, AmplifyWAF: crossRefs.amplifyWAFApps[logicalID]}
+		if jc := cfnNestedMap(props, "JobConfig"); jc != nil && !isCFNIntrinsic(jc) {
+			r.AmplifyBuildComputeType = cfnString(jc, params, "BuildComputeType")
+			raw, declared := jc["BuildComputeType"]
+			if ref, ok := raw.(map[string]interface{}); ok && ref["Ref"] == "AWS::NoValue" {
+				declared = false
+			}
+			if declared && r.AmplifyBuildComputeType == "" {
+				r.AmplifyBuildComputeType = model.AmplifyBuildComputeTypeUnresolved
+			}
+		} else if _, declared := props["JobConfig"]; declared {
+			// JobConfig itself is an intrinsic (Fn::If, ...): the size it
+			// would set is unknown.
+			r.AmplifyBuildComputeType = model.AmplifyBuildComputeTypeUnresolved
+		}
+		return r
 	case "AWS::WAFv2::WebACL":
 		return &model.Resource{
 			Type:         "waf_web_acl",
@@ -2821,6 +2859,22 @@ func fsxLustreExtrasCFN(props, lustreConfig, params map[string]interface{}) (sto
 	}
 	throughput = cfnInt(lustreConfig, params, "PerUnitStorageThroughput")
 	return
+}
+
+// isCFNIntrinsic reports whether m is a single intrinsic function call
+// ({"Fn::If": ...}, {"Ref": ...}) rather than a literal property object.
+// {"Ref": "AWS::NoValue"} removes the property, so it is not counted.
+func isCFNIntrinsic(m map[string]interface{}) bool {
+	if len(m) != 1 {
+		return false
+	}
+	for k, v := range m {
+		if k == "Ref" {
+			return v != "AWS::NoValue"
+		}
+		return strings.HasPrefix(k, "Fn::")
+	}
+	return false
 }
 
 // cfnNestedMap walks a chain of nested object properties (e.g.

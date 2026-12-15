@@ -7,7 +7,9 @@ the Cost Score.
 The totals below were measured with the bundled price catalog of
 **2026-12-02**, with no AWS credentials. They move when AWS prices change
 (`cloudcosttree update-prices`), so treat them as a sanity check, not a
-contract.
+contract. The three `amplify-waf` rows also use the Amplify Hosting rates
+added to the catalog on 2026-12-09 (Large/XLarge builds, SSR compute, the
+WAF fee).
 
 | Example | Shows | Command | Monthly total |
 |---|---|---|---|
@@ -18,6 +20,7 @@ contract.
 | [`terraform/full-stack`](terraform/full-stack) | A full stack: VPC/NAT, ALB, EC2, Lambda, RDS, ElastiCache, DynamoDB, EFS, S3, CloudFront | `cloudcosttree examples/terraform/full-stack` | $263.07 |
 | [`terraform/complex-full-stack`](terraform/complex-full-stack) | A large, multi-service stack (150+ resources) | `cloudcosttree examples/terraform/complex-full-stack` | $131,976.15 |
 | [`terraform/learn-terraform-outputs`](terraform/learn-terraform-outputs) | HashiCorp's "learn" tutorial (MPL-2.0, see its LICENSE), with registry modules | `cloudcosttree examples/terraform/learn-terraform-outputs` | needs network to download its registry modules |
+| [`terraform/amplify-waf`](terraform/amplify-waf) | Amplify Hosting behind AWS WAF: a Next.js SSR app on large builds with a WAFv2 web ACL, and a static site without, plus a usage file | `cloudcosttree examples/terraform/amplify-waf --usage examples/terraform/amplify-waf/usage.yaml` | $192.64 (no usage file: $24.00) |
 | [`terragrunt/terragrunt-demo`](terragrunt/terragrunt-demo) | A Terragrunt root with several units (dev/prod); costs grouped per unit | `cloudcosttree examples/terragrunt/terragrunt-demo` | $0.46 |
 | [`atmos/basic`](atmos/basic) | An Atmos (Cloud Posse) root: dev/staging/prod stacks | `cloudcosttree examples/atmos/basic` | $123.46 |
 | [`atmos/advanced`](atmos/advanced) | A larger Atmos root: mixins, catalogs, several regions | `cloudcosttree examples/atmos/advanced` | $2,297.00 |
@@ -25,7 +28,9 @@ contract.
 | [`cloudformation/finanzas-a`](cloudformation/finanzas-a) | A small web app as a CDK app: Amplify Hosting + HTTP API + Lambda + DynamoDB on-demand + Cognito, with a "no traffic" usage file | `cloudcosttree examples/cloudformation/finanzas-a/cdk.out/FinanzasRosa-arq-a.template.json` | $3.20 (no traffic: $0.00) |
 | [`cloudformation/finanzas-b`](cloudformation/finanzas-b) | The same app with S3 + CloudFront instead of Amplify (CDK's deploy-time Lambdas are recognized as $0) | `cloudcosttree examples/cloudformation/finanzas-b/cdk.out/FinanzasRosa-arq-b.template.json` | $3.52 (no traffic: $0.23) |
 | [`cloudformation/finanzas-d`](cloudformation/finanzas-d) | The API on ECS Fargate behind a VPC Link and Cloud Map, in a VPC with interface endpoints and no NAT | `cloudcosttree examples/cloudformation/finanzas-d/cdk.out/FinanzasRosa-arq-d.template.json` | $71.58 (no traffic: $69.24) |
+| [`cloudformation/amplify-waf`](cloudformation/amplify-waf) | The same Amplify + WAF design as a CloudFormation template | `cloudcosttree examples/cloudformation/amplify-waf/template.json --usage examples/cloudformation/amplify-waf/usage.yaml` | $192.64 (no usage file: $24.00) |
 | [`pulumi/pulumi-demo`](pulumi/pulumi-demo) | A Pulumi program; the input is its `pulumi stack export` | `cloudcosttree examples/pulumi/pulumi-demo/stack-export.json` | $196.61 |
+| [`pulumi/amplify-waf`](pulumi/amplify-waf) | The same Amplify + WAF design as a Pulumi program and its stack export | `cloudcosttree examples/pulumi/amplify-waf/stack-export.json --usage examples/pulumi/amplify-waf/usage.yaml` | $192.64 (no usage file: $24.00) |
 | [`kubernetes/rendered.yaml`](kubernetes/rendered.yaml) | Rendered Kubernetes manifests (`helm template` / `kustomize build` output) | `cloudcosttree examples/kubernetes/rendered.yaml` | $75.33 |
 | [`iam/serverless`](iam/serverless) | A serverless app for the IAM policy generator | `cloudcosttree iam examples/iam/serverless` | — (IAM policy, not a cost) |
 | [`org-report`](org-report) | **CloudCostTree Roots.** One report for a whole organization: 5 stacks of 4 teams in 2 accounts (prod and staging), team budgets, one stack read from a saved snapshot | `cloudcosttree org report examples/org-report/cloudcosttree-org.yaml` | $3,183.30 (all 5 stacks) |

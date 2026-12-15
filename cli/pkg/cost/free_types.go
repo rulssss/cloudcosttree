@@ -111,6 +111,12 @@ var freeResourceTypes = map[string]bool{
 	// ruleGuardDutyProtectionPlanUncosted instead of a guessed number.
 	"guardduty_detector_feature": true,
 
+	// Attaching a WAFv2 web ACL to a resource has no charge of its own: AWS
+	// WAF bills per web ACL, rule and request (waf_web_acl). An association
+	// to an Amplify app adds Amplify's firewall fee, priced on the
+	// amplify_app (AmplifyWAF). Terraform, then CloudFormation/Pulumi names.
+	"wafv2_web_acl_association": true, "wafv2_webaclassociation": true,
+
 	// CloudFormation/CDK bookkeeping.
 	"cdk_metadata": true, "cloudformation_waitconditionhandle": true,
 }
@@ -122,7 +128,7 @@ var billedByUsageNotPriced = map[string]string{
 	"cognito_user_pool":                   "monthly active users",
 	"cognito_userpool":                    "monthly active users",
 	"cloudfront_function":                 "function invocations",
-	"amplify_app":                         "build minutes, stored GB and GB served",
+	"amplify_app":                         "build minutes, stored GB, GB served, SSR requests and compute GB-hours",
 	"servicediscovery_service":            "registered instances: $0.10 per instance per month",
 	"service_discovery_service":           "registered instances: $0.10 per instance per month",
 	"ebs_snapshot":                        "stored snapshot GB per month",

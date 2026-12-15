@@ -294,6 +294,12 @@ type pulumiCrossRefIndex struct {
 	// subnet, not per endpoint). Joined by real resolved id, same as
 	// eipAssociatedInstanceIDs above.
 	clientVPNAssociationCount map[string]int
+	// amplifyWAFARNs holds every resolved resourceArn of an
+	// aws:wafv2/webAclAssociation:WebAclAssociation that names an Amplify
+	// app — the Pulumi counterpart to parser.go's buildAmplifyWAFIndex
+	// (Amplify's per-app firewall fee), joined against the app's own
+	// resolved arn output.
+	amplifyWAFARNs map[string]bool
 }
 
 func pulumiOutputString(res pulumiResource, key string) string {
@@ -330,6 +336,7 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 		eipAssociatedInstanceIDs:         map[string]bool{},
 		rdsInstanceSourceAttrs:           map[string]rdsReplicaSourceAttrs{},
 		clientVPNAssociationCount:        map[string]int{},
+		amplifyWAFARNs:                   map[string]bool{},
 	}
 	for _, r := range all {
 		if !r.Custom {
@@ -345,6 +352,10 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 		case "aws:ec2clientvpn/networkAssociation:NetworkAssociation":
 			if endpointID := pulumiString(r.Inputs, "clientVpnEndpointId"); endpointID != "" {
 				idx.clientVPNAssociationCount[endpointID]++
+			}
+		case "aws:wafv2/webAclAssociation:WebAclAssociation":
+			if arn := pulumiString(r.Inputs, "resourceArn"); isAmplifyAppARN(arn) {
+				idx.amplifyWAFARNs[arn] = true
 			}
 		case "aws:rds/instance:Instance":
 			// Every standalone RDS instance's declared storage/engine, keyed
@@ -2501,6 +2512,21 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		}
 	// aws:ebs/snapshot:Snapshot: same volume_size reuse as aws_ebs_snapshot
 	// in parser.go (see its doc comment).
+	// aws:amplify/app:App: same as aws_amplify_app in parser.go —
+	// jobConfig.buildComputeType picks the build-minute rate, a WAFv2
+	// association on the app's resolved arn adds the firewall fee.
+	case "aws:amplify/app:App":
+		r := &model.Resource{Type: "amplify_app", Name: name}
+		if arn := pulumiOutputString(res, "arn"); arn != "" && crossRefs.amplifyWAFARNs[arn] {
+			r.AmplifyWAF = true
+		}
+		if jc := pulumiNestedMap(inputs, "jobConfig"); jc != nil {
+			r.AmplifyBuildComputeType = pulumiString(jc, "buildComputeType")
+			if raw, declared := jc["buildComputeType"]; declared && raw != nil && r.AmplifyBuildComputeType == "" {
+				r.AmplifyBuildComputeType = model.AmplifyBuildComputeTypeUnresolved
+			}
+		}
+		return r
 	case "aws:ec2clientvpn/endpoint:Endpoint":
 		// AWS bills the endpoint-hour rate per associated subnet, not per
 		// endpoint (see pulumiCrossRefIndex.clientVPNAssociationCount). 0 (no
