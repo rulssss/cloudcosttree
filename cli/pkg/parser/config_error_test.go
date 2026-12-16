@@ -123,3 +123,16 @@ func TestTerraformConfigError_NoAuthFailureNoSideNote(t *testing.T) {
 		t.Errorf("raw command prefix leaked:\n%s", msg)
 	}
 }
+
+func TestTerraformConfigErrorNamesOpenTofu(t *testing.T) {
+	e := &TerraformConfigError{Dir: "/x", Err: errors.New("Error: Invalid value for variable"), Binary: "tofu"}
+	msg := e.Error()
+	for _, want := range []string{"OpenTofu can't plan", ".tf/.tofu files", "tofu plan fails", "OpenTofu reports:", "tofu validate in /x"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "terraform") {
+		t.Errorf("an OpenTofu message should not name terraform:\n%s", msg)
+	}
+}

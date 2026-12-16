@@ -713,3 +713,21 @@ func TestVersionCommandPrintsVersionAndEdition(t *testing.T) {
 		}
 	}
 }
+
+// "--region us-west-2" (space form) is the first example in analyze's help.
+// normalizeLongFlags turns "--region" into "-region" for list-instance-types
+// and iam, so analyze must accept the rewritten form as the what-if flag too.
+func TestParseAnalyzeCLIRegionWhatIfBothForms(t *testing.T) {
+	for _, args := range [][]string{
+		{"infra.yaml", "--region", "us-west-2"},
+		{"infra.yaml", "--region=us-west-2"},
+	} {
+		cfg, ok := parseAnalyzeCLI(normalizeLongFlags(args))
+		if !ok {
+			t.Fatalf("%v: parseAnalyzeCLI returned ok=false", args)
+		}
+		if cfg.whatIfFlags["region"] != "us-west-2" {
+			t.Errorf("%v: whatIfFlags[region] = %q, want us-west-2", args, cfg.whatIfFlags["region"])
+		}
+	}
+}

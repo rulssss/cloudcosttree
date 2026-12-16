@@ -11,7 +11,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	"github.com/hashicorp/terraform-config-inspect/tfconfig"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -133,7 +133,7 @@ func declaredPoliciesHCLDir(dir string, out *[]DeclaredPolicy, visited map[strin
 	}
 	parser := hclparse.NewParser()
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".tf") {
+		if e.IsDir() || !tfsource.Read(filepath.Join(dir, e.Name())) {
 			continue
 		}
 		src, err := os.ReadFile(filepath.Join(dir, e.Name()))
@@ -180,7 +180,7 @@ func declaredPoliciesHCLDir(dir string, out *[]DeclaredPolicy, visited map[strin
 		}
 	}
 
-	module, diags := tfconfig.LoadModule(dir)
+	module, diags := tfsource.LoadModule(dir)
 	if diags.HasErrors() {
 		return nil // the policy review is best-effort; ScanTerraformHCL reports load errors
 	}

@@ -10,8 +10,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
@@ -43,7 +45,7 @@ var terragruntIgnoredDirs = map[string]bool{
 // should be accepted at all, and by LoadInfrastructure to decide whether a
 // directory argument should be routed to loadTerragruntInfrastructure.
 // LooksLikePlainTerraformDir reports whether dir directly contains at least
-// one plain ".tf" file (not a Terragrunt unit) — i.e. the ordinary layout of
+// one plain ".tf" or OpenTofu ".tofu" file (not a Terragrunt unit) — i.e. the ordinary layout of
 // a Terraform root module split across main.tf/variables.tf/outputs.tf/...,
 // which "terraform plan" reads as a whole directory regardless of which
 // single file within it you point at. Only the immediate directory is
@@ -52,16 +54,7 @@ var terragruntIgnoredDirs = map[string]bool{
 // validateConfigPath to accept a directory for plain Terraform the same way
 // LooksLikeTerragruntRoot already does for Terragrunt.
 func LooksLikePlainTerraformDir(dir string) bool {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".tf") {
-			return true
-		}
-	}
-	return false
+	return tfsource.DirHasSource(dir)
 }
 
 func LooksLikeTerragruntRoot(dir string) bool {
@@ -220,9 +213,70 @@ func warnf(format string, args ...interface{}) {
 
 const terragruntPlanFile = "tfplan.binary"
 
-func runTerragruntCommand(dir string, args ...string) error {
+// newTerragruntCmd builds an *exec.Cmd for the "terragrunt" binary.
+// Terragrunt picks its own Terraform/OpenTofu binary (TG_TF_PATH, or
+// terraform_binary in terragrunt.hcl); CLOUDCOSTTREE_TF_BINARY, when set,
+// is handed to it as TG_TF_PATH (TERRAGRUNT_TFPATH before Terragrunt
+// v0.73, which newer releases deprecate) unless the user already set
+// either of those.
+func newTerragruntCmd(dir string, args ...string) *exec.Cmd {
 	cmd := exec.Command("terragrunt", args...)
 	cmd.Dir = dir
+	cmd.Env = terragruntEnv(os.Environ())
+	return cmd
+}
+
+// terragruntEnv is env plus the binary variable from
+// CLOUDCOSTTREE_TF_BINARY (see newTerragruntCmd); nil (inherit) when there
+// is nothing to add.
+func terragruntEnv(env []string) []string {
+	bin, ok, err := ExplicitTFBinary()
+	if !ok || err != nil {
+		return nil
+	}
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "TG_TF_PATH=") || strings.HasPrefix(kv, "TERRAGRUNT_TFPATH=") {
+			return nil
+		}
+	}
+	return append(append([]string(nil), env...), terragruntTFPathVar(cachedTerragruntCLI())+"="+bin.Path)
+}
+
+// terragruntTFPathVar is the variable this Terragrunt reads its binary
+// from: only the one it knows, since v0.73+ warns about the old name (and
+// refuses it in strict mode).
+func terragruntTFPathVar(c terragruntCLI) string {
+	if c.redesigned {
+		return "TG_TF_PATH"
+	}
+	return "TERRAGRUNT_TFPATH"
+}
+
+// terragruntCLICache keeps detectTerragruntCLI's answer per Terragrunt
+// binary (path + modification time, so an upgrade in place is noticed by
+// a long-running `cloudcosttree mcp`): terragruntEnv runs for every
+// terragrunt call, one per unit for show.
+var terragruntCLICache sync.Map
+
+func cachedTerragruntCLI() terragruntCLI {
+	path, err := exec.LookPath("terragrunt")
+	if err != nil {
+		return detectTerragruntCLI()
+	}
+	key := path
+	if info, err := os.Stat(path); err == nil {
+		key += "@" + info.ModTime().String()
+	}
+	if c, ok := terragruntCLICache.Load(key); ok {
+		return c.(terragruntCLI)
+	}
+	c := detectTerragruntCLI()
+	terragruntCLICache.Store(key, c)
+	return c
+}
+
+func runTerragruntCommand(dir string, args ...string) error {
+	cmd := newTerragruntCmd(dir, args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return &toolError{cmd: "terragrunt " + strings.Join(args, " "), err: err, output: strings.TrimSpace(string(output))}
@@ -231,8 +285,7 @@ func runTerragruntCommand(dir string, args ...string) error {
 }
 
 func runTerragruntOutput(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("terragrunt", args...)
-	cmd.Dir = dir
+	cmd := newTerragruntCmd(dir, args...)
 	output, diag, err := stdoutAndDiagnostics(cmd)
 	if err != nil {
 		return nil, &toolError{cmd: "terragrunt " + strings.Join(args, " "), err: err, output: diag}
@@ -399,6 +452,10 @@ func loadTerragruntInfrastructure(rootDir string) (model.Infrastructure, error) 
 		resources []model.Resource
 		mode      string
 	)
+
+	if _, _, err := ExplicitTFBinary(); err != nil {
+		return model.Infrastructure{}, err
+	}
 
 	if _, err := exec.LookPath("terragrunt"); err == nil {
 		cli := detectTerragruntCLI()
@@ -617,7 +674,7 @@ func loadModuleVariableDefaults(moduleDir string) (map[string]interface{}, error
 
 	defaults := map[string]interface{}{}
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".tf") {
+		if entry.IsDir() || !tfsource.Read(filepath.Join(moduleDir, entry.Name())) {
 			continue
 		}
 		body, err := parseHCLBody(filepath.Join(moduleDir, entry.Name()))
@@ -674,7 +731,7 @@ func scanModuleResourcesStatic(moduleDir string, vars map[string]interface{}) ([
 
 	var resources []terraformResource
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".tf") {
+		if entry.IsDir() || !tfsource.Read(filepath.Join(moduleDir, entry.Name())) {
 			continue
 		}
 		body, err := parseHCLBody(filepath.Join(moduleDir, entry.Name()))

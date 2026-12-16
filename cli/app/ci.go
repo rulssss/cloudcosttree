@@ -62,14 +62,17 @@ GitLab CI, and Azure Pipelines examples.
 	         in place on later runs by default. Run "cloudcosttree ci comment -h" for its own flags.
 
 %sOptions:%s
-	-prices <path>         AWS price catalog in JSON (default: data/prices.json)
+	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
+	                       else data/prices.json next to the binary,
+	                       else ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON
 	-policies <path>       Policies file (falls back to ./policies.yaml, then ~/.cloudcosttree/policies.yaml;
 	                       if neither exists, "check"/"diff" report no violations rather than erroring)
 	-baseline <path>       Baseline file for "ci diff" (alternative to two positionals)
 	-include-governance    (report only) also show governance-only FinOps recommendations
 	-max-monthly-cost <n>  Fail the run if total monthly cost exceeds <n>: a blocking budget cap,
-	                       reported like a policy violation. Enforced on every plan.
+	                       reported like a policy violation. Enforced on every plan by
+	                       check/diff/comment; "report" only shows it and never fails.
 	-max-monthly-increase <n|n%%>
 	                       ("diff" only) Fail the run if the change adds more than $<n>/month, or
 	                       <n>%% of the baseline's monthly cost. CloudCostTree Roots; on Free the
@@ -87,7 +90,8 @@ GitLab CI, and Azure Pipelines examples.
 
 %sExit Codes (check, diff):%s
 	0   No policy violations.
-	1   Only non-blocking ("warn" action) violations.
+	1   Only non-blocking ("warn" action) violations, or the run itself failed
+	    (bad input file, plan or estimate error, unloadable -policies file).
 	2   At least one blocking ("error"/"deny" action) violation.
 
 %sFree plan:%s every ci command is unlimited; policy evaluation itself requires Roots

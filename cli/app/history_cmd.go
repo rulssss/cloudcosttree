@@ -26,7 +26,9 @@ func printHistoryUsage() {
 	cloudcosttree history import <path> [-force]
 
 %sOptions:%s
-	-prices <path>       AWS price catalog in JSON (default: data/prices.json)
+	-prices <path>       AWS price catalog in JSON (default: ./data/prices.json,
+	                     else data/prices.json next to the binary,
+	                     else ~/.cloudcosttree/prices.json)
 	-params <path>        CloudFormation parameter overrides in JSON
 	--usage <path>         (save only) real per-resource usage overlay — see "--usage"
 	                        on "cloudcosttree usage --help". Populates the usage fingerprint
@@ -35,7 +37,7 @@ func printHistoryUsage() {
 	--with-usage           (save only, CloudCostTree Roots) Same live CloudWatch-based
 	                        correction as "analyze --with-usage" — see "cloudcosttree
 	                        analyze --help". Also populates the usage fingerprint; Free prints
-	                        an upsell note per resource and the run continues unaffected.
+	                        one upsell note per run and the run continues unaffected.
 	--stack-name <name>    (save only, with --with-usage, CloudFormation input only)
 	                        The deployed stack name, needed to resolve real resource IDs.
 	--accounts <path>      (save only, with --with-usage) Multi-account role mapping —
@@ -46,7 +48,7 @@ func printHistoryUsage() {
 	-last <n>              (trend only) only show the n most recently saved snapshots
 	                        (default: all of them)
 	--export <format>[:<path>]
-	                        Export list/compare as md, csv, json, html, pr-comment, or
+	                        Export list/trend/compare as md, csv, json, html, pr-comment, or
 	                        slack; omit the path to print to stdout. With
 	                        slack:<https://...> (a Slack Incoming Webhook URL), POSTs
 	                        the report there instead of writing a file. Not the same as
@@ -71,8 +73,7 @@ func printHistoryUsage() {
 	                        exact match against each resource's tag keys — no
 	                        default, and never guessed. Resources missing the
 	                        tag entirely are grouped under "(untagged)".
-	                        Included in --export json only for now, not yet in
-	                        md/csv/html/pr-comment.
+	                        Included in every --export format.
 
 	<name1>/<name2> also accept the reserved references "@latest" and
 	"@previous" (the most, and second-most, recently saved snapshot) instead of

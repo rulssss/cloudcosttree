@@ -45,6 +45,7 @@ export function fileKind(targetPath: string, isDirectory = false): string {
   const ext = path.extname(targetPath).toLowerCase();
   switch (ext) {
     case ".tf":
+    case ".tofu":
       return "terraform";
     case ".tfstate":
       return "tfstate";

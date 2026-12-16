@@ -25,7 +25,7 @@ export class CostLensProvider implements vscode.CodeLensProvider {
   }
 
   provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
-    if (!document.fileName.endsWith(".tf")) return [];
+    if (!/\.tf$/i.test(document.fileName) && !document.fileName.endsWith(".tofu")) return [];
 
     const result = analysisCache.get(document.uri.fsPath);
     const blocks = parseResourceBlocks(document.getText());

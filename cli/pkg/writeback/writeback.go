@@ -41,6 +41,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
 
@@ -479,7 +480,7 @@ func detectInputKind(inputPath string) (inputKind, string, error) {
 	if info.IsDir() {
 		return kindHCL, inputPath, nil
 	}
-	if strings.EqualFold(filepath.Ext(inputPath), ".tf") {
+	if tfsource.IsSourceFile(inputPath) {
 		return kindHCL, filepath.Dir(inputPath), nil
 	}
 

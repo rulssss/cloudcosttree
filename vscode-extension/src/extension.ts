@@ -20,6 +20,12 @@ import { HistorySnapshot } from "./types";
 
 const SUPPORTED_EXTENSIONS = [".tf", ".tfstate", ".json", ".yaml", ".yml"];
 
+// isSupportedFile matches the extensions above in any case, and ".tofu"
+// exactly, as OpenTofu itself does ("main.TOFU" is not configuration).
+function isSupportedFile(fsPath: string): boolean {
+  return fsPath.endsWith(".tofu") || SUPPORTED_EXTENSIONS.some((ext) => fsPath.toLowerCase().endsWith(ext));
+}
+
 let baselinePath: string | undefined;
 
 // package.json's activationEvents needs a real event ("onStartupFinished"),
@@ -40,7 +46,7 @@ export function activate(context: vscode.ExtensionContext): void {
   void ensureWelcomeShown(context);
 
   context.subscriptions.push(
-    vscode.languages.registerCodeLensProvider({ pattern: "**/*.tf" }, new CostLensProvider()),
+    vscode.languages.registerCodeLensProvider({ pattern: "**/*.{tf,tofu}" }, new CostLensProvider()),
 
     vscode.workspace.onDidChangeConfiguration((e) => {
       // Covers a checkbox click in the Settings UI, a hand-edited
@@ -56,7 +62,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const filePath = resolveTargetPath(uri);
       if (!filePath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
         return;
       }
       await CostTreePanel.createOrShow(context.extensionUri, filePath);
@@ -75,7 +81,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const filePath = resolveTargetPath(uri);
       if (!filePath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
         return;
       }
       baselinePath = filePath;
@@ -87,7 +93,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const currentPath = resolveTargetPath(uri);
       if (!currentPath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
         return;
       }
       if (!baselinePath) {
@@ -101,7 +107,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const currentPath = resolveTargetPath(uri);
       if (!currentPath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
         return;
       }
 
@@ -115,7 +121,7 @@ export function activate(context: vscode.ExtensionContext): void {
         openLabel: "Compare",
         title: `Select the baseline to compare "${path.basename(currentPath)}" against`,
         defaultUri: vscode.Uri.file(path.dirname(currentPath)),
-        filters: { "Infrastructure files": ["tf", "tfstate", "json", "yaml", "yml"] },
+        filters: { "Infrastructure files": ["tf", "tofu", "tfstate", "json", "yaml", "yml"] },
       });
       if (!picked || picked.length === 0) return;
 
@@ -175,7 +181,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const filePath = resolveTargetPath(uri);
       if (!filePath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tfstate, .json, .yaml) or directory first.");
+        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) or directory first.");
         return;
       }
       await generateIAMPolicyFor(filePath);
@@ -238,7 +244,7 @@ async function ensureWelcomeShown(context: vscode.ExtensionContext): Promise<voi
 // Terraform module the way there is for this tool's own YAML/JSON schema.
 function resolveTargetPath(uri?: vscode.Uri): string | undefined {
   if (uri?.scheme === "file") {
-    if (SUPPORTED_EXTENSIONS.some((ext) => uri.fsPath.toLowerCase().endsWith(ext))) {
+    if (isSupportedFile(uri.fsPath)) {
       return uri.fsPath;
     }
     if (isDirectory(uri.fsPath)) {

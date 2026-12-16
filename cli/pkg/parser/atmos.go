@@ -40,6 +40,9 @@ type atmosStackComponent struct {
 	Component string
 	RelPath   string
 	StackFile string
+	// Command is the binary Atmos plans this pair with (live path only:
+	// the resolved components.terraform.command from describe stacks).
+	Command string
 }
 
 // atmosConfig holds the two atmos.yaml settings this loader needs, with
@@ -47,6 +50,9 @@ type atmosStackComponent struct {
 type atmosConfig struct {
 	StacksBasePath              string
 	ComponentsTerraformBasePath string
+	// TerraformCommand is atmos.yaml's components.terraform.command (the
+	// binary Atmos plans with, e.g. "tofu"); "" when not set.
+	TerraformCommand string
 }
 
 // atmosIgnoredStackDirs lists directory names skipped entirely while
@@ -87,6 +93,7 @@ type atmosYAMLFile struct {
 	Components struct {
 		Terraform struct {
 			BasePath string `yaml:"base_path"`
+			Command  string `yaml:"command"`
 		} `yaml:"terraform"`
 	} `yaml:"components"`
 	Stacks struct {
@@ -122,6 +129,7 @@ func loadAtmosConfig(rootDir string) (atmosConfig, error) {
 	cfg := atmosConfig{
 		StacksBasePath:              f.Stacks.BasePath,
 		ComponentsTerraformBasePath: f.Components.Terraform.BasePath,
+		TerraformCommand:            strings.TrimSpace(f.Components.Terraform.Command),
 	}
 	if cfg.StacksBasePath == "" {
 		cfg.StacksBasePath = "stacks"
@@ -144,16 +152,30 @@ func loadAtmosInfrastructure(rootDir string) (model.Infrastructure, error) {
 		return model.Infrastructure{}, fmt.Errorf("could not read Atmos config in %s: %w", rootDir, err)
 	}
 
+	// A CLOUDCOSTTREE_TF_BINARY that names no executable is an error, as
+	// for every other input, never a silent plan with Atmos's default.
+	if _, _, err := ExplicitTFBinary(); err != nil {
+		return model.Infrastructure{}, err
+	}
+
 	var (
 		resources []model.Resource
 		mode      string
 	)
 
-	if _, err := exec.LookPath("atmos"); err == nil {
+	_, atmosErr := exec.LookPath("atmos")
+	if atmosErr == nil {
 		stacksOut, describeErr := atmosDescribeStacks(rootDir)
 		if describeErr == nil {
 			pairs := collectAtmosStackComponentsFromDescribe(stacksOut)
-			if len(pairs) > 0 {
+			// The binary each pair plans with only matters for the live
+			// path; the static scan runs neither terraform nor tofu (and
+			// reads .tofu files itself), so a pair no installed binary can
+			// plan sends the whole root there, keeping one consistent mode.
+			plans, binErr := planAtmosPairs(rootDir, cfg, pairs)
+			if binErr != nil {
+				warnf("can't plan the Atmos stacks live (%v), falling back to static mode", binErr)
+			} else if len(pairs) > 0 {
 				// "atmos describe stacks" is pure YAML/config resolution — it
 				// succeeds even with zero cloud credentials, so its success
 				// alone can't be treated as "live mode worked". The real
@@ -164,7 +186,7 @@ func loadAtmosInfrastructure(rootDir string) (model.Infrastructure, error) {
 				// — confirmed by actually running this against a real atmos
 				// binary with no credentials configured, which surfaced this
 				// exact gap.
-				if live := collectLiveAtmosResources(rootDir, cfg, pairs); len(live) > 0 {
+				if live := collectLiveAtmosResources(rootDir, plans); len(live) > 0 {
 					resources = live
 					mode = "live"
 				} else {
@@ -243,12 +265,94 @@ func newAtmosCmd(dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-func runAtmosCommand(dir string, args ...string) error {
-	output, err := newAtmosCmd(dir, args...).CombinedOutput()
-	if err != nil {
-		return &toolError{cmd: "atmos " + strings.Join(args, " "), err: err, output: strings.TrimSpace(string(output))}
+// atmosCommandEnv is Atmos's own override for
+// components.terraform.command.
+const atmosCommandEnv = "ATMOS_COMPONENTS_TERRAFORM_COMMAND"
+
+// atmosPairPlan is one (stack, component) pair ready to plan: the folder
+// Atmos plans it in, the ATMOS_COMPONENTS_TERRAFORM_COMMAND to hand Atmos
+// ("" leaves Atmos's own configuration in charge), and the binary that
+// reads the plan back (a plan file is only readable by the tool that wrote
+// it).
+type atmosPairPlan struct {
+	atmosStackComponent
+	workDir  string
+	override string
+	bin      TFBinary
+}
+
+// planAtmosPairs decides, for every pair, where and with which binary it
+// is planned (atmosPairBinary). The first pair no installed binary can
+// plan is the error: the caller falls back to the static scan.
+func planAtmosPairs(rootDir string, cfg atmosConfig, pairs []atmosStackComponent) ([]atmosPairPlan, error) {
+	plans := make([]atmosPairPlan, 0, len(pairs))
+	for _, p := range pairs {
+		workDir := resolveComponentWorkingDir(rootDir, cfg, p.Stack, p.Component)
+		override, bin, err := atmosPairBinary(rootDir, cfg, p, workDir)
+		if err != nil {
+			return nil, fmt.Errorf("stack %s, component %s: %w", p.Stack, p.Component, err)
+		}
+		plans = append(plans, atmosPairPlan{p, workDir, override, bin})
 	}
-	return nil
+	return plans, nil
+}
+
+// atmosPairBinary is the binary one pair plans with, decided per component
+// so one component's .tofu files never move the others:
+//   - ATMOS_COMPONENTS_TERRAFORM_COMMAND set, or a command the project
+//     configured (describe stacks reports it merged from atmos.yaml, its
+//     imports and atmos.d/, and the stack manifests): Atmos's own choice,
+//     no override.
+//   - otherwise (Atmos's default, "terraform"): ResolveTFBinary's rules on
+//     the component folder (CLOUDCOSTTREE_TF_BINARY, then the .tofu/lock
+//     hints, then whichever is installed), handed to Atmos as the override.
+//     A plain terraform default fails on a machine that only has tofu, and
+//     on a component written in .tofu.
+func atmosPairBinary(rootDir string, cfg atmosConfig, p atmosStackComponent, workDir string) (override string, bin TFBinary, err error) {
+	configured := p.Command
+	if configured == "" {
+		configured = cfg.TerraformCommand
+	}
+	if env := strings.TrimSpace(os.Getenv(atmosCommandEnv)); env != "" {
+		if configured == "" {
+			configured = env
+		}
+		bin, err = atmosShowBinary(rootDir, configured)
+		return "", bin, err
+	}
+	if configured != "" && configured != "terraform" {
+		bin, err = atmosShowBinary(rootDir, configured)
+		return "", bin, err
+	}
+	bin, err = ResolveTFBinary(workDir)
+	if err != nil {
+		return "", TFBinary{}, err
+	}
+	return bin.Path, bin, nil
+}
+
+// atmosShowBinary is the binary that reads back a plan Atmos wrote with
+// command (the component's resolved components.terraform.command from
+// `atmos describe stacks`): a plan file is only readable by the tool that
+// wrote it. A relative path is relative to the Atmos root, a bare name is
+// looked up in PATH, and "" means Atmos's default, "terraform".
+func atmosShowBinary(rootDir, command string) (TFBinary, error) {
+	if command == "" {
+		command = "terraform"
+	}
+	if strings.ContainsAny(command, `/\`) && !filepath.IsAbs(command) {
+		command = filepath.Join(rootDir, command)
+	}
+	path, err := exec.LookPath(command)
+	if err != nil {
+		return TFBinary{}, fmt.Errorf("%s (the Atmos components.terraform.command) is not installed or not in PATH", command)
+	}
+	// Absolute: the show runs with Dir set to the component folder, which
+	// would resolve a relative path against itself.
+	if abs, absErr := filepath.Abs(path); absErr == nil {
+		path = abs
+	}
+	return TFBinary{Path: path, Name: tfBinaryName(path)}, nil
 }
 
 func runAtmosOutput(dir string, args ...string) ([]byte, error) {
@@ -271,6 +375,9 @@ type atmosDescribeStackEntry struct {
 
 type atmosDescribeComponentEntry struct {
 	Vars map[string]interface{} `json:"vars"`
+	// Command is the component's resolved components.terraform.command
+	// (atmos.yaml, the stack, or ATMOS_COMPONENTS_TERRAFORM_COMMAND).
+	Command string `json:"command"`
 }
 
 func atmosDescribeStacks(rootDir string) (map[string]atmosDescribeStackEntry, error) {
@@ -314,11 +421,12 @@ func atmosDescribeComponent(rootDir, component, stack string) (atmosDescribeComp
 func collectAtmosStackComponentsFromDescribe(out map[string]atmosDescribeStackEntry) []atmosStackComponent {
 	var pairs []atmosStackComponent
 	for stack, entry := range out {
-		for component := range entry.Components.Terraform {
+		for component, c := range entry.Components.Terraform {
 			pairs = append(pairs, atmosStackComponent{
 				Stack:     stack,
 				Component: component,
 				RelPath:   stack + "/" + component,
+				Command:   c.Command,
 			})
 		}
 	}
@@ -347,21 +455,33 @@ func resolveComponentWorkingDir(rootDir string, cfg atmosConfig, stack, componen
 // -out=planFile through to the underlying `terraform plan` (Atmos forwards
 // anything after "--" verbatim), written relative to that component's own
 // working directory — mirroring runTerragruntRunAllPlan's -out= handling.
-func runAtmosPlan(rootDir, component, stack, planFile string) error {
-	return runAtmosCommand(rootDir, "terraform", "plan", component, "-s", stack,
-		"--", "-out="+planFile, "-input=false", "-no-color")
+// override, when set, is the binary Atmos plans with
+// (ATMOS_COMPONENTS_TERRAFORM_COMMAND; see atmosPairBinary).
+func runAtmosPlan(rootDir, component, stack, planFile, override string) error {
+	args := []string{"terraform", "plan", component, "-s", stack,
+		"--", "-out=" + planFile, "-input=false", "-no-color"}
+	cmd := newAtmosCmd(rootDir, args...)
+	if override != "" {
+		cmd.Env = append(cmd.Env, atmosCommandEnv+"="+override)
+	}
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return &toolError{cmd: "atmos " + strings.Join(args, " "), err: err, output: strings.TrimSpace(string(output))}
+	}
+	return nil
 }
 
-// runAtmosTerraformShowJSON runs a plain `terraform show -json` directly
-// (not through atmos — its own "terraform show" passthrough behavior isn't
+// runAtmosTerraformShowJSON runs a plain `terraform show -json` (or
+// `tofu show -json`: bin is the binary Atmos planned with) directly (not
+// through atmos — its own "terraform show" passthrough behavior isn't
 // reliable enough to depend on for JSON output) inside workDir, the same
 // directory runAtmosPlan just wrote planFile into.
-func runAtmosTerraformShowJSON(workDir, planFile string) ([]byte, error) {
-	cmd := exec.Command("terraform", "show", "-json", planFile)
+func runAtmosTerraformShowJSON(bin TFBinary, workDir, planFile string) ([]byte, error) {
+	cmd := exec.Command(bin.Path, "show", "-json", planFile)
 	cmd.Dir = workDir
 	output, diag, err := stdoutAndDiagnostics(cmd)
 	if err != nil {
-		return nil, &toolError{cmd: "terraform show -json " + planFile, err: err, output: diag}
+		return nil, &toolError{cmd: bin.Name + " show -json " + planFile, err: err, output: diag}
 	}
 	return output, nil
 }
@@ -371,12 +491,12 @@ func runAtmosTerraformShowJSON(workDir, planFile string) ([]byte, error) {
 // pipeline plain Terraform/Terragrunt already use. A single pair's failure
 // (plan error, unreadable JSON, unsupported plan shape) warns and skips
 // rather than aborting the whole run, exactly like Terragrunt's live path.
-func collectLiveAtmosResources(rootDir string, cfg atmosConfig, pairs []atmosStackComponent) []model.Resource {
+func collectLiveAtmosResources(rootDir string, plans []atmosPairPlan) []model.Resource {
 	var all []model.Resource
-	for _, p := range pairs {
-		workDir := resolveComponentWorkingDir(rootDir, cfg, p.Stack, p.Component)
+	for _, p := range plans {
+		workDir := p.workDir
 
-		if err := runAtmosPlan(rootDir, p.Component, p.Stack, atmosPlanFile); err != nil {
+		if err := runAtmosPlan(rootDir, p.Component, p.Stack, atmosPlanFile, p.override); err != nil {
 			warnf("stack %s: could not plan (%v), skipping", p.RelPath, err)
 			continue
 		}
@@ -388,7 +508,7 @@ func collectLiveAtmosResources(rootDir string, cfg atmosConfig, pairs []atmosSta
 		// accidental commit) behind in the user's repo.
 		planPath := filepath.Join(workDir, atmosPlanFile)
 
-		data, err := runAtmosTerraformShowJSON(workDir, atmosPlanFile)
+		data, err := runAtmosTerraformShowJSON(p.bin, workDir, atmosPlanFile)
 		_ = os.Remove(planPath)
 		if err != nil {
 			warnf("stack %s: could not read the plan (%v), skipping", p.RelPath, err)

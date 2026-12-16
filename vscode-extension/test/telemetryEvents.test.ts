@@ -90,6 +90,7 @@ describe("durationBucket", () => {
 describe("fileKind", () => {
   it("classifies by extension only", () => {
     expect(fileKind("/x/main.tf")).toBe("terraform");
+    expect(fileKind("/x/main.tofu")).toBe("terraform");
     expect(fileKind("/x/state.tfstate")).toBe("tfstate");
     expect(fileKind("/x/template.YAML")).toBe("yaml");
     expect(fileKind("/x/cdk.out/stack.json")).toBe("json");

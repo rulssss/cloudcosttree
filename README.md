@@ -1,9 +1,9 @@
 # CloudCostTree
 
 Understand, question, and experiment with what your AWS infrastructure
-will cost, before you `terraform apply`. CloudCostTree reads your
-infrastructure-as-code (Terraform, CloudFormation, Pulumi, a raw Terraform
-state file, or its own YAML/JSON) and renders a cost breakdown, FinOps
+will cost, before you `terraform apply` (or `tofu apply`). CloudCostTree
+reads your infrastructure-as-code (Terraform or OpenTofu, CloudFormation,
+Pulumi, a raw Terraform state file, or its own YAML/JSON) and renders a cost breakdown, FinOps
 savings recommendations, governance/cost policy checks, and a what-if
 simulator for testing changes before they hit your cloud bill. AWS-only by
 design, CLI-only by design: no multi-cloud, no hosted dashboard, no account
@@ -114,6 +114,7 @@ clearly labeled warning, never a silent gap.
 - [Install](#install)
 - [Commands](#commands)
 - [Input formats](#input-formats)
+- [OpenTofu](#opentofu)
 - [Supported AWS resources](#supported-aws-resources)
 - [FinOps recommendations](#finops-recommendations)
 - [Real usage volume (`--usage` file, every plan)](#real-usage-volume---usage-file)
@@ -225,31 +226,66 @@ command that works from your own files, the MCP server and the price
 catalog generator. The [Roots](#open-source-vs-roots) features need the
 official binaries above; `cloudcosttree version` says which one you have.
 
-The CLI is fully self-contained: `data/prices.json` (the bundled price
-catalog) travels with it, so a plain `analyze`/`tree`/`diff` run needs no
-AWS account or credentials, and touches no network at all. The commands
-that do touch the network, each opt-in: `update-prices` (fetches the
-project's published catalog over HTTPS), the Roots `--with-usage` flag
-(your own AWS credentials), the `license` commands (the license service:
-`buy`, `activate`, `status`, `machines`, `deactivate`, `add-machines`,
-`remove-machines`), and `--export slack:<https://...>` (POSTs to your own
-Slack webhook URL, if you pass one).
+The CLI is self-contained: `data/prices.json` (the price catalog) travels
+with it, and CloudCostTree itself never reads your AWS credentials or calls
+AWS for an `analyze`/`tree`/`diff` run. What does touch the network:
 
-With a Roots license active, the official binaries also re-check it with
-the license service about every 12 hours while in use. What the license
-service receives: on `license activate`, the license key, the machine's
-name (hostname), a one-way hash of a stable machine identifier and the CLI
-version; on each re-check, the key, the machine's id, that same hash and
-the version. Never your IaC files, plans, costs or AWS data. The open-source
-build has no license check and sends none of this. Details:
-[cloudcosttree.com/privacy.html](https://cloudcosttree.com/privacy.html).
+- The price catalog: downloaded on first run when it's missing, and
+  refreshed on its own when it's more than 15 days old (a public file from
+  this project's GitHub, no account needed; a short timeout, and an
+  offline run just keeps the catalog it has). `update-prices` fetches it
+  on demand.
+- `terraform plan` (or `tofu plan`), for a Terraform/OpenTofu folder,
+  Terragrunt or Atmos: see [AWS credentials and the plan](#aws-credentials-and-the-plan).
+- Opt-in: the Roots flags that read your own AWS account (`--with-usage`,
+  `--reconcile`, the Flow Logs and S3-store options), the `license`
+  commands (the license service: `buy`, `activate`, `status`, `machines`,
+  `deactivate`, `add-machines`, `remove-machines`), and
+  `--export slack:<https://...>` (POSTs to your own Slack webhook URL, if
+  you pass one).
 
-The published catalog itself refreshes on a ~15-day cadence (a weekly cron
-job that skips itself when `data/prices.json` is still fresh; see
-`.github/workflows/update-prices.yml`), so a freshly-installed binary's
-bundled rates are never more than ~2-3 weeks stale; run
-`cloudcosttree update-prices` yourself at any time to force an immediate
-refresh.
+### AWS credentials and the plan
+
+To price a Terraform or OpenTofu folder (Terragrunt and Atmos too),
+CloudCostTree runs `terraform init` and `terraform plan` (or the `tofu`
+ones) on your machine, and Terraform uses whatever AWS credentials are
+active (environment variables, `AWS_PROFILE`, SSO, an instance role),
+exactly as in any plan. This happens on the Free edition too: it is
+Terraform reading, not CloudCostTree. With credentials, Terraform:
+
+- resolves `data` blocks to their real values: `data "aws_ami"` looks up
+  the AMI ID, `data "aws_vpc"` the VPC, `data "aws_caller_identity"` the
+  account ID, `data "terraform_remote_state"` another stack's outputs;
+- reads the state from the configuration's backend, when it has a remote
+  one (an S3 bucket, for example), and refreshes the resources already in
+  it.
+
+These are reads: the plan creates and changes nothing in your account,
+apart from the usual state lock while it runs (a lock entry in your
+backend, released at the end). `init` downloads the providers and modules
+from their registries and writes `.terraform/` and the lock file in the
+folder, as it always does. The plan is written as `tfplan` next to your
+configuration, read on your machine and deleted; nothing is sent to this
+project.
+
+That is all the Free edition uses credentials for. Pricing with your real
+usage (CloudWatch utilization, live Spot prices, your Savings Plans and
+Reserved Instances, measured data transfer, what AWS billed you) is
+[Roots](#open-source-vs-roots) (`--with-usage`, `--reconcile`,
+`--flow-logs`): active credentials alone don't turn it on.
+
+Without credentials, or when they fail, a folder whose `data` blocks need
+AWS can't be planned: CloudCostTree names those blocks and the ways on
+(run with credentials, analyze the `.tfstate` instead, or replace the
+blocks with fixed values). A plain Terraform/OpenTofu folder that needs
+nothing from AWS is planned again with throwaway keys, the provider's
+`skip_*` flags and `-refresh=false`, which makes no AWS call. Terragrunt
+and Atmos fall back to their static scan instead. `guard` does neither:
+it applies the plan it priced, so it needs a real one.
+
+To keep credentials away from the plan, unset them for the run, or
+analyze the `.tfstate` instead. A `.tfstate` file, CloudFormation, CDK and
+Pulumi inputs are read as they are, with no plan and no credentials.
 
 ## Commands
 
@@ -266,10 +302,14 @@ cloudcosttree history save|list|trend|compare|delete|export|import   # track cos
 cloudcosttree license buy|activate|status|machines|deactivate         # CloudCostTree Roots
 cloudcosttree license add-machines|remove-machines [packs]           # +5 machines per pack; you confirm from an emailed link first
 cloudcosttree guard -- terraform apply                               # local apply-time policy gate (not the CI Cost Guard workflow)
+cloudcosttree guard -- tofu apply                                    # the same gate for OpenTofu
 cloudcosttree org init [folder]                                      # find the stacks under a folder, write the org file (Roots)
 cloudcosttree org report <org-file> [--check]                        # many stacks in one report: by team, account, env (Roots)
 cloudcosttree org diff <org-file> --base <dir> [--head <dir>]        # what a pull request does to each team's cost and budget (Roots)
 cloudcosttree iam <path> [--plan <planfile>] [--output text|json]    # least-privilege IAM policy this deployment needs, no AWS account
+cloudcosttree mcp                                                    # MCP server for AI assistants (see AI assistants below)
+cloudcosttree version                                                # version and edition
+cloudcosttree help [command]                                         # same as --help / <command> --help
 ```
 
 Run `cloudcosttree --help` (or `<command> --help`) for the full flag
@@ -279,7 +319,7 @@ all share the same general options:
 
 | Flag | Meaning |
 |---|---|
-| `-prices <path>` | AWS price catalog JSON (default: `data/prices.json`) |
+| `-prices <path>` | AWS price catalog JSON (default: `./data/prices.json`, else `data/prices.json` next to the binary, else `~/.cloudcosttree/prices.json`) |
 | `-params <path>` | CloudFormation parameter overrides in JSON |
 | `-d` / `--detailed` | Show Hour/Week/Month breakdown (tree mode) |
 | `--dry-parse` | (`tree` mode only) Validate the parser recognizes the file and report resource count/types, no pricing; see [Commands](#commands) below |
@@ -299,6 +339,8 @@ all share the same general options:
 | `--scenario <path>` | (`analyze` only) Simulate changes to several resources at once from a YAML file; see [What-if simulator](#what-if-simulator) below |
 | `--optimize` | (`analyze` only) Auto-build and simulate a what-if scenario from the FinOps recommendations already shown, applying only the ones safe to apply mechanically; see [Optimize](#optimize) below |
 | `--write-changes <dir>` | (`analyze` only) Write a what-if simulation's result to a new file/directory, never the original; see [What-if simulator](#what-if-simulator) below |
+| `--max-monthly-cost <n>` | Fail the run (exit 1) if the total monthly cost exceeds `$n`; see [Budget caps](#budget-caps-no-policiesyaml-needed). Every plan |
+| `--max-monthly-increase <n\|n%>` | (`diff` only, **Roots**) fail the run if the change adds more than `$n`/month or `n%` of the baseline; on Free it is shown, not enforced |
 | `--export <format>[:path]` | Write a report in `md`/`csv`/`json`/`html`/`pr-comment`/`slack` (omit `:path` to print to stdout; a `slack:https://...` webhook URL posts directly instead) |
 
 `--dry-parse` (`cloudcosttree <file> --dry-parse`) skips pricing entirely:
@@ -323,14 +365,14 @@ Auto-detected regardless of file extension:
   only format that can carry `resource_id`/`arn` by hand for `--with-usage`
   testing without a real Terraform state.
 - Terraform (`.tf`, evaluated via a live `terraform plan` against whatever
-  backend the config uses). A real `provider "aws" { ... }` block means
-  Terraform itself needs valid AWS credentials to plan at all (an STS
-  `GetCallerIdentity` call, independent of this tool's own `--with-usage`
-  flag/license tier). For a credential-free cost preview with no AWS
-  account involved, point the provider at throwaway values instead:
-  `access_key`/`secret_key = "demo"` plus `skip_credentials_validation`/
-  `skip_requesting_account_id`/`skip_region_validation = true`. A `.tfstate`
-  file (below) sidesteps this entirely, needing no provider or live plan.
+  backend the config uses), or OpenTofu (`.tf`/`.tofu`, the same with
+  `tofu plan`; see [OpenTofu](#opentofu) for how the binary is chosen).
+  The plan uses your active AWS credentials when you have them; without
+  them, a folder whose `data` blocks need nothing from AWS is planned
+  again with throwaway keys and no AWS call, with nothing to change in
+  your provider block. See
+  [AWS credentials and the plan](#aws-credentials-and-the-plan). A
+  `.tfstate` file (below) needs no plan and no credentials at all.
 - A raw Terraform state file (`.tfstate`), no `terraform` binary or live
   plan needed, since the state is already a snapshot of deployed values.
 - A CloudFormation template (`--params` for parameter overrides).
@@ -371,6 +413,8 @@ Auto-detected regardless of file extension:
   mode, since resolving it means letting `terragrunt` fetch it. A
   `run-all plan` that fails for any reason other than missing AWS
   credentials is surfaced, not silently downgraded to the static preview.
+  Terragrunt picks its own Terraform/OpenTofu binary (see
+  [OpenTofu](#opentofu)).
 - An Atmos (Cloud Posse) stack directory: a root containing
   `atmos.yaml`/`atmos.yml`, with per-stack YAML under `stacks/` declaring
   `components.terraform.<name>.vars` for one or more real Terraform
@@ -382,7 +426,9 @@ Auto-detected regardless of file extension:
   Terragrunt; without the binary, falls back to a static, credential-free
   scan of each stack YAML file's own directly-declared vars (`import:` is
   not followed in this mode) merged over each component module's variable
-  defaults. See `examples/atmos/basic/` for a minimal dev/staging/prod
+  defaults. The plan runs with the binary Atmos is configured with
+  (`components.terraform.command`, e.g. `tofu`; see
+  [OpenTofu](#opentofu)). See `examples/atmos/basic/` for a minimal dev/staging/prod
   fixture, or `examples/atmos/advanced/` for a larger, more realistic
   one: 7 components spanning 12 distinct billable AWS resource types
   across 4 stacks (dev, staging, and two prod regions), with a real
@@ -418,6 +464,97 @@ Auto-detected regardless of file extension:
   (`metadata.namespace`, falling back to `default`) the same way
   Terragrunt/Atmos group by unit/stack. Available on every plan,
   same as Terraform/Terragrunt.
+
+## OpenTofu
+
+OpenTofu works everywhere Terraform does: `tree`, `analyze`, `diff`, `ci`,
+`policy check`, `history save`, `guard`, `org`, `iam`, the MCP server, the
+VS Code extension and the GitHub Action. A plan from `tofu show -json` has
+the same format as one from `terraform show -json` (plan format 1.2), and
+the same configuration priced through either one gives the same total,
+resource for resource.
+
+**Which binary plans a `.tf`/`.tofu` directory**, in this order:
+
+1. `CLOUDCOSTTREE_TF_BINARY`, when set: `terraform`, `tofu`, or a path to
+   either (a pinned version, say `/opt/tofu-1.13/tofu`). A value that names
+   no executable is an error; it never falls back to the other binary.
+2. With both `terraform` and `tofu` installed: `tofu` when the directory
+   is an OpenTofu configuration, i.e. it or a local module it calls
+   (`source = "./..."` or `"../..."`, followed all the way down) has
+   `.tofu` files, or its `.terraform.lock.hcl` pins providers from
+   `registry.opentofu.org`. Only committed files count: a `.terraform/`
+   folder left over from one local `tofu init` does not. Otherwise
+   `terraform`, exactly as before.
+3. Whichever of the two is installed. A machine with only `tofu` needs no
+   setting at all.
+
+```sh
+cloudcosttree analyze ./infra                          # only tofu installed: planned with tofu
+CLOUDCOSTTREE_TF_BINARY=tofu cloudcosttree analyze ./infra
+CLOUDCOSTTREE_TF_BINARY=/opt/tofu-1.13/tofu cloudcosttree ci check ./infra
+```
+
+The same binary runs `init`, `plan` and `show -json`: a saved plan is only
+readable by the tool that wrote it. Switching a directory from one binary
+to the other works: its `.terraform` folder is re-initialized
+automatically when the providers don't match.
+
+**`.tofu` files.** OpenTofu also reads `*.tofu` files, and when `x.tofu`
+and `x.tf` sit in the same directory it reads only `x.tofu`. CloudCostTree
+follows the same rule everywhere it reads configuration itself (the IAM
+policy scan, the static Terragrunt scan, `--write-changes`), accepts a
+`.tofu` file or a directory of them as input, and shows cost CodeLenses on
+`.tofu` files in VS Code. Terraform ignores `.tofu` files, so a
+configuration that has them (in the root or in a local module) needs
+`tofu`: with only `terraform` installed it stops with a clear message
+(set `CLOUDCOSTTREE_TF_BINARY=terraform` to plan it with Terraform
+anyway).
+
+**`guard`.** Wrap `tofu apply` instead of `terraform apply`:
+`cloudcosttree guard --block -- tofu apply`. The wrapped command decides:
+OpenTofu runs both the plan that is checked and the apply of that exact
+plan. `CLOUDCOSTTREE_TF_BINARY` can still point at a specific `tofu`
+binary; one naming `terraform` is ignored with a notice. `-- terraform
+apply` on a configuration with `.tofu` files is refused (Terraform would
+check and apply it without them), unless `CLOUDCOSTTREE_TF_BINARY=terraform`
+is set.
+
+**Terragrunt.** Terragrunt chooses its own binary (`TG_TF_PATH`, or
+`terraform_binary` in `terragrunt.hcl`); Terragrunt 1.x prefers `tofu`
+when both are installed. `CLOUDCOSTTREE_TF_BINARY` is passed on to it as
+`TG_TF_PATH` (`TERRAGRUNT_TFPATH` for Terragrunt before v0.73, the name
+newer releases deprecate), unless you already set either of those yourself,
+which wins.
+
+**Atmos.** The plan runs with the binary Atmos is configured with:
+`components.terraform.command` (in `atmos.yaml`, its imports and `atmos.d/`,
+or a stack), or `ATMOS_COMPONENTS_TERRAFORM_COMMAND`. CloudCostTree reads
+each component's resolved command from `atmos describe stacks` and reads
+the plan back with that same binary. Where none of those is set (Atmos's
+own default, `terraform`), CloudCostTree picks the binary per component
+with the rules above, taking the hints (`.tofu` files, an OpenTofu lock
+file) from that component's folder: a machine with only `tofu` plans live
+too, a component written in `.tofu` is never planned with Terraform, and
+the other components keep Terraform. If a component a stack uses needs
+OpenTofu and only Terraform is installed, the whole run uses the static
+scan instead (with a warning), so every stack is counted the same way.
+
+**GitHub Action.** Set `tofu-version` to install OpenTofu (checksum-verified
+from its GitHub release) and plan with it (only inside the action: your
+job's later steps keep their own setting); or set it up yourself with
+`opentofu/setup-opentofu` before the action, which then skips installing
+Terraform:
+
+```yaml
+- uses: rulssss/cloudcosttree@v1
+  with:
+    infra-path: infra
+    tofu-version: "1.13.11"
+```
+
+**Docker (MCP image).** The image ships Terraform. For OpenTofu, build
+`FROM` it, add the `tofu` binary, and set `CLOUDCOSTTREE_TF_BINARY=tofu`.
 
 ## Supported AWS resources
 
@@ -1357,8 +1494,8 @@ itself reads; export `AWS_PROFILE=<name>` to point this flag at a named
 profile) to replace static-config guesses with
 real numbers (and confirm facts no static config can know at all, like an
 EBS volume's real attachment status), for resources this tool can resolve a
-real AWS resource ID for: a `.tfstate` file, a `terraform show -json` plan
-against already-applied infrastructure, a `pulumi stack export`'s
+real AWS resource ID for: a `.tfstate` file, a `.tf` configuration whose
+live plan covers already-applied infrastructure, a `pulumi stack export`'s
 per-resource `outputs.id`/`outputs.arn`, or a CloudFormation template paired
 with `--stack-name <name>` (below). A brand-new resource being `create`d for
 the first time (Terraform), or one Pulumi hasn't deployed yet (empty
@@ -2217,8 +2354,9 @@ costs $0 (a percentage of nothing is meaningless; use a dollar rule):
 ### Budget caps (no `policies.yaml` needed)
 
 Two flags cap cost without writing any policy file. Both fail the run the
-same way a blocking policy does (exit `2` on the `ci` commands, exit `1`
-on `tree`/`analyze`/`diff`), and both appear in the report's Policy
+same way a blocking policy does (exit `2` on `ci check`/`diff`/`comment`,
+exit `1` on `tree`/`analyze`/`diff`; `ci report` shows the cap but never
+fails), and both appear in the report's Policy
 Violations table and the PR comment:
 
 | Flag | What it caps | Commands | Plan |
@@ -2247,6 +2385,7 @@ Details that matter in a gate:
 
 ```
 cloudcosttree guard -- terraform apply
+cloudcosttree guard -- tofu apply        # OpenTofu: tofu plans and applies
 ```
 
 Not the [CI/CD](#cicd) `Cost Guard` GitHub Actions workflow below: that
@@ -2278,8 +2417,9 @@ cloudcosttree guard --block --max-monthly-cost 3000 -- terraform apply
 
 Same **CloudCostTree Roots** gate as `policy check`: `guard` is a Roots
 command. The
-wrapped command after `--` must be exactly `terraform apply`; this isn't a
-generic subprocess wrapper.
+wrapped command after `--` must be exactly `terraform apply` or `tofu apply`;
+this isn't a generic subprocess wrapper. With `tofu apply`, OpenTofu runs
+both the plan and the apply (see [OpenTofu](#opentofu)).
 
 ## Cost Score
 
@@ -3023,7 +3163,8 @@ jobs:
 | `max-monthly-increase` | `""` | Budget cap per change: `"200"` (dollars) or `"15%"` (of the baseline). Needs `baseline-path` (`diff` mode); ignored with a warning otherwise. **Roots.** |
 | `fail-on-blocking` | `"true"` | Fail the step on a blocking (`error`/`deny`) policy violation (exit code 2). Non-blocking `warn` violations (exit code 1) never fail the step. |
 | `release-version` | `latest` | Which `cloudcosttree` release tag to download the binary + price catalog from. |
-| `terraform-version` | `1.9.8` | Terraform version to install when `infra-path` needs a live `terraform plan` and the runner has no `terraform` on `PATH`. Ignored if Terraform is already installed (e.g. via `hashicorp/setup-terraform`). |
+| `terraform-version` | `1.9.8` | Terraform version to install when `infra-path` needs a live `terraform plan` and the runner has neither `terraform` nor `tofu` on `PATH`. Ignored if either is already installed (e.g. via `hashicorp/setup-terraform` or `opentofu/setup-opentofu`), or when `tofu-version` is set. |
+| `tofu-version` | `""` | OpenTofu version (e.g. `1.13.11`) to plan `.tf`/`.tofu` inputs with instead of Terraform: installed from the OpenTofu GitHub release, checksum-verified, unless `tofu` is already on `PATH`, and used for the action's own analysis (`CLOUDCOSTTREE_TF_BINARY=tofu` is set inside the action only; your job's later steps are not changed). See [OpenTofu](#opentofu). |
 | `license-key` | `""` | CloudCostTree Roots license key (pass a GitHub secret, never a literal value). Confirmed live on every run, no local state, no per-machine activation seat consumed. Omit to run as Free. |
 | `github-token` | `${{ github.token }}` | Token used to download the release asset and post the PR comment. |
 
@@ -3224,8 +3365,8 @@ For VS Code / Copilot (`.vscode/mcp.json`):
 ```
 
 Tools, all read-only (nothing is written, applied, or read from your AWS
-account; a `.tf` directory runs the same read-only `terraform plan` the CLI
-does):
+account; a `.tf` directory runs the same read-only `terraform plan` (or
+`tofu plan`, see [OpenTofu](#opentofu)) the CLI does):
 
 | Tool | What it answers |
 | --- | --- |

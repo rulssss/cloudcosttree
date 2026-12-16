@@ -2,7 +2,6 @@ package parser
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -22,8 +21,8 @@ func TestCredentialFreeFallbackAnalyzesAlreadyDeployedInfra(t *testing.T) {
 	if os.Getenv("CCT_TERRAFORM_LIVE_TEST") == "" {
 		t.Skip("set CCT_TERRAFORM_LIVE_TEST=1 to run the live terraform credential-free test")
 	}
-	if _, err := exec.LookPath("terraform"); err != nil {
-		t.Skip("no terraform binary in PATH")
+	if _, err := ResolveTFBinary(t.TempDir()); err != nil {
+		t.Skipf("no terraform/tofu binary: %v", err)
 	}
 
 	dir := t.TempDir()

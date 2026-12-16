@@ -37,8 +37,9 @@ func printMCPHelp() {
 	fmt.Fprintf(os.Stdout, `%sMCP server%s - let AI assistants price your infrastructure with CloudCostTree.
 Speaks the Model Context Protocol over stdio. Your assistant starts it; you
 don't run it by hand. Tools: estimate_cost, compare_cost, what_if,
-iam_policy. All read-only: nothing is written, applied, or read from your
-AWS account.
+iam_policy, org_report (Roots). All read-only: nothing is written or
+applied. For a .tf/.tofu input, the terraform/tofu plan it runs uses your
+active AWS credentials only to read data blocks and remote state.
 estimate_cost, compare_cost and what_if also take a budget
 (max_monthly_cost, every plan; max_monthly_increase, Roots) and say whether
 the result fits and how much room is left.
@@ -136,7 +137,7 @@ func newMCPServer(pricesPath string) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "estimate_cost",
 		Title:       "Estimate infrastructure cost",
-		Description: "Monthly AWS cost of an infrastructure-as-code input, per resource, with FinOps savings recommendations and a Cost Score. Use it after writing or editing Terraform/CloudFormation/Pulumi. A .tf directory runs a read-only `terraform plan`. Report the returned total and its notes as-is. Optional max_monthly_cost checks the total against the user's budget.",
+		Description: "Monthly AWS cost of an infrastructure-as-code input, per resource, with FinOps savings recommendations and a Cost Score. Use it after writing or editing Terraform/CloudFormation/Pulumi. A .tf directory runs a read-only `terraform plan` (or `tofu plan` for OpenTofu). Report the returned total and its notes as-is. Optional max_monthly_cost checks the total against the user's budget.",
 		Annotations: readOnly,
 	}, s.estimateCost)
 
@@ -184,7 +185,7 @@ func sortedWhatIfFlags() []string {
 }
 
 type mcpPathInput struct {
-	Path           string   `json:"path" jsonschema:"Infrastructure to analyze: a Terraform or Terragrunt directory, a .tfstate, a CloudFormation template, a Pulumi stack export, or a CloudCostTree YAML/JSON file. Relative to the directory the assistant started the server in."`
+	Path           string   `json:"path" jsonschema:"Infrastructure to analyze: a Terraform or OpenTofu directory (or a single .tf file), a Terragrunt or Atmos root directory, a .tfstate, a CloudFormation or CDK-synthesized template, a Pulumi stack export, a rendered Kubernetes manifest (helm template / kustomize build output), or a CloudCostTree YAML/JSON file. Relative to the directory the assistant started the server in."`
 	MaxMonthlyCost *float64 `json:"max_monthly_cost,omitempty" jsonschema:"Optional monthly budget for the whole infrastructure, in dollars. Pass it whenever the user has stated a budget: the result says whether the total fits and how much room is left. Free on every plan."`
 }
 
