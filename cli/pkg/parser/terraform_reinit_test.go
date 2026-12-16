@@ -3,7 +3,6 @@ package parser
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -51,9 +50,6 @@ func TestPlanReinitializesStaleTerraformDir(t *testing.T) {
 	if os.Getenv("CCT_TERRAFORM_LIVE_TEST") == "" {
 		t.Skip("set CCT_TERRAFORM_LIVE_TEST=1 to run the live terraform re-init test")
 	}
-	if _, err := exec.LookPath("terraform"); err != nil {
-		t.Skip("no terraform binary in PATH")
-	}
 
 	dir := t.TempDir()
 	write := func(rel, content string) {
@@ -69,18 +65,18 @@ func TestPlanReinitializesStaleTerraformDir(t *testing.T) {
 	write("mod/main.tf", "resource \"terraform_data\" \"x\" {}\n")
 	write("main.tf", "module \"a\" {\n  source = \"./mod\"\n}\n")
 
-	if err := ensureTerraformInitialized(dir); err != nil {
+	if err := ensureTerraformInitialized(dir, testTFBinary(t, dir)); err != nil {
 		t.Fatalf("first init: %v", err)
 	}
 
 	// A module call added after the first init: .terraform now exists but
 	// doesn't know module "b", so ensureTerraformInitialized skips init.
 	write("main.tf", "module \"a\" {\n  source = \"./mod\"\n}\n\nmodule \"b\" {\n  source = \"./mod\"\n}\n")
-	if err := ensureTerraformInitialized(dir); err != nil {
+	if err := ensureTerraformInitialized(dir, testTFBinary(t, dir)); err != nil {
 		t.Fatalf("second ensure: %v", err)
 	}
 
-	if err := runTerraformPlan(dir, "tfplan", false); err != nil {
+	if err := runTerraformPlan(dir, testTFBinary(t, dir), "tfplan", false); err != nil {
 		t.Fatalf("plan with a stale .terraform did not recover: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "tfplan")); err != nil {

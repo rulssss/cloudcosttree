@@ -245,7 +245,7 @@ func TestIAMRejectsCostFilesClearly(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := scanIAMTarget(own, "", "")
-	if err == nil || !strings.Contains(err.Error(), "is a CloudCostTree cost file, not infrastructure code") || !strings.Contains(err.Error(), "Terraform directory") {
+	if err == nil || !strings.Contains(err.Error(), "is a CloudCostTree cost file, not infrastructure code") || !strings.Contains(err.Error(), "Terraform/OpenTofu directory") {
 		t.Errorf("own cost file: err = %v, want the cost-file explanation and the accepted inputs", err)
 	}
 	other := filepath.Join(dir, "notes.json")

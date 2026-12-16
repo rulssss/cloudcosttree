@@ -318,7 +318,7 @@ Try it now -- no files, no AWS account needed: cloudcosttree demo
 	ci              Pipeline-friendly output and PR/MR comments (see CI.md)
 	history         Save cost analysis over time and compare trends
 	license         Manage your CloudCostTree Roots subscription
-	guard           Local, apply-time policy gate for "terraform apply"
+	guard           Local, apply-time policy gate for "terraform apply" / "tofu apply"
 	org             One report for many stacks: cost by team, account and env (Roots)
 	iam             The least-privilege IAM policy a deployment needs (no AWS account)
 	mcp             MCP server so AI assistants (Claude, Cursor, Copilot) can price your IaC
@@ -330,9 +330,15 @@ Try it now -- no files, no AWS account needed: cloudcosttree demo
 
 %sOptions:%s
 	-h, --help      Show this help and exit
+	--version       Same as "version"
 
 	Set CLOUDCOSTTREE_DEBUG=1 to see the full output of a failed Terraform,
 	Terragrunt or Atmos run (and the raw AWS errors behind any warning).
+
+	OpenTofu works like Terraform: a .tf/.tofu directory is planned with
+	tofu when it is the only one installed, or when the directory is an
+	OpenTofu one (.tofu files, an OpenTofu lock file). Set
+	CLOUDCOSTTREE_TF_BINARY=tofu (or terraform, or a path) to choose.
 
 Run 'cloudcosttree COMMAND --help' for more information on a command.
 `, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
@@ -862,6 +868,18 @@ func parseAnalyzeCLI(args []string) (cfg cliConfig, ok bool) {
 
 		case arg == "-optimize", arg == "--optimize":
 			optimize = true
+
+		case arg == "-region":
+			// normalizeLongFlags rewrites "--region" to "-region" for
+			// list-instance-types and iam, so the what-if branch below
+			// (which only sees "--" flags) never matches the space form
+			// "--region us-west-2" — the first example of this help.
+			i++
+			if i >= len(args) {
+				printAnalyzeUsage()
+				return cliConfig{}, false
+			}
+			whatIfFlags["region"] = args[i]
 
 		case strings.HasPrefix(arg, "--") && whatIfBooleanFlags[strings.TrimPrefix(arg, "--")]:
 			whatIfFlags[strings.TrimPrefix(arg, "--")] = "true"
@@ -1596,6 +1614,10 @@ func parseUpdatePricesCLI(args []string) (cfg cliConfig, ok bool) {
 // what this project's own scheduled automation runs — so it's deliberately
 // left out of printUsage, even though it's a real, supported command.
 func parseGeneratePricesCLI(args []string) (cfg cliConfig, ok bool) {
+	if hasHelpFlag(args) {
+		printGeneratePricesUsage()
+		return cliConfig{mode: modeHelp}, true
+	}
 	pricesPath := cost.DefaultPricesPath()
 	var regions []string
 
@@ -1646,6 +1668,10 @@ func parseGeneratePricesCLI(args []string) (cfg cliConfig, ok bool) {
 // vscode-extension/src/cliRunner.ts's listInstanceTypes) — so, like
 // generate-prices, it's deliberately left out of printUsage.
 func parseListInstanceTypesCLI(args []string) (cfg cliConfig, ok bool) {
+	if hasHelpFlag(args) {
+		printListInstanceTypesUsage()
+		return cliConfig{mode: modeHelp}, true
+	}
 	pricesPath := cost.DefaultPricesPath()
 	var region string
 
@@ -1715,7 +1741,7 @@ func validateConfigPath(path string) error {
 		if parser.LooksLikeAtmosRoot(path) || parser.LooksLikeTerragruntRoot(path) || parser.LooksLikePlainTerraformDir(path) {
 			return nil
 		}
-		return fmt.Errorf("%s is a directory, but has no .tf, terragrunt.hcl, or atmos.yaml/atmos.yml files under it, so it doesn't look like a Terraform, Terragrunt, or Atmos root. Only those three formats accept a directory as input — every other format (a raw .tfstate file, this tool's own YAML/JSON schema, a CloudFormation template, a Pulumi stack export) needs the file itself, not its containing folder", path)
+		return fmt.Errorf("%s is a directory, but has no .tf/.tofu, terragrunt.hcl, or atmos.yaml/atmos.yml files under it, so it doesn't look like a Terraform/OpenTofu, Terragrunt, or Atmos root. Only those three formats accept a directory as input — every other format (a raw .tfstate file, this tool's own YAML/JSON schema, a CloudFormation template, a Pulumi stack export) needs the file itself, not its containing folder", path)
 	}
 	return nil
 }

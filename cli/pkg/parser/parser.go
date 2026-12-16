@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 
 	"gopkg.in/yaml.v3"
 )
@@ -61,7 +62,7 @@ func LoadInfrastructure(path, paramsPath string) (model.Infrastructure, error) {
 		return loadTerragruntInfrastructure(path)
 	}
 
-	if strings.EqualFold(filepath.Ext(path), ".tf") {
+	if tfsource.IsSourceFile(path) {
 		return loadTerraformInfrastructure(path)
 	}
 
@@ -162,7 +163,7 @@ func finalizeInfrastructure(infra model.Infrastructure) (model.Infrastructure, e
 // (only its parent directory matters — Terraform itself always plans the
 // whole directory, never just one file) or the root directory itself.
 func loadTerraformInfrastructure(path string) (model.Infrastructure, error) {
-	infra, _, cleanup, err := loadTerraformInfrastructureKeepingPlan(path, true)
+	infra, _, _, cleanup, err := loadTerraformInfrastructureKeepingPlan(path, nil, true)
 	defer cleanup()
 	return infra, err
 }
@@ -193,15 +194,23 @@ func loadTerraformInfrastructure(path string) (model.Infrastructure, error) {
 // succeeds, so a caller can safely defer cleanup() right after checking the
 // LookPath/init error.
 func LoadTerraformInfrastructureKeepingPlan(path string) (infra model.Infrastructure, planFile string, cleanup func(), err error) {
-	return loadTerraformInfrastructureKeepingPlan(path, false)
+	infra, planFile, _, cleanup, err = loadTerraformInfrastructureKeepingPlan(path, nil, false)
+	return infra, planFile, cleanup, err
 }
 
-func loadTerraformInfrastructureKeepingPlan(path string, allowCredentialFreeFallback bool) (infra model.Infrastructure, planFile string, cleanup func(), err error) {
-	noop := func() {}
-	if _, err := exec.LookPath("terraform"); err != nil {
-		return model.Infrastructure{}, "", noop, fmt.Errorf("terraform is not installed or not in PATH: %w", err)
-	}
+// LoadTerraformInfrastructureKeepingPlanWith is
+// LoadTerraformInfrastructureKeepingPlan planned by an explicitly chosen
+// binary instead of ResolveTFBinary's pick (guard: the wrapped
+// "tofu apply" / "terraform apply" decides, since the binary that applies
+// a saved plan must be the one that wrote it).
+func LoadTerraformInfrastructureKeepingPlanWith(path string, bin TFBinary) (infra model.Infrastructure, planFile string, cleanup func(), err error) {
+	infra, planFile, _, cleanup, err = loadTerraformInfrastructureKeepingPlan(path, &bin, false)
+	return infra, planFile, cleanup, err
+}
 
+// terraformConfigDir is the root module directory for path: path itself
+// when it is a directory, otherwise the directory holding the file.
+func terraformConfigDir(path string) string {
 	dir := path
 	if info, statErr := os.Stat(path); statErr != nil || !info.IsDir() {
 		dir = filepath.Dir(path)
@@ -209,49 +218,63 @@ func loadTerraformInfrastructureKeepingPlan(path string, allowCredentialFreeFall
 	if dir == "" {
 		dir = "."
 	}
+	return dir
+}
 
-	if err := ensureTerraformInitialized(dir); err != nil {
-		return model.Infrastructure{}, "", noop, err
+func loadTerraformInfrastructureKeepingPlan(path string, forced *TFBinary, allowCredentialFreeFallback bool) (infra model.Infrastructure, planFile string, bin TFBinary, cleanup func(), err error) {
+	noop := func() {}
+	dir := terraformConfigDir(path)
+
+	if forced != nil {
+		bin = *forced
+	} else if bin, err = ResolveTFBinary(dir); err != nil {
+		return model.Infrastructure{}, "", bin, noop, err
+	}
+
+	if err := ensureTerraformInitialized(dir, bin); err != nil {
+		return model.Infrastructure{}, "", bin, noop, err
 	}
 
 	planPath := filepath.Join(dir, "tfplan")
 	cleanup = func() { _ = os.Remove(planPath) }
 
-	if err := runTerraformPlan(dir, "tfplan", allowCredentialFreeFallback); err != nil {
-		return model.Infrastructure{}, planPath, cleanup, err
+	if err := runTerraformPlan(dir, bin, "tfplan", allowCredentialFreeFallback); err != nil {
+		return model.Infrastructure{}, planPath, bin, cleanup, err
 	}
 
-	output, err := runTerraformOutput(dir, "terraform", "show", "-json", "tfplan")
+	// Same binary as the plan: a saved plan file is only readable by the
+	// tool that wrote it.
+	output, err := runTerraformOutput(dir, bin, "show", "-json", "tfplan")
 	if err != nil {
-		return model.Infrastructure{}, planPath, cleanup, err
+		return model.Infrastructure{}, planPath, bin, cleanup, err
 	}
 
 	built, err := buildTerraformInfrastructure(output)
 	if err != nil {
-		return model.Infrastructure{}, planPath, cleanup, err
+		return model.Infrastructure{}, planPath, bin, cleanup, err
 	}
 
 	final, err := finalizeInfrastructure(built)
-	return final, planPath, cleanup, err
+	return final, planPath, bin, cleanup, err
 }
 
-func runTerraformCommand(dir, name string, args ...string) error {
-	return runTerraformCommandEnv(dir, nil, name, args...)
+func runTerraformCommand(dir string, bin TFBinary, args ...string) error {
+	return runTerraformCommandEnv(dir, nil, bin, args...)
 }
 
 // runTerraformCommandEnv is runTerraformCommand with an explicit process
 // environment (nil = inherit this process's environment unchanged).
-func runTerraformCommandEnv(dir string, env []string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+func runTerraformCommandEnv(dir string, env []string, bin TFBinary, args ...string) error {
+	cmd := exec.Command(bin.Path, args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		cleaned := strings.TrimSpace(string(output))
 		if cleaned == "" {
-			return fmt.Errorf("terraform %s failed: %w", strings.Join(args, " "), err)
+			return fmt.Errorf("%s %s failed: %w", bin.Name, strings.Join(args, " "), err)
 		}
-		return fmt.Errorf("terraform %s failed: %w: %s", strings.Join(args, " "), err, cleaned)
+		return fmt.Errorf("%s %s failed: %w: %s", bin.Name, strings.Join(args, " "), err, cleaned)
 	}
 	return nil
 }
@@ -264,13 +287,13 @@ func runTerraformCommandEnv(dir string, env []string, name string, args ...strin
 // prior run in the same directory. terraform init is idempotent, so this
 // was silently wasteful rather than incorrect, but it's real cost this
 // project doesn't need to pay on every invocation.
-func ensureTerraformInitialized(dir string) error {
+func ensureTerraformInitialized(dir string, bin TFBinary) error {
 	terraformDir := filepath.Join(dir, ".terraform")
 	if _, err := os.Stat(terraformDir); err != nil {
 		if !os.IsNotExist(err) {
 			return fmt.Errorf("could not read the Terraform directory: %w", err)
 		}
-		return runTerraformCommand(dir, "terraform", "init", "-input=false", "-no-color")
+		return runTerraformCommand(dir, bin, "init", "-input=false", "-no-color")
 	}
 	return nil
 }
@@ -396,7 +419,7 @@ func isAWSAuthFailure(err error) bool {
 // resolution. Scoped to the single unaliased provider "aws" block; a config
 // using aliased/multi-region AWS providers isn't covered by this fallback,
 // a documented limitation rather than a silent half-fix.
-func retryPlanCredentialFree(dir, planPath string) error {
+func retryPlanCredentialFree(dir string, bin TFBinary, planPath string) error {
 	override := `provider "aws" {
   profile                     = ""
   access_key                  = "cloudcosttree-fallback"
@@ -428,7 +451,7 @@ func retryPlanCredentialFree(dir, planPath string) error {
 	// sources are still read (Terraform always reads them), so a real AWS
 	// lookup in a `data` block still fails below, as before. Confirmed
 	// against a real local state holding an aws_nat_gateway.
-	return runTerraformCommandEnv(dir, envWithout(os.Environ(), "AWS_PROFILE", "AWS_DEFAULT_PROFILE"), "terraform", "plan", "-refresh=false", "-out="+planPath, "-input=false", "-no-color")
+	return runTerraformCommandEnv(dir, envWithout(os.Environ(), "AWS_PROFILE", "AWS_DEFAULT_PROFILE"), bin, "plan", "-refresh=false", "-out="+planPath, "-input=false", "-no-color")
 }
 
 // envWithout returns env minus every KEY=... entry whose key is in keys.
@@ -449,8 +472,8 @@ func envWithout(env []string, keys ...string) []string {
 	return out
 }
 
-func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) error {
-	err := runTerraformCommand(dir, "terraform", "plan", "-out="+planPath, "-input=false", "-no-color")
+func runTerraformPlan(dir string, bin TFBinary, planPath string, allowCredentialFreeFallback bool) error {
+	err := runTerraformCommand(dir, bin, "plan", "-out="+planPath, "-input=false", "-no-color")
 	if err == nil {
 		return nil
 	}
@@ -462,21 +485,21 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 	// once and plan again; the retried plan's error then goes through the
 	// same backend/credential checks below.
 	if needsReinit(err) {
-		if initErr := runTerraformCommand(dir, "terraform", "init", "-input=false", "-no-color"); initErr != nil {
-			return fmt.Errorf("the Terraform modules or providers for %s could not be downloaded (the previous terraform init was incomplete or the configuration changed since). Check network/registry access, then run terraform init in %s: %w", dir, dir, initErr)
+		if initErr := runTerraformCommand(dir, bin, "init", "-input=false", "-no-color"); initErr != nil {
+			return fmt.Errorf("the Terraform modules or providers for %s could not be downloaded (the previous %s init was incomplete or the configuration changed since). Check network/registry access, then run %s init in %s: %w", dir, bin.Name, bin.Name, dir, initErr)
 		}
-		err = runTerraformCommand(dir, "terraform", "plan", "-out="+planPath, "-input=false", "-no-color")
+		err = runTerraformCommand(dir, bin, "plan", "-out="+planPath, "-input=false", "-no-color")
 		if err == nil {
 			return nil
 		}
 	}
 
-	if strings.Contains(err.Error(), "Backend initialization required") || strings.Contains(err.Error(), "please run \"terraform init\"") {
-		return fmt.Errorf("terraform requires HCP/a remote backend. Connect to HCP first, or run terraform init in %s: %w", dir, err)
+	if strings.Contains(err.Error(), "Backend initialization required") || asksToRunInit(err.Error(), "") {
+		return fmt.Errorf("%s requires HCP/a remote backend. Connect to HCP first, or run %s init in %s: %w", bin.Name, bin.Name, dir, err)
 	}
 
-	if strings.Contains(err.Error(), "please run \"terraform init -reconfigure\"") || strings.Contains(err.Error(), "Unsetting the previously set backend") {
-		return fmt.Errorf("terraform requires reconfiguring the remote backend. Connect to HCP, or run terraform init -reconfigure in %s: %w", dir, err)
+	if asksToRunInit(err.Error(), " -reconfigure") || strings.Contains(err.Error(), "Unsetting the previously set backend") {
+		return fmt.Errorf("%s requires reconfiguring the remote backend. Connect to HCP, or run %s init -reconfigure in %s: %w", bin.Name, bin.Name, dir, err)
 	}
 
 	// Terraform validates the AWS provider's credentials (an STS
@@ -503,7 +526,7 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 			)
 		}
 
-		if fallbackErr := retryPlanCredentialFree(dir, planPath); fallbackErr == nil {
+		if fallbackErr := retryPlanCredentialFree(dir, bin, planPath); fallbackErr == nil {
 			setCredentialFallbackNotice(fmt.Sprintf("could not authenticate to AWS (%s) — analyzing as a credential-free preview instead. --with-usage and any real AWS resource IDs/facts stay unavailable until valid credentials are available.", awsAPIErrorLine(err)))
 			return nil
 		} else {
@@ -530,7 +553,7 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 			// telling the user that used to send them hunting for a data
 			// block that didn't exist. Show Terraform's own diagnostic.
 			if !isAWSAPICallFailure(fallbackErr.Error()) {
-				return &TerraformConfigError{AuthFailure: awsAPIErrorLine(err), Dir: dir, Err: fallbackErr}
+				return &TerraformConfigError{AuthFailure: awsAPIErrorLine(err), Dir: dir, Err: fallbackErr, Binary: bin.Name}
 			}
 			return fmt.Errorf(
 				"could not authenticate to AWS (%s), and the automatic credential-free fallback also failed: %s — this file likely has a `data` source (e.g. data \"aws_ami\") that needs a real, live AWS lookup no credential override can fake. Your configuration doesn't need any changes: run with your AWS credentials (AWS_PROFILE or AWS_ACCESS_KEY_ID) and it works as-is. Without credentials, analyze the deployed stack's .tfstate instead (needs no AWS account), or, only to analyze with no credentials at all, replace that data source with a fixed value",
@@ -546,23 +569,31 @@ func runTerraformPlan(dir, planPath string, allowCredentialFreeFallback bool) er
 	// diagnostic the same clear way the credential-free fallback does,
 	// instead of the raw "terraform plan ... failed: exit status 1" dump.
 	if isTerraformConfigFailure(err.Error()) {
-		return &TerraformConfigError{Dir: dir, Err: err}
+		return &TerraformConfigError{Dir: dir, Err: err, Binary: bin.Name}
 	}
 
 	return err
 }
 
-func runTerraformOutput(dir, name string, args ...string) ([]byte, error) {
-	cmd := exec.Command(name, args...)
+func runTerraformOutput(dir string, bin TFBinary, args ...string) ([]byte, error) {
+	cmd := exec.Command(bin.Path, args...)
 	cmd.Dir = dir
 	output, diag, err := stdoutAndDiagnostics(cmd)
 	if err != nil {
 		if diag == "" {
-			return nil, fmt.Errorf("terraform %s failed: %w", strings.Join(args, " "), err)
+			return nil, fmt.Errorf("%s %s failed: %w", bin.Name, strings.Join(args, " "), err)
 		}
-		return nil, fmt.Errorf("terraform %s failed: %w: %s", strings.Join(args, " "), err, diag)
+		return nil, fmt.Errorf("%s %s failed: %w: %s", bin.Name, strings.Join(args, " "), err, diag)
 	}
 	return output, nil
+}
+
+// asksToRunInit reports whether msg is Terraform's or OpenTofu's advice
+// to run `<binary> init<suffix>` (suffix "" or " -reconfigure"); the two
+// tools print the same message with their own command name.
+func asksToRunInit(msg, suffix string) bool {
+	return strings.Contains(msg, `please run "terraform init`+suffix+`"`) ||
+		strings.Contains(msg, `please run "tofu init`+suffix+`"`)
 }
 
 // stdoutAndDiagnostics runs cmd and returns its stdout alone, plus

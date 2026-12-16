@@ -12,6 +12,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"gopkg.in/yaml.v3"
 )
 
@@ -31,12 +32,14 @@ func printIAMUsage() {
 	                         [--account-id <id>] [--region <region>]
 
 %sArguments:%s
-	path    A Terraform module directory (scanned statically -- no
-	        'terraform init'/'plan', no credentials needed), a CloudFormation
-	        template (JSON), a Pulumi stack export ('pulumi stack export > f.json'),
-	        a Terraform plan ('terraform show -json planfile > f.json'), or an
-	        already-applied Terraform state (a raw terraform.tfstate, or
-	        'terraform show -json > f.json' run with NO plan argument).
+	path    A Terraform/OpenTofu module directory or .tf/.tofu file
+	        (scanned statically -- no 'terraform init'/'plan', no
+	        credentials needed), a CloudFormation template (JSON), a
+	        Pulumi stack export ('pulumi stack export > f.json'), a
+	        Terraform plan ('terraform show -json planfile > f.json', or
+	        the same with tofu), or an already-applied Terraform state (a
+	        raw terraform.tfstate, or 'terraform show -json > f.json' run
+	        with NO plan argument).
 	        A Terragrunt/Atmos unit works the same as a plain directory --
 	        point this at the real Terraform module it resolves to.
 
@@ -504,7 +507,7 @@ func scanIAMTarget(path, planPath, statePath string) (iam.ScanResult, error) {
 	// one currently-open file, never the directory containing it.
 	isDir := info.IsDir()
 	scanDir := path
-	if !isDir && strings.HasSuffix(strings.ToLower(path), ".tf") {
+	if !isDir && tfsource.IsSourceFile(path) {
 		isDir = true
 		scanDir = filepath.Dir(path)
 	}
@@ -559,7 +562,7 @@ func scanIAMTarget(path, planPath, statePath string) (iam.ScanResult, error) {
 }
 
 // iamAcceptedInputs lists what 'iam' can scan, for its "wrong input" errors.
-const iamAcceptedInputs = "a Terraform directory or .tf file, a Terraform plan or state (terraform show -json), a CloudFormation/CDK template, or a Pulumi stack export"
+const iamAcceptedInputs = "a Terraform/OpenTofu directory or .tf/.tofu file, a Terraform or OpenTofu plan or state (terraform/tofu show -json), a CloudFormation/CDK template, or a Pulumi stack export"
 
 // looksLikeCloudCostTreeFile reports whether data is this tool's own cost
 // YAML/JSON (top-level "provider" and lowercase "resources", like

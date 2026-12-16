@@ -18,6 +18,18 @@ type TerraformConfigError struct {
 	AuthFailure string // the original credentials failure, one line
 	Dir         string // the directory that was planned
 	Err         error  // the fallback plan's raw error
+	// Binary is the command that planned: "terraform" (also when empty)
+	// or "tofu", so the message names the tool the user actually runs.
+	Binary string
+}
+
+// toolWords are the product name, command and config-file wording for
+// e.Binary.
+func (e *TerraformConfigError) toolWords() (product, command, files string) {
+	if e.Binary == "tofu" {
+		return "OpenTofu", "tofu", ".tf/.tofu files"
+	}
+	return "Terraform", "terraform", ".tf files"
 }
 
 func (e *TerraformConfigError) Unwrap() error { return e.Err }
@@ -27,9 +39,10 @@ func (e *TerraformConfigError) Unwrap() error { return e.Err }
 const maxConfigDiagnosticLines = 30
 
 func (e *TerraformConfigError) Error() string {
+	product, command, files := e.toolWords()
 	var b strings.Builder
-	b.WriteString("Terraform can't plan this configuration: it has an error in its .tf files. This is not an AWS credentials problem; terraform plan fails the same way with valid credentials.\n\n")
-	b.WriteString("Terraform reports:\n\n")
+	fmt.Fprintf(&b, "%s can't plan this configuration: it has an error in its %s. This is not an AWS credentials problem; %s plan fails the same way with valid credentials.\n\n", product, files, command)
+	fmt.Fprintf(&b, "%s reports:\n\n", product)
 	diag := terraformDiagnostics(e.Err.Error())
 	lines := strings.Split(diag, "\n")
 	if len(lines) > maxConfigDiagnosticLines {
@@ -43,13 +56,13 @@ func (e *TerraformConfigError) Error() string {
 		}
 		b.WriteString("  " + l + "\n")
 	}
-	b.WriteString("\nFix that in your .tf files and run again")
+	fmt.Fprintf(&b, "\nFix that in your %s and run again", files)
 	if e.Dir != "" {
 		dir := e.Dir
 		if abs, err := filepath.Abs(dir); err == nil {
 			dir = abs
 		}
-		fmt.Fprintf(&b, " (terraform validate in %s shows the same error)", dir)
+		fmt.Fprintf(&b, " (%s validate in %s shows the same error)", command, dir)
 	}
 	b.WriteString(".")
 	if e.AuthFailure != "" {

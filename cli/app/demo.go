@@ -22,7 +22,7 @@ func printDemoHelp() {
 No files of your own, no AWS account, no credentials needed: a real cost
 tree, Cost Score, and real FinOps recommendations, computed by this tool's
 own pricing/rules engine against a fixed example (see
-cmd/cloudcosttree/demo.yaml in the source repo).
+cli/app/demo.yaml in the source repo).
 
 %sUsage:%s
 	cloudcosttree demo

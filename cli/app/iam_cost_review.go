@@ -8,6 +8,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/rulssss/cloudcosttree/cli/pkg/usagefile"
 )
 
@@ -85,7 +86,7 @@ func declaredIAMPolicies(path, planPath, statePath string) (policies []iam.Decla
 	dir := ""
 	if info.IsDir() {
 		dir = path
-	} else if strings.HasSuffix(strings.ToLower(path), ".tf") {
+	} else if tfsource.IsSourceFile(path) {
 		dir = filepath.Dir(path)
 	}
 	if dir != "" {

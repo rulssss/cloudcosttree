@@ -22,7 +22,7 @@ replacing this tool's documented assumed-volume guess with what you
 actually expect. Available on every plan — no AWS credentials needed.
 
 %sUsage:%s
-	cloudcosttree usage init [path] [--for <infra>] [--force]
+	cloudcosttree usage init [path] [--for <infra>] [--force] [--prices <path>]
 
 %sOptions:%s
 	--for <infra>  Write entries for this infrastructure's own resources
@@ -30,6 +30,10 @@ actually expect. Available on every plan — no AWS credentials needed.
 	               only those priced from an assumed volume today, each
 	               pre-filled with that assumption
 	--force        Overwrite an existing usage file
+	--prices <path>
+	               AWS price catalog in JSON, used with --for (default:
+	               ./data/prices.json, else data/prices.json next to the
+	               binary, else ~/.cloudcosttree/prices.json)
 
 %sExamples:%s
 	cloudcosttree usage init

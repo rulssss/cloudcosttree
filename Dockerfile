@@ -22,7 +22,9 @@ FROM debian:bookworm-slim
 
 # Pricing a .tf directory runs `terraform plan`, so the image carries
 # Terraform too (same default version as the GitHub Action), verified
-# against HashiCorp's SHA256SUMS.
+# against HashiCorp's SHA256SUMS. For OpenTofu, build FROM this image, add
+# the tofu binary, and set CLOUDCOSTTREE_TF_BINARY=tofu (see the README's
+# OpenTofu section).
 ARG TERRAFORM_VERSION=1.9.8
 
 RUN apt-get update \

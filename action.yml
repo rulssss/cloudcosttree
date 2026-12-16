@@ -113,9 +113,13 @@ inputs:
     required: false
     default: "latest"
   terraform-version:
-    description: "Terraform version to install when infra-path needs a live 'terraform plan' and the runner doesn't already have terraform on PATH. Ignored if terraform is already installed (e.g. via hashicorp/setup-terraform)."
+    description: "Terraform version to install when infra-path needs a live 'terraform plan' and the runner has neither terraform nor tofu on PATH. Ignored if terraform or tofu is already installed (e.g. via hashicorp/setup-terraform or opentofu/setup-opentofu), or when tofu-version is set."
     required: false
     default: "1.9.8"
+  tofu-version:
+    description: "OpenTofu version (e.g. 1.13.11) to plan .tf/.tofu inputs with instead of Terraform. Installs it (checksum-verified) when tofu isn't already on PATH, and plans with it for this action's analysis (CLOUDCOSTTREE_TF_BINARY=tofu, set only inside the action; later steps of your job are not changed). Empty (the default): Terraform, unless the runner already has only tofu."
+    required: false
+    default: ""
   license-key:
     description: "CloudCostTree Roots license key (pass a GitHub secret, never a literal value). Confirmed live against the license service on every run, with no local state and no per-machine activation seat consumed — safe to use on every CI job. Omit to run as Free."
     required: false
@@ -139,6 +143,67 @@ outputs:
 runs:
   using: "composite"
   steps:
+    - name: Ensure OpenTofu is available
+      # Only with tofu-version: install OpenTofu from its GitHub release
+      # (verified against the release's SHA256SUMS) unless tofu is already
+      # on PATH. "Run analysis" then plans with it (CLOUDCOSTTREE_TF_BINARY
+      # is set there, not in $GITHUB_ENV, so the caller's later steps keep
+      # their own terraform/tofu choice).
+      if: ${{ inputs.tofu-version != '' }}
+      shell: bash
+      env:
+        TOFU_VERSION: ${{ inputs.tofu-version }}
+      run: |
+        set -euo pipefail
+        if command -v tofu >/dev/null 2>&1; then
+          exit 0
+        fi
+
+        case "${{ runner.os }}" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          Windows) os=windows ;;
+          *) echo "::error::Unsupported runner.os: ${{ runner.os }}"; exit 1 ;;
+        esac
+        case "${{ runner.arch }}" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::Unsupported runner.arch: ${{ runner.arch }}"; exit 1 ;;
+        esac
+
+        v="${TOFU_VERSION#v}"
+        zip="tofu_${v}_${os}_${arch}.zip"
+        sums="tofu_${v}_SHA256SUMS"
+        base="https://github.com/opentofu/opentofu/releases/download/v${v}"
+        dist="$RUNNER_TEMP/tofu-dist"
+        mkdir -p "$dist"
+        curl -fsSL "$base/$zip" -o "$dist/$zip"
+        curl -fsSL "$base/$sums" -o "$dist/$sums"
+        want="$(awk -v f="$zip" '$2 == f {print $1}' "$dist/$sums")"
+        if command -v sha256sum >/dev/null 2>&1; then
+          got="$(sha256sum "$dist/$zip" | awk '{print $1}')"
+        else
+          got="$(shasum -a 256 "$dist/$zip" | awk '{print $1}')"
+        fi
+        if [ -z "$want" ] || [ "$want" != "$got" ]; then
+          echo "::error::OpenTofu $v: checksum of $zip does not match $sums."
+          exit 1
+        fi
+        if command -v unzip >/dev/null 2>&1; then
+          unzip -o -q "$dist/$zip" -d "$dist"
+        elif [ "$os" = "windows" ]; then
+          # Git Bash on GitHub's Windows runners has no unzip.
+          powershell -NoProfile -NonInteractive -Command \
+            "Expand-Archive -Force -LiteralPath '$(cygpath -w "$dist/$zip")' -DestinationPath '$(cygpath -w "$dist")'"
+        else
+          echo "::error::unzip is needed to install OpenTofu; install it, or set up OpenTofu before this action (opentofu/setup-opentofu)."
+          exit 1
+        fi
+        if [ "$os" != "windows" ]; then
+          chmod +x "$dist/tofu"
+        fi
+        echo "$dist" >> "$GITHUB_PATH"
+
     - name: Ensure Terraform is available
       # Evaluating a .tf infra-path needs a real "terraform plan", and
       # unlike the AWS CLI, Terraform isn't preinstalled on GitHub-hosted
@@ -147,13 +212,15 @@ runs:
       # action would work at all. Only installs one if the runner doesn't
       # already have one on PATH, so a caller who already set up a specific
       # version (hashicorp/setup-terraform, a pinned tfenv version, ...)
-      # keeps using exactly that one.
+      # keeps using exactly that one. Skipped for OpenTofu: tofu-version
+      # set, or tofu already on PATH (opentofu/setup-opentofu).
+      if: ${{ inputs.tofu-version == '' }}
       shell: bash
       env:
         TERRAFORM_VERSION: ${{ inputs.terraform-version }}
       run: |
         set -euo pipefail
-        if command -v terraform >/dev/null 2>&1; then
+        if command -v terraform >/dev/null 2>&1 || command -v tofu >/dev/null 2>&1; then
           exit 0
         fi
 
@@ -268,6 +335,7 @@ runs:
       id: run
       shell: bash
       env:
+        TOFU_VERSION: ${{ inputs.tofu-version }}
         INFRA_PATH: ${{ inputs.infra-path }}
         BASELINE_PATH: ${{ inputs.baseline-path }}
         POLICIES_PATH: ${{ inputs.policies-path }}
@@ -287,6 +355,12 @@ runs:
         CLOUDCOSTTREE_LICENSE_KEY: ${{ inputs.license-key }}
       run: |
         set -euo pipefail
+        # tofu-version picks OpenTofu for this step only. Without it, any
+        # CLOUDCOSTTREE_TF_BINARY already in the environment (the workflow's
+        # env:, or a self-hosted runner's own) is left exactly as it is.
+        if [ -n "$TOFU_VERSION" ]; then
+          export CLOUDCOSTTREE_TF_BINARY=tofu
+        fi
 
         mode="$MODE"
         if [ -z "$mode" ]; then

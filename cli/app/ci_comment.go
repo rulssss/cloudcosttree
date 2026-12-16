@@ -43,7 +43,9 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	cloudcosttree ci comment <platform> <current_file> -baseline <baseline_file> [options]
 
 %sOptions (shared with "ci check"/"ci diff"):%s
-	-prices <path>          AWS price catalog in JSON (default: data/prices.json)
+	-prices <path>          AWS price catalog in JSON (default: ./data/prices.json,
+	                        else data/prices.json next to the binary,
+	                        else ~/.cloudcosttree/prices.json)
 	-params <path>          CloudFormation parameter overrides in JSON
 	-policies <path>        Policies file (falls back to ./policies.yaml, then ~/.cloudcosttree/policies.yaml)
 	-baseline <path>        Baseline file (alternative to two positionals — switches to diff mode)

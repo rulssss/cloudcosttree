@@ -8,7 +8,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	"github.com/hashicorp/terraform-config-inspect/tfconfig"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -54,9 +54,9 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, visited map[string]b
 	}
 	visited[absDir] = true
 
-	module, diags := tfconfig.LoadModule(dir)
+	module, diags := tfsource.LoadModule(dir)
 	if diags.HasErrors() {
-		return fmt.Errorf("loading terraform module at %q: %s", dir, diags.Error())
+		return fmt.Errorf("loading terraform module at %q: %s", dir, tfsource.DiagnosticsError(diags))
 	}
 
 	attrs, declared := harvestLiteralAttrs(dir)
@@ -121,7 +121,7 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 
 	parser := hclparse.NewParser()
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".tf") {
+		if e.IsDir() || !tfsource.Read(filepath.Join(dir, e.Name())) {
 			continue
 		}
 		file, fdiags := parser.ParseHCLFile(filepath.Join(dir, e.Name()))

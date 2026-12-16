@@ -2,7 +2,6 @@ package parser
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -24,8 +23,8 @@ import (
 // reach a successful build.
 func terraformDataFixtureDir(t *testing.T) string {
 	t.Helper()
-	if _, err := exec.LookPath("terraform"); err != nil {
-		t.Skip("terraform not installed, skipping real-plan test")
+	if _, err := ResolveTFBinary(t.TempDir()); err != nil {
+		t.Skipf("no terraform/tofu binary, skipping real-plan test: %v", err)
 	}
 
 	dir := t.TempDir()
@@ -76,7 +75,7 @@ func TestLoadTerraformInfrastructureCleansUpPlanAutomaticallyEvenOnError(t *test
 func TestEnsureTerraformInitializedRunsInitWhenNotYetInitialized(t *testing.T) {
 	dir := terraformDataFixtureDir(t)
 
-	if err := ensureTerraformInitialized(dir); err != nil {
+	if err := ensureTerraformInitialized(dir, testTFBinary(t, dir)); err != nil {
 		t.Fatalf("ensureTerraformInitialized on a fresh directory: %v", err)
 	}
 }
@@ -92,8 +91,8 @@ func TestEnsureTerraformInitializedRunsInitWhenNotYetInitialized(t *testing.T) {
 // ".terraform" already existing, this test fails loudly instead of passing
 // either way.
 func TestEnsureTerraformInitializedSkipsReinitWhenAlreadyInitialized(t *testing.T) {
-	if _, err := exec.LookPath("terraform"); err != nil {
-		t.Skip("terraform not installed, skipping real-plan test")
+	if _, err := ResolveTFBinary(t.TempDir()); err != nil {
+		t.Skipf("no terraform/tofu binary, skipping real-plan test: %v", err)
 	}
 	dir := t.TempDir()
 
@@ -112,7 +111,7 @@ func TestEnsureTerraformInitializedSkipsReinitWhenAlreadyInitialized(t *testing.
 		t.Fatalf("mkdir .terraform: %v", err)
 	}
 
-	if err := ensureTerraformInitialized(dir); err != nil {
+	if err := ensureTerraformInitialized(dir, testTFBinary(t, dir)); err != nil {
 		t.Errorf("expected ensureTerraformInitialized to skip re-init (and never hit the real init failure this config would cause), got: %v", err)
 	}
 }

@@ -36,11 +36,16 @@ func writeHelp(w io.Writer, template string) {
 // README.md — this is deliberately just the shape.
 const inputFormatsHelpBlock = `{B}Input Formats{R} (auto-detected from file content, not the extension):
 	- this tool's own YAML/JSON schema
-	- Terraform: a .tf directory (evaluated via a live "terraform plan" --
-	  cloud credentials and required variables must be available), or a raw
-	  terraform.tfstate file (read directly, no binary/credentials)
+	- Terraform or OpenTofu: a .tf/.tofu directory or a single .tf file,
+	  evaluated via a live "terraform plan" or "tofu plan"
+	  (CLOUDCOSTTREE_TF_BINARY picks the binary). Required variables must
+	  be set. Active AWS credentials are used when present (data blocks,
+	  remote state); without them a plain folder is retried
+	  credential-free unless a data block needs AWS.
+	- a raw terraform.tfstate file (read directly, no binary/credentials)
 	- CloudFormation template, including a "cdk synth" output template
 	- a "pulumi stack export" deployment
+	- Kubernetes manifests, e.g. "helm template" or "kustomize build" output
 	- tfc://<org>/<workspace> or tfe://<host>/<org>/<workspace> to fetch a
 	  Terraform Cloud/Enterprise workspace's remote state live (auth: TFE_TOKEN)
 	- a Terragrunt or Atmos root DIRECTORY (never a single .hcl/.yaml file):
@@ -69,7 +74,9 @@ func printTreeUsage() {
 	                       report what it found (resource count, per-type
 	                       breakdown, provider/region) without pricing anything
 	                       -- no price catalog is loaded. Fast CI pre-check.
-	-prices <path>         AWS price catalog in JSON (default: data/prices.json)
+	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
+	                       else data/prices.json next to the binary,
+	                       else ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON (see README)
 	--usage <path>         Declare real expected monthly traffic for resources
 	                       AWS bills by request/GB/event (Lambda, SQS, SNS, API
@@ -119,7 +126,9 @@ func printAnalyzeUsage() {
 {B}Options:{R}
 	-h, --help             Show this help and exit
 	-d, --detailed         Show hourly and weekly prices per resource
-	-prices <path>         AWS price catalog in JSON (default: data/prices.json)
+	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
+	                       else data/prices.json next to the binary,
+	                       else ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON (see README)
 	--usage <path>         Real per-resource traffic overlay (see "usage --help")
 	--price-overrides <path>
@@ -321,7 +330,9 @@ func printDiffUsage() {
 {B}Options:{R}
 	-h, --help             Show this help and exit
 	--baseline <path>      Baseline file (alternative to the two-positional form)
-	-prices <path>         AWS price catalog in JSON (default: data/prices.json)
+	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
+	                       else data/prices.json next to the binary,
+	                       else ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON (see README)
 	--usage <path>         Real per-resource traffic overlay (see "usage --help")
 	--price-overrides <path>
@@ -372,17 +383,60 @@ project's own automation, on a ~15-day cadence.
 
 {B}Options:{R}
 	-h, --help        Show this help and exit
-	-prices <path>    Catalog file to write (default: data/prices.json)
+	-prices <path>    Catalog file to write (default: ./data/prices.json,
+	                  else data/prices.json next to the binary,
+	                  else ~/.cloudcosttree/prices.json)
 	-url <url>        Override the published catalog URL (advanced/testing)
 
 {B}Auto-refresh:{R}
 	On every run (not just this command), if the catalog is more than 15 days
-	old the CLI refreshes it automatically the same way -- silently on
-	success, silently falling back to the existing file if offline. It never
-	stops or delays the command in progress.
+	old (or missing) the CLI refreshes it automatically the same way and
+	prints one line to stderr when it does. If offline it silently keeps
+	the existing file. It never stops the command in progress; the download
+	is capped at 8 seconds.
 
 {B}Examples:{R}
 	cloudcosttree update-prices
 	cloudcosttree update-prices -prices /tmp/prices.json
+`)
+}
+
+// printGeneratePricesUsage documents the maintainer-only "generate-prices"
+// command (left out of printUsage on purpose, see parseGeneratePricesCLI).
+func printGeneratePricesUsage() {
+	writeHelp(os.Stdout, `{B}generate-prices{R} - rebuild the price catalog from the AWS Price List API (maintainers).
+
+Not needed by users: "update-prices" downloads the published catalog this
+command builds. It calls the AWS Price List API with your active AWS
+credentials.
+
+{B}Usage:{R}
+	cloudcosttree generate-prices [options]
+
+{B}Options:{R}
+	-h, --help              Show this help and exit
+	-prices <path>          Catalog file to write (default: ./data/prices.json,
+	                        else data/prices.json next to the binary,
+	                        else ~/.cloudcosttree/prices.json)
+	-regions <r1,r2,...>    Only these regions (default: every region the CLI supports)
+`)
+}
+
+// printListInstanceTypesUsage documents the internal "list-instance-types"
+// command the VS Code extension's What-If picker calls.
+func printListInstanceTypesUsage() {
+	writeHelp(os.Stdout, `{B}list-instance-types{R} - list the EC2 instance types and RDS instance classes in the catalog, as JSON.
+
+Used by the VS Code extension's What-If picker.
+
+{B}Usage:{R}
+	cloudcosttree list-instance-types [options]
+
+{B}Options:{R}
+	-h, --help        Show this help and exit
+	-prices <path>    AWS price catalog in JSON (default: ./data/prices.json,
+	                  else data/prices.json next to the binary,
+	                  else ~/.cloudcosttree/prices.json)
+	-region <region>  Region to list (default: the catalog's default region)
 `)
 }

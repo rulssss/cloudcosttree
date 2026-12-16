@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/hashicorp/hcl/v2/hclwrite"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -32,7 +33,7 @@ func findResourceBlocks(root, tfType, tfName string) ([]string, error) {
 			}
 			return nil
 		}
-		if !strings.EqualFold(filepath.Ext(path), ".tf") {
+		if !tfsource.Read(path) {
 			return nil
 		}
 
@@ -80,7 +81,7 @@ func sharedLocalModuleDirs(root string) map[string]bool {
 			}
 			return nil
 		}
-		if !strings.EqualFold(filepath.Ext(path), ".tf") {
+		if !tfsource.Read(path) {
 			return nil
 		}
 		body, err := parseSyntaxBody(path)

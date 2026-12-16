@@ -118,27 +118,27 @@
       "explorer/context": [
         {
           "command": "cloudcosttree.analyzeFile",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/ || explorerResourceIsFolder",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/ || explorerResourceIsFolder",
           "group": "navigation"
         },
         {
           "command": "cloudcosttree.selectAsBaseline",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/",
           "group": "3_compare"
         },
         {
           "command": "cloudcosttree.compareWithBaseline",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/ && cloudcosttree.hasBaseline",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/ && cloudcosttree.hasBaseline",
           "group": "3_compare"
         },
         {
           "command": "cloudcosttree.compareWithFile",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/",
           "group": "3_compare"
         },
         {
           "command": "cloudcosttree.generateIAMPolicy",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/ || explorerResourceIsFolder",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/ || explorerResourceIsFolder",
           "group": "navigation"
         },
         {
@@ -155,29 +155,29 @@
       "editor/context": [
         {
           "command": "cloudcosttree.analyzeFile",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/",
           "group": "navigation"
         },
         {
           "command": "cloudcosttree.compareWithFile",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/",
           "group": "navigation"
         },
         {
           "command": "cloudcosttree.generateIAMPolicy",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/",
           "group": "navigation"
         }
       ],
       "editor/title": [
         {
           "command": "cloudcosttree.analyzeFile",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/",
           "group": "navigation"
         },
         {
           "command": "cloudcosttree.compareWithFile",
-          "when": "resourceExtname =~ /\\.(tf|tfstate|json|yaml|yml)$/",
+          "when": "resourceExtname =~ /\\.(tf|tofu|tfstate|json|yaml|yml)$/",
           "group": "navigation"
         }
       ]
@@ -252,7 +252,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "pretest:e2e": "npm run compile && tsc -p test-e2e/tsconfig.json && node test-e2e/write-ci-settings.mjs",
-    "test:e2e": "extest setup-and-run \"out-e2e/applyWhatIf.test.js\" \"out-e2e/scenario.test.js\" \"out-e2e/optimize.test.js\" \"out-e2e/generateFileFree.test.js\" \"out-e2e/compare.test.js\" \"out-e2e/compareWithUsage.test.js\" \"out-e2e/compareSnapshots.test.js\" \"out-e2e/costScore.test.js\" \"out-e2e/withUsageConsent.test.js\" \"out-e2e/reconcileConsent.test.js\" \"out-e2e/flowLogsConsent.test.js\" \"out-e2e/demo.test.js\" \"out-e2e/saveSnapshotFree.test.js\" \"out-e2e/generateIAMPolicy.test.js\" \"out-e2e/ecsTaskSize.test.js\" \"out-e2e/orgReportSaved.test.js\" -m .mocharc-e2e.js -o test-e2e/settings.free.json -c 1.95.3",
+    "test:e2e": "extest setup-and-run \"out-e2e/applyWhatIf.test.js\" \"out-e2e/scenario.test.js\" \"out-e2e/optimize.test.js\" \"out-e2e/generateFileFree.test.js\" \"out-e2e/compare.test.js\" \"out-e2e/compareWithUsage.test.js\" \"out-e2e/compareSnapshots.test.js\" \"out-e2e/costScore.test.js\" \"out-e2e/withUsageConsent.test.js\" \"out-e2e/reconcileConsent.test.js\" \"out-e2e/flowLogsConsent.test.js\" \"out-e2e/demo.test.js\" \"out-e2e/saveSnapshotFree.test.js\" \"out-e2e/generateIAMPolicy.test.js\" \"out-e2e/ecsTaskSize.test.js\" \"out-e2e/orgReportSaved.test.js\" \"out-e2e/tofuFile.test.js\" -m .mocharc-e2e.js -o test-e2e/settings.free.json -c 1.95.3",
     "pretest:e2e:pro": "npm run compile && tsc -p test-e2e/tsconfig.json && node test-e2e/write-ci-settings.mjs",
     "test:e2e:pro": "extest setup-and-run \"out-e2e/generateFilePro.test.js\" \"out-e2e/saveSnapshotPro.test.js\" \"out-e2e/generateIAMPolicyPro.test.js\" \"out-e2e/orgReport.test.js\" -m .mocharc-e2e.js -o test-e2e/settings.pro.json -c 1.95.3"
   },
