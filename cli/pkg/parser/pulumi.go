@@ -93,7 +93,7 @@ func loadPulumiBytes(data []byte) (model.Infrastructure, error) {
 		order = append(order, res.URN)
 	}
 	if len(nodes) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("pulumi stack export contains no supported resources")
+		return model.Infrastructure{}, fmt.Errorf("pulumi stack export contains %w", ErrNoSupportedResources)
 	}
 
 	// Nest via each resource's real "parent" URN (see pulumiResource.Parent's

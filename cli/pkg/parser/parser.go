@@ -576,16 +576,7 @@ func runTerraformPlan(dir string, bin TFBinary, planPath string, allowCredential
 }
 
 func runTerraformOutput(dir string, bin TFBinary, args ...string) ([]byte, error) {
-	cmd := exec.Command(bin.Path, args...)
-	cmd.Dir = dir
-	output, diag, err := stdoutAndDiagnostics(cmd)
-	if err != nil {
-		if diag == "" {
-			return nil, fmt.Errorf("%s %s failed: %w", bin.Name, strings.Join(args, " "), err)
-		}
-		return nil, fmt.Errorf("%s %s failed: %w: %s", bin.Name, strings.Join(args, " "), err, diag)
-	}
-	return output, nil
+	return runTerraformOutputEnv(dir, nil, bin, args...)
 }
 
 // asksToRunInit reports whether msg is Terraform's or OpenTofu's advice
@@ -788,7 +779,7 @@ func buildTerraformInfrastructure(data []byte) (model.Infrastructure, error) {
 
 	resources := collectTerraformResources(show.PlannedValues.RootModule, buildProviderRegionIndex(show), associationReferenceParents(show))
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("terraform plan contains no supported resources")
+		return model.Infrastructure{}, fmt.Errorf("terraform plan contains %w", ErrNoSupportedResources)
 	}
 	applyAPIGatewayLambdaProxyTargets(resources, apiGatewayLambdaProxyTargets(show))
 	applyKinesisConsumerShardCounts(resources, kinesisConsumerShardCounts(show))

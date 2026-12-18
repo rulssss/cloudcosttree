@@ -36,6 +36,7 @@ func TestEveryParsedFlagIsInItsHelp(t *testing.T) {
 		"parseUsageFileCLI":         printUsageFileHelp,
 		"parseUsageFileInitCLI":     printUsageFileHelp,
 		"parseDemoCLI":              printDemoHelp,
+		"parsePrecommitCLI":         printPrecommitUsage,
 		"parseCLI":                  printUsage,
 	}
 	// Flags a parser accepts that its help leaves out on purpose.

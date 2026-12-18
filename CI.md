@@ -23,6 +23,13 @@ Azure, and Bitbucket all post (and update in place, on later runs) a real
 PR/MR comment via `ci comment`, not just log output, the same as the GitHub
 Action does.
 
+Earlier than CI, on each developer's machine: the `cloudcosttree`
+[pre-commit](https://pre-commit.com) hook prices what every commit changes,
+offline (no credentials), and can block a commit over a cap. See
+[pre-commit hook](README.md#pre-commit-hook-precommit). A local hook can be
+skipped (`git commit --no-verify`), so keep `ci diff` as the gate on pull
+requests.
+
 - [Quick start (GitHub Actions)](#quick-start-github-actions)
 - [The `ci` command group](#the-ci-command-group)
 - [GitHub Actions](#github-actions)

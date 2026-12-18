@@ -147,6 +147,12 @@ func loadAtmosConfig(rootDir string) (atmosConfig, error) {
 // another component's remote state), falling back to a static,
 // credential-free scan when that isn't possible.
 func loadAtmosInfrastructure(rootDir string) (model.Infrastructure, error) {
+	return loadAtmosInfrastructureMode(rootDir, false)
+}
+
+// loadAtmosInfrastructureMode is loadAtmosInfrastructure; offline skips the
+// live plan and goes straight to the static scan (see LoadOptions.Offline).
+func loadAtmosInfrastructureMode(rootDir string, offline bool) (model.Infrastructure, error) {
 	cfg, err := loadAtmosConfig(rootDir)
 	if err != nil {
 		return model.Infrastructure{}, fmt.Errorf("could not read Atmos config in %s: %w", rootDir, err)
@@ -164,7 +170,9 @@ func loadAtmosInfrastructure(rootDir string) (model.Infrastructure, error) {
 	)
 
 	_, atmosErr := exec.LookPath("atmos")
-	if atmosErr == nil {
+	if offline {
+		// Static scan, by request: nothing to warn about.
+	} else if atmosErr == nil {
 		stacksOut, describeErr := atmosDescribeStacks(rootDir)
 		if describeErr == nil {
 			pairs := collectAtmosStackComponentsFromDescribe(stacksOut)
@@ -204,21 +212,21 @@ func loadAtmosInfrastructure(rootDir string) (model.Infrastructure, error) {
 
 	if mode == "" {
 		stacksDir := filepath.Join(rootDir, cfg.StacksBasePath)
-		pairs, err := discoverAtmosStaticStacks(stacksDir, true)
+		pairs, err := discoverAtmosStaticStacksMode(stacksDir, true, offline)
 		if err != nil {
 			return model.Infrastructure{}, fmt.Errorf("could not walk the Atmos stacks tree in %s: %w", stacksDir, err)
 		}
 		if len(pairs) == 0 {
 			return model.Infrastructure{}, fmt.Errorf("no stack/component declarations found under %s", stacksDir)
 		}
-		resources, err = collectStaticAtmosResources(rootDir, cfg, pairs)
+		resources, err = collectStaticAtmosResourcesMode(rootDir, cfg, pairs, offline)
 		if err != nil {
 			return model.Infrastructure{}, err
 		}
 	}
 
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("no supported resources found in any Atmos stack under %s", rootDir)
+		return model.Infrastructure{}, fmt.Errorf("%w found in any Atmos stack under %s", ErrNoSupportedResources, rootDir)
 	}
 
 	infra := model.Infrastructure{
@@ -571,6 +579,12 @@ func parseAtmosStackFile(path string) (*atmosStackFile, error) {
 // fragment sitting outside catalog/mixins) prints a warning instead of
 // silently vanishing with no indication why.
 func discoverAtmosStaticStacks(stacksDir string, warn bool) ([]atmosStackComponent, error) {
+	return discoverAtmosStaticStacksMode(stacksDir, warn, false)
+}
+
+// discoverAtmosStaticStacksMode is discoverAtmosStaticStacks; strict (the
+// offline mode) makes a stack file that doesn't parse an error.
+func discoverAtmosStaticStacksMode(stacksDir string, warn, strict bool) ([]atmosStackComponent, error) {
 	var pairs []atmosStackComponent
 
 	err := filepath.WalkDir(stacksDir, func(path string, d fs.DirEntry, err error) error {
@@ -591,6 +605,13 @@ func discoverAtmosStaticStacks(stacksDir string, warn bool) ([]atmosStackCompone
 
 		f, err := parseAtmosStackFile(path)
 		if err != nil {
+			if strict {
+				relPath, relErr := filepath.Rel(stacksDir, path)
+				if relErr != nil {
+					relPath = path
+				}
+				return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
+			}
 			if warn {
 				relPath, relErr := filepath.Rel(stacksDir, path)
 				if relErr != nil {
@@ -656,6 +677,15 @@ func resolveAtmosStackComponentVars(stackFile, component string) (map[string]int
 // resource blocks — reusing every helper terragrunt.go's static path
 // already established rather than reimplementing any of it.
 func collectStaticAtmosResources(rootDir string, cfg atmosConfig, pairs []atmosStackComponent) ([]model.Resource, error) {
+	return collectStaticAtmosResourcesMode(rootDir, cfg, pairs, false)
+}
+
+// collectStaticAtmosResourcesMode is collectStaticAtmosResources; strict
+// (the offline mode) makes a component module that doesn't parse an
+// error, so a broken component never reads as $0. A component directory
+// that isn't there is still skipped: the static scan doesn't follow
+// metadata.component, so that is its normal limit, not a broken commit.
+func collectStaticAtmosResourcesMode(rootDir string, cfg atmosConfig, pairs []atmosStackComponent, strict bool) ([]model.Resource, error) {
 	var all []model.Resource
 	for _, p := range pairs {
 		vars, err := resolveAtmosStackComponentVars(p.StackFile, p.Component)
@@ -673,7 +703,10 @@ func collectStaticAtmosResources(rootDir string, cfg atmosConfig, pairs []atmosS
 
 		merged := mergeTerragruntInputs(defaults, vars)
 
-		scanned, err := scanModuleResourcesStatic(moduleDir, merged)
+		scanned, err := scanModuleResourcesStaticMode(moduleDir, merged, strict)
+		if err != nil && strict {
+			return nil, fmt.Errorf("stack %s: component %s: %w", p.RelPath, p.Component, err)
+		}
 		if err != nil || len(scanned) == 0 {
 			warnf("stack %s: no supported resources found in component %s, skipping", p.RelPath, moduleDir)
 			continue

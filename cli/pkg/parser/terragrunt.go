@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
+	"github.com/zclconf/go-cty/cty/function"
 )
 
 // terragruntUnit is one runnable Terragrunt "unit": a directory containing a
@@ -82,6 +83,56 @@ func TerragruntUnitDirs(root string) []string {
 	return dirs
 }
 
+// UnitModule is where a Terragrunt unit's module is: Dir is the local
+// module directory its terraform.source names (absolute, cleaned), or ""
+// with Problem saying why the static scan has none (a remote source, one
+// it can't evaluate, an unreadable terragrunt.hcl).
+type UnitModule struct {
+	Dir     string
+	Problem string
+}
+
+// TerragruntUnitModules maps the directory of every runnable Terragrunt
+// unit under root to its module (see UnitModule). repoRoot is what
+// get_repo_root() means in a source ("" to look for the .git above the
+// unit).
+func TerragruntUnitModules(root, repoRoot string) map[string]UnitModule {
+	units, err := discoverTerragruntUnits(root, false)
+	if err != nil {
+		return nil
+	}
+	out := make(map[string]UnitModule, len(units))
+	for _, u := range units {
+		cfg, err := readTerragruntUnitConfig(filepath.Join(u.Dir, "terragrunt.hcl"), repoRoot)
+		if err != nil {
+			out[u.Dir] = UnitModule{Problem: fmt.Sprintf("its terragrunt.hcl can't be read (%v)", err)}
+			continue
+		}
+		dir, problem := terragruntUnitModule(u.Dir, cfg)
+		out[u.Dir] = UnitModule{Dir: dir, Problem: problem}
+	}
+	return out
+}
+
+// terragruntUnitModule is the local module directory a unit runs, or why
+// the static scan has none.
+func terragruntUnitModule(unitDir string, cfg terragruntUnitConfig) (dir, problem string) {
+	switch {
+	case !cfg.HasSource:
+		// Not a unit to discovery (a unit's terraform block has a source).
+		return "", "its terraform block has no source"
+	case cfg.Unresolved:
+		return "", "its terraform.source isn't a path the offline scan can work out (it uses a local, an include or a function it doesn't evaluate)"
+	case !isLocalModuleSource(cfg.Source):
+		return "", fmt.Sprintf("its terraform.source %q is remote (git::, a registry): the offline scan can't read it", cfg.Source)
+	}
+	dir = cfg.Source
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(unitDir, dir)
+	}
+	return filepath.Clean(dir), ""
+}
+
 // discoverTerragruntUnits walks root looking for every terragrunt.hcl that
 // declares its own `terraform` block, returning one terragruntUnit per
 // match, sorted by RelPath for deterministic merge/iteration order. When
@@ -90,6 +141,13 @@ func TerragruntUnitDirs(root string) []string {
 // config — a completely normal, silent non-match) prints a warning instead
 // of silently vanishing from the tree with no indication why.
 func discoverTerragruntUnits(root string, warn bool) ([]terragruntUnit, error) {
+	return discoverTerragruntUnitsMode(root, warn, false)
+}
+
+// discoverTerragruntUnitsMode is discoverTerragruntUnits; strict makes a
+// terragrunt.hcl that fails to parse an error (the offline mode: a broken
+// unit must not read as one that went away).
+func discoverTerragruntUnitsMode(root string, warn, strict bool) ([]terragruntUnit, error) {
 	var units []terragruntUnit
 
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -108,6 +166,13 @@ func discoverTerragruntUnits(root string, warn bool) ([]terragruntUnit, error) {
 
 		hasTerraform, _, err := inspectTerragruntFile(path)
 		if err != nil {
+			if strict {
+				relPath, relErr := filepath.Rel(root, path)
+				if relErr != nil {
+					relPath = path
+				}
+				return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
+			}
 			if warn {
 				relPath, relErr := filepath.Rel(root, path)
 				if relErr != nil {
@@ -440,7 +505,14 @@ func isTerragruntSyntaxRejection(err error) bool {
 // possible — e.g. this is a bare modules catalog with no deployed `live/`
 // stacks, or there's no network/credentials available.
 func loadTerragruntInfrastructure(rootDir string) (model.Infrastructure, error) {
-	units, err := discoverTerragruntUnits(rootDir, true)
+	return loadTerragruntInfrastructureMode(rootDir, false, "")
+}
+
+// loadTerragruntInfrastructureMode is loadTerragruntInfrastructure; offline
+// skips the live plan and goes straight to the static scan (see
+// LoadOptions.Offline).
+func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot string) (model.Infrastructure, error) {
+	units, err := discoverTerragruntUnitsMode(rootDir, true, offline)
 	if err != nil {
 		return model.Infrastructure{}, fmt.Errorf("could not walk the Terragrunt tree in %s: %w", rootDir, err)
 	}
@@ -457,7 +529,9 @@ func loadTerragruntInfrastructure(rootDir string) (model.Infrastructure, error) 
 		return model.Infrastructure{}, err
 	}
 
-	if _, err := exec.LookPath("terragrunt"); err == nil {
+	if offline {
+		// Static scan, by request: nothing to warn about.
+	} else if _, err := exec.LookPath("terragrunt"); err == nil {
 		cli := detectTerragruntCLI()
 		planErr := runTerragruntRunAllPlan(rootDir, &cli)
 		switch {
@@ -505,14 +579,14 @@ func loadTerragruntInfrastructure(rootDir string) (model.Infrastructure, error) 
 	}
 
 	if mode == "" {
-		resources, err = collectStaticTerragruntResources(units)
+		resources, err = collectStaticTerragruntResourcesMode(units, offline, repoRoot)
 		if err != nil {
 			return model.Infrastructure{}, err
 		}
 	}
 
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("no supported resources found in any Terragrunt unit under %s", rootDir)
+		return model.Infrastructure{}, fmt.Errorf("%w found in any Terragrunt unit under %s", ErrNoSupportedResources, rootDir)
 	}
 
 	infra := model.Infrastructure{
@@ -559,34 +633,56 @@ func collectLiveTerragruntResources(units []terragruntUnit, cli terragruntCLI) (
 // ---------------------------------------------------------------------------
 
 func collectStaticTerragruntResources(units []terragruntUnit) ([]model.Resource, error) {
+	return collectStaticTerragruntResourcesMode(units, false, "")
+}
+
+// collectStaticTerragruntResourcesMode is collectStaticTerragruntResources.
+// strict (the offline mode) makes a unit it can't read an error instead
+// of a skipped warning, so a broken unit never reads as $0; a unit with
+// nothing priceable is still skipped. repoRoot: see TerragruntUnitModules.
+func collectStaticTerragruntResourcesMode(units []terragruntUnit, strict bool, repoRoot string) ([]model.Resource, error) {
 	var all []model.Resource
+	skip := func(unit terragruntUnit, format string, args ...interface{}) error {
+		if strict {
+			return fmt.Errorf("unit %s: "+format, append([]interface{}{unit.RelPath}, args...)...)
+		}
+		warnf("unit %s: "+format+", skipping", append([]interface{}{unit.RelPath}, args...)...)
+		return nil
+	}
 	for _, unit := range units {
 		hclPath := filepath.Join(unit.Dir, "terragrunt.hcl")
-		source, inputs, err := resolveTerragruntUnitConfig(hclPath)
+		cfg, err := readTerragruntUnitConfig(hclPath, repoRoot)
 		if err != nil {
-			warnf("unit %s: could not read terragrunt.hcl (%v), skipping", unit.RelPath, err)
+			if err := skip(unit, "could not read terragrunt.hcl (%v)", err); err != nil {
+				return nil, err
+			}
 			continue
 		}
-		if !isLocalModuleSource(source) {
-			warnf("unit %s: source %q is not a local path (can't resolve without running terragrunt), skipping", unit.RelPath, source)
+		moduleDir, problem := terragruntUnitModule(unit.Dir, cfg)
+		if problem != "" {
+			if err := skip(unit, "%s", problem); err != nil {
+				return nil, err
+			}
 			continue
 		}
-
-		moduleDir := source
-		if !filepath.IsAbs(moduleDir) {
-			moduleDir = filepath.Join(unit.Dir, source)
-		}
-		moduleDir = filepath.Clean(moduleDir)
 		defaults, err := loadModuleVariableDefaults(moduleDir)
 		if err != nil {
-			warnf("unit %s: could not read module %s's variable defaults (%v), skipping", unit.RelPath, moduleDir, err)
+			if err := skip(unit, "could not read module %s (%v)", moduleDir, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
 
-		vars := mergeTerragruntInputs(defaults, inputs)
+		vars := mergeTerragruntInputs(defaults, cfg.Inputs)
 
-		scanned, err := scanModuleResourcesStatic(moduleDir, vars)
-		if err != nil || len(scanned) == 0 {
+		scanned, err := scanModuleResourcesStaticMode(moduleDir, vars, strict)
+		if err != nil {
+			if err := skip(unit, "could not read module %s (%v)", moduleDir, err); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if len(scanned) == 0 {
 			warnf("unit %s: no supported resources found in module %s, skipping", unit.RelPath, moduleDir)
 			continue
 		}
@@ -605,38 +701,144 @@ func collectStaticTerragruntResources(units []terragruntUnit) ([]model.Resource,
 // resolveCFNValue's "leave any other intrinsic unresolved" behavior in
 // pkg/parser/cloudformation.go.
 func resolveTerragruntUnitConfig(path string) (source string, inputs map[string]interface{}, err error) {
-	src, err := os.ReadFile(path)
+	cfg, err := readTerragruntUnitConfig(path, "")
 	if err != nil {
 		return "", nil, err
+	}
+	return cfg.Source, cfg.Inputs, nil
+}
+
+// terragruntUnitConfig is what the static scan reads from a unit's
+// terragrunt.hcl.
+type terragruntUnitConfig struct {
+	Source     string // terraform.source, evaluated ("" when Unresolved)
+	HasSource  bool   // the terraform block sets source at all
+	Unresolved bool   // ... but not to anything evaluable here
+	Inputs     map[string]interface{}
+}
+
+// readTerragruntUnitConfig reads path (a terragrunt.hcl). The source may
+// use get_terragrunt_dir(), get_repo_root() (repoRoot, or the directory
+// above holding .git), get_path_to_repo_root(), find_in_parent_folders()
+// and dirname(): "${get_repo_root()}/modules/vpc" is as common as a
+// relative path. Locals, includes and other functions are not evaluated.
+func readTerragruntUnitConfig(path, repoRoot string) (terragruntUnitConfig, error) {
+	cfg := terragruntUnitConfig{Inputs: map[string]interface{}{}}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return cfg, err
 	}
 
 	f, diags := hclsyntax.ParseConfig(src, path, hcl.InitialPos)
 	if diags.HasErrors() {
-		return "", nil, diags
+		return cfg, diags
 	}
 	body, ok := f.Body.(*hclsyntax.Body)
 	if !ok {
-		return "", nil, fmt.Errorf("terragrunt.hcl: unexpected body type")
+		return cfg, fmt.Errorf("terragrunt.hcl: unexpected body type")
 	}
 
-	inputs = map[string]interface{}{}
 	for _, block := range body.Blocks {
 		if block.Type != "terraform" {
 			continue
 		}
-		if attr, ok := block.Body.Attributes["source"]; ok {
-			if s, ok := literalStringValue(attr.Expr); ok {
-				source = s
-			}
+		attr, ok := block.Body.Attributes["source"]
+		if !ok {
+			continue
+		}
+		cfg.HasSource = true
+		if s, ok := literalStringValue(attr.Expr); ok {
+			cfg.Source = s
+		} else if s, ok := evalTerragruntString(attr.Expr, filepath.Dir(path), repoRoot); ok {
+			cfg.Source = s
+		} else {
+			cfg.Unresolved = true
 		}
 	}
 	if attr, ok := body.Attributes["inputs"]; ok {
 		for k, v := range literalObjectValues(attr.Expr) {
-			inputs[k] = v
+			cfg.Inputs[k] = v
 		}
 	}
+	return cfg, nil
+}
 
-	return source, inputs, nil
+// evalTerragruntString evaluates expr with the path functions Terragrunt
+// sources use (see readTerragruntUnitConfig); false when it uses anything
+// else or doesn't come out a string.
+func evalTerragruntString(expr hclsyntax.Expression, unitDir, repoRoot string) (string, bool) {
+	unitDir, _ = filepath.Abs(unitDir)
+	root := func() (string, error) {
+		if repoRoot != "" {
+			return filepath.Abs(repoRoot)
+		}
+		for d := unitDir; ; d = filepath.Dir(d) {
+			if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+				return d, nil
+			}
+			if filepath.Dir(d) == d {
+				return "", fmt.Errorf("no .git above %s", unitDir)
+			}
+		}
+	}
+	noArgs := func(f func() (string, error)) function.Function {
+		return function.New(&function.Spec{
+			Type: function.StaticReturnType(cty.String),
+			Impl: func([]cty.Value, cty.Type) (cty.Value, error) {
+				s, err := f()
+				if err != nil {
+					return cty.NilVal, err
+				}
+				return cty.StringVal(filepath.ToSlash(s)), nil
+			},
+		})
+	}
+	ctx := &hcl.EvalContext{Functions: map[string]function.Function{
+		"get_terragrunt_dir": noArgs(func() (string, error) { return unitDir, nil }),
+		"get_repo_root":      noArgs(root),
+		"get_path_to_repo_root": noArgs(func() (string, error) {
+			r, err := root()
+			if err != nil {
+				return "", err
+			}
+			return filepath.Rel(unitDir, r)
+		}),
+		"dirname": function.New(&function.Spec{
+			Params: []function.Parameter{{Name: "path", Type: cty.String}},
+			Type:   function.StaticReturnType(cty.String),
+			Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
+				return cty.StringVal(filepath.ToSlash(filepath.Dir(filepath.FromSlash(args[0].AsString())))), nil
+			},
+		}),
+		"find_in_parent_folders": function.New(&function.Spec{
+			VarParam: &function.Parameter{Name: "args", Type: cty.String},
+			Type:     function.StaticReturnType(cty.String),
+			Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
+				name := "terragrunt.hcl"
+				if len(args) > 0 {
+					name = args[0].AsString()
+				}
+				for d := filepath.Dir(unitDir); ; d = filepath.Dir(d) {
+					p := filepath.Join(d, filepath.FromSlash(name))
+					if _, err := os.Stat(p); err == nil {
+						return cty.StringVal(filepath.ToSlash(p)), nil
+					}
+					if filepath.Dir(d) == d {
+						break
+					}
+				}
+				if len(args) > 1 {
+					return args[1], nil
+				}
+				return cty.NilVal, fmt.Errorf("%s not found above %s", name, unitDir)
+			},
+		}),
+	}}
+	v, diags := expr.Value(ctx)
+	if diags.HasErrors() || v.IsNull() || !v.IsKnown() || v.Type() != cty.String {
+		return "", false
+	}
+	return filepath.FromSlash(v.AsString()), true
 }
 
 // isLocalModuleSource reports whether a Terraform/Terragrunt module `source`
@@ -645,26 +847,27 @@ func resolveTerragruntUnitConfig(path string) (source string, inputs map[string]
 // terraform/terragrunt itself: a go-getter-style forced protocol
 // ("git::...", "hg::...", "s3::..."), an http(s) URL, or a registry
 // shorthand — none of those use a bare "." / "/" prefix the way a local path
-// does, and registry/git sources conventionally use "//" to mark the
-// in-package subdirectory, which a local path never needs.
+// does. A local path may still carry Terragrunt's "//" subdirectory marker
+// ("../../modules//vpc": copy modules/, use vpc/), which names the same
+// directory as "../../modules/vpc" (filepath.Clean folds the "//").
 func isLocalModuleSource(source string) bool {
 	if source == "" {
 		return false
 	}
-	if strings.Contains(source, "::") || strings.Contains(source, "//") {
+	if strings.Contains(source, "::") || strings.HasPrefix(source, "//") {
 		return false
 	}
 	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
 		return false
 	}
-	return strings.HasPrefix(source, ".") || strings.HasPrefix(source, "/")
+	return strings.HasPrefix(source, ".") || strings.HasPrefix(source, "/") || filepath.IsAbs(source)
 }
 
 // loadModuleVariableDefaults structurally scans every *.tf file directly
 // inside moduleDir for `variable "x" { default = <literal> }` blocks,
 // returning the literal defaults found (a variable with no default, or
 // whose default isn't a plain literal, is simply absent from the result —
-// scanModuleResourcesStatic then has no value for it unless terragrunt.hcl's
+// scanModuleResourcesStaticMode then has no value for it unless terragrunt.hcl's
 // own `inputs` supplies one).
 func loadModuleVariableDefaults(moduleDir string) (map[string]interface{}, error) {
 	entries, err := os.ReadDir(moduleDir)
@@ -712,7 +915,7 @@ func mergeTerragruntInputs(defaults, inputs map[string]interface{}) map[string]i
 	return merged
 }
 
-// scanModuleResourcesStatic structurally scans every *.tf file directly
+// scanModuleResourcesStaticMode structurally scans every *.tf file directly
 // inside moduleDir for `resource "aws_x" "name" { ... }` blocks, resolving
 // each attribute convertTerraformResource already knows how to read
 // (instance_type, size/volume_size, type/volume_type, region, ...) either as
@@ -723,7 +926,25 @@ func mergeTerragruntInputs(defaults, inputs map[string]interface{}) map[string]i
 // readers. The result is a synthetic []terraformResource fed straight into
 // the existing convertTerraformResource/buildResourceTree (see parser.go),
 // reusing the entire resource-type-mapping switch instead of duplicating it.
-func scanModuleResourcesStatic(moduleDir string, vars map[string]interface{}) ([]terraformResource, error) {
+//
+// strict makes a file that doesn't parse an error instead of a file
+// skipped.
+func scanModuleResourcesStaticMode(moduleDir string, vars map[string]interface{}, strict bool) ([]terraformResource, error) {
+	return scanModuleTreeStatic(moduleDir, vars, strict, "", 0)
+}
+
+// maxStaticModuleDepth bounds how deep scanModuleTreeStatic follows local
+// module calls (a cycle of local modules is a Terraform error anyway).
+const maxStaticModuleDepth = 10
+
+// scanModuleTreeStatic is scanModuleResourcesStaticMode for the module at
+// moduleDir, called as prefix ("module.a.module.b." or "" for the top).
+// Local module calls (source "./x" or "../x") are followed, each with its
+// arguments resolved like resource attributes (a literal, or var.x of the
+// caller) over the child's own variable defaults; a remote module call is
+// not (it isn't in the tree). count/for_each on a module call are not
+// evaluated: the module counts once.
+func scanModuleTreeStatic(moduleDir string, vars map[string]interface{}, strict bool, prefix string, depth int) ([]terraformResource, error) {
 	entries, err := os.ReadDir(moduleDir)
 	if err != nil {
 		return nil, err
@@ -736,9 +957,20 @@ func scanModuleResourcesStatic(moduleDir string, vars map[string]interface{}) ([
 		}
 		body, err := parseHCLBody(filepath.Join(moduleDir, entry.Name()))
 		if err != nil {
+			if strict {
+				return nil, err
+			}
 			continue
 		}
 		for _, block := range body.Blocks {
+			if block.Type == "module" && len(block.Labels) == 1 && depth < maxStaticModuleDepth {
+				child, err := scanStaticModuleCall(moduleDir, block, vars, strict, prefix, depth)
+				if err != nil {
+					return nil, err
+				}
+				resources = append(resources, child...)
+				continue
+			}
 			if block.Type != "resource" || len(block.Labels) != 2 {
 				continue
 			}
@@ -755,7 +987,7 @@ func scanModuleResourcesStatic(moduleDir string, vars map[string]interface{}) ([
 			}
 
 			resources = append(resources, terraformResource{
-				Address: resType + "." + resName,
+				Address: prefix + resType + "." + resName,
 				Type:    resType,
 				Name:    resName,
 				Values:  values,
@@ -763,6 +995,38 @@ func scanModuleResourcesStatic(moduleDir string, vars map[string]interface{}) ([
 		}
 	}
 	return resources, nil
+}
+
+// scanStaticModuleCall scans the module a `module "name" {}` block in
+// callerDir calls, when its source is a local path.
+func scanStaticModuleCall(callerDir string, block *hclsyntax.Block, callerVars map[string]interface{}, strict bool, prefix string, depth int) ([]terraformResource, error) {
+	attr, ok := block.Body.Attributes["source"]
+	if !ok {
+		return nil, nil
+	}
+	source, ok := literalStringValue(attr.Expr)
+	if !ok || !(strings.HasPrefix(source, "./") || strings.HasPrefix(source, "../")) {
+		return nil, nil
+	}
+	childDir := filepath.Clean(filepath.Join(callerDir, filepath.FromSlash(source)))
+	defaults, err := loadModuleVariableDefaults(childDir)
+	if err != nil {
+		if strict {
+			return nil, fmt.Errorf("module %q: %w", block.Labels[0], err)
+		}
+		return nil, nil
+	}
+	args := map[string]interface{}{}
+	for name, a := range block.Body.Attributes {
+		switch name {
+		case "source", "version", "count", "for_each", "providers", "depends_on":
+			continue
+		}
+		if v, ok := resolveAttrValue(a.Expr, callerVars); ok {
+			args[name] = v
+		}
+	}
+	return scanModuleTreeStatic(childDir, mergeTerragruntInputs(defaults, args), strict, prefix+"module."+block.Labels[0]+".", depth+1)
 }
 
 // resolveAttrValue resolves one resource-block attribute expression to a Go

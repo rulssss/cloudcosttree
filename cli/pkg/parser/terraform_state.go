@@ -46,7 +46,7 @@ func loadTerraformStateBytes(data []byte) (model.Infrastructure, error) {
 
 	resources := buildResourceTree(flattenTerraformStateResources(state), nil, nil)
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("terraform state contains no supported resources")
+		return model.Infrastructure{}, fmt.Errorf("terraform state contains %w", ErrNoSupportedResources)
 	}
 
 	infra := model.Infrastructure{

@@ -1,0 +1,32 @@
+# pre-commit (https://pre-commit.com) hooks: price what a commit changes.
+# See "pre-commit hook" in README.md and `cloudcosttree precommit --help`.
+- id: cloudcosttree
+  name: CloudCostTree (cost of the change)
+  description: Prices the Terraform/OpenTofu, Terragrunt and Atmos roots a commit changes, offline, against the last commit. Builds the open-source CLI from source.
+  entry: cloudcosttree precommit --hook
+  language: golang
+  files: \.(tf|tofu|hcl|tfvars|ya?ml)$|\.(tf|tofu|tfvars)\.json$
+  require_serial: true
+  # Also for a commit that only deletes files (pre-commit never passes
+  # those): --hook finds them in git, and exits at once when there are none.
+  always_run: true
+  # Commits only (add `stages: [pre-push]` for pushes): always_run would
+  # otherwise also run it in post-checkout, commit-msg, ... when installed.
+  stages: [pre-commit, manual]
+  verbose: true
+  minimum_pre_commit_version: '3.0.0'
+- id: cloudcosttree-system
+  name: CloudCostTree (cost of the change)
+  description: Same as cloudcosttree, with the cloudcosttree already installed on your PATH (Homebrew, apt, winget, the install script); needed for CloudCostTree Roots.
+  entry: cloudcosttree precommit --hook
+  language: system
+  files: \.(tf|tofu|hcl|tfvars|ya?ml)$|\.(tf|tofu|tfvars)\.json$
+  require_serial: true
+  # Also for a commit that only deletes files (pre-commit never passes
+  # those): --hook finds them in git, and exits at once when there are none.
+  always_run: true
+  # Commits only (add `stages: [pre-push]` for pushes): always_run would
+  # otherwise also run it in post-checkout, commit-msg, ... when installed.
+  stages: [pre-commit, manual]
+  verbose: true
+  minimum_pre_commit_version: '3.0.0'

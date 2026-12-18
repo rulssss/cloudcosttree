@@ -127,6 +127,7 @@ clearly labeled warning, never a silent gap.
 - [What-if simulator](#what-if-simulator)
 - [Optimize (`--optimize`)](#optimize)
 - [Policies](#policies)
+- [pre-commit hook (`precommit`)](#pre-commit-hook-precommit)
 - [Local apply guard (`guard`, Roots)](#local-apply-guard-guard)
 - [Cost Score](#cost-score)
 - [History](#history)
@@ -301,6 +302,7 @@ cloudcosttree ci report|check|diff|comment                           # CI/CD-fri
 cloudcosttree history save|list|trend|compare|delete|export|import   # track cost over time
 cloudcosttree license buy|activate|status|machines|deactivate         # CloudCostTree Roots
 cloudcosttree license add-machines|remove-machines [packs]           # +5 machines per pack; you confirm from an emailed link first
+cloudcosttree precommit [files...]                                   # price what a commit changes, offline (the pre-commit hook)
 cloudcosttree guard -- terraform apply                               # local apply-time policy gate (not the CI Cost Guard workflow)
 cloudcosttree guard -- tofu apply                                    # the same gate for OpenTofu
 cloudcosttree org init [folder]                                      # find the stacks under a folder, write the org file (Roots)
@@ -2380,6 +2382,196 @@ Details that matter in a gate:
 - On Free, `--max-monthly-increase` prints a note that it wasn't enforced
   and the run continues; the flag never *looks* like it worked when it
   didn't.
+
+## pre-commit hook (`precommit`)
+
+Prices what each commit changes, before it leaves your machine. With
+[pre-commit](https://pre-commit.com), add this to your repository's
+`.pre-commit-config.yaml` and run `pre-commit install`:
+
+```yaml
+repos:
+  - repo: https://github.com/rulssss/cloudcosttree
+    rev: vX.Y.Z            # a release tag; `pre-commit autoupdate` bumps it
+    hooks:
+      - id: cloudcosttree
+        args: [--max-monthly-cost=5000]   # optional: block a commit over $5000/month
+```
+
+Every commit that touches (or deletes) a `.tf`, `.tofu`, `.tfvars`,
+`.hcl`, `.yaml` or `.yml` file (or a `.tf.json`/`.tfvars.json`) then prints
+one line per affected root, compared with the last commit; any other commit
+passes at once, printing nothing:
+
+```
+CloudCostTree (cost of the change).......................................Passed
+- hook id: cloudcosttree
+- duration: 5.01s
+
+stacks/webapp                            $2901.46/month   +$1462.92 vs last commit
+```
+
+and, when a cap you set is exceeded, fails the commit:
+
+```
+CloudCostTree (cost of the change).......................................Failed
+- exit code: 1
+
+stacks/webapp                            $2901.46/month   +$1462.92 vs last commit
+✗ stacks/webapp: Total monthly cost $2901.46/month is over the $2500.00/month limit (--max-monthly-cost).
+```
+
+**Two hooks, same command** (`cloudcosttree precommit --hook`):
+
+| Hook id | Installs | Use it when |
+|---|---|---|
+| `cloudcosttree` | pre-commit builds the open-source CLI from this repository (`language: golang`; it downloads Go itself if your machine has none). First install about 10-30 s, once. | You want nothing to install by hand. Free edition. |
+| `cloudcosttree-system` | Uses the `cloudcosttree` on your `PATH` (Homebrew, apt, winget, the install script). Needs a release that has the `precommit` command; an older binary fails the commit and prints its general help. | You already install CloudCostTree, or you use **CloudCostTree Roots** (the official build enforces `--max-monthly-increase`). |
+
+A source build reports its version as `dev (commit <rev>)`: pre-commit
+fetches the hook repository by commit, without tags, so Go can't record the
+release number.
+
+**What it prices.** pre-commit passes the staged files, and the hook adds
+the ones the commit deletes (pre-commit never passes those; the hook
+definition sets `always_run`, so a commit that only deletes files is priced
+too); each is mapped to what it belongs to:
+
+| Changed file | Priced |
+|---|---|
+| `.tf`/`.tofu` (or `.tf.json`) in a root module, `terraform.tfvars` or `*.auto.tfvars` | that root module |
+| any other `.tfvars` (only a `-var-file` reads it), or one in a directory with no `.tf` | nothing, with a note saying so: the offline plan doesn't read it |
+| `.tf`/`.tofu` in a local module (`source = "../modules/x"`) | every root (Terragrunt unit, or Atmos root whose component calls it) that reaches it, through any number of module levels. A unit's `source` can be a relative path (`"../modules//x"` included) or use `get_repo_root()`, `get_terragrunt_dir()`, `get_path_to_repo_root()`, `find_in_parent_folders()` and `dirname()`; one built from `local`s or an `include` can't be traced |
+| `terragrunt.hcl` of a unit, or a file inside it | that unit (a deleted unit shows `removed`) |
+| a parent `terragrunt.hcl` (no `terraform.source`), or another `.hcl` (`root.hcl`, `env.hcl`, ...) | every Terragrunt unit below it (for another `.hcl`: every unit), each as its own root (so a cap stays per unit) |
+| a file under a directory with `atmos.yaml` (components or stacks) | that Atmos root |
+| `.terraform.lock.hcl` | nothing (provider versions don't change cost) |
+| any other file | nothing, unless `--any-format` (see below) |
+
+A root added by the commit shows `new`; a root deleted by it shows
+`removed (was $X/month)`; a root left with nothing priceable shows
+`$0.00/month`. In the first commit of a repository every root is new. A
+Terragrunt unit or an Atmos component the commit breaks (a module that no
+longer parses, a `source` path that doesn't exist) is reported as not
+priced, never as a drop to $0.
+
+**Offline by default: no credentials, no state, no lock, nothing written.**
+The hook prices the *staged* version (`git checkout-index` into a temporary
+directory, so unstaged edits never count; files outside a sparse checkout
+included) and the last commit (read the same way, so `.gitattributes`
+`export-ignore` changes nothing), then deletes both copies. Checked-out Git
+submodules are copied at the commit each side records. Smudge filters (Git
+LFS, git-crypt) are turned off for the copies, so files they handle land as
+Git stores them and a filter that can't run never fails the commit:
+
+- Terraform/OpenTofu: `plan -refresh=false -lock=false` with the backend
+  overridden to `local` (an S3 backend or a `cloud {}` block is never
+  contacted, so the plan starts from empty state: the cost of the whole
+  configuration as written) and the unaliased `provider "aws"` pointed at
+  throwaway credentials (its `assume_role`/`assume_role_with_web_identity`
+  blocks replaced by ones that assume nothing, `allowed_account_ids`/
+  `forbidden_account_ids` cleared). `.terraform` goes to a temporary `TF_DATA_DIR`,
+  never into your directory. The override file sorts after any
+  `override.tf` of your own, so it always wins. Your own AWS credentials
+  are never used: `AWS_PROFILE`, the `AWS_ACCESS_KEY_ID`/`AWS_SESSION_TOKEN`
+  family, the shared credentials/config files and instance metadata are all
+  hidden from the plan (a `terraform_remote_state` or an aliased provider
+  is reported as not priced instead of reading real state).
+  `TF_WORKSPACE` and `TF_CLI_ARGS*` are ignored. The region is kept: the
+  provider's own `profile`'s region in `~/.aws/config`, else
+  `AWS_REGION`/`AWS_DEFAULT_REGION`, else `AWS_PROFILE`'s.
+- Terragrunt and Atmos: the static scan, even when `terragrunt`/`atmos` is
+  installed (a live plan without credentials fails slowly: 52-56 s measured
+  before falling back to the same scan). The static scan follows local
+  module calls (`source = "./x"`/`"../x"`) inside a unit's or component's
+  module, passing each call's literal and `var.x` arguments down; `count`
+  and `for_each` on a module call aren't evaluated (it counts once).
+- Providers are cached in `~/.cloudcosttree/tf-plugin-cache` (or your own
+  `TF_PLUGIN_CACHE_DIR`): the first run downloads the AWS provider (about
+  650 MB, ~25 s); after that a root takes about 2.5-3.5 s per version.
+
+Measured on macOS arm64 with Terraform 1.15.6 / OpenTofu 1.13.11, provider
+cache warm:
+
+| Change | Time |
+|---|---|
+| one Terraform root (21 resources), staged + last commit | 4.7 s |
+| three roots (new, removed, data-source error) | 8.9 s |
+| Terragrunt module used by 2 units + an Atmos component | 0.7 s |
+| no infrastructure in the commit (a workflow YAML, a README) | 0.5 s |
+
+**What offline can't price.** A `data` source that needs a real AWS lookup
+(`data "aws_ami"`, an AZ list) can't be read without credentials: the root
+is reported (`⚠ couldn't be priced: needs AWS credentials for data.aws_ami
+(try --live)`) and the commit goes on. Add `--strict` to block instead.
+Aliased AWS providers (`provider "aws" { alias = ... }`) keep their own
+credential settings, so a root that uses one needs `--live` too. A
+Terragrunt unit whose `terraform.source` is remote (`git::`, a registry) or
+can't be worked out is reported as not priceable offline (the static scan
+can't read a module that isn't in the repository); the static scan has
+other limits too (see [Input formats](#input-formats)). A root whose
+variables have no default and no value in an auto-loaded `.tfvars` (set
+by `-var-file` or CI), or a module whose caller the hook can't see, is
+reported as `has required variables with no value`.
+
+**Options** (`cloudcosttree precommit --help`):
+
+| Option | Effect |
+|---|---|
+| `--max-monthly-cost <n>` | Fail when a changed root costs more than $n/month. Checked per root. Every plan. |
+| `--max-monthly-increase <n\|n%>` | Fail when the commit adds more than $n/month (or n% of its previous cost) to a root. Per root. **Roots** enforces it; on Free the increase is shown with a note, not enforced. When the last commit can't be priced it says so (and fails with `--strict`). |
+| `--all-files` | Price every root in the repository, not only those the files touch (also what happens with no files, e.g. `pre-commit run --all-files`). |
+| `--any-format` | Also price changed files that aren't Terraform, Terragrunt or Atmos, as their own input: CloudFormation/CDK templates (JSON), `pulumi stack export` files, state files, rendered Kubernetes manifests, this tool's YAML/JSON (a top-level `resources:` list). Anything else (a CI workflow, `.pre-commit-config.yaml`) is skipped. |
+| `--no-diff` | Don't compare with the last commit. |
+| `--live` | Plan in your working tree with your own credentials and backend (and the state lock). The last commit is still priced offline (its copy has no initialized backend), so a data source only `--live` can read leaves the change unpriced, and Terragrunt/Atmos compare a live plan with a static scan. Slower; for data sources, aliased providers and remote Terragrunt sources. Not in the `pre-push` stage (it would price your working tree, not the pushed commits). |
+| `--strict` | Fail when a root can't be priced. |
+| `--hook` | Set by the hook definitions: the files the commit deletes count too, and no files means nothing to price (by hand, no files means every root). |
+| `--usage <path>`, `--price-overrides <path>`, `--prices <path>` | As on every other command. |
+
+Exit code 0 when everything is within the caps (or nothing was priced), 1
+when a cap is exceeded, a root can't be priced with `--strict`, or the run
+itself fails (not inside a Git repository, a price catalog that can't be
+downloaded or read, a bad `--usage`/`--price-overrides` file: no cap could
+be checked, so the commit stops).
+
+**Other formats, and a check of everything a push sends:**
+
+```yaml
+repos:
+  - repo: https://github.com/rulssss/cloudcosttree
+    rev: vX.Y.Z
+    hooks:
+      - id: cloudcosttree
+        args: [--max-monthly-cost=5000]
+      # CloudFormation/CDK templates (JSON): price them too
+      - id: cloudcosttree
+        alias: cloudcosttree-cfn
+        files: ^cfn/.*\.json$
+        args: [--any-format]
+      # on git push: the pushed commits against where they branched off
+      - id: cloudcosttree
+        alias: cloudcosttree-push
+        args: [--max-monthly-increase=500, --strict]
+        stages: [pre-push]
+```
+
+In the `pre-push` stage (and with `pre-commit run --from-ref A --to-ref B`)
+pre-commit names the range being pushed (`PRE_COMMIT_FROM_REF`,
+`PRE_COMMIT_TO_REF`): the hook prices the files of `B` against the merge
+base of `A` and `B` (where they branched off, the same commit pre-commit
+picks the range's files from), so a budget per change covers several
+commits at once and changes made on `A` since don't count. A ref that
+isn't a commit fails the hook.
+
+Run it by hand the same way, from anywhere in the repository:
+
+```
+cloudcosttree precommit stacks/app/main.tf
+cloudcosttree precommit --all-files --max-monthly-cost 5000
+```
+
+A local hook is skipped by `git commit --no-verify`; keep `ci diff` (see
+[CI/CD](#cicd)) as the gate on pull requests.
 
 ## Local apply guard (`guard`)
 
