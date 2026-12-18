@@ -98,6 +98,8 @@ func (e *DataSourceLookupError) Error() string {
 // unrecognized failure keeps its raw text so nothing is hidden.
 func authFailureReason(raw string) string {
 	switch {
+	case raw == offlineAuthFailure:
+		return "this offline check (the pre-commit hook) runs without AWS credentials by design; run it with --live, or analyze the directory directly with your credentials"
 	case strings.Contains(raw, "No valid credential sources found"):
 		return "no AWS credentials were found on this machine"
 	case strings.Contains(raw, "failed to get shared config profile"):

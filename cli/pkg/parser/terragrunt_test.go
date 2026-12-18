@@ -333,6 +333,8 @@ func TestIsLocalModuleSource(t *testing.T) {
 		{"terraform-aws-modules/vpc/aws//modules/subnets", false},
 		{"https://example.com/vpc-module.zip", false},
 		{"s3::https://s3.amazonaws.com/bucket/vpc.zip", false},
+		{"../../modules//vpc", true},
+		{"//example.com/modules/vpc", false},
 	}
 	for _, c := range cases {
 		if got := isLocalModuleSource(c.source); got != c.want {

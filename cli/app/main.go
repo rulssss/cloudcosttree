@@ -71,6 +71,10 @@ func Main() {
 		runMCP(cfg)
 		return
 	}
+	if cfg.mode == modePrecommit {
+		runPrecommit(cfg)
+		return
+	}
 	if cfg.mode == modeCI {
 		runCI(cfg)
 		return
@@ -925,7 +929,14 @@ func loadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverrid
 		return model.Infrastructure{}, cost.Breakdown{}, fmt.Errorf("could not read the configuration: %w", err)
 	}
 	printCredentialFallbackNoticeIfPro()
+	return estimateLoaded(infra, pricesPath, usagePath, priceOverridesPath, usageOverride)
+}
 
+// estimateLoaded is loadAndEstimate after the load: the --usage file, the
+// pricing region, usageOverride, the price catalogs and the estimate. The
+// pre-commit check loads with its own options (offline) and prices here.
+func estimateLoaded(infra model.Infrastructure, pricesPath, usagePath, priceOverridesPath string, usageOverride func(model.Infrastructure, string) (model.Infrastructure, error)) (model.Infrastructure, cost.Breakdown, error) {
+	var err error
 	if usagePath != "" {
 		infra, err = applyUsageFile(infra, usagePath)
 		if err != nil {

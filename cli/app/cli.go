@@ -34,6 +34,7 @@ const (
 	modeDemo              commandMode = "demo"
 	modeIAM               commandMode = "iam"
 	modeMCP               commandMode = "mcp"
+	modePrecommit         commandMode = "precommit"
 	modeHelp              commandMode = "help"
 )
 
@@ -199,6 +200,17 @@ type cliConfig struct {
 	maxMonthlyIncrease    budget.Increase
 	maxMonthlyIncreaseSet bool
 
+	// precommit*: only set for mode == modePrecommit (parsePrecommitCLI in
+	// precommit_cmd.go). precommitFiles are the staged files pre-commit
+	// passed; the flags are that command's own.
+	precommitFiles     []string
+	precommitAllFiles  bool
+	precommitAnyFormat bool
+	precommitNoDiff    bool
+	precommitLive      bool
+	precommitStrict    bool
+	precommitHook      bool // run by the pre-commit hook (see --hook)
+
 	// ciSubcommand/ciFormat are only set for mode == modeCI — see
 	// parseCICLI in ci.go. ciFormat is the -format flag's value ("json",
 	// the default, or "md"), shared by report/check/diff.
@@ -319,6 +331,7 @@ Try it now -- no files, no AWS account needed: cloudcosttree demo
 	history         Save cost analysis over time and compare trends
 	license         Manage your CloudCostTree Roots subscription
 	guard           Local, apply-time policy gate for "terraform apply" / "tofu apply"
+	precommit       Price what a commit changes (the pre-commit hook; no credentials)
 	org             One report for many stacks: cost by team, account and env (Roots)
 	iam             The least-privilege IAM policy a deployment needs (no AWS account)
 	mcp             MCP server so AI assistants (Claude, Cursor, Copilot) can price your IaC
@@ -524,6 +537,8 @@ func parseCLI() (cfg cliConfig, ok bool) {
 			return parseIAMCLI(os.Args[2:])
 		case "mcp":
 			return parseMCPCLI(os.Args[2:])
+		case "precommit":
+			return parsePrecommitCLI(os.Args[2:])
 		case "diff":
 			return parseDiffCLI(normalizeLongFlags(os.Args[2:]))
 		case "analyze":

@@ -123,7 +123,7 @@ func loadCloudFormationBytes(data []byte, paramOverrides map[string]interface{})
 		flat = append(flat, *converted)
 	}
 	if len(flat) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("cloudformation template contains no supported resources")
+		return model.Infrastructure{}, fmt.Errorf("cloudformation template contains %w", ErrNoSupportedResources)
 	}
 	applyAPIGatewayLambdaProxyTargetsCFN(flat, cfnAPIGatewayLambdaProxyTargets(tmpl.Resources, params))
 
