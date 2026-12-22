@@ -1,0 +1,27 @@
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "5.100.0" }
+  }
+}
+
+provider "aws" {
+  region                      = "eu-west-1"
+  access_key                  = "test"
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}
+
+data "aws_region" "current" {}
+
+module "app" {
+  source        = "./mod/app"
+  instance_type = "m5.xlarge"
+  replicas      = 3
+}
+
+resource "aws_nat_gateway" "nat" {
+  allocation_id = "eipalloc-12345678"
+  subnet_id     = "subnet-12345678"
+}

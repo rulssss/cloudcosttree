@@ -46,6 +46,7 @@ GitLab CI, and Azure Pipelines examples.
 	cloudcosttree ci check <infrastructure_file> [options]
 	cloudcosttree ci diff <baseline_file> <current_file> [options]
 	cloudcosttree ci diff <current_file> -baseline <baseline_file> [options]
+	cloudcosttree ci diff <plan.json> [options]
 	cloudcosttree ci comment <github|gitlab|azure|bitbucket> <infrastructure_file> [options]
 
 %sCommands:%s
@@ -57,6 +58,9 @@ GitLab CI, and Azure Pipelines examples.
 	diff     Cost report + policy checks comparing a baseline (e.g. base branch) against a current
 	         file (e.g. PR branch). Policies are evaluated against the current file. Same policy
 	         evaluation as "check", plus the per-change cap (-max-monthly-increase, Roots).
+	         Given one plan JSON ("terraform show -json <planfile>", or tofu), compares it with
+	         the state it was planned against (its prior_state): the change the plan makes,
+	         from one file. That is the file Atlantis ($SHOWFILE) and Spacelift already have.
 	comment  Same report as "check"/"diff" (single file, or -baseline/two positionals for diff mode),
 	         posted directly as a PR/MR comment on GitHub, GitLab, Azure Repos, or Bitbucket — updated
 	         in place on later runs by default. Run "cloudcosttree ci comment -h" for its own flags.
@@ -77,8 +81,11 @@ GitLab CI, and Azure Pipelines examples.
 	                       ("diff" only) Fail the run if the change adds more than $<n>/month, or
 	                       <n>%% of the baseline's monthly cost. CloudCostTree Roots; on Free the
 	                       increase is shown but not enforced, with a note.
-	-format json|md        Stdout format (default: json). "md" prints a human-readable report instead —
+	-format json|md|text   Stdout format (default: json). "md" prints a human-readable report instead —
 	                       useful when running the command locally rather than in a pipeline.
+	                       "text" prints a few plain lines (totals, "+"/"!"/"-" per changed resource,
+	                       caps and violations), for output shown as preformatted text, like the
+	                       plan output in an Atlantis PR comment.
 	-export <format>[:<path>]
 	                       Additionally write the report in another format (md, csv, json, html,
 	                       pr-comment, slack) — same syntax as "cloudcosttree analyze --help"'s Export
@@ -105,6 +112,7 @@ GitLab CI, and Azure Pipelines examples.
 	cloudcosttree ci check ./my-infra.json -export slack:$SLACK_WEBHOOK_URL
 	cloudcosttree ci diff base.tfstate current.tfstate
 	cloudcosttree ci diff current.tfstate -baseline base.tfstate
+	cloudcosttree ci diff plan.json -format text -max-monthly-cost 5000
 `, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
 }
 
@@ -140,10 +148,10 @@ func parseCICLI(args []string) (cfg cliConfig, ok bool) {
 
 func validateCIFormat(format string) error {
 	switch strings.ToLower(strings.TrimSpace(format)) {
-	case "json", "md", "markdown":
+	case "json", "md", "markdown", "text":
 		return nil
 	default:
-		return fmt.Errorf("unknown -format %q for ci commands (use: json, md)", format)
+		return fmt.Errorf("unknown -format %q for ci commands (use: json, md, text)", format)
 	}
 }
 
@@ -596,12 +604,19 @@ func parseCIDiffCLI(args []string) (cfg cliConfig, ok bool) {
 		return base, true
 	}
 
-	if len(positionals) != 2 {
+	switch len(positionals) {
+	case 1:
+		// One plan JSON: compared with its own prior state (checked when
+		// it runs, see loadCIDiffSides).
+		base.currentPath = positionals[0]
+		base.planBaseline = true
+	case 2:
+		base.baselinePath = positionals[0]
+		base.currentPath = positionals[1]
+	default:
 		printCIUsage()
 		return cliConfig{}, false
 	}
-	base.baselinePath = positionals[0]
-	base.currentPath = positionals[1]
 	return base, true
 }
 
@@ -681,9 +696,11 @@ func runCICheck(cfg cliConfig) {
 }
 
 func runCIDiff(cfg cliConfig) {
-	if err := validateConfigPath(cfg.baselinePath); err != nil {
-		printError("invalid baseline: %v", err)
-		os.Exit(1)
+	if !cfg.planBaseline {
+		if err := validateConfigPath(cfg.baselinePath); err != nil {
+			printError("invalid baseline: %v", err)
+			os.Exit(1)
+		}
 	}
 	if err := validateConfigPath(cfg.currentPath); err != nil {
 		printError("invalid current: %v", err)
@@ -692,16 +709,13 @@ func runCIDiff(cfg cliConfig) {
 	requireExplicitPoliciesLoadable(cfg.policiesPath)
 	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
-	baselineInfra, baselineBreakdown, err := loadAndEstimate(cfg.baselinePath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)
+	base, cur, baseLabel, err := loadCIDiffSides(cfg)
 	if err != nil {
-		printError("could not compute baseline: %v", err)
+		printError("%v", err)
 		os.Exit(1)
 	}
-	currentInfra, currentBreakdown, err := loadAndEstimate(cfg.currentPath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)
-	if err != nil {
-		printError("could not compute current: %v", err)
-		os.Exit(1)
-	}
+	baselineInfra, baselineBreakdown := base.infra, base.breakdown
+	currentInfra, currentBreakdown := cur.infra, cur.breakdown
 
 	// Policies are evaluated against currentInfra only — same rule runDiff
 	// follows: it's the state the pipeline is proposing to move to.
@@ -709,7 +723,7 @@ func runCIDiff(cfg cliConfig) {
 	exitCode := ci.ExitCode(violations)
 
 	finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-	doc := tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, cfg.baselinePath, cfg.currentPath, finopsSel, finopsRecs, violations, isPro())
+	doc := tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, baseLabel, cfg.currentPath, finopsSel, finopsRecs, violations, isPro())
 
 	writeCIStepSummary(doc)
 	if ci.IsGitHubActions() {
@@ -809,6 +823,10 @@ func writeCIStepSummary(doc export.Document) {
 // on which ci subcommand produced it — it's the identical treeJSON a plain
 // "--export json" would give), or a plain Markdown report with -format md.
 func printCIReportStdout(format string, doc export.Document) {
+	if isTextFormat(format) {
+		_ = tree.RenderCIText(doc, os.Stdout)
+		return
+	}
 	if isMarkdownFormat(format) {
 		_ = export.Render(doc, export.FormatMarkdown, os.Stdout)
 		return
@@ -828,6 +846,10 @@ type ciResult struct {
 }
 
 func printCIResultStdout(format string, doc export.Document, exitCode int) {
+	if isTextFormat(format) {
+		_ = tree.RenderCIText(doc, os.Stdout)
+		return
+	}
 	if isMarkdownFormat(format) {
 		_ = export.Render(doc, export.FormatMarkdown, os.Stdout)
 		return
@@ -840,6 +862,12 @@ func printCIResultStdout(format string, doc export.Document, exitCode int) {
 		ExitCode: exitCode,
 		Report:   doc.JSON,
 	})
+}
+
+// isTextFormat: "-format text", plain lines for a tool that shows the
+// output as preformatted text (Atlantis' PR comment), see tree.RenderCIText.
+func isTextFormat(format string) bool {
+	return strings.ToLower(strings.TrimSpace(format)) == "text"
 }
 
 func isMarkdownFormat(format string) bool {

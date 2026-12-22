@@ -3,6 +3,7 @@ package parser
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +52,11 @@ func TestLoadTerraformInfrastructureKeepingPlanRetainsPlanEvenOnADownstreamError
 	if _, statErr := os.Stat(planFile); statErr != nil {
 		t.Fatalf("plan file %s should still exist before cleanup: %v", planFile, statErr)
 	}
+	// Outside the configuration: a run killed before cleanup must not leave
+	// a saved plan where git add or --write-changes would pick it up.
+	if rel, relErr := filepath.Rel(dir, planFile); relErr == nil && !strings.HasPrefix(rel, "..") {
+		t.Errorf("plan file %s is inside the configuration %s", planFile, dir)
+	}
 
 	cleanup()
 
@@ -67,8 +73,36 @@ func TestLoadTerraformInfrastructureCleansUpPlanAutomaticallyEvenOnError(t *test
 		t.Fatal("expected the terraform_data-only fixture to fail, got nil error")
 	}
 
-	if _, statErr := os.Stat(filepath.Join(dir, "tfplan")); !os.IsNotExist(statErr) {
-		t.Errorf("plan file should have been cleaned up automatically despite the error, stat err = %v", statErr)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.Contains(e.Name(), "plan") {
+			t.Errorf("a plan file was left in the configuration: %s", e.Name())
+		}
+	}
+}
+
+// TestLoadTerraformInfrastructureKeepsTheUsersOwnTfplan: the CLI used to
+// plan into a fixed ./tfplan, the name people give their own saved plans
+// (`terraform plan -out tfplan`), and delete it afterwards.
+func TestLoadTerraformInfrastructureKeepsTheUsersOwnTfplan(t *testing.T) {
+	dir := terraformDataFixtureDir(t)
+	own := filepath.Join(dir, "tfplan")
+	if err := os.WriteFile(own, []byte("the user's own saved plan"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, planFile, cleanup, _ := LoadTerraformInfrastructureKeepingPlan(dir)
+	if planFile == own {
+		t.Fatalf("planned into the user's own %s", own)
+	}
+	cleanup()
+
+	got, err := os.ReadFile(own)
+	if err != nil {
+		t.Fatalf("the user's own tfplan is gone: %v", err)
+	}
+	if string(got) != "the user's own saved plan" {
+		t.Fatalf("the user's own tfplan was overwritten: %q", got)
 	}
 }
 

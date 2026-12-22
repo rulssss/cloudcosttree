@@ -1,0 +1,19 @@
+# Repo-level alternative to repos.yaml: only if the server allows it
+# (allow_custom_workflows: true, or allowed_overrides: [workflow] with the
+# workflow defined server-side). Atlantis warns that a repo-defined
+# workflow lets anyone who can open a PR run commands on the server;
+# prefer the server-side repos.yaml.
+version: 3
+projects:
+  - name: app
+    dir: .
+    workflow: cloudcosttree
+
+workflows:
+  cloudcosttree:
+    plan:
+      steps:
+        - init
+        - plan
+        - show
+        - run: cloudcosttree ci diff "$SHOWFILE" -format text -max-monthly-cost 5000

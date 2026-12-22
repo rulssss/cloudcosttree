@@ -66,9 +66,12 @@ func LoadInfrastructure(path, paramsPath string) (model.Infrastructure, error) {
 		return loadTerraformInfrastructure(path)
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := readInput(path)
 	if err != nil {
 		return model.Infrastructure{}, fmt.Errorf("read config file: %w", err)
+	}
+	if bytes.HasPrefix(data, zipMagic) {
+		return model.Infrastructure{}, errSavedPlanFile
 	}
 
 	// Checked before detectFormat (which only ever probes JSON and always
@@ -90,6 +93,9 @@ func LoadInfrastructure(path, paramsPath string) (model.Infrastructure, error) {
 		return loadCloudFormationBytes(data, overrides)
 	case formatPulumi:
 		return loadPulumiBytes(data)
+	case formatTerraformPlan:
+		payload, probe, _ := terraformPlanPayload(data)
+		return loadTerraformPlanBytes(payload, probe)
 	default:
 		return loadInfrastructureFromBytes(data)
 	}
@@ -103,6 +109,7 @@ const (
 	formatTerraformState
 	formatCloudFormation
 	formatPulumi
+	formatTerraformPlan
 )
 
 // detectFormat sniffs a handful of top-level JSON keys distinctive enough to
@@ -111,6 +118,11 @@ const (
 // anything else — including YAML files, which fail the json.Unmarshal probe
 // immediately and fall through unchanged.
 func detectFormat(data []byte) sourceFormat {
+	// A plan JSON first: it may start with text Terraform printed before
+	// it (see terraformPlanPayload), which the probe below can't parse.
+	if _, _, ok := terraformPlanPayload(data); ok {
+		return formatTerraformPlan
+	}
 	var probe struct {
 		Resources        json.RawMessage `json:"Resources"`
 		TerraformVersion json.RawMessage `json:"terraform_version"`
@@ -208,6 +220,12 @@ func LoadTerraformInfrastructureKeepingPlanWith(path string, bin TFBinary) (infr
 	return infra, planFile, cleanup, err
 }
 
+// TerraformConfigDir is the root module directory for path: path itself
+// when it is a directory, otherwise the directory holding the file. A
+// saved plan from LoadTerraformInfrastructureKeepingPlan lives elsewhere
+// (a temporary directory), so `apply <planFile>` runs from here.
+func TerraformConfigDir(path string) string { return terraformConfigDir(path) }
+
 // terraformConfigDir is the root module directory for path: path itself
 // when it is a directory, otherwise the directory holding the file.
 func terraformConfigDir(path string) string {
@@ -235,16 +253,28 @@ func loadTerraformInfrastructureKeepingPlan(path string, forced *TFBinary, allow
 		return model.Infrastructure{}, "", bin, noop, err
 	}
 
-	planPath := filepath.Join(dir, "tfplan")
-	cleanup = func() { _ = os.Remove(planPath) }
+	// A file of our own for each run, never a fixed "tfplan" in the
+	// configuration: that is the name people give their own saved plans
+	// (`terraform plan -out tfplan`), which this used to overwrite and then
+	// delete. It goes in a private temporary directory outside the
+	// configuration, so a run that is killed before cleanup leaves no saved
+	// plan (which can hold sensitive values) where `git add` or
+	// --write-changes would pick it up; two runs never share one.
+	tmpDir, err := os.MkdirTemp("", "cloudcosttree-plan-")
+	if err != nil {
+		return model.Infrastructure{}, "", bin, noop, fmt.Errorf("could not create a temporary directory for the plan: %w", err)
+	}
+	planPath := filepath.Join(tmpDir, "plan.tfplan")
+	planName := planPath
+	cleanup = func() { _ = os.RemoveAll(tmpDir) }
 
-	if err := runTerraformPlan(dir, bin, "tfplan", allowCredentialFreeFallback); err != nil {
+	if err := runTerraformPlan(dir, bin, planName, allowCredentialFreeFallback); err != nil {
 		return model.Infrastructure{}, planPath, bin, cleanup, err
 	}
 
 	// Same binary as the plan: a saved plan file is only readable by the
 	// tool that wrote it.
-	output, err := runTerraformOutput(dir, bin, "show", "-json", "tfplan")
+	output, err := runTerraformOutput(dir, bin, "show", "-json", planName)
 	if err != nil {
 		return model.Infrastructure{}, planPath, bin, cleanup, err
 	}
@@ -737,6 +767,9 @@ func (e *terraformExpression) UnmarshalJSON(data []byte) error {
 }
 
 type terraformModule struct {
+	// Address is a child module's own address ("module.app"); empty on the
+	// root module.
+	Address      string              `json:"address"`
 	Resources    []terraformResource `json:"resources"`
 	ChildModules []terraformModule   `json:"child_modules"`
 }
@@ -772,7 +805,13 @@ func buildTerraformInfrastructure(data []byte) (model.Infrastructure, error) {
 	if err := json.Unmarshal(data, &show); err != nil {
 		return model.Infrastructure{}, fmt.Errorf("parse terraform json: %w", err)
 	}
+	return buildTerraformInfrastructureFromShow(show)
+}
 
+// buildTerraformInfrastructureFromShow is buildTerraformInfrastructure on an
+// already parsed plan (LoadTerraformPlanBaseline builds one whose
+// planned_values are the plan's prior state).
+func buildTerraformInfrastructureFromShow(show terraformShow) (model.Infrastructure, error) {
 	if show.PlannedValues.RootModule == nil {
 		return model.Infrastructure{}, fmt.Errorf("terraform show json: root_module not found")
 	}

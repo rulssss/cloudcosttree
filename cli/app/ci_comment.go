@@ -12,6 +12,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/ci"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
@@ -41,6 +42,11 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	cloudcosttree ci comment bitbucket  <infrastructure_file> [options]
 	cloudcosttree ci comment <platform> <baseline_file> <current_file> [options]
 	cloudcosttree ci comment <platform> <current_file> -baseline <baseline_file> [options]
+	cloudcosttree ci comment <platform> <plan.json> [options]
+
+	A plan JSON alone ("terraform show -json <planfile>") is compared with
+	the state it was planned against (its prior_state): the comment shows
+	the plan's change.
 
 %sOptions (shared with "ci check"/"ci diff"):%s
 	-prices <path>          AWS price catalog in JSON (default: ./data/prices.json,
@@ -53,7 +59,7 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	-max-monthly-increase <n|n%%>
 	                        Fail the run if the change adds more than $<n>/month, or <n>%% of the
 	                        baseline (diff mode only; CloudCostTree Roots)
-	-format json|md         Stdout format for the primary result (default: json) — separate from the
+	-format json|md|text    Stdout format for the primary result (default: json) — separate from the
 	                        posted comment, which is always the same Markdown either way
 	-export <format>[:<path>]
 	                        Additionally write the report in another format — same as "ci check"
@@ -85,6 +91,7 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	cloudcosttree ci comment gitlab base.tfstate current.tfstate
 	cloudcosttree ci comment azure current.tfstate -baseline base.tfstate
 	cloudcosttree ci comment bitbucket ./infra -behavior new
+	cloudcosttree ci comment github plan.json -max-monthly-cost 5000
 `, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
 }
 
@@ -472,13 +479,22 @@ func defaultGitHubPullRequest() string {
 // ci.PostComment instead of relying on the caller to wire up
 // gh/curl/jq itself.
 func runCIComment(cfg cliConfig) {
-	diffMode := cfg.baselinePath != ""
+	// One plan JSON: its change, against its own prior state (ci_plan.go).
+	if cfg.baselinePath == "" && cfg.configPath != "" && parser.IsTerraformPlanJSON(cfg.configPath) {
+		cfg.currentPath, cfg.configPath, cfg.planBaseline = cfg.configPath, "", true
+	}
+	diffMode := cfg.baselinePath != "" || cfg.planBaseline
 
-	if diffMode {
+	if diffMode && !cfg.planBaseline {
 		if err := validateConfigPath(cfg.baselinePath); err != nil {
 			printError("invalid baseline: %v", err)
 			os.Exit(1)
 		}
+		if err := validateConfigPath(cfg.currentPath); err != nil {
+			printError("invalid current: %v", err)
+			os.Exit(1)
+		}
+	} else if diffMode {
 		if err := validateConfigPath(cfg.currentPath); err != nil {
 			printError("invalid current: %v", err)
 			os.Exit(1)
@@ -495,19 +511,16 @@ func runCIComment(cfg cliConfig) {
 	var reportPath string
 
 	if diffMode {
-		baselineInfra, baselineBreakdown, err := loadAndEstimate(cfg.baselinePath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)
+		base, cur, baseLabel, err := loadCIDiffSides(cfg)
 		if err != nil {
-			printError("could not compute baseline: %v", err)
+			printError("%v", err)
 			os.Exit(1)
 		}
-		currentInfra, currentBreakdown, err := loadAndEstimate(cfg.currentPath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)
-		if err != nil {
-			printError("could not compute current: %v", err)
-			os.Exit(1)
-		}
+		baselineInfra, baselineBreakdown := base.infra, base.breakdown
+		currentInfra, currentBreakdown := cur.infra, cur.breakdown
 		violations, _ = reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, true)
 		finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-		doc = tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, cfg.baselinePath, cfg.currentPath, finopsSel, finopsRecs, violations, isPro())
+		doc = tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, baseLabel, cfg.currentPath, finopsSel, finopsRecs, violations, isPro())
 		reportPath = cfg.currentPath
 	} else {
 		infra, breakdown, err := loadAndEstimate(cfg.configPath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)

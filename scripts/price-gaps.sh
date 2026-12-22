@@ -28,6 +28,7 @@ inputs=(
   examples/terraform/full-stack
   examples/terraform/complex-full-stack
   examples/terraform/amplify-waf
+  examples/plan-json/plan.json
   examples/terragrunt/terragrunt-demo
   examples/atmos/basic
   examples/atmos/advanced
