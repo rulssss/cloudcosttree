@@ -92,7 +92,7 @@ func isConfirmedUnavailable(err error) bool {
 // across regions via bc's ec2Gate — see ec2BulkGate's doc comment — rather
 // than fetched fully concurrently like every other service, since it's
 // 47-480MB per region against a few MB for everything else).
-func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string, base cost.RegionalPrices, opts fetchOptions) (cost.RegionalPrices, []string) {
+func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string, base cost.RegionalPrices, opts fetchOptions) (cost.RegionalPrices, []string, []string) {
 	out := cloneRegionalPrices(base)
 	var warnings []string
 	warn := func(format string, args ...any) {
@@ -2024,12 +2024,13 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 	fetchMiscResourceHourly(ctx, bc, l, region, &out, warn)
 	fetchUsageBasedResourceHourly(ctx, bc, l, region, &out, warn)
 	// Before the fallbacks, which derive values from these tables.
-	for _, field := range restoreEmptyMaps(&out, base) {
+	restored := restoreEmptyMaps(&out, base)
+	for _, field := range restored {
 		warn("%s: %s: nothing fetched this run, previous prices kept", region, field)
 	}
 	fetchFallbackResourceHourly(&out)
 
-	return out, warnings
+	return out, warnings, restored
 }
 
 // sharedRateMaps aren't rebuilt wholesale. ResourceHourly and
