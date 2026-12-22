@@ -77,8 +77,8 @@ func printTreeUsage() {
 	                       breakdown, provider/region) without pricing anything
 	                       -- no price catalog is loaded. Fast CI pre-check.
 	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
-	                       else data/prices.json next to the binary,
-	                       else ~/.cloudcosttree/prices.json)
+	                       else the newer of data/prices.json next to the
+	                       binary and ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON (see README)
 	--usage <path>         Declare real expected monthly traffic for resources
 	                       AWS bills by request/GB/event (Lambda, SQS, SNS, API
@@ -130,8 +130,8 @@ func printAnalyzeUsage() {
 	-h, --help             Show this help and exit
 	-d, --detailed         Show hourly and weekly prices per resource
 	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
-	                       else data/prices.json next to the binary,
-	                       else ~/.cloudcosttree/prices.json)
+	                       else the newer of data/prices.json next to the
+	                       binary and ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON (see README)
 	--usage <path>         Real per-resource traffic overlay (see "usage --help")
 	--price-overrides <path>
@@ -334,8 +334,8 @@ func printDiffUsage() {
 	-h, --help             Show this help and exit
 	--baseline <path>      Baseline file (alternative to the two-positional form)
 	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
-	                       else data/prices.json next to the binary,
-	                       else ~/.cloudcosttree/prices.json)
+	                       else the newer of data/prices.json next to the
+	                       binary and ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON (see README)
 	--usage <path>         Real per-resource traffic overlay (see "usage --help")
 	--price-overrides <path>
@@ -387,8 +387,8 @@ project's own automation, on a ~15-day cadence.
 {B}Options:{R}
 	-h, --help        Show this help and exit
 	-prices <path>    Catalog file to write (default: ./data/prices.json,
-	                  else data/prices.json next to the binary,
-	                  else ~/.cloudcosttree/prices.json)
+	                  else the newer of data/prices.json next to the
+	                  binary and ~/.cloudcosttree/prices.json)
 	-url <url>        Override the published catalog URL (advanced/testing)
 
 {B}Auto-refresh:{R}
@@ -419,8 +419,8 @@ credentials.
 {B}Options:{R}
 	-h, --help              Show this help and exit
 	-prices <path>          Catalog file to write (default: ./data/prices.json,
-	                        else data/prices.json next to the binary,
-	                        else ~/.cloudcosttree/prices.json)
+	                        else the newer of data/prices.json next to the
+	                        binary and ~/.cloudcosttree/prices.json)
 	-regions <r1,r2,...>    Only these regions (default: every region the CLI supports)
 `)
 }
@@ -438,8 +438,8 @@ Used by the VS Code extension's What-If picker.
 {B}Options:{R}
 	-h, --help        Show this help and exit
 	-prices <path>    AWS price catalog in JSON (default: ./data/prices.json,
-	                  else data/prices.json next to the binary,
-	                  else ~/.cloudcosttree/prices.json)
+	                  else the newer of data/prices.json next to the
+	                  binary and ~/.cloudcosttree/prices.json)
 	-region <region>  Region to list (default: the catalog's default region)
 `)
 }

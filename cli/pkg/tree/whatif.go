@@ -1727,7 +1727,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			if err != nil {
 				return false, "", false, err
 			}
-			ref.OS = osName
+			setDeclaredOS(ref, osName)
 			return true, targetName(*ref), false, nil
 		}
 
@@ -1735,7 +1735,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			if r.Type != "ec2" {
 				return false
 			}
-			r.OS = osName
+			setDeclaredOS(r, osName)
 			return true
 		})
 		if count == 0 {
@@ -2292,4 +2292,14 @@ func applyECSTaskSize(ref *model.Resource, key string, op numericOperand) error 
 	}
 	ref.PodVCPU, ref.PodMemoryGB = vcpu, memGB
 	return nil
+}
+
+// setDeclaredOS applies a What-If --os value. The user is declaring the
+// real OS, so it replaces what the AMI said: the assumed-Linux note and an
+// unsupported-license gap (model.Resource.OSAssumed / OSUnsupported) no
+// longer apply.
+func setDeclaredOS(r *model.Resource, osName string) {
+	r.OS = osName
+	r.OSAssumed = false
+	r.OSUnsupported = ""
 }

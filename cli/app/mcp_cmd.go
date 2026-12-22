@@ -96,7 +96,7 @@ func runMCP(cfg cliConfig) {
 	protocolOut := os.Stdout
 	os.Stdout = os.Stderr
 
-	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
+	cfg.pricesPath = autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
 	server := newMCPServer(cfg.pricesPath)
 	transport := &mcp.IOTransport{Reader: os.Stdin, Writer: protocolOut}

@@ -93,7 +93,12 @@ resource ID by itself (unlike Terraform/Pulumi input, which always does).
 resolve one live, since a plain template has no state of its own to read it
 from; and Amazon Managed Grafana isn't mapped: it bills per active
 Viewer/Editor/Enterprise-Plugin user, and `aws_grafana_workspace` declares
-no user count to price against at all. Everything else this tool doesn't
+no user count to price against at all. An EC2 instance's operating system
+comes from its AMI (see [EC2 operating system](#ec2-operating-system-from-the-ami)):
+when the AMI can't be identified (a literal AMI ID, or Pulumi input) it's
+priced at the Linux rate and the report says so; an AMI with a license
+the catalog has no rate for (SQL Server, Ubuntu Pro...) stays unpriced.
+Everything else this tool doesn't
 price is either genuinely free
 (a VPC, a security group) or just hasn't been mapped yet; see below for the
 full, honest list of what that covers and why. The [IAM policy
@@ -235,7 +240,18 @@ AWS for an `analyze`/`tree`/`diff` run. What does touch the network:
   refreshed on its own when it's more than 15 days old (a public file from
   this project's GitHub, no account needed; a short timeout, and an
   offline run just keeps the catalog it has). `update-prices` fetches it
-  on demand.
+  on demand. A catalog whose `last_updated` is from 2026-12-20 or
+  2026-12-21 (the incomplete 2026-12-20 refresh, also shipped in v0.2.45's
+  release assets) is refreshed on the next run however new it is, with
+  "✓ Prices refreshed automatically (the catalog from Dec 20 was
+  incomplete)."; a failed download is retried on the next run. Where
+  the catalog that ships next to the binary can't be written (the apt
+  package's `/usr/bin/data/prices.json` is owned by root), the refresh is
+  saved to `~/.cloudcosttree/prices.json` instead and used from that run
+  on ("Saved to ..." on stderr): with both present, the CLI reads the one
+  with the newer `last_updated`, so a later `apt upgrade` that brings a
+  newer bundled catalog takes over again. A read-only file passed with
+  `-prices` is left as it is.
 - `terraform plan` (or `tofu plan`), for a Terraform/OpenTofu folder,
   Terragrunt or Atmos: see [AWS credentials and the plan](#aws-credentials-and-the-plan).
 - Opt-in: the Roots flags that read your own AWS account (`--with-usage`,
@@ -255,7 +271,9 @@ exactly as in any plan. This happens on the Free edition too: it is
 Terraform reading, not CloudCostTree. With credentials, Terraform:
 
 - resolves `data` blocks to their real values: `data "aws_ami"` looks up
-  the AMI ID, `data "aws_vpc"` the VPC, `data "aws_caller_identity"` the
+  the AMI ID and its billing platform (which is how an instance's OS rate
+  is known, see [EC2 operating system](#ec2-operating-system-from-the-ami)),
+  `data "aws_vpc"` the VPC, `data "aws_caller_identity"` the
   account ID, `data "terraform_remote_state"` another stack's outputs;
 - reads the state from the configuration's backend, when it has a remote
   one (an S3 bucket, for example), and refreshes the resources already in
@@ -321,7 +339,7 @@ all share the same general options:
 
 | Flag | Meaning |
 |---|---|
-| `-prices <path>` | AWS price catalog JSON (default: `./data/prices.json`, else `data/prices.json` next to the binary, else `~/.cloudcosttree/prices.json`) |
+| `-prices <path>` | AWS price catalog JSON (default: `./data/prices.json`, else the newer of `data/prices.json` next to the binary and `~/.cloudcosttree/prices.json`) |
 | `-params <path>` | CloudFormation parameter overrides in JSON |
 | `-d` / `--detailed` | Show Hour/Week/Month breakdown (tree mode) |
 | `--dry-parse` | (`tree` mode only) Validate the parser recognizes the file and report resource count/types, no pricing; see [Commands](#commands) below |
@@ -572,7 +590,8 @@ Terraform:
 ## Supported AWS resources
 
 Priced natively (own `resource_hourly`/dimension entry, not a heuristic
-fallback): EC2 instances (with root EBS volume, OS multiplier), RDS
+fallback): EC2 instances (with root EBS volume, and the OS rate read from
+the AMI: see [below](#ec2-operating-system-from-the-ami)), RDS
 instances and RDS Cluster/Aurora (Multi-AZ, provisioned IOPS, backup
 retention, the non-Aurora Multi-AZ DB cluster variant (`aws_rds_cluster`
 with `db_cluster_instance_class` — MySQL/PostgreSQL, 1 writer + 2 readable
@@ -811,7 +830,7 @@ Migration Service (replication instance type, real Multi-AZ rate — a
 genuinely separate SKU, not a multiplier — when the resource's own
 `multi_az` is set), EC2 Capacity Reservations (priced at
 the same rate as a normal running On-Demand instance of that type — its
-real declared `instance_platform`/`tenancy` apply the same OS multiplier/
+real declared `instance_platform`/`tenancy` apply the same OS and
 dedicated-tenancy rate a plain EC2 instance of that type would get, times
 instance_count), AWS CodePipeline (a flat $1/month fee per
 active pipeline), and Amazon OpenSearch Ingestion (a
@@ -1209,6 +1228,66 @@ hours monitored, GB scanned, dynamically-provisioned EC2 Managed
 Instances) has no static Terraform attribute or bulk-API-derivable volume
 this tool can price from.
 
+
+### EC2 operating system (from the AMI)
+
+AWS bills an EC2 instance at its AMI's OS rate: on m5.large in us-east-1,
+Linux $0.096/h, RHEL $0.125/h, SUSE $0.152/h, Windows $0.188/h. The OS is
+read from the AMI, never from a name or a guess:
+
+- **Terraform plan, plan JSON (Atlantis/Spacelift), `.tf` with
+  credentials, `.tfstate`:** an `aws_instance` (or a launch template /
+  launch configuration, and the Auto Scaling groups and EKS node groups
+  that use it) whose AMI comes from a `data "aws_ami"` gets the OS from
+  that data source's `usage_operation` billing code, which Terraform
+  records in the plan and in the state. A `data "aws_ssm_parameter"`, or a
+  `resolve:ssm:` image, pointing at one of AWS's public AMI parameters
+  gets it from the parameter path (`/aws/service/ami-windows-latest/...`
+  is Windows, `/aws/service/ami-amazon-linux-latest/...`, ECS/EKS Amazon
+  Linux, Bottlerocket and Ubuntu server are Linux, `/aws/service/suse/sles/...`
+  is SUSE).
+- **EKS managed node groups:** `ami_type` (`WINDOWS_*` is Windows; `AL2*`,
+  `AL2023_*`, `BOTTLEROCKET_*` or unset are Linux), unless a launch
+  template supplies its own image.
+- **CloudFormation:** `ImageId` as `{{resolve:ssm:/aws/service/...}}`, or a
+  `Ref` to an `AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>` parameter
+  whose Default is such a path (what CDK's `MachineImage.latestAmazonLinux2023()`
+  generates). `AmiType` for node groups.
+- **Pulumi:** the stack state keeps no `getAmi` result, so only a
+  `resolve:ssm:` AMI is read; other instances are assumed Linux.
+- **Not read yet:** EC2 Fleet / Spot Fleet requests and AWS Batch compute
+  environments stay at the Linux rate without the note (their launch
+  templates' images aren't followed).
+
+Billing codes priced: Linux/UNIX and Red Hat BYOL (Linux rate), Windows,
+RHEL, SUSE. An AMI with any other license (Windows or RHEL with SQL
+Server, RHEL with HA, Ubuntu Pro, Windows BYOL) is left **unpriced**, with
+the license named in the report: the catalog has no rate for it, and the
+base OS rate would understate it. An AMI that can't be identified (a
+literal `ami-...` ID with no data source in the plan, a `Fn::FindInMap`
+region map, an image only known after apply) is priced at the **Linux
+rate with an "assumed" note** in the report (and `assumed_volume` /
+`assumed_volume_reason` in `--export json`). Set the real OS with What-If
+(`--os windows|rhel|sles|linux`, or the OS field in VS Code), which also
+clears the note.
+
+Each OS is priced from AWS's own rate for that instance type and tenancy
+(Shared, or `tenancy = "dedicated"`: m7i.large in mx-central-1 is
+$0.11642/h Linux and $0.20842/h Windows on Dedicated), never from the Linux
+rate times a ratio: the premium isn't proportional (Windows adds about
+$0.046 per vCPU-hour, SUSE a capped flat fee). A type AWS doesn't sell with
+that OS in the region (Windows on Graviton, most accelerator families) is
+left **unpriced** with the reason, and so is a Dedicated non-Linux
+instance until the catalog carries the Dedicated rates
+(`ec2_dedicated_non_linux_hourly`; `update-prices` fetches the newest).
+
+Knock-on effects: no Graviton recommendation for a Windows instance
+(Windows doesn't run on Graviton), and RHEL/SUSE get one only where the
+catalog has their rate on the Graviton type. The Reserved Instance figure
+is Linux-only (the catalog's reserved rates are Linux/UNIX), so a
+non-Linux instance gets the unquantified Savings Plan / Reserved Instance
+nudge instead of a dollar figure.
+
 ## FinOps recommendations
 
 Every dollar figure is computed by re-pricing the actual resource against
@@ -1233,7 +1312,9 @@ telemetry needed, no AWS account needed):
   figure on every plan when the catalog has a matching rate for that
   specific size (Graviton coverage in the published catalog is narrower
   than x86's: a size with no matching rate is silently skipped, same as any
-  other repricing rule). Also
+  other repricing rule). Never for a Windows instance (Windows doesn't run
+  on Graviton); RHEL/SUSE only where the catalog has their Graviton rate.
+  Also
   applied to ElastiCache node types (`cache.m5`/`r5`/`c5`/`t3` →
   Graviton), with a softer message — ElastiCache runs the engine binary
   itself, so a `node_type` change is a managed migration with a brief
@@ -1414,7 +1495,10 @@ Kinesis Firehose, CloudFront(_distribution), Lambda, and DynamoDB
 (provisioned with no declared RCU/WCU, or on-demand with no real request
 units) specifically — Security Hub/Config/CloudTrail still get the
 one-line summary note above but no per-resource breakdown, since
-`--with-usage` can't refine those three yet either way. The disclosure
+`--with-usage` can't refine those three yet either way. An EC2 instance
+whose AMI's operating system couldn't be read gets the same per-resource
+note ("assumed Linux rates", see [EC2 operating system](#ec2-operating-system-from-the-ami));
+`--with-usage` can't measure an OS, so its fix is What-If's `--os`. The disclosure
 lives next to the number itself on every surface, not just this
 README: the console tree, every export format (Markdown/HTML/
 PR-comment/Slack each get one note per resource; CSV and `--export
@@ -1473,7 +1557,9 @@ it.
 `ruleReservedCapacityCandidate`'s "this looks like a Savings Plan / Reserved
 Instance candidate" nudge is quantified with a real dollar figure whenever
 the price catalog has a 1-year, no-upfront Reserved Instance rate for the
-resource's EC2 instance type or RDS instance class (refreshed by the same
+resource's EC2 instance type or RDS instance class (EC2: Linux/UNIX
+instances only, since those are the reserved rates the catalog holds; a
+Windows/RHEL/SUSE instance keeps the unquantified nudge) (refreshed by the same
 `update-prices`/`generate-prices` pipeline as on-demand rates, no extra AWS
 account or credentials needed to see it, since the rate ships in the
 public, published catalog).
@@ -2031,7 +2117,8 @@ cloudcosttree analyze ./my-infra.tf --target aws_instance.web --instance-type m5
 Simulates a change to one resource (`--target <address or name>`) and shows
 the before/after cost, without touching your Terraform code. Every
 declared, priced attribute has a matching flag: `--instance-type`/
-`--instance-class`, `--os`, `--region`, `--count`, `--auto-scaling-min`/
+`--instance-class`, `--os` (the real OS when the AMI couldn't say;
+clears the assumed-OS note), `--region`, `--count`, `--auto-scaling-min`/
 `--auto-scaling-max`, `--root-volume-size`/`--root-volume-type` (EC2),
 `--volume-size`/`--volume-type` (EBS), `--multi-az`/`--no-multi-az`,
 `--rds-backup-retention`, `--allocated-storage`, `--iops`, `--throughput`,

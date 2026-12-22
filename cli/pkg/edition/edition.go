@@ -145,7 +145,7 @@ type Host interface {
 	Colors() Colors
 	NormalizeLongFlags(args []string) []string
 	OpenURL(rawURL string) error
-	AutoRefreshPriceCatalog(pricesPath string)
+	AutoRefreshPriceCatalog(pricesPath string) string
 	ValidateConfigPath(path string) error
 	LoadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverridesPath string, override PreEstimateFunc) (model.Infrastructure, cost.Breakdown, error)
 	InferRegion(infra model.Infrastructure) string

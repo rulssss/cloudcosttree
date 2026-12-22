@@ -67,8 +67,8 @@ GitLab CI, and Azure Pipelines examples.
 
 %sOptions:%s
 	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
-	                       else data/prices.json next to the binary,
-	                       else ~/.cloudcosttree/prices.json)
+	                       else the newer of data/prices.json next to the
+	                       binary and ~/.cloudcosttree/prices.json)
 	-params <path>         CloudFormation parameter overrides in JSON
 	-policies <path>       Policies file (falls back to ./policies.yaml, then ~/.cloudcosttree/policies.yaml;
 	                       if neither exists, "check"/"diff" report no violations rather than erroring)
@@ -640,7 +640,7 @@ func runCIReport(cfg cliConfig) {
 		printError("%v", err)
 		os.Exit(1)
 	}
-	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
+	cfg.pricesPath = autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
 	infra, breakdown, err := loadAndEstimate(cfg.configPath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)
 	if err != nil {
@@ -664,7 +664,7 @@ func runCICheck(cfg cliConfig) {
 		os.Exit(1)
 	}
 	requireExplicitPoliciesLoadable(cfg.policiesPath)
-	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
+	cfg.pricesPath = autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
 	infra, breakdown, err := loadAndEstimate(cfg.configPath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)
 	if err != nil {
@@ -707,7 +707,7 @@ func runCIDiff(cfg cliConfig) {
 		os.Exit(1)
 	}
 	requireExplicitPoliciesLoadable(cfg.policiesPath)
-	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
+	cfg.pricesPath = autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
 	base, cur, baseLabel, err := loadCIDiffSides(cfg)
 	if err != nil {

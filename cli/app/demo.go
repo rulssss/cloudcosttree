@@ -75,7 +75,7 @@ func runDemo(cfg cliConfig) {
 	demoCfg.configPath = tmp.Name()
 	demoCfg.pricesPath = cost.DefaultPricesPath()
 
-	autoRefreshPriceCatalogIfStale(demoCfg.pricesPath)
+	demoCfg.pricesPath = autoRefreshPriceCatalogIfStale(demoCfg.pricesPath)
 	fmt.Println("Please wait...")
 	fmt.Println()
 	runTree(demoCfg, false)

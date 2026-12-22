@@ -527,6 +527,12 @@ func ruleGravitonMigration(rm resourceMonthly, catalog *cost.PriceCatalog) *Reco
 	if !ok {
 		return nil
 	}
+	if t == "ec2" && !catalog.GravitonOSPriced(r, newType) {
+		// Windows doesn't run on Graviton, and an OS the catalog has no
+		// real rate for on the new type would be repriced from a flat
+		// multiplier: no recommendation rather than a made-up saving.
+		return nil
+	}
 
 	newMonthly, priced := repriceMonthly(r, func(m *model.Resource) { m.InstanceType = newType }, catalog)
 	if !priced {

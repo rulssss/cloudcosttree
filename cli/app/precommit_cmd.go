@@ -347,7 +347,7 @@ func precommitRun(cfg cliConfig) int {
 		return 0
 	}
 
-	precommitRefreshPrices(cfg.pricesPath)
+	cfg.pricesPath = precommitRefreshPrices(cfg.pricesPath)
 	// The catalog, --usage and --price-overrides are shared by every root:
 	// one that can't be read would leave every root unpriced and no cap
 	// checked, so the run fails instead. (A root's own pricing error, a

@@ -113,6 +113,7 @@ type PriceCatalog struct {
 	ec2HourlyUSD                                      map[string]float64
 	ec2DedicatedHourlyUSD                             map[string]float64
 	ec2NonLinuxHourly                                 map[string]map[string]float64
+	ec2DedicatedNonLinuxHourly                        map[string]map[string]float64
 	ebsMonthlyPerGB                                   map[string]float64
 	s3MonthlyPerGB                                    map[string]float64
 	efsMonthlyPerGB                                   map[string]float64
@@ -353,30 +354,39 @@ func (p *PriceCatalog) SupportedRDSInstanceClasses() []string {
 	return classes
 }
 
+// ec2NonLinuxOS lists the non-Linux operating systems the catalog has
+// per-type rates for (ec2_non_linux_hourly and
+// ec2_dedicated_non_linux_hourly keys).
+var ec2NonLinuxOS = map[string]bool{"windows": true, "rhel": true, "sles": true}
+
 // osAdjustedHourly turns linuxHourly (the Shared- or Dedicated-tenancy
-// Linux on-demand rate for instanceType) into the rate for os. For a
-// non-Linux OS on Shared tenancy it uses the real per-instance-type rate
-// from ec2NonLinuxHourly when present — AWS's OS premium is not a flat
-// multiple of the Linux rate (the Windows premium is a flat ~$0.046/vCPU-hr,
-// SUSE a capped flat fee) — and otherwise falls back to the coarse,
-// m5.large-derived osHourlyMultiplier (a catalog written before that table
-// existed, Dedicated tenancy, or a type AWS doesn't sell for that OS).
+// Linux on-demand rate for instanceType) into the rate for os, from the
+// real per-instance-type table for that tenancy (ec2NonLinuxHourly or
+// ec2DedicatedNonLinuxHourly). AWS's OS premium is not a flat multiple of
+// the Linux rate (the Windows premium is a flat ~$0.046/vCPU-hr, SUSE a
+// capped flat fee), so a type the table doesn't have is left unpriced
+// rather than scaled by the m5.large-derived osHourlyMultiplier: either AWS
+// doesn't sell that OS on that type in the region (Windows on Graviton), or
+// the catalog has no such table (one written before it existed).
 func (p *PriceCatalog) osAdjustedHourly(linuxHourly float64, os, instanceType string, dedicated bool) (float64, error) {
 	if os == "" || os == "linux" {
 		return linuxHourly, nil
 	}
-	if !dedicated {
-		if byType, ok := p.ec2NonLinuxHourly[os]; ok {
-			if real, ok := byType[strings.ToLower(instanceType)]; ok && real > 0 {
-				return real, nil
-			}
-		}
-	}
-	multiplier, ok := p.osHourlyMultiplier[os]
-	if !ok {
+	if !ec2NonLinuxOS[os] {
 		return 0, unpricedf("unsupported os %q", os)
 	}
-	return linuxHourly * multiplier, nil
+	table, tenancy := p.ec2NonLinuxHourly, "Shared"
+	if dedicated {
+		table, tenancy = p.ec2DedicatedNonLinuxHourly, "Dedicated"
+	}
+	byType := table[os]
+	if len(byType) == 0 {
+		return 0, unpricedf("the price catalog has no %s-tenancy %s rates (run update-prices for a newer catalog)", tenancy, os)
+	}
+	if real, ok := byType[strings.ToLower(instanceType)]; ok && real > 0 {
+		return real, nil
+	}
+	return 0, unpricedf("AWS doesn't sell %s on %s with %s tenancy in this region (no on-demand rate in its price list)", os, instanceType, tenancy)
 }
 
 // HourlyRate returns the estimated hourly cost in USD for a single resource.
@@ -401,6 +411,15 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	case "ec2":
 		if resource.InstanceType == "" {
 			return 0, fmt.Errorf("ec2 resource %q missing instance_type", resource.Name)
+		}
+		// An AMI whose billing code carries a license the catalog has no
+		// rate for (SQL Server, RHEL with HA, Ubuntu Pro, Windows BYOL...;
+		// see model.Resource.OSUnsupported). Billing it at the plain
+		// Windows/RHEL/Linux rate would be a guess, so the compute line
+		// stays unpriced. A stopped instance or one on a Dedicated Host
+		// bills no compute line at all, so nothing is missing there.
+		if resource.OSUnsupported != "" && !resource.EC2Stopped && !strings.EqualFold(strings.TrimSpace(resource.Tenancy), "host") {
+			return 0, unpricedf("ec2 resource %q runs %s (its AMI's billing code): the price catalog has Linux, Windows, RHEL and SUSE rates only, so it's left unpriced rather than billed at a base OS rate (What-If's OS field, or --os, would price it at that base rate, without the license)", resource.Name, resource.OSUnsupported)
 		}
 
 		// A Spot instance / Spot-capacity node group bills the current Spot
@@ -3677,13 +3696,13 @@ func (p *PriceCatalog) ReservedSavingsHourly(resource model.Resource) (float64, 
 		if reserved, ok = p.ec2ReservedHourly[instanceType]; !ok {
 			return 0, false
 		}
-		osKey := strings.TrimSpace(strings.ToLower(resource.OS))
-		if osKey == "" {
-			osKey = "linux"
-		}
-		if multiplier, ok := p.osHourlyMultiplier[osKey]; ok {
-			onDemand *= multiplier
-			reserved *= multiplier
+		// The catalog's reserved rates are Linux/UNIX only. Windows/RHEL/
+		// SUSE reservations don't discount the license part the way the
+		// Linux rate is discounted, so scaling both rates by the OS's
+		// on-demand multiplier made up a figure: no figure instead (the
+		// callers fall back to an unquantified nudge, or skip).
+		if osKey := strings.TrimSpace(strings.ToLower(resource.OS)); resource.OSUnsupported != "" || (osKey != "" && osKey != "linux") {
+			return 0, false
 		}
 
 	case "rds", "rds_cluster", "rds_cluster_instance":
@@ -4890,4 +4909,27 @@ func (p *PriceCatalog) amplifyBuildMinuteRate(resource model.Resource) (float64,
 		return 0, unpricedf("amplify_app %q: %s build rate not in the price catalog for this region", resource.Name, size)
 	}
 	return rate, nil
+}
+
+// GravitonOSPriced reports whether an "ec2" resource's operating system can
+// be priced on newType (a Graviton type) from a real catalog rate: Linux
+// always; RHEL/SUSE only when the catalog holds that OS's own rate for
+// newType; Windows never (it doesn't run on Graviton, and the catalog has
+// no such rate); an unsupported license never.
+func (p *PriceCatalog) GravitonOSPriced(r model.Resource, newType string) bool {
+	if r.OSUnsupported != "" {
+		return false
+	}
+	os := strings.TrimSpace(strings.ToLower(r.OS))
+	switch os {
+	case "", "linux":
+		return true
+	case "windows":
+		return false
+	}
+	if p == nil {
+		return false
+	}
+	rate, ok := p.ec2NonLinuxHourly[os][strings.ToLower(newType)]
+	return ok && rate > 0
 }

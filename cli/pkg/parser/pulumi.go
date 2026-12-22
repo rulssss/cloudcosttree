@@ -883,6 +883,11 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			SpotMarket: res.Type == "aws:ec2/spotInstanceRequest:SpotInstanceRequest" ||
 				strings.EqualFold(pulumiString(pulumiNestedMap(inputs, "instanceMarketOptions"), "marketType"), "spot"),
 		}
+		// A stack's state keeps no aws.ec2.getAmi result, so only a public
+		// SSM parameter ("resolve:ssm:...") says which OS the AMI is (see
+		// ami_platform.go); anything else is assumed Linux, disclosed.
+		r.ImageID = pulumiString(inputs, "ami")
+		r.OSAssumed = r.ImageID == ""
 		if root := pulumiNestedMap(inputs, "rootBlockDevice"); root != nil {
 			volumeType := pulumiString(root, "volumeType")
 			r.SizeGB = pulumiInt(root, "volumeSize")
@@ -1340,6 +1345,10 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			Name:         name,
 			InstanceType: instanceType,
 		}
+		// The launch template's AMI isn't followed here: with no getAmi
+		// result in the state it couldn't say the OS anyway. Linux rate,
+		// disclosed.
+		r.OSAssumed = resourceType == "ec2"
 		r.AutoScaled = true
 		if desired := pulumiInt(inputs, "desiredCapacity"); desired > 0 {
 			r.Count = desired
@@ -1586,6 +1595,7 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			// model.Resource.SpotMarket.
 			SpotMarket: strings.EqualFold(pulumiString(inputs, "capacityType"), "SPOT"),
 		}
+		setEKSNodeGroupOS(r, pulumiString(inputs, "amiType"), "")
 		r.AutoScaled = true
 		if desired := pulumiInt(scalingConfig, "desiredSize"); desired > 0 {
 			r.Count = desired

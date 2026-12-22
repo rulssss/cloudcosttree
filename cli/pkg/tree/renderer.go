@@ -80,7 +80,7 @@ func Render(w io.Writer, infra model.Infrastructure, breakdown cost.Breakdown, d
 		}
 	}
 	if aggregateAssumedVolume(breakdown) {
-		fmt.Fprintln(w, "⚠ One or more resources are priced from an assumed usage volume or size, not your real one —")
+		fmt.Fprintln(w, "⚠ One or more resources are priced from an assumed usage volume, size or OS, not your real one —")
 		fmt.Fprintln(w, "  treat their Current Total contribution as a rough placeholder.")
 		trailer := assumedVolumeTrailer(isPro, withUsage)
 		for _, a := range collectAssumedVolumeReasons(children) {
