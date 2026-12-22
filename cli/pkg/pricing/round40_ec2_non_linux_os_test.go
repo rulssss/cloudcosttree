@@ -63,3 +63,58 @@ func TestEC2NonLinuxHourlyPricesBinsByOSAndType(t *testing.T) {
 		t.Errorf("linux must not appear in the non-Linux table, got %v", got["linux"])
 	}
 }
+
+// ec2DedicatedNonLinuxHourlyPrices keeps only the "DedicatedUsage" rows
+// (capacitystatus "Used") for Dedicated tenancy. Rows and rates are the
+// real m7i.large ones from the mx-central-1 bulk file (2026-12-22),
+// including the $0 "DedicatedRes" and the "UnusedDed" rows that share the
+// same tenancy/OS/license attributes and must not be picked.
+func TestEC2DedicatedNonLinuxHourlyPricesKeepsDedicatedUsageOnly(t *testing.T) {
+	row := func(os, capacity, usd string) bulkFixtureProduct {
+		return bulkFixtureProduct{
+			productFamily: "Compute Instance",
+			attributes: map[string]string{
+				"regionCode": "mx-central-1", "instanceType": "m7i.large", "operatingSystem": os,
+				"tenancy": "Dedicated", "preInstalledSw": "NA", "capacitystatus": capacity,
+				"licenseModel": "No License required",
+			},
+			onDemand: []fixtureDimension{{unit: "Hrs", beginRange: "0", endRange: "Inf", usd: usd}},
+		}
+	}
+	shared := row("Windows", "Used", "0.1978400000")
+	shared.attributes["tenancy"] = "Shared"
+	f := newBulkFileFixture(
+		row("Linux", "Used", "0.1164200000"),
+		row("Windows", "AllocatedCapacityReservation", "0.0000000000"),
+		row("Windows", "UnusedCapacityReservation", "0.2084200000"),
+		row("Windows", "Used", "0.2084200000"),
+		row("RHEL", "AllocatedCapacityReservation", "0.0000000000"),
+		row("RHEL", "Used", "0.1452200000"),
+		row("SUSE", "Used", "0.1727200000"),
+		shared,
+	)
+	bc := newTestBulkClient("AmazonEC2", "mx-central-1", f)
+
+	got, err := ec2DedicatedNonLinuxHourlyPrices(context.Background(), bc, "mx-central-1")
+	if err != nil {
+		t.Fatalf("ec2DedicatedNonLinuxHourlyPrices: %v", err)
+	}
+	want := map[string]float64{"windows": 0.20842, "rhel": 0.14522, "sles": 0.17272}
+	for os, rate := range want {
+		if got[os]["m7i.large"] != rate {
+			t.Errorf("%s m7i.large dedicated = %v, want %v", os, got[os]["m7i.large"], rate)
+		}
+	}
+	if _, ok := got["linux"]; ok {
+		t.Error("Linux leaked into the non-Linux table")
+	}
+
+	// The Shared table from the same file has only the Shared row.
+	sharedGot, err := ec2NonLinuxHourlyPrices(context.Background(), bc, "mx-central-1")
+	if err != nil {
+		t.Fatalf("ec2NonLinuxHourlyPrices: %v", err)
+	}
+	if sharedGot["windows"]["m7i.large"] != 0.19784 || len(sharedGot) != 1 {
+		t.Errorf("shared table = %v, want only windows m7i.large 0.19784", sharedGot)
+	}
+}

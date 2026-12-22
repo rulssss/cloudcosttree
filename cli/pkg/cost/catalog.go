@@ -57,7 +57,8 @@ type RegionalPrices struct {
 	// Shared-tenancy rate (see pkg/pricing.ec2DedicatedLinuxPrice's doc
 	// comment for the real usagetype evidence). HourlyRate's "ec2" case
 	// uses this instead of EC2Hourly when the resource's real declared
-	// tenancy is "dedicated", applying the same osHourlyMultiplier on top.
+	// tenancy is "dedicated"; a non-Linux OS on Dedicated tenancy is priced
+	// from EC2DedicatedNonLinuxHourly instead.
 	EC2DedicatedHourly map[string]float64 `json:"ec2_dedicated_hourly,omitempty"`
 	// EC2NonLinuxHourly is the real per-instance-type on-demand hourly rate
 	// for each non-Linux OS this catalog prices (windows/rhel/sles),
@@ -67,10 +68,16 @@ type RegionalPrices struct {
 	// the Windows/Linux ratio runs ~1.2x on memory-heavy families to ~2.1x
 	// on compute; SUSE is a capped flat fee; RHEL a per-vCPU adder with a
 	// cap), so HourlyRate's "ec2" case uses this table when the resource's
-	// OS is non-Linux, falling back to the coarse OSHourlyMultiplier only
-	// for a type absent here (a catalog written before this field existed,
-	// Dedicated tenancy, or a type AWS doesn't sell for that OS).
+	// OS is non-Linux. A type absent here is one AWS doesn't sell with that
+	// OS in the region (Windows on Graviton, for one): it's left unpriced,
+	// never priced from the coarse OSHourlyMultiplier.
 	EC2NonLinuxHourly map[string]map[string]float64 `json:"ec2_non_linux_hourly,omitempty"`
+	// EC2DedicatedNonLinuxHourly is EC2NonLinuxHourly's Dedicated-tenancy
+	// counterpart (usagetype "DedicatedUsage:<type>", the same basis as
+	// EC2DedicatedHourly), keyed os -> instanceType -> USD/hr. The premium
+	// isn't the Shared one: m7i.large in mx-central-1 is $0.11642 Linux and
+	// $0.20842 Windows Dedicated (AWS bulk file, 2026-12-22).
+	EC2DedicatedNonLinuxHourly map[string]map[string]float64 `json:"ec2_dedicated_non_linux_hourly,omitempty"`
 
 	EBSMonthlyPerGB   map[string]float64 `json:"ebs_monthly_per_gb"`
 	S3MonthlyPerGB    map[string]float64 `json:"s3_monthly_per_gb"`
@@ -1179,24 +1186,35 @@ func LoadMetadata(path string) (PriceCatalogMetadata, error) {
 // LastUpdated field, falling back to the legacy date-only Updated field)
 // and returns how long ago that was.
 func CatalogAge(metadata PriceCatalogMetadata) (time.Duration, error) {
+	t, err := CatalogUpdatedTime(metadata)
+	if err != nil {
+		return 0, err
+	}
+	return time.Since(t), nil
+}
+
+// CatalogUpdatedTime parses metadata's freshness marker: the RFC3339
+// LastUpdated field, or the legacy date-only Updated field when
+// LastUpdated is empty.
+func CatalogUpdatedTime(metadata PriceCatalogMetadata) (time.Time, error) {
 	raw := strings.TrimSpace(metadata.LastUpdated)
 	if raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			return 0, fmt.Errorf("parse last_updated %q: %w", raw, err)
+			return time.Time{}, fmt.Errorf("parse last_updated %q: %w", raw, err)
 		}
-		return time.Since(t), nil
+		return t, nil
 	}
 
 	raw = strings.TrimSpace(metadata.Updated)
 	if raw == "" {
-		return 0, fmt.Errorf("metadata has neither last_updated nor updated")
+		return time.Time{}, fmt.Errorf("metadata has neither last_updated nor updated")
 	}
 	t, err := time.Parse("2006-01-02", raw)
 	if err != nil {
-		return 0, fmt.Errorf("parse updated %q: %w", raw, err)
+		return time.Time{}, fmt.Errorf("parse updated %q: %w", raw, err)
 	}
-	return time.Since(t), nil
+	return t, nil
 }
 
 // cwdPricesPath is "data/prices.json" relative to the process's current
@@ -1209,32 +1227,115 @@ var cwdPricesPath = filepath.Join("data", "prices.json")
 // against this project's own repo root — never true for a real installed
 // binary or the VS Code extension, since a user's own Terraform project has
 // no "data/" folder of its own. To actually keep the "no AWS account, no
-// setup" promise for a real install, this checks, in order, and returns the
-// first that exists:
-//  1. "data/prices.json" relative to the cwd (dev/CI checkouts of this repo).
-//  2. "data/prices.json" next to the running executable (a release layout
-//     that ships the catalog alongside the binary).
-//  3. ~/.cloudcosttree/prices.json — mirrors pkg/license/pkg/policy/
-//     pkg/history's own ~/.cloudcosttree convention.
+// setup" promise for a real install, this checks:
+//  1. "data/prices.json" relative to the cwd (dev/CI checkouts of this
+//     repo): used whenever it exists.
+//  2. "data/prices.json" next to the running executable (BundledPricesPath:
+//     the Homebrew formula and the apt package ship the catalog there) and
+//     ~/.cloudcosttree/prices.json (HomePricesPath). When both exist, the
+//     one with the newer last_updated wins (the bundled one on a tie, or
+//     when the home copy's marker can't be read): the apt package's copy is
+//     root-owned, so the automatic refresh saves a newer catalog in the
+//     home directory instead (see cli/app's autoRefreshPriceCatalogIfStale),
+//     and a later package upgrade can in turn bring a newer bundled one.
 //
-// If none of the three exist yet (a genuinely first run), the third path is
-// returned: not an existing file, but a real, writable, permanent location
-// for a caller that's about to download the catalog (runUpdatePrices, or the
-// CLI's own auto-refresh-if-missing check in main.go) to save it to, instead
-// of silently depending on whatever the cwd happens to be.
+// If neither exists yet (a genuinely first run), the home path is returned:
+// not an existing file, but a real, writable, permanent location for a
+// caller that's about to download the catalog (runUpdatePrices, or the
+// CLI's own auto-refresh-if-missing check) to save it to, instead of
+// silently depending on whatever the cwd happens to be.
 func DefaultPricesPath() string {
 	if fileExists(cwdPricesPath) {
 		return cwdPricesPath
 	}
-	if exe, err := os.Executable(); err == nil {
-		if p := filepath.Join(filepath.Dir(exe), "data", "prices.json"); fileExists(p) {
-			return p
+	bundled, home := BundledPricesPath(), HomePricesPath()
+	hasBundled := bundled != "" && fileExists(bundled)
+	hasHome := home != "" && fileExists(home)
+	switch {
+	case hasBundled && hasHome:
+		if newerCatalog(home, bundled) {
+			return home
 		}
+		return bundled
+	case hasBundled:
+		return bundled
+	case home != "":
+		return home
 	}
+	return cwdPricesPath
+}
+
+// executablePath is os.Executable; tests replace it.
+var executablePath = os.Executable
+
+// BundledPricesPath is "data/prices.json" next to the running executable,
+// where a release layout that ships the catalog with the binary puts it
+// (Homebrew: the Cellar's bin/data; apt: /usr/bin/data). "" when the
+// executable's path can't be resolved. It need not exist.
+func BundledPricesPath() string {
+	exe, err := executablePath()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(exe), "data", "prices.json")
+}
+
+// HomePricesPath is ~/.cloudcosttree/prices.json, or "" when the home
+// directory can't be resolved. It need not exist.
+func HomePricesPath() string {
 	if dir := homeCatalogDir(); dir != "" {
 		return filepath.Join(dir, "prices.json")
 	}
-	return cwdPricesPath
+	return ""
+}
+
+// newerCatalog reports whether a's last_updated is strictly later than
+// b's. A catalog whose marker can't be read is never the newer one, and a
+// readable one is newer than an unreadable one.
+func newerCatalog(a, b string) bool {
+	ta, errA := catalogUpdatedAt(a)
+	if errA != nil {
+		return false
+	}
+	tb, errB := catalogUpdatedAt(b)
+	if errB != nil {
+		return true
+	}
+	return ta.After(tb)
+}
+
+// catalogUpdatedAt reads only path's metadata freshness marker, streaming
+// the JSON up to the "metadata" key (the catalog writer puts it first)
+// instead of decoding the whole multi-megabyte file: DefaultPricesPath
+// runs on every command.
+func catalogUpdatedAt(path string) (time.Time, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer f.Close()
+	dec := json.NewDecoder(f)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return time.Time{}, fmt.Errorf("price catalog %q: not a JSON object", path)
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return time.Time{}, err
+		}
+		if key, _ := tok.(string); key == "metadata" {
+			var metadata PriceCatalogMetadata
+			if err := dec.Decode(&metadata); err != nil {
+				return time.Time{}, err
+			}
+			return CatalogUpdatedTime(metadata)
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return time.Time{}, err
+		}
+	}
+	return time.Time{}, fmt.Errorf("price catalog %q: no metadata", path)
 }
 
 func fileExists(path string) bool {
@@ -1351,6 +1452,7 @@ func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 		ec2HourlyUSD:                                      normalizePriceMap(regional.EC2Hourly),
 		ec2DedicatedHourlyUSD:                             normalizePriceMap(regional.EC2DedicatedHourly),
 		ec2NonLinuxHourly:                                 normalizeNestedPriceMap(regional.EC2NonLinuxHourly),
+		ec2DedicatedNonLinuxHourly:                        normalizeNestedPriceMap(regional.EC2DedicatedNonLinuxHourly),
 		ebsMonthlyPerGB:                                   normalizePriceMap(regional.EBSMonthlyPerGB),
 		s3MonthlyPerGB:                                    normalizePriceMap(regional.S3MonthlyPerGB),
 		ecrPerGBMonthly:                                   regional.ECRPerGBMonthly,

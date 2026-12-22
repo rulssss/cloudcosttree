@@ -1370,29 +1370,32 @@ func TestHourlyRateDMSReplicationInstanceMultiAZUsesRealMultiAZRate(t *testing.T
 
 // TestHourlyRateEC2DedicatedTenancyUsesDedicatedRate confirms
 // tenancy="dedicated" prices at the real, separate Dedicated Instance rate
-// (not the Shared-tenancy rate), with the same OS multiplier still applied
-// on top.
+// (not the Shared-tenancy rate), and a non-Linux OS at its own real
+// Dedicated rate. Rates: m7i.large in mx-central-1 from the AWS bulk file
+// (2026-12-22): Shared Linux 0.10584; Dedicated Linux
+// 0.11642, Dedicated Windows 0.20842.
 func TestHourlyRateEC2DedicatedTenancyUsesDedicatedRate(t *testing.T) {
 	catalog := &PriceCatalog{
-		ec2HourlyUSD:          map[string]float64{"m5.large": 0.096},
-		ec2DedicatedHourlyUSD: map[string]float64{"m5.large": 0.102},
-		osHourlyMultiplier:    map[string]float64{"linux": 1, "windows": 2},
+		ec2HourlyUSD:               map[string]float64{"m7i.large": 0.10584},
+		ec2DedicatedHourlyUSD:      map[string]float64{"m7i.large": 0.11642},
+		osHourlyMultiplier:         map[string]float64{"linux": 1, "windows": 2},
+		ec2DedicatedNonLinuxHourly: map[string]map[string]float64{"windows": {"m7i.large": 0.20842}},
 	}
 
-	hourly, err := catalog.HourlyRate(model.Resource{Type: "ec2", InstanceType: "m5.large", Tenancy: "dedicated"})
+	hourly, err := catalog.HourlyRate(model.Resource{Type: "ec2", InstanceType: "m7i.large", Tenancy: "dedicated"})
 	if err != nil {
 		t.Fatalf("HourlyRate: %v", err)
 	}
-	if hourly != 0.102 {
-		t.Errorf("hourly = %v, want 0.102 (the Dedicated rate, not Shared's 0.096)", hourly)
+	if hourly != 0.11642 {
+		t.Errorf("hourly = %v, want 0.11642 (the Dedicated rate, not Shared's)", hourly)
 	}
 
-	hourlyWindows, err := catalog.HourlyRate(model.Resource{Type: "ec2", InstanceType: "m5.large", Tenancy: "dedicated", OS: "windows"})
+	hourlyWindows, err := catalog.HourlyRate(model.Resource{Type: "ec2", InstanceType: "m7i.large", Tenancy: "dedicated", OS: "windows"})
 	if err != nil {
 		t.Fatalf("HourlyRate (windows): %v", err)
 	}
-	if hourlyWindows != 0.204 {
-		t.Errorf("windows hourly = %v, want 0.204 (Dedicated rate x OS multiplier)", hourlyWindows)
+	if hourlyWindows != 0.20842 {
+		t.Errorf("windows hourly = %v, want 0.20842 (the real Dedicated Windows rate, not 0.11642 x the multiplier)", hourlyWindows)
 	}
 }
 
@@ -1591,19 +1594,24 @@ func TestReservedSavingsHourlyEC2(t *testing.T) {
 	}
 }
 
-func TestReservedSavingsHourlyEC2AppliesOSMultiplierToBothRates(t *testing.T) {
+// TestReservedSavingsHourlyEC2NonLinuxHasNoFigure: the catalog's reserved
+// rates are Linux/UNIX only. Scaling both rates by the OS's on-demand
+// multiplier (the previous behavior) assumed the license part is
+// discounted like the compute part, which is a made-up figure; with OS now
+// read from the AMI this path is common, so it reports no figure.
+func TestReservedSavingsHourlyEC2NonLinuxHasNoFigure(t *testing.T) {
 	catalog := testReservedCatalog()
-	r := model.Resource{Type: "ec2", InstanceType: "t3.medium", OS: "windows"}
-
-	savings, ok := catalog.ReservedSavingsHourly(r)
-	if !ok {
-		t.Fatal("expected a reserved rate to be found")
+	for _, r := range []model.Resource{
+		{Type: "ec2", InstanceType: "t3.medium", OS: "windows"},
+		{Type: "ec2", InstanceType: "t3.medium", OS: "rhel"},
+		{Type: "ec2", InstanceType: "t3.medium", OSUnsupported: "Windows with SQL Server Standard"},
+	} {
+		if savings, ok := catalog.ReservedSavingsHourly(r); ok {
+			t.Errorf("%+v: savings = %v, want no figure", r, savings)
+		}
 	}
-	// Both on-demand and reserved scale by the same OS multiplier, so the
-	// delta itself also scales by it (not left at the Linux-rate delta).
-	want := (0.0416 - 0.029) * 2
-	if diff := savings - want; diff > 1e-9 || diff < -1e-9 {
-		t.Errorf("savings = %v, want %v (OS multiplier applied to both on-demand and reserved before differencing)", savings, want)
+	if _, ok := catalog.ReservedSavingsHourly(model.Resource{Type: "ec2", InstanceType: "t3.medium", OS: "linux"}); !ok {
+		t.Error(`OS "linux" (What-If --os linux): want the Linux figure`)
 	}
 }
 

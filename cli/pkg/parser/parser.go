@@ -164,6 +164,12 @@ func loadInfrastructureFromBytes(data []byte) (model.Infrastructure, error) {
 // bytes) — used by the state/CloudFormation/Pulumi converters, which build
 // the struct directly instead of unmarshaling it.
 func finalizeInfrastructure(infra model.Infrastructure) (model.Infrastructure, error) {
+	// Paths with no data sources to read (a scan across Atmos/Terragrunt
+	// stacks, a static read, CloudFormation, Pulumi) still classify every
+	// recorded AMI: a public SSM parameter path gives the OS, anything else
+	// is assumed Linux with the note. The plan and state paths ran the
+	// indexed pass already (ImageID is cleared once classified).
+	applyEC2AMIPlatforms(infra.Resources, nil)
 	if err := validate(infra); err != nil {
 		return model.Infrastructure{}, err
 	}
@@ -824,6 +830,7 @@ func buildTerraformInfrastructureFromShow(show terraformShow) (model.Infrastruct
 	applyKinesisConsumerShardCounts(resources, kinesisConsumerShardCounts(show))
 	applyECSTaskDefinitionPlans(resources, buildECSTaskDefPlans(show))
 	applyASGLaunchTemplateInstanceTypes(resources, asgLaunchTemplateInstanceTypes(show))
+	applyEC2AMIPlatforms(resources, buildAMIPlatformIndex(dataSourcesOf(show.PriorState.Values.RootModule)))
 	applyEIPAssociatedPublicIPs(resources, eipAssociatedInstanceAddrs(show))
 	applyRDSReplicaSourceAttributes(resources, rdsReplicaSourceAttributes(show))
 	applyRDSProxyTargets(resources, rdsProxyTargetInstanceClasses(show))
@@ -1752,6 +1759,8 @@ func kinesisConsumerShardCounts(show terraformShow) map[string]int {
 type asgLaunchTemplateRef struct {
 	instanceType string
 	blockDevices []blockDeviceSpec
+	// imageID is the template's image_id (model.Resource.ImageID).
+	imageID string
 }
 
 func asgLaunchTemplateInstanceTypes(show terraformShow) map[string]asgLaunchTemplateRef {
@@ -1774,6 +1783,7 @@ func asgLaunchTemplateInstanceTypes(show terraformShow) map[string]asgLaunchTemp
 			templateByAddress[stripIndexSuffix(r.Address)] = asgLaunchTemplateRef{
 				instanceType: it,
 				blockDevices: launchTemplateBlockDevices(r.Values),
+				imageID:      getString(r.Values, "image_id"),
 			}
 		}
 	}
@@ -1829,6 +1839,8 @@ func applyASGLaunchTemplateInstanceTypes(resources []model.Resource, templates m
 				if ref, ok := templates[rs[i].Address]; ok {
 					rs[i].Type = "ec2"
 					rs[i].InstanceType = ref.instanceType
+					rs[i].ImageID = ref.imageID
+					rs[i].OSAssumed = ref.imageID == ""
 					// The launch template's EBS volumes, one set per
 					// instance: the same children the resolved-id path in
 					// convertTerraformResource attaches. Without this, the
@@ -2592,6 +2604,26 @@ type launchTemplateIndex struct {
 	blockDevicesByID         map[string][]blockDeviceSpec
 	blockDevicesByName       map[string][]blockDeviceSpec
 	blockDevicesByConfigName map[string][]blockDeviceSpec
+	// imageByID/imageByName/imageByConfigName resolve the same joins to the
+	// template's/configuration's image_id, the AMI its instances boot
+	// (model.Resource.ImageID; see ami_platform.go).
+	imageByID         map[string]string
+	imageByName       map[string]string
+	imageByConfigName map[string]string
+}
+
+// imageFor returns the image_id of the launch template an id or name
+// names, "" when neither resolves.
+func (idx launchTemplateIndex) imageFor(id, name string) string {
+	if id != "" {
+		if image := idx.imageByID[id]; image != "" {
+			return image
+		}
+	}
+	if name != "" {
+		return idx.imageByName[name]
+	}
+	return ""
 }
 
 // buildLaunchTemplateIndex scans every resource once before conversion to
@@ -2641,16 +2673,27 @@ func buildLaunchTemplateIndex(all []terraformResource) launchTemplateIndex {
 		blockDevicesByID:         map[string][]blockDeviceSpec{},
 		blockDevicesByName:       map[string][]blockDeviceSpec{},
 		blockDevicesByConfigName: map[string][]blockDeviceSpec{},
+		imageByID:                map[string]string{},
+		imageByName:              map[string]string{},
+		imageByConfigName:        map[string]string{},
 	}
 	for _, r := range all {
 		switch r.Type {
 		case "aws_launch_template":
+			id := getStringAttr(r.Values, "id")
+			name := getStringAttr(r.Values, "name")
+			if image := getString(r.Values, "image_id"); image != "" {
+				if id != "" {
+					idx.imageByID[id] = image
+				}
+				if name != "" {
+					idx.imageByName[name] = image
+				}
+			}
 			instanceType := getString(r.Values, "instance_type")
 			if instanceType == "" {
 				continue
 			}
-			id := getStringAttr(r.Values, "id")
-			name := getStringAttr(r.Values, "name")
 			if id != "" {
 				idx.byID[id] = instanceType
 			}
@@ -2679,6 +2722,9 @@ func buildLaunchTemplateIndex(all []terraformResource) launchTemplateIndex {
 			}
 			if instanceType := getString(r.Values, "instance_type"); instanceType != "" {
 				idx.byConfigName[name] = instanceType
+			}
+			if image := getString(r.Values, "image_id"); image != "" {
+				idx.imageByConfigName[name] = image
 			}
 			// root_block_device/ebs_block_device (round 28): same real
 			// schema shape aws_instance's identical blocks expose (both
@@ -3548,6 +3594,19 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 				strings.EqualFold(getString(getNestedBlock(res.Values, "instance_market_options"), "market_type"), "spot"),
 			Region: region,
 		}
+		// The AMI decides the OS rate (see ami_platform.go). ami is
+		// Optional when a launch_template supplies the image; empty also
+		// when it's only known after apply (an image looked up at apply
+		// time): then the OS is unknown and priced as Linux, disclosed.
+		r.ImageID = getString(res.Values, "ami")
+		if r.ImageID == "" {
+			if lt := getNestedBlock(res.Values, "launch_template"); lt != nil {
+				r.ImageID = launchTemplates.imageFor(getString(lt, "id"), getString(lt, "name"))
+			}
+		}
+		if r.ImageID == "" {
+			r.OSAssumed = true
+		}
 		if root := getNestedBlock(res.Values, "root_block_device"); root != nil {
 			volumeType := getString(root, "volume_type")
 			r.SizeGB = getInt(root, "volume_size")
@@ -3652,8 +3711,10 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 	// override instance type actually gets used.
 	case "aws_autoscaling_group":
 		instanceType := ""
+		imageID := ""
 		var blockDevices []blockDeviceSpec
 		if lt := getNestedBlock(res.Values, "launch_template"); lt != nil {
+			imageID = launchTemplates.imageFor(getString(lt, "id"), getString(lt, "name"))
 			if id := getString(lt, "id"); id != "" {
 				instanceType = launchTemplates.byID[id]
 				blockDevices = launchTemplates.blockDevicesByID[id]
@@ -3674,6 +3735,7 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			if configName := getString(res.Values, "launch_configuration"); configName != "" {
 				instanceType = launchTemplates.byConfigName[configName]
 				blockDevices = launchTemplates.blockDevicesByConfigName[configName]
+				imageID = launchTemplates.imageByConfigName[configName]
 			}
 		}
 		// An unresolved cross-reference (mixed_instances_policy, or simply a
@@ -3697,6 +3759,12 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			Name:         name,
 			InstanceType: instanceType,
 			Region:       region,
+		}
+		// The template's AMI (see ami_platform.go). An unresolved ASG gets
+		// it later with its instance type (applyASGLaunchTemplateInstanceTypes).
+		if resourceType == "ec2" {
+			r.ImageID = imageID
+			r.OSAssumed = imageID == ""
 		}
 		r.AutoScaled = true
 		if desired := getInt(res.Values, "desired_capacity"); desired > 0 {
@@ -5466,6 +5534,11 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			SpotMarket: strings.EqualFold(getString(res.Values, "capacity_type"), "SPOT"),
 			Region:     region,
 		}
+		var ltImage string
+		if lt := getNestedBlock(res.Values, "launch_template"); lt != nil {
+			ltImage = launchTemplates.imageFor(getString(lt, "id"), getString(lt, "name"))
+		}
+		setEKSNodeGroupOS(r, getString(res.Values, "ami_type"), ltImage)
 		r.AutoScaled = true
 		if desired := getInt(scalingConfig, "desired_size"); desired > 0 {
 			r.Count = desired

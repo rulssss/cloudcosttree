@@ -279,6 +279,10 @@ type cfnCrossRefIndex struct {
 	// launchTemplateInstanceType/launchConfigInstanceType above.
 	launchTemplateBlockDevices map[string][]blockDeviceSpec
 	launchConfigBlockDevices   map[string][]blockDeviceSpec
+	// launchTemplateImage/launchConfigImage map the same logical IDs to
+	// their ImageId (model.Resource.ImageID; see ami_platform.go).
+	launchTemplateImage map[string]string
+	launchConfigImage   map[string]string
 	// docdbClusterStorageType/neptuneClusterStorageType map an
 	// AWS::DocDB::DBCluster's (respectively AWS::Neptune::DBCluster's) own
 	// logical ID to its declared StorageType property — the CFN counterpart
@@ -394,6 +398,8 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 		rdsClusterServerlessACU:          map[string]float64{},
 		neptuneClusterServerlessNCU:      map[string]float64{},
 		launchTemplateBlockDevices:       map[string][]blockDeviceSpec{},
+		launchTemplateImage:              map[string]string{},
+		launchConfigImage:                map[string]string{},
 		launchConfigBlockDevices:         map[string][]blockDeviceSpec{},
 		lambdaFunctionArchitecture:       map[string]string{},
 		taskDefinitionFargateSize:        map[string]taskDefinitionFargateSize{},
@@ -481,12 +487,18 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 			if specs := cfnBlockDeviceSpecs(data, params); len(specs) > 0 {
 				idx.launchTemplateBlockDevices[logicalID] = specs
 			}
+			if image := cfnString(data, params, "ImageId"); image != "" {
+				idx.launchTemplateImage[logicalID] = image
+			}
 		case "AWS::AutoScaling::LaunchConfiguration":
 			if instanceType := cfnString(r.Properties, params, "InstanceType"); instanceType != "" {
 				idx.launchConfigInstanceType[logicalID] = instanceType
 			}
 			if specs := cfnBlockDeviceSpecs(r.Properties, params); len(specs) > 0 {
 				idx.launchConfigBlockDevices[logicalID] = specs
+			}
+			if image := cfnString(r.Properties, params, "ImageId"); image != "" {
+				idx.launchConfigImage[logicalID] = image
 			}
 		case "AWS::SageMaker::EndpointConfig":
 			// Every instance-based production variant is billed — AWS
@@ -815,6 +827,19 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			Tenancy:      cfnString(props, params, "Tenancy"),
 			PublicIPv4:   publicIPv4,
 		}
+		// The AMI decides the OS rate (see ami_platform.go). Only a public
+		// SSM parameter ({{resolve:ssm:...}}, or a Ref to an
+		// AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> parameter whose
+		// Default is that path) says which OS; a literal ami-..., a
+		// Fn::FindInMap region map or a parameter with no Default is
+		// assumed Linux, disclosed.
+		r.ImageID = cfnString(props, params, "ImageId")
+		if r.ImageID == "" {
+			if lt := cfnNestedMap(props, "LaunchTemplate"); lt != nil {
+				r.ImageID = crossRefs.launchTemplateImage[cfnLaunchTemplateRef(lt, "LaunchTemplateId", "LaunchTemplateName")]
+			}
+		}
+		r.OSAssumed = r.ImageID == ""
 		// BlockDeviceMappings mirrors Terraform's root_block_device/
 		// ebs_block_device read (parser.go's "aws_instance" case) --
 		// confirmed against the real registry schema (schema.cloudformation.
@@ -927,6 +952,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 	// Terraform's equivalent case.
 	case "AWS::AutoScaling::AutoScalingGroup":
 		instanceType := ""
+		imageID := ""
 		var blockDevices []blockDeviceSpec
 		if lt := cfnNestedMap(props, "LaunchTemplate"); lt != nil {
 			// AWS::AutoScaling::LaunchTemplateSpecification (this property's
@@ -946,6 +972,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 				if logicalRef, ok := cfnRefLogicalID(raw); ok {
 					instanceType = crossRefs.launchTemplateInstanceType[logicalRef]
 					blockDevices = crossRefs.launchTemplateBlockDevices[logicalRef]
+					imageID = crossRefs.launchTemplateImage[logicalRef]
 				}
 			}
 		}
@@ -954,6 +981,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 				if logicalRef, ok := cfnRefLogicalID(raw); ok {
 					instanceType = crossRefs.launchConfigInstanceType[logicalRef]
 					blockDevices = crossRefs.launchConfigBlockDevices[logicalRef]
+					imageID = crossRefs.launchConfigImage[logicalRef]
 				}
 			}
 		}
@@ -969,6 +997,10 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			Type:         resourceType,
 			Name:         logicalID,
 			InstanceType: instanceType,
+		}
+		if resourceType == "ec2" {
+			r.ImageID = imageID
+			r.OSAssumed = imageID == ""
 		}
 		r.AutoScaled = true
 		if desired := cfnInt(props, params, "DesiredCapacity"); desired > 0 {
@@ -2455,7 +2487,9 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		// node group can declare InstanceTypes directly AND still reference
 		// a LaunchTemplate purely for its BlockDeviceMappings/other config.
 		var blockDevices []blockDeviceSpec
+		var ltImage string
 		if lt := cfnNestedMap(props, "LaunchTemplate"); lt != nil {
+			ltImage = crossRefs.launchTemplateImage[cfnLaunchTemplateRef(lt, "Id", "Name")]
 			raw, ok := lt["Id"]
 			if !ok {
 				raw, ok = lt["Name"]
@@ -2477,6 +2511,7 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			// model.Resource.SpotMarket.
 			SpotMarket: strings.EqualFold(cfnString(props, params, "CapacityType"), "SPOT"),
 		}
+		setEKSNodeGroupOS(r, cfnString(props, params, "AmiType"), ltImage)
 		r.AutoScaled = true
 		if desired := cfnInt(scalingConfig, params, "DesiredSize"); desired > 0 {
 			r.Count = desired

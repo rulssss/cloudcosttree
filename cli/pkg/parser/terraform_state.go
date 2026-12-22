@@ -48,6 +48,7 @@ func loadTerraformStateBytes(data []byte) (model.Infrastructure, error) {
 	if len(resources) == 0 {
 		return model.Infrastructure{}, fmt.Errorf("terraform state contains %w", ErrNoSupportedResources)
 	}
+	applyEC2AMIPlatforms(resources, buildAMIPlatformIndex(terraformStateDataSources(state)))
 
 	infra := model.Infrastructure{
 		Name:      "terraform",
@@ -104,4 +105,21 @@ func terraformStateIndexSuffix(indexKey interface{}) string {
 	default:
 		return ""
 	}
+}
+
+// terraformStateDataSources returns the data sources a state file keeps
+// (flattenTerraformStateResources skips them: they bill nothing), with
+// their attributes, for the AMI platform index (ami_platform.go): a
+// deployed data "aws_ami" still carries usage_operation/platform_details.
+func terraformStateDataSources(state terraformStateFile) []terraformResource {
+	var out []terraformResource
+	for _, r := range state.Resources {
+		if r.Mode != "data" {
+			continue
+		}
+		for _, instance := range r.Instances {
+			out = append(out, terraformResource{Mode: "data", Type: r.Type, Name: r.Name, Values: instance.Attributes})
+		}
+	}
+	return out
 }

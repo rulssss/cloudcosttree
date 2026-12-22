@@ -50,8 +50,8 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 
 %sOptions (shared with "ci check"/"ci diff"):%s
 	-prices <path>          AWS price catalog in JSON (default: ./data/prices.json,
-	                        else data/prices.json next to the binary,
-	                        else ~/.cloudcosttree/prices.json)
+	                        else the newer of data/prices.json next to the
+	                        binary and ~/.cloudcosttree/prices.json)
 	-params <path>          CloudFormation parameter overrides in JSON
 	-policies <path>        Policies file (falls back to ./policies.yaml, then ~/.cloudcosttree/policies.yaml)
 	-baseline <path>        Baseline file (alternative to two positionals — switches to diff mode)
@@ -504,7 +504,7 @@ func runCIComment(cfg cliConfig) {
 		os.Exit(1)
 	}
 
-	autoRefreshPriceCatalogIfStale(cfg.pricesPath)
+	cfg.pricesPath = autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
 	var doc export.Document
 	var violations []policy.Violation

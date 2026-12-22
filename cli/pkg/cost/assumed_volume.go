@@ -142,6 +142,13 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 	if resource.DeployTimeOnly {
 		return "0 invocations/month: it only runs while CloudFormation deploys the stack (a custom-resource handler)", true
 	}
+	// An EC2 instance whose AMI's operating system couldn't be read
+	// (model.Resource.OSAssumed) is priced at the Linux rate. Not when the
+	// compute line bills nothing (stopped, or on a Dedicated Host).
+	if t == "ec2" && resource.OSAssumed && resource.OS == "" && resource.OSUnsupported == "" &&
+		!resource.EC2Stopped && !strings.EqualFold(strings.TrimSpace(resource.Tenancy), "host") {
+		return "Linux rates: the operating system of its AMI can't be read from the configuration (a literal AMI ID, or an image looked up outside the plan); if it runs Windows, RHEL or SUSE, set it in What-If (OS, or --os)", true
+	}
 	declaredSize := resource.StoredGB > 0 || resource.DeclaredZeroUsage
 	switch t {
 	case "s3_bucket", "ecr_repository", "ecr_public_repository", "efs_file_system":

@@ -30,7 +30,9 @@ func (cliHost) NormalizeLongFlags(args []string) []string { return normalizeLong
 
 func (cliHost) OpenURL(rawURL string) error { return openURL(rawURL) }
 
-func (cliHost) AutoRefreshPriceCatalog(pricesPath string) { autoRefreshPriceCatalogIfStale(pricesPath) }
+func (cliHost) AutoRefreshPriceCatalog(pricesPath string) string {
+	return autoRefreshPriceCatalogIfStale(pricesPath)
+}
 
 func (cliHost) ValidateConfigPath(path string) error { return validateConfigPath(path) }
 

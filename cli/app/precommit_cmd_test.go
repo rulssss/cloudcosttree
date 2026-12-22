@@ -69,7 +69,7 @@ func precommitTestConfig(t *testing.T, args ...string) cliConfig {
 		t.Skipf("no price catalog at %s", prices)
 	}
 	orig := precommitRefreshPrices
-	precommitRefreshPrices = func(string) {}
+	precommitRefreshPrices = func(p string) string { return p }
 	t.Cleanup(func() { precommitRefreshPrices = orig })
 
 	cfg, ok := parsePrecommitCLI(append([]string{"--prices=" + prices}, args...))

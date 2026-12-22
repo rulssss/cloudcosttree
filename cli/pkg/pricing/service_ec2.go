@@ -51,10 +51,8 @@ func ec2OSPrice(ctx context.Context, bc *bulkClient, region, instanceType, opera
 // aws_instance with tenancy="dedicated" actually bills; e.g. m5.large in
 // us-east-1 bills $0.102/hr Dedicated vs $0.096/hr Shared, confirmed a
 // real, modest premium rather than the commonly-cited ~10% rule of thumb).
-// pkg/cost.HourlyRate applies the same osHourlyMultiplier on top of this
-// Linux baseline that the "ec2" case's Shared-tenancy rate already does,
-// so this only needs the one Linux fetch per instance type, same as
-// ec2LinuxPrice.
+// A non-Linux OS on Dedicated tenancy has its own real rates
+// (ec2DedicatedNonLinuxHourlyPrices).
 func ec2DedicatedLinuxPrice(ctx context.Context, bc *bulkClient, region, instanceType string) (float64, error) {
 	f, err := bc.region(ctx, "AmazonEC2", region)
 	if err != nil {
@@ -110,9 +108,24 @@ var ec2NonLinuxAWSOS = map[string]string{
 // families up to ~2.1x on compute families), SUSE is a capped flat fee,
 // RHEL a per-vCPU adder with a cap — so osMultipliers' single
 // m5.large-derived scalar over- or under-charges every other family. This
-// table lets HourlyRate price the exact rate; osMultipliers stays as the
-// fallback for types absent here.
+// table lets HourlyRate price the exact rate; a type absent here is one AWS
+// doesn't sell with that OS, left unpriced.
 func ec2NonLinuxHourlyPrices(ctx context.Context, bc *bulkClient, region string) (map[string]map[string]float64, error) {
+	return ec2NonLinuxHourlyPricesForTenancy(ctx, bc, region, "Shared")
+}
+
+// ec2DedicatedNonLinuxHourlyPrices is ec2NonLinuxHourlyPrices for
+// Dedicated tenancy: the "Used" capacity status keeps only the
+// "DedicatedUsage:<type>" rows, the per-instance-hour rate a dedicated
+// instance bills, and drops "DedicatedRes" ($0, a Capacity Reservation's
+// allocated hours) and "UnusedDed" (its unused hours). Checked against the
+// mx-central-1 bulk file (2026-12-22): m7i.large Dedicated is $0.11642
+// Linux, $0.14522 RHEL, $0.17272 SUSE and $0.20842 Windows.
+func ec2DedicatedNonLinuxHourlyPrices(ctx context.Context, bc *bulkClient, region string) (map[string]map[string]float64, error) {
+	return ec2NonLinuxHourlyPricesForTenancy(ctx, bc, region, "Dedicated")
+}
+
+func ec2NonLinuxHourlyPricesForTenancy(ctx context.Context, bc *bulkClient, region, tenancy string) (map[string]map[string]float64, error) {
 	f, err := bc.region(ctx, "AmazonEC2", region)
 	if err != nil {
 		return nil, err
@@ -123,7 +136,7 @@ func ec2NonLinuxHourlyPrices(ctx context.Context, bc *bulkClient, region string)
 	}
 	out := map[string]map[string]float64{}
 	products := f.products(func(a map[string]string) bool {
-		if a["regionCode"] != region || a["tenancy"] != "Shared" || a["preInstalledSw"] != "NA" ||
+		if a["regionCode"] != region || a["tenancy"] != tenancy || a["preInstalledSw"] != "NA" ||
 			a["capacitystatus"] != "Used" || a["licenseModel"] != "No License required" || !ec2OnDemandMarket(a) {
 			return false
 		}
@@ -146,7 +159,10 @@ func ec2NonLinuxHourlyPrices(ctx context.Context, bc *bulkClient, region string)
 		setPrice(out[key], instanceType, price)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("no non-Linux EC2 prices found in %s", region)
+		if tenancy == "Shared" {
+			return nil, fmt.Errorf("no non-Linux EC2 prices found in %s", region)
+		}
+		return nil, fmt.Errorf("no dedicated-tenancy non-Linux EC2 prices found in %s", region)
 	}
 	return out, nil
 }

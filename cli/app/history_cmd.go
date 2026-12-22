@@ -27,8 +27,8 @@ func printHistoryUsage() {
 
 %sOptions:%s
 	-prices <path>       AWS price catalog in JSON (default: ./data/prices.json,
-	                     else data/prices.json next to the binary,
-	                     else ~/.cloudcosttree/prices.json)
+	                     else the newer of data/prices.json next to the
+	                     binary and ~/.cloudcosttree/prices.json)
 	-params <path>        CloudFormation parameter overrides in JSON
 	--usage <path>         (save only) real per-resource usage overlay — see "--usage"
 	                        on "cloudcosttree usage --help". Populates the usage fingerprint

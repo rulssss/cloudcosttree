@@ -212,9 +212,9 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 	// EC2 non-Linux (windows/rhel/sles) real per-instance-type rates — the
 	// per-type counterpart to OSHourlyMultiplier's single m5.large-derived
 	// scalar (see ec2NonLinuxHourlyPrices' doc comment). One pass over the
-	// AmazonEC2 region file already fetched above; a failure just leaves
-	// HourlyRate on the coarse multiplier, same non-fatal treatment as
-	// every other per-dimension fetch here.
+	// AmazonEC2 region file already fetched above; a failure leaves those
+	// OSes unpriced in the region (HourlyRate never scales the Linux rate),
+	// the same non-fatal treatment as every other per-dimension fetch here.
 	if err := l.do(ctx, func() error {
 		byOS, err := ec2NonLinuxHourlyPrices(ctx, bc, region)
 		if err != nil {
@@ -229,6 +229,24 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 		return nil
 	}); err != nil {
 		warn("%s: ec2 non-linux os rates: %v", region, err)
+	}
+
+	// The same for Dedicated tenancy (aws_instance tenancy = "dedicated"):
+	// its own real per-type rates, from the same region file.
+	if err := l.do(ctx, func() error {
+		byOS, err := ec2DedicatedNonLinuxHourlyPrices(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		if out.EC2DedicatedNonLinuxHourly == nil {
+			out.EC2DedicatedNonLinuxHourly = map[string]map[string]float64{}
+		}
+		for os, byType := range byOS {
+			out.EC2DedicatedNonLinuxHourly[os] = byType
+		}
+		return nil
+	}); err != nil {
+		warn("%s: ec2 dedicated non-linux os rates: %v", region, err)
 	}
 
 	// EBS: volumes, provisioned IOPS, provisioned throughput, snapshots.
@@ -2949,6 +2967,7 @@ func cloneRegionalPrices(base cost.RegionalPrices) cost.RegionalPrices {
 	clone.DAXNodeHourly = cloneMap(base.DAXNodeHourly)
 	clone.MQBrokerHourlyByEngine = cloneNestedMap(base.MQBrokerHourlyByEngine)
 	clone.EC2NonLinuxHourly = cloneNestedMap(base.EC2NonLinuxHourly)
+	clone.EC2DedicatedNonLinuxHourly = cloneNestedMap(base.EC2DedicatedNonLinuxHourly)
 	clone.DirectoryServiceHourly = cloneMap(base.DirectoryServiceHourly)
 	clone.QuickSightUserMonthly = cloneMap(base.QuickSightUserMonthly)
 	clone.SageMakerNotebookHourly = cloneMap(base.SageMakerNotebookHourly)

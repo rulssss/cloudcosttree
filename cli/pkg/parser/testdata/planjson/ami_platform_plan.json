@@ -1,0 +1,2538 @@
+{
+ "configuration": {
+  "provider_config": {
+   "aws": {
+    "expressions": {
+     "region": {
+      "constant_value": "us-east-1"
+     }
+    },
+    "full_name": "registry.terraform.io/hashicorp/aws",
+    "name": "aws",
+    "version_constraint": "6.66.0"
+   }
+  },
+  "root_module": {
+   "resources": [
+    {
+     "address": "aws_autoscaling_group.win_data",
+     "expressions": {
+      "availability_zones": {
+       "constant_value": [
+        "us-east-1a"
+       ]
+      },
+      "desired_capacity": {
+       "constant_value": 2
+      },
+      "launch_template": [
+       {
+        "id": {
+         "references": [
+          "aws_launch_template.win_data.id",
+          "aws_launch_template.win_data"
+         ]
+        },
+        "version": {
+         "constant_value": "$Latest"
+        }
+       }
+      ],
+      "max_size": {
+       "constant_value": 2
+      },
+      "min_size": {
+       "constant_value": 2
+      }
+     },
+     "mode": "managed",
+     "name": "win_data",
+     "provider_config_key": "aws",
+     "schema_version": 1,
+     "type": "aws_autoscaling_group"
+    },
+    {
+     "address": "aws_autoscaling_group.win_resolve",
+     "expressions": {
+      "availability_zones": {
+       "constant_value": [
+        "us-east-1a"
+       ]
+      },
+      "desired_capacity": {
+       "constant_value": 2
+      },
+      "launch_template": [
+       {
+        "id": {
+         "references": [
+          "aws_launch_template.win_resolve.id",
+          "aws_launch_template.win_resolve"
+         ]
+        },
+        "version": {
+         "constant_value": "$Latest"
+        }
+       }
+      ],
+      "max_size": {
+       "constant_value": 2
+      },
+      "min_size": {
+       "constant_value": 2
+      }
+     },
+     "mode": "managed",
+     "name": "win_resolve",
+     "provider_config_key": "aws",
+     "schema_version": 1,
+     "type": "aws_autoscaling_group"
+    },
+    {
+     "address": "aws_eks_node_group.win",
+     "expressions": {
+      "ami_type": {
+       "constant_value": "WINDOWS_CORE_2022_x86_64"
+      },
+      "cluster_name": {
+       "constant_value": "demo"
+      },
+      "instance_types": {
+       "constant_value": [
+        "m5.large"
+       ]
+      },
+      "node_group_name": {
+       "constant_value": "win"
+      },
+      "node_role_arn": {
+       "constant_value": "arn:aws:iam::123456789012:role/eks-node"
+      },
+      "scaling_config": [
+       {
+        "desired_size": {
+         "constant_value": 2
+        },
+        "max_size": {
+         "constant_value": 2
+        },
+        "min_size": {
+         "constant_value": 2
+        }
+       }
+      ],
+      "subnet_ids": {
+       "constant_value": [
+        "subnet-0123456789abcdef0"
+       ]
+      }
+     },
+     "mode": "managed",
+     "name": "win",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_eks_node_group"
+    },
+    {
+     "address": "aws_instance.al2023",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ami.al2023.id",
+        "data.aws_ami.al2023"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "al2023",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.hardcoded",
+     "expressions": {
+      "ami": {
+       "constant_value": "ami-0123456789abcdef0"
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "hardcoded",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.rhel",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ami.rhel.id",
+        "data.aws_ami.rhel"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "rhel",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.sql",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ami.sql.id",
+        "data.aws_ami.sql"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "sql",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.ssm_al",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ssm_parameter.al.value",
+        "data.aws_ssm_parameter.al"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "ssm_al",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.ssm_win",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ssm_parameter.win.value",
+        "data.aws_ssm_parameter.win"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "ssm_win",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.suse",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ami.suse.id",
+        "data.aws_ami.suse"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "suse",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.ubuntu_pro",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ami.ubuntu_pro.id",
+        "data.aws_ami.ubuntu_pro"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "ubuntu_pro",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_instance.windows",
+     "expressions": {
+      "ami": {
+       "references": [
+        "data.aws_ami.windows.id",
+        "data.aws_ami.windows"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      }
+     },
+     "mode": "managed",
+     "name": "windows",
+     "provider_config_key": "aws",
+     "schema_version": 2,
+     "type": "aws_instance"
+    },
+    {
+     "address": "aws_launch_template.win_data",
+     "expressions": {
+      "image_id": {
+       "references": [
+        "data.aws_ami.windows.id",
+        "data.aws_ami.windows"
+       ]
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      },
+      "name_prefix": {
+       "constant_value": "win-data-"
+      }
+     },
+     "mode": "managed",
+     "name": "win_data",
+     "provider_config_key": "aws",
+     "schema_version": 1,
+     "type": "aws_launch_template"
+    },
+    {
+     "address": "aws_launch_template.win_resolve",
+     "expressions": {
+      "image_id": {
+       "constant_value": "resolve:ssm:/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base"
+      },
+      "instance_type": {
+       "constant_value": "m5.large"
+      },
+      "name_prefix": {
+       "constant_value": "win-resolve-"
+      }
+     },
+     "mode": "managed",
+     "name": "win_resolve",
+     "provider_config_key": "aws",
+     "schema_version": 1,
+     "type": "aws_launch_template"
+    },
+    {
+     "address": "data.aws_ami.al2023",
+     "expressions": {
+      "filter": [
+       {
+        "name": {
+         "constant_value": "name"
+        },
+        "values": {
+         "constant_value": [
+          "al2023-ami-2023*-kernel-*-x86_64"
+         ]
+        }
+       }
+      ],
+      "most_recent": {
+       "constant_value": true
+      },
+      "owners": {
+       "constant_value": [
+        "amazon"
+       ]
+      }
+     },
+     "mode": "data",
+     "name": "al2023",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ami"
+    },
+    {
+     "address": "data.aws_ami.rhel",
+     "expressions": {
+      "filter": [
+       {
+        "name": {
+         "constant_value": "name"
+        },
+        "values": {
+         "constant_value": [
+          "RHEL-9*_HVM-*-x86_64-*Hourly2-GP3"
+         ]
+        }
+       }
+      ],
+      "most_recent": {
+       "constant_value": true
+      },
+      "owners": {
+       "constant_value": [
+        "309956199498"
+       ]
+      }
+     },
+     "mode": "data",
+     "name": "rhel",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ami"
+    },
+    {
+     "address": "data.aws_ami.sql",
+     "expressions": {
+      "filter": [
+       {
+        "name": {
+         "constant_value": "name"
+        },
+        "values": {
+         "constant_value": [
+          "Windows_Server-2022-English-Full-SQL_2022_Standard-*"
+         ]
+        }
+       }
+      ],
+      "most_recent": {
+       "constant_value": true
+      },
+      "owners": {
+       "constant_value": [
+        "amazon"
+       ]
+      }
+     },
+     "mode": "data",
+     "name": "sql",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ami"
+    },
+    {
+     "address": "data.aws_ami.suse",
+     "expressions": {
+      "filter": [
+       {
+        "name": {
+         "constant_value": "name"
+        },
+        "values": {
+         "constant_value": [
+          "suse-sles-15-sp6-v*-hvm-ssd-x86_64"
+         ]
+        }
+       }
+      ],
+      "most_recent": {
+       "constant_value": true
+      },
+      "owners": {
+       "constant_value": [
+        "amazon"
+       ]
+      }
+     },
+     "mode": "data",
+     "name": "suse",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ami"
+    },
+    {
+     "address": "data.aws_ami.ubuntu_pro",
+     "expressions": {
+      "filter": [
+       {
+        "name": {
+         "constant_value": "name"
+        },
+        "values": {
+         "constant_value": [
+          "ubuntu-pro-server/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-pro-server-*"
+         ]
+        }
+       }
+      ],
+      "most_recent": {
+       "constant_value": true
+      },
+      "owners": {
+       "constant_value": [
+        "099720109477"
+       ]
+      }
+     },
+     "mode": "data",
+     "name": "ubuntu_pro",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ami"
+    },
+    {
+     "address": "data.aws_ami.windows",
+     "expressions": {
+      "filter": [
+       {
+        "name": {
+         "constant_value": "name"
+        },
+        "values": {
+         "constant_value": [
+          "Windows_Server-2022-English-Full-Base-*"
+         ]
+        }
+       }
+      ],
+      "most_recent": {
+       "constant_value": true
+      },
+      "owners": {
+       "constant_value": [
+        "amazon"
+       ]
+      }
+     },
+     "mode": "data",
+     "name": "windows",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ami"
+    },
+    {
+     "address": "data.aws_ssm_parameter.al",
+     "expressions": {
+      "name": {
+       "constant_value": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+      }
+     },
+     "mode": "data",
+     "name": "al",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ssm_parameter"
+    },
+    {
+     "address": "data.aws_ssm_parameter.win",
+     "expressions": {
+      "name": {
+       "constant_value": "/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base"
+      }
+     },
+     "mode": "data",
+     "name": "win",
+     "provider_config_key": "aws",
+     "schema_version": 0,
+     "type": "aws_ssm_parameter"
+    }
+   ]
+  }
+ },
+ "format_version": "1.2",
+ "planned_values": {
+  "root_module": {
+   "resources": [
+    {
+     "address": "aws_autoscaling_group.win_data",
+     "identity": {
+      "account_id": null,
+      "name": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "win_data",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "sensitive_values": {
+      "availability_zone_distribution": [],
+      "availability_zones": [
+       false
+      ],
+      "capacity_reservation_specification": [],
+      "initial_lifecycle_hook": [],
+      "instance_lifecycle_policy": [],
+      "instance_maintenance_policy": [],
+      "instance_refresh": [],
+      "launch_template": [
+       {}
+      ],
+      "load_balancers": [],
+      "mixed_instances_policy": [],
+      "tag": [],
+      "target_group_arns": [],
+      "traffic_source": [],
+      "vpc_zone_identifier": [],
+      "warm_pool": []
+     },
+     "type": "aws_autoscaling_group",
+     "values": {
+      "availability_zones": [
+       "us-east-1a"
+      ],
+      "capacity_rebalance": null,
+      "context": null,
+      "default_instance_warmup": null,
+      "desired_capacity": 2,
+      "desired_capacity_type": null,
+      "enabled_metrics": null,
+      "force_delete": false,
+      "force_delete_warm_pool": false,
+      "health_check_grace_period": 300,
+      "ignore_failed_scaling_activities": false,
+      "initial_lifecycle_hook": [],
+      "instance_maintenance_policy": [],
+      "instance_refresh": [],
+      "launch_configuration": null,
+      "launch_template": [
+       {
+        "version": "$Latest"
+       }
+      ],
+      "max_instance_lifetime": null,
+      "max_size": 2,
+      "metrics_granularity": "1Minute",
+      "min_elb_capacity": null,
+      "min_size": 2,
+      "placement_group": null,
+      "protect_from_scale_in": false,
+      "region": "us-east-1",
+      "suspended_processes": null,
+      "tag": [],
+      "termination_policies": null,
+      "timeouts": null,
+      "wait_for_capacity_timeout": "10m",
+      "wait_for_elb_capacity": null,
+      "warm_pool": []
+     }
+    },
+    {
+     "address": "aws_autoscaling_group.win_resolve",
+     "identity": {
+      "account_id": null,
+      "name": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "win_resolve",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "sensitive_values": {
+      "availability_zone_distribution": [],
+      "availability_zones": [
+       false
+      ],
+      "capacity_reservation_specification": [],
+      "initial_lifecycle_hook": [],
+      "instance_lifecycle_policy": [],
+      "instance_maintenance_policy": [],
+      "instance_refresh": [],
+      "launch_template": [
+       {}
+      ],
+      "load_balancers": [],
+      "mixed_instances_policy": [],
+      "tag": [],
+      "target_group_arns": [],
+      "traffic_source": [],
+      "vpc_zone_identifier": [],
+      "warm_pool": []
+     },
+     "type": "aws_autoscaling_group",
+     "values": {
+      "availability_zones": [
+       "us-east-1a"
+      ],
+      "capacity_rebalance": null,
+      "context": null,
+      "default_instance_warmup": null,
+      "desired_capacity": 2,
+      "desired_capacity_type": null,
+      "enabled_metrics": null,
+      "force_delete": false,
+      "force_delete_warm_pool": false,
+      "health_check_grace_period": 300,
+      "ignore_failed_scaling_activities": false,
+      "initial_lifecycle_hook": [],
+      "instance_maintenance_policy": [],
+      "instance_refresh": [],
+      "launch_configuration": null,
+      "launch_template": [
+       {
+        "version": "$Latest"
+       }
+      ],
+      "max_instance_lifetime": null,
+      "max_size": 2,
+      "metrics_granularity": "1Minute",
+      "min_elb_capacity": null,
+      "min_size": 2,
+      "placement_group": null,
+      "protect_from_scale_in": false,
+      "region": "us-east-1",
+      "suspended_processes": null,
+      "tag": [],
+      "termination_policies": null,
+      "timeouts": null,
+      "wait_for_capacity_timeout": "10m",
+      "wait_for_elb_capacity": null,
+      "warm_pool": []
+     }
+    },
+    {
+     "address": "aws_eks_node_group.win",
+     "identity": {
+      "account_id": null,
+      "cluster_name": null,
+      "node_group_name": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "win",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "sensitive_values": {
+      "instance_types": [
+       false
+      ],
+      "launch_template": [],
+      "node_repair_config": [],
+      "remote_access": [],
+      "resources": [],
+      "scaling_config": [
+       {}
+      ],
+      "subnet_ids": [
+       false
+      ],
+      "tags_all": {},
+      "taint": [],
+      "update_config": [],
+      "warm_pool_config": []
+     },
+     "type": "aws_eks_node_group",
+     "values": {
+      "ami_type": "WINDOWS_CORE_2022_x86_64",
+      "cluster_name": "demo",
+      "force_update_version": null,
+      "instance_types": [
+       "m5.large"
+      ],
+      "labels": null,
+      "launch_template": [],
+      "node_group_name": "win",
+      "node_role_arn": "arn:aws:iam::123456789012:role/eks-node",
+      "region": "us-east-1",
+      "remote_access": [],
+      "scaling_config": [
+       {
+        "desired_size": 2,
+        "max_size": 2,
+        "min_size": 2
+       }
+      ],
+      "subnet_ids": [
+       "subnet-0123456789abcdef0"
+      ],
+      "tags": null,
+      "taint": [],
+      "timeouts": null,
+      "warm_pool_config": []
+     }
+    },
+    {
+     "address": "aws_instance.al2023",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "al2023",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-02b71b5edb3df9408",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.hardcoded",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "hardcoded",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-0123456789abcdef0",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.rhel",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "rhel",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-01df8e07b8a738761",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.sql",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "sql",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-0082f83ca0b1bf5e6",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.ssm_al",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "ssm_al",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-03bb220679d2049ac",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.ssm_win",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "ssm_win",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-06fd44129dea03578",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.suse",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "suse",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-0c88bb9fbaa914a7b",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.ubuntu_pro",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "ubuntu_pro",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-0ab67366e2f316a1d",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_instance.windows",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "windows",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 2,
+     "sensitive_values": {
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "ebs_block_device": [],
+      "enclave_options": [],
+      "ephemeral_block_device": [],
+      "instance_market_options": [],
+      "ipv6_addresses": [],
+      "launch_template": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "network_interface": [],
+      "primary_network_interface": [],
+      "private_dns_name_options": [],
+      "root_block_device": [],
+      "secondary_network_interface": [],
+      "secondary_private_ips": [],
+      "security_groups": [],
+      "tags_all": {},
+      "vpc_security_group_ids": []
+     },
+     "type": "aws_instance",
+     "values": {
+      "ami": "ami-06fd44129dea03578",
+      "credit_specification": [],
+      "force_destroy": false,
+      "get_password_data": false,
+      "hibernation": null,
+      "instance_type": "m5.large",
+      "launch_template": [],
+      "region": "us-east-1",
+      "source_dest_check": true,
+      "tags": null,
+      "timeouts": null,
+      "user_data": null,
+      "user_data_replace_on_change": false,
+      "volume_tags": null
+     }
+    },
+    {
+     "address": "aws_launch_template.win_data",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "win_data",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "sensitive_values": {
+      "block_device_mappings": [],
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "enclave_options": [],
+      "hibernation_options": [],
+      "iam_instance_profile": [],
+      "instance_market_options": [],
+      "instance_requirements": [],
+      "license_specification": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "monitoring": [],
+      "network_interfaces": [],
+      "network_performance_options": [],
+      "placement": [],
+      "private_dns_name_options": [],
+      "secondary_interfaces": [],
+      "tag_specifications": [],
+      "tags_all": {}
+     },
+     "type": "aws_launch_template",
+     "values": {
+      "block_device_mappings": [],
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "description": null,
+      "disable_api_stop": null,
+      "disable_api_termination": null,
+      "ebs_optimized": null,
+      "enclave_options": [],
+      "hibernation_options": [],
+      "iam_instance_profile": [],
+      "image_id": "ami-06fd44129dea03578",
+      "instance_initiated_shutdown_behavior": null,
+      "instance_market_options": [],
+      "instance_requirements": [],
+      "instance_type": "m5.large",
+      "kernel_id": null,
+      "key_name": null,
+      "license_specification": [],
+      "maintenance_options": [],
+      "monitoring": [],
+      "name_prefix": "win-data-",
+      "network_interfaces": [],
+      "network_performance_options": [],
+      "placement": [],
+      "private_dns_name_options": [],
+      "ram_disk_id": null,
+      "region": "us-east-1",
+      "secondary_interfaces": [],
+      "security_group_names": null,
+      "tag_specifications": [],
+      "tags": null,
+      "update_default_version": null,
+      "user_data": null,
+      "vpc_security_group_ids": null
+     }
+    },
+    {
+     "address": "aws_launch_template.win_resolve",
+     "identity": {
+      "account_id": null,
+      "id": null,
+      "region": null
+     },
+     "identity_schema_version": 0,
+     "mode": "managed",
+     "name": "win_resolve",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 1,
+     "sensitive_values": {
+      "block_device_mappings": [],
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "enclave_options": [],
+      "hibernation_options": [],
+      "iam_instance_profile": [],
+      "instance_market_options": [],
+      "instance_requirements": [],
+      "license_specification": [],
+      "maintenance_options": [],
+      "metadata_options": [],
+      "monitoring": [],
+      "network_interfaces": [],
+      "network_performance_options": [],
+      "placement": [],
+      "private_dns_name_options": [],
+      "secondary_interfaces": [],
+      "tag_specifications": [],
+      "tags_all": {}
+     },
+     "type": "aws_launch_template",
+     "values": {
+      "block_device_mappings": [],
+      "capacity_reservation_specification": [],
+      "cpu_options": [],
+      "credit_specification": [],
+      "description": null,
+      "disable_api_stop": null,
+      "disable_api_termination": null,
+      "ebs_optimized": null,
+      "enclave_options": [],
+      "hibernation_options": [],
+      "iam_instance_profile": [],
+      "image_id": "resolve:ssm:/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base",
+      "instance_initiated_shutdown_behavior": null,
+      "instance_market_options": [],
+      "instance_requirements": [],
+      "instance_type": "m5.large",
+      "kernel_id": null,
+      "key_name": null,
+      "license_specification": [],
+      "maintenance_options": [],
+      "monitoring": [],
+      "name_prefix": "win-resolve-",
+      "network_interfaces": [],
+      "network_performance_options": [],
+      "placement": [],
+      "private_dns_name_options": [],
+      "ram_disk_id": null,
+      "region": "us-east-1",
+      "secondary_interfaces": [],
+      "security_group_names": null,
+      "tag_specifications": [],
+      "tags": null,
+      "update_default_version": null,
+      "user_data": null,
+      "vpc_security_group_ids": null
+     }
+    }
+   ]
+  }
+ },
+ "prior_state": {
+  "format_version": "1.0",
+  "terraform_version": "1.15.6",
+  "values": {
+   "root_module": {
+    "resources": [
+     {
+      "address": "data.aws_ami.al2023",
+      "mode": "data",
+      "name": "al2023",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "block_device_mappings": [
+        {
+         "ebs": {}
+        }
+       ],
+       "filter": [
+        {
+         "values": [
+          false
+         ]
+        }
+       ],
+       "owners": [
+        false
+       ],
+       "product_codes": [],
+       "state_reason": {},
+       "tags": {}
+      },
+      "type": "aws_ami",
+      "values": {
+       "allow_unsafe_filter": null,
+       "architecture": "x86_64",
+       "arn": "arn:aws:ec2:us-east-1::image/ami-02b71b5edb3df9408",
+       "block_device_mappings": [
+        {
+         "device_name": "/dev/xvda",
+         "ebs": {
+          "delete_on_termination": "true",
+          "encrypted": "false",
+          "iops": "3000",
+          "snapshot_id": "snap-0f62e0318d728762a",
+          "throughput": "125",
+          "volume_initialization_rate": "0",
+          "volume_size": "8",
+          "volume_type": "gp3"
+         },
+         "no_device": "",
+         "virtual_name": ""
+        }
+       ],
+       "boot_mode": "uefi-preferred",
+       "creation_date": "2026-12-19T06:05:19.000Z",
+       "deprecation_time": "2027-03-19T06:07:00.000Z",
+       "description": "Amazon Linux 2023 AMI 2023.12.20261219.0 x86_64 HVM kernel-6.12",
+       "ena_support": true,
+       "executable_users": null,
+       "filter": [
+        {
+         "name": "name",
+         "values": [
+          "al2023-ami-2023*-kernel-*-x86_64"
+         ]
+        }
+       ],
+       "hypervisor": "xen",
+       "id": "ami-02b71b5edb3df9408",
+       "image_id": "ami-02b71b5edb3df9408",
+       "image_location": "amazon/al2023-ami-2023.12.20261219.0-kernel-6.12-x86_64",
+       "image_owner_alias": "amazon",
+       "image_type": "machine",
+       "imds_support": "v2.0",
+       "include_deprecated": false,
+       "kernel_id": "",
+       "last_launched_time": "",
+       "most_recent": true,
+       "name": "al2023-ami-2023.12.20261219.0-kernel-6.12-x86_64",
+       "name_regex": null,
+       "owner_id": "137112412989",
+       "owners": [
+        "amazon"
+       ],
+       "platform": "",
+       "platform_details": "Linux/UNIX",
+       "product_codes": [],
+       "public": true,
+       "ramdisk_id": "",
+       "region": "us-east-1",
+       "root_device_name": "/dev/xvda",
+       "root_device_type": "ebs",
+       "root_snapshot_id": "snap-0f62e0318d728762a",
+       "sriov_net_support": "simple",
+       "state": "available",
+       "state_reason": {
+        "code": "UNSET",
+        "message": "UNSET"
+       },
+       "tags": {},
+       "timeouts": null,
+       "tpm_support": "",
+       "uefi_data": null,
+       "usage_operation": "RunInstances",
+       "virtualization_type": "hvm"
+      }
+     },
+     {
+      "address": "data.aws_ami.rhel",
+      "mode": "data",
+      "name": "rhel",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "block_device_mappings": [
+        {
+         "ebs": {}
+        }
+       ],
+       "filter": [
+        {
+         "values": [
+          false
+         ]
+        }
+       ],
+       "owners": [
+        false
+       ],
+       "product_codes": [],
+       "state_reason": {},
+       "tags": {}
+      },
+      "type": "aws_ami",
+      "values": {
+       "allow_unsafe_filter": null,
+       "architecture": "x86_64",
+       "arn": "arn:aws:ec2:us-east-1::image/ami-01df8e07b8a738761",
+       "block_device_mappings": [
+        {
+         "device_name": "/dev/sda1",
+         "ebs": {
+          "delete_on_termination": "true",
+          "encrypted": "false",
+          "iops": "0",
+          "snapshot_id": "snap-04780ac7d09ed3175",
+          "throughput": "0",
+          "volume_initialization_rate": "0",
+          "volume_size": "10",
+          "volume_type": "gp3"
+         },
+         "no_device": "",
+         "virtual_name": ""
+        }
+       ],
+       "boot_mode": "uefi-preferred",
+       "creation_date": "2026-10-21T18:55:49.000Z",
+       "deprecation_time": "2028-10-21T18:55:49.000Z",
+       "description": "Provided by Red Hat, Inc.",
+       "ena_support": true,
+       "executable_users": null,
+       "filter": [
+        {
+         "name": "name",
+         "values": [
+          "RHEL-9*_HVM-*-x86_64-*Hourly2-GP3"
+         ]
+        }
+       ],
+       "hypervisor": "xen",
+       "id": "ami-01df8e07b8a738761",
+       "image_id": "ami-01df8e07b8a738761",
+       "image_location": "amazon/RHEL-9.8.0_HVM-20261021-x86_64-0-Hourly2-GP3",
+       "image_owner_alias": "amazon",
+       "image_type": "machine",
+       "imds_support": "",
+       "include_deprecated": false,
+       "kernel_id": "",
+       "last_launched_time": "",
+       "most_recent": true,
+       "name": "RHEL-9.8.0_HVM-20261021-x86_64-0-Hourly2-GP3",
+       "name_regex": null,
+       "owner_id": "309956199498",
+       "owners": [
+        "309956199498"
+       ],
+       "platform": "",
+       "platform_details": "Red Hat Enterprise Linux",
+       "product_codes": [],
+       "public": true,
+       "ramdisk_id": "",
+       "region": "us-east-1",
+       "root_device_name": "/dev/sda1",
+       "root_device_type": "ebs",
+       "root_snapshot_id": "snap-04780ac7d09ed3175",
+       "sriov_net_support": "simple",
+       "state": "available",
+       "state_reason": {
+        "code": "UNSET",
+        "message": "UNSET"
+       },
+       "tags": {},
+       "timeouts": null,
+       "tpm_support": "",
+       "uefi_data": null,
+       "usage_operation": "RunInstances:0010",
+       "virtualization_type": "hvm"
+      }
+     },
+     {
+      "address": "data.aws_ami.sql",
+      "mode": "data",
+      "name": "sql",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "block_device_mappings": [
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        }
+       ],
+       "filter": [
+        {
+         "values": [
+          false
+         ]
+        }
+       ],
+       "owners": [
+        false
+       ],
+       "product_codes": [],
+       "state_reason": {},
+       "tags": {}
+      },
+      "type": "aws_ami",
+      "values": {
+       "allow_unsafe_filter": null,
+       "architecture": "x86_64",
+       "arn": "arn:aws:ec2:us-east-1::image/ami-0082f83ca0b1bf5e6",
+       "block_device_mappings": [
+        {
+         "device_name": "/dev/sda1",
+         "ebs": {
+          "delete_on_termination": "true",
+          "encrypted": "false",
+          "iops": "0",
+          "snapshot_id": "snap-03fa93086ef70587d",
+          "throughput": "0",
+          "volume_initialization_rate": "0",
+          "volume_size": "75",
+          "volume_type": "gp2"
+         },
+         "no_device": "",
+         "virtual_name": ""
+        },
+        {
+         "device_name": "xvdca",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral0"
+        },
+        {
+         "device_name": "xvdcb",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral1"
+        },
+        {
+         "device_name": "xvdcc",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral2"
+        },
+        {
+         "device_name": "xvdcd",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral3"
+        },
+        {
+         "device_name": "xvdce",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral4"
+        },
+        {
+         "device_name": "xvdcf",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral5"
+        },
+        {
+         "device_name": "xvdcg",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral6"
+        },
+        {
+         "device_name": "xvdch",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral7"
+        },
+        {
+         "device_name": "xvdci",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral8"
+        },
+        {
+         "device_name": "xvdcj",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral9"
+        },
+        {
+         "device_name": "xvdck",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral10"
+        },
+        {
+         "device_name": "xvdcl",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral11"
+        },
+        {
+         "device_name": "xvdcm",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral12"
+        },
+        {
+         "device_name": "xvdcn",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral13"
+        },
+        {
+         "device_name": "xvdco",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral14"
+        },
+        {
+         "device_name": "xvdcp",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral15"
+        },
+        {
+         "device_name": "xvdcq",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral16"
+        },
+        {
+         "device_name": "xvdcr",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral17"
+        },
+        {
+         "device_name": "xvdcs",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral18"
+        },
+        {
+         "device_name": "xvdct",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral19"
+        },
+        {
+         "device_name": "xvdcu",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral20"
+        },
+        {
+         "device_name": "xvdcv",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral21"
+        },
+        {
+         "device_name": "xvdcw",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral22"
+        },
+        {
+         "device_name": "xvdcx",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral23"
+        },
+        {
+         "device_name": "xvdcy",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral24"
+        },
+        {
+         "device_name": "xvdcz",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral25"
+        }
+       ],
+       "boot_mode": "",
+       "creation_date": "2026-12-11T10:24:11.000Z",
+       "deprecation_time": "2028-12-11T10:24:11.000Z",
+       "description": "Microsoft Windows Server 2022 Full Locale English with SQL Standard 2022 AMI provided by Amazon",
+       "ena_support": true,
+       "executable_users": null,
+       "filter": [
+        {
+         "name": "name",
+         "values": [
+          "Windows_Server-2022-English-Full-SQL_2022_Standard-*"
+         ]
+        }
+       ],
+       "hypervisor": "xen",
+       "id": "ami-0082f83ca0b1bf5e6",
+       "image_id": "ami-0082f83ca0b1bf5e6",
+       "image_location": "amazon/Windows_Server-2022-English-Full-SQL_2022_Standard-2026.12.10",
+       "image_owner_alias": "amazon",
+       "image_type": "machine",
+       "imds_support": "",
+       "include_deprecated": false,
+       "kernel_id": "",
+       "last_launched_time": "",
+       "most_recent": true,
+       "name": "Windows_Server-2022-English-Full-SQL_2022_Standard-2026.12.10",
+       "name_regex": null,
+       "owner_id": "801119661308",
+       "owners": [
+        "amazon"
+       ],
+       "platform": "windows",
+       "platform_details": "Windows with SQL Server Standard",
+       "product_codes": [],
+       "public": true,
+       "ramdisk_id": "",
+       "region": "us-east-1",
+       "root_device_name": "/dev/sda1",
+       "root_device_type": "ebs",
+       "root_snapshot_id": "snap-03fa93086ef70587d",
+       "sriov_net_support": "simple",
+       "state": "available",
+       "state_reason": {
+        "code": "UNSET",
+        "message": "UNSET"
+       },
+       "tags": {},
+       "timeouts": null,
+       "tpm_support": "",
+       "uefi_data": null,
+       "usage_operation": "RunInstances:0006",
+       "virtualization_type": "hvm"
+      }
+     },
+     {
+      "address": "data.aws_ami.suse",
+      "mode": "data",
+      "name": "suse",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "block_device_mappings": [
+        {
+         "ebs": {}
+        }
+       ],
+       "filter": [
+        {
+         "values": [
+          false
+         ]
+        }
+       ],
+       "owners": [
+        false
+       ],
+       "product_codes": [],
+       "state_reason": {},
+       "tags": {}
+      },
+      "type": "aws_ami",
+      "values": {
+       "allow_unsafe_filter": null,
+       "architecture": "x86_64",
+       "arn": "arn:aws:ec2:us-east-1::image/ami-0c88bb9fbaa914a7b",
+       "block_device_mappings": [
+        {
+         "device_name": "/dev/sda1",
+         "ebs": {
+          "delete_on_termination": "true",
+          "encrypted": "false",
+          "iops": "0",
+          "snapshot_id": "snap-034156eade5166cb0",
+          "throughput": "0",
+          "volume_initialization_rate": "0",
+          "volume_size": "10",
+          "volume_type": "gp3"
+         },
+         "no_device": "",
+         "virtual_name": ""
+        }
+       ],
+       "boot_mode": "uefi-preferred",
+       "creation_date": "2026-12-18T19:00:26.000Z",
+       "deprecation_time": "2028-12-18T19:00:26.000Z",
+       "description": "SUSE Linux Enterprise Server 15 SP6 ECS Optimized (HVM, 64-bit, SSD-Backed)",
+       "ena_support": true,
+       "executable_users": null,
+       "filter": [
+        {
+         "name": "name",
+         "values": [
+          "suse-sles-15-sp6-v*-hvm-ssd-x86_64"
+         ]
+        }
+       ],
+       "hypervisor": "xen",
+       "id": "ami-0c88bb9fbaa914a7b",
+       "image_id": "ami-0c88bb9fbaa914a7b",
+       "image_location": "amazon/suse-sles-15-sp6-v20261217-ecs-hvm-ssd-x86_64",
+       "image_owner_alias": "amazon",
+       "image_type": "machine",
+       "imds_support": "v2.0",
+       "include_deprecated": false,
+       "kernel_id": "",
+       "last_launched_time": "",
+       "most_recent": true,
+       "name": "suse-sles-15-sp6-v20261217-ecs-hvm-ssd-x86_64",
+       "name_regex": null,
+       "owner_id": "013907871322",
+       "owners": [
+        "amazon"
+       ],
+       "platform": "",
+       "platform_details": "SUSE Linux",
+       "product_codes": [],
+       "public": true,
+       "ramdisk_id": "",
+       "region": "us-east-1",
+       "root_device_name": "/dev/sda1",
+       "root_device_type": "ebs",
+       "root_snapshot_id": "snap-034156eade5166cb0",
+       "sriov_net_support": "simple",
+       "state": "available",
+       "state_reason": {
+        "code": "UNSET",
+        "message": "UNSET"
+       },
+       "tags": {},
+       "timeouts": null,
+       "tpm_support": "",
+       "uefi_data": null,
+       "usage_operation": "RunInstances:000g",
+       "virtualization_type": "hvm"
+      }
+     },
+     {
+      "address": "data.aws_ami.ubuntu_pro",
+      "mode": "data",
+      "name": "ubuntu_pro",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "block_device_mappings": [
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        }
+       ],
+       "filter": [
+        {
+         "values": [
+          false
+         ]
+        }
+       ],
+       "owners": [
+        false
+       ],
+       "product_codes": [],
+       "state_reason": {},
+       "tags": {}
+      },
+      "type": "aws_ami",
+      "values": {
+       "allow_unsafe_filter": null,
+       "architecture": "x86_64",
+       "arn": "arn:aws:ec2:us-east-1::image/ami-0ab67366e2f316a1d",
+       "block_device_mappings": [
+        {
+         "device_name": "/dev/sda1",
+         "ebs": {
+          "delete_on_termination": "true",
+          "encrypted": "false",
+          "iops": "0",
+          "snapshot_id": "snap-0b0238eaa70699c89",
+          "throughput": "0",
+          "volume_initialization_rate": "0",
+          "volume_size": "8",
+          "volume_type": "gp3"
+         },
+         "no_device": "",
+         "virtual_name": ""
+        },
+        {
+         "device_name": "/dev/sdb",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral0"
+        },
+        {
+         "device_name": "/dev/sdc",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral1"
+        }
+       ],
+       "boot_mode": "uefi-preferred",
+       "creation_date": "2026-12-17T01:05:39.000Z",
+       "deprecation_time": "2028-12-17T01:05:39.000Z",
+       "description": "Canonical, Ubuntu Server Pro, 24.04 LTS, amd64 noble image",
+       "ena_support": true,
+       "executable_users": null,
+       "filter": [
+        {
+         "name": "name",
+         "values": [
+          "ubuntu-pro-server/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-pro-server-*"
+         ]
+        }
+       ],
+       "hypervisor": "xen",
+       "id": "ami-0ab67366e2f316a1d",
+       "image_id": "ami-0ab67366e2f316a1d",
+       "image_location": "amazon/ubuntu-pro-server/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-pro-server-20261217",
+       "image_owner_alias": "amazon",
+       "image_type": "machine",
+       "imds_support": "v2.0",
+       "include_deprecated": false,
+       "kernel_id": "",
+       "last_launched_time": "",
+       "most_recent": true,
+       "name": "ubuntu-pro-server/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-pro-server-20261217",
+       "name_regex": null,
+       "owner_id": "099720109477",
+       "owners": [
+        "099720109477"
+       ],
+       "platform": "",
+       "platform_details": "Ubuntu Pro Linux",
+       "product_codes": [],
+       "public": true,
+       "ramdisk_id": "",
+       "region": "us-east-1",
+       "root_device_name": "/dev/sda1",
+       "root_device_type": "ebs",
+       "root_snapshot_id": "snap-0b0238eaa70699c89",
+       "sriov_net_support": "simple",
+       "state": "available",
+       "state_reason": {
+        "code": "UNSET",
+        "message": "UNSET"
+       },
+       "tags": {},
+       "timeouts": null,
+       "tpm_support": "",
+       "uefi_data": null,
+       "usage_operation": "RunInstances:0g00",
+       "virtualization_type": "hvm"
+      }
+     },
+     {
+      "address": "data.aws_ami.windows",
+      "mode": "data",
+      "name": "windows",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "block_device_mappings": [
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        },
+        {
+         "ebs": {}
+        }
+       ],
+       "filter": [
+        {
+         "values": [
+          false
+         ]
+        }
+       ],
+       "owners": [
+        false
+       ],
+       "product_codes": [],
+       "state_reason": {},
+       "tags": {}
+      },
+      "type": "aws_ami",
+      "values": {
+       "allow_unsafe_filter": null,
+       "architecture": "x86_64",
+       "arn": "arn:aws:ec2:us-east-1::image/ami-06fd44129dea03578",
+       "block_device_mappings": [
+        {
+         "device_name": "/dev/sda1",
+         "ebs": {
+          "delete_on_termination": "true",
+          "encrypted": "false",
+          "iops": "0",
+          "snapshot_id": "snap-045c32bf2f93ebb42",
+          "throughput": "0",
+          "volume_initialization_rate": "0",
+          "volume_size": "30",
+          "volume_type": "gp2"
+         },
+         "no_device": "",
+         "virtual_name": ""
+        },
+        {
+         "device_name": "xvdca",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral0"
+        },
+        {
+         "device_name": "xvdcb",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral1"
+        },
+        {
+         "device_name": "xvdcc",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral2"
+        },
+        {
+         "device_name": "xvdcd",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral3"
+        },
+        {
+         "device_name": "xvdce",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral4"
+        },
+        {
+         "device_name": "xvdcf",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral5"
+        },
+        {
+         "device_name": "xvdcg",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral6"
+        },
+        {
+         "device_name": "xvdch",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral7"
+        },
+        {
+         "device_name": "xvdci",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral8"
+        },
+        {
+         "device_name": "xvdcj",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral9"
+        },
+        {
+         "device_name": "xvdck",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral10"
+        },
+        {
+         "device_name": "xvdcl",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral11"
+        },
+        {
+         "device_name": "xvdcm",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral12"
+        },
+        {
+         "device_name": "xvdcn",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral13"
+        },
+        {
+         "device_name": "xvdco",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral14"
+        },
+        {
+         "device_name": "xvdcp",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral15"
+        },
+        {
+         "device_name": "xvdcq",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral16"
+        },
+        {
+         "device_name": "xvdcr",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral17"
+        },
+        {
+         "device_name": "xvdcs",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral18"
+        },
+        {
+         "device_name": "xvdct",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral19"
+        },
+        {
+         "device_name": "xvdcu",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral20"
+        },
+        {
+         "device_name": "xvdcv",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral21"
+        },
+        {
+         "device_name": "xvdcw",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral22"
+        },
+        {
+         "device_name": "xvdcx",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral23"
+        },
+        {
+         "device_name": "xvdcy",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral24"
+        },
+        {
+         "device_name": "xvdcz",
+         "ebs": {},
+         "no_device": "",
+         "virtual_name": "ephemeral25"
+        }
+       ],
+       "boot_mode": "",
+       "creation_date": "2026-12-11T08:23:59.000Z",
+       "deprecation_time": "2028-12-11T08:23:59.000Z",
+       "description": "Microsoft Windows Server 2022 Full Locale English AMI provided by Amazon",
+       "ena_support": true,
+       "executable_users": null,
+       "filter": [
+        {
+         "name": "name",
+         "values": [
+          "Windows_Server-2022-English-Full-Base-*"
+         ]
+        }
+       ],
+       "hypervisor": "xen",
+       "id": "ami-06fd44129dea03578",
+       "image_id": "ami-06fd44129dea03578",
+       "image_location": "amazon/Windows_Server-2022-English-Full-Base-2026.12.10",
+       "image_owner_alias": "amazon",
+       "image_type": "machine",
+       "imds_support": "",
+       "include_deprecated": false,
+       "kernel_id": "",
+       "last_launched_time": "",
+       "most_recent": true,
+       "name": "Windows_Server-2022-English-Full-Base-2026.12.10",
+       "name_regex": null,
+       "owner_id": "801119661308",
+       "owners": [
+        "amazon"
+       ],
+       "platform": "windows",
+       "platform_details": "Windows",
+       "product_codes": [],
+       "public": true,
+       "ramdisk_id": "",
+       "region": "us-east-1",
+       "root_device_name": "/dev/sda1",
+       "root_device_type": "ebs",
+       "root_snapshot_id": "snap-045c32bf2f93ebb42",
+       "sriov_net_support": "simple",
+       "state": "available",
+       "state_reason": {
+        "code": "UNSET",
+        "message": "UNSET"
+       },
+       "tags": {},
+       "timeouts": null,
+       "tpm_support": "",
+       "uefi_data": null,
+       "usage_operation": "RunInstances:0002",
+       "virtualization_type": "hvm"
+      }
+     },
+     {
+      "address": "data.aws_ssm_parameter.al",
+      "mode": "data",
+      "name": "al",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "value": true
+      },
+      "type": "aws_ssm_parameter",
+      "values": {
+       "arn": "arn:aws:ssm:us-east-1::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64",
+       "id": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64",
+       "insecure_value": "ami-03bb220679d2049ac",
+       "name": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64",
+       "region": "us-east-1",
+       "type": "String",
+       "value": "ami-03bb220679d2049ac",
+       "version": 215,
+       "with_decryption": true
+      }
+     },
+     {
+      "address": "data.aws_ssm_parameter.win",
+      "mode": "data",
+      "name": "win",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "sensitive_values": {
+       "value": true
+      },
+      "type": "aws_ssm_parameter",
+      "values": {
+       "arn": "arn:aws:ssm:us-east-1::parameter/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base",
+       "id": "/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base",
+       "insecure_value": "ami-06fd44129dea03578",
+       "name": "/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base",
+       "region": "us-east-1",
+       "type": "String",
+       "value": "ami-06fd44129dea03578",
+       "version": 75,
+       "with_decryption": true
+      }
+     }
+    ]
+   }
+  }
+ },
+ "terraform_version": "1.15.6"
+}

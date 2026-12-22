@@ -36,6 +36,24 @@ type Resource struct {
 	// guess.
 	Tenancy string `yaml:"tenancy,omitempty" json:"tenancy,omitempty"`
 	OS      string `yaml:"os,omitempty" json:"os,omitempty"`
+	// ImageID is an "ec2" resource's AMI exactly as the configuration gives
+	// it (aws_instance.ami, a launch template's image_id, a CloudFormation
+	// ImageId): an "ami-..." ID, a "resolve:ssm:<path>" reference, or a
+	// public SSM parameter path. Parser-internal: only read by the pass that
+	// turns it into OS / OSUnsupported / OSAssumed (pkg/parser
+	// ami_platform.go), never priced or exported.
+	ImageID string `yaml:"-" json:"-"`
+	// OSUnsupported is the AMI's billing platform (its platform_details,
+	// e.g. "Windows with SQL Server Standard", "Ubuntu Pro Linux") when it
+	// carries a license the price catalog has no rate for (it has Linux,
+	// Windows, RHEL and SUSE only). The instance is left unpriced rather
+	// than billed at a base OS rate.
+	OSUnsupported string `yaml:"os_unsupported,omitempty" json:"os_unsupported,omitempty"`
+	// OSAssumed is true when an "ec2" resource's operating system couldn't
+	// be read (a literal AMI ID, or an image looked up outside the plan):
+	// it's priced at the Linux rate and the report says so, pointing to
+	// What-If's OS field / --os.
+	OSAssumed bool `yaml:"os_assumed,omitempty" json:"os_assumed,omitempty"`
 	// SizeGB is reused across several unrelated resource types the same way
 	// InstanceType is elsewhere in this struct: "ebs"/"s3"/"efs" (their own
 	// storage size), "fsx_windows_file_system"/"fsx_lustre_file_system"/
