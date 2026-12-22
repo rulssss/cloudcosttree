@@ -286,6 +286,9 @@ type resourceDiffNode struct {
 	Free            bool    `json:"free"`
 	Changed         bool    `json:"changed"`
 	DeltaMonthlyUSD float64 `json:"delta_monthly_usd,omitempty"`
+	// NotAvailable: the catalog has no rate for this resource (see
+	// resourceCostNode's own field): MonthlyUSD 0 is a placeholder.
+	NotAvailable bool `json:"not_available,omitempty"`
 	// MonthlyRangeLowUSD/HighUSD — see resourceCostNode's own doc comment
 	// for what these mean and why they're omitted (not zero-valued) when
 	// there's no real measured variance.
@@ -313,10 +316,11 @@ func buildResourceDiffNodes(nodes []cost.Breakdown, path []string, currentChange
 		// NAT Gateway's own row showing that same cost again).
 		monthly := node.Monthly
 		diffNode := resourceDiffNode{
-			Resource:   node.Resource,
-			MonthlyUSD: round2(monthly),
-			Free:       !node.Unavailable && monthly <= 0,
-			Children:   buildResourceDiffNodes(node.Children, currentPath, currentChangeBy),
+			Resource:     node.Resource,
+			MonthlyUSD:   round2(monthly),
+			Free:         !node.Unavailable && monthly <= 0,
+			NotAvailable: node.Unavailable,
+			Children:     buildResourceDiffNodes(node.Children, currentPath, currentChangeBy),
 		}
 		if node.HasMonthlyRange {
 			diffNode.MonthlyRangeLowUSD = round2(node.MonthlyRangeLow)

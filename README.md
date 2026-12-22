@@ -265,9 +265,9 @@ These are reads: the plan creates and changes nothing in your account,
 apart from the usual state lock while it runs (a lock entry in your
 backend, released at the end). `init` downloads the providers and modules
 from their registries and writes `.terraform/` and the lock file in the
-folder, as it always does. The plan is written as `tfplan` next to your
-configuration, read on your machine and deleted; nothing is sent to this
-project.
+folder, as it always does. The plan is written to a private temporary
+folder outside your configuration (never your own `tfplan`), read on your
+machine and deleted; nothing is sent to this project.
 
 That is all the Free edition uses credentials for. Pricing with your real
 usage (CloudWatch utilization, live Spot prices, your Savings Plans and
@@ -377,6 +377,17 @@ Auto-detected regardless of file extension:
   `.tfstate` file (below) needs no plan and no credentials at all.
 - A raw Terraform state file (`.tfstate`), no `terraform` binary or live
   plan needed, since the state is already a snapshot of deployed values.
+- A plan made elsewhere: the JSON `terraform show -json <planfile>` (or
+  `tofu show -json`) prints, as Atlantis, Spacelift or a CI step with its
+  own credentials already have it. No `terraform` binary and no credentials
+  needed; the result matches the plan CloudCostTree makes itself. Text
+  before the JSON (Terraform warnings) is skipped. `ci diff plan.json`
+  with only that file compares it with the state it was planned against
+  (its `prior_state`; $0 on a first apply). The saved binary plan
+  (`-out tfplan`) can't be read, only its `show -json` output, and a plan
+  that ended with an error is refused. See
+  [A plan JSON as input](CI.md#a-plan-json-as-input) in CI.md and
+  `examples/plan-json/`.
 - A CloudFormation template (`--params` for parameter overrides).
 - A CDK-synthesized template: run `cdk synth`, then point this tool at the
   result (`cdk.out/<StackName>.template.json`). No CDK-specific parsing
@@ -1328,7 +1339,7 @@ anywhere, the cost list is dropped entirely in favor of a condensed
 governance nudge, so a "nothing to save" report never goes silent or lists
 a dozen near-identical low-value findings.
 
-In a diff (`diff`, `ci diff`, `ci comment` with a baseline, the GitHub
+In a diff (`diff`, `ci diff`, `ci comment` with a baseline or a plan JSON, the GitHub
 Action's PR comment, MCP `compare_cost`), the recommendations are split in
 two: **in this change** (resources the change adds or modifies, by the same
 rule as the change summary) comes first with its own savings figure, and the
@@ -2299,7 +2310,7 @@ display order and the icon shown in the violations section.
 `aggregate`-scoped policy is checked exactly once against
 whole-infrastructure facts instead of per-resource: `total_monthly_cost`
 and `resource_count`, plus, when two versions are compared (`diff`,
-`ci diff`, `ci comment` with a baseline), `monthly_cost_increase` (dollars
+`ci diff`, `ci comment` with a baseline or a plan JSON), `monthly_cost_increase` (dollars
 the change adds per month) and `monthly_cost_increase_percent` (the same,
 as a percentage of the baseline). It produces at most one violation, with
 no single resource attached to it. Mutually exclusive with `resource_type` (there's no single resource to
@@ -2364,7 +2375,7 @@ Violations table and the PR comment:
 | Flag | What it caps | Commands | Plan |
 | --- | --- | --- | --- |
 | `--max-monthly-cost <n>` | The total monthly cost of the infrastructure, in dollars. | `tree`/`analyze`/`diff`/`what-if`, `ci report`/`check`/`diff`/`comment`, `guard` (Roots) | **Every plan**, Free included |
-| `--max-monthly-increase <n>` | What a single change adds per month: a dollar amount (`200`, `$200`) or a percentage of the baseline (`15%`). | `diff`, `ci diff`, `ci comment` with a baseline | Roots |
+| `--max-monthly-increase <n>` | What a single change adds per month: a dollar amount (`200`, `$200`) or a percentage of the baseline (`15%`). | `diff`, `ci diff`, `ci comment` with a baseline or a plan JSON | Roots |
 
 ```
 cloudcosttree ci diff main.tf pr.tf -max-monthly-cost 5000
@@ -3301,8 +3312,30 @@ the webhook URL, so the URL doesn't end up in CI logs.
 ## CI/CD
 
 See [CI.md](CI.md) for the full guide: GitHub Actions, GitLab CI, Azure
-Pipelines, and Bitbucket Pipelines, JSON/Markdown output, and PR
-annotations.
+Pipelines, and Bitbucket Pipelines, JSON/Markdown/text output, and PR
+annotations; and the Terraform automation tools that already plan with real
+credentials:
+
+- **Atlantis**: a workflow step after `show` runs
+  `cloudcosttree ci diff "$SHOWFILE" -format text`, and the cost of the
+  change appears in Atlantis' own PR comment, next to the plan (one
+  section per Atlantis project). A cap
+  (`-max-monthly-cost`) exceeded fails the plan, and Atlantis then refuses
+  `atlantis apply`. Any non-zero exit fails it: exit 1 (a failed run, or
+  warn-only Roots policy violations) too, see
+  [CI.md](CI.md#exit-1-in-atlantis-and-spacelift). Tested live with
+  Atlantis v0.50.0; see `examples/atlantis/`.
+- **Spacelift**: an `after_plan` hook prices `spacelift.plan` and writes
+  the report where a plan policy reads it
+  (`cloudcosttree.custom.spacelift.json`). Written from Spacelift's docs,
+  not tested on a live account; see `examples/spacelift/`.
+- **env0 and Scalr**: what their docs allow, in
+  [CI.md](CI.md#env0-and-scalr) (not tested live).
+
+`-format text` (on `ci report`/`check`/`diff`/`comment`) prints a few plain
+lines: totals, one `+`/`!`/`-` line per added/modified/removed resource,
+and one `BLOCKED`/`WARNING` line per cap or violation, for output shown as
+preformatted text, like Atlantis' comment, where Markdown would show raw.
 
 ### GitHub Action
 

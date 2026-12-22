@@ -13,12 +13,15 @@ required.
 cloudcosttree ci report  <infrastructure_file>              # cost report only, never fails the build
 cloudcosttree ci check   <infrastructure_file>               # cost report + policy checks, fails on violations
 cloudcosttree ci diff    <baseline> <current>                 # same as check, comparing base branch vs. PR branch
+cloudcosttree ci diff    <plan.json>                          # the change one plan JSON makes (Atlantis, Spacelift)
 cloudcosttree ci comment <platform> <infrastructure_file>     # same report, posted as a PR/MR comment
 ```
 
 Run `cloudcosttree ci --help` (or `cloudcosttree ci comment --help`) for the
 full flag reference. This document covers wiring these commands into GitHub
-Actions, GitLab CI, Azure Pipelines, and Bitbucket Pipelines: GitLab,
+Actions, GitLab CI, Azure Pipelines, and Bitbucket Pipelines, and into the
+Terraform automation tools that plan for you (Atlantis, Spacelift, env0,
+Scalr, Terraform Cloud): GitLab,
 Azure, and Bitbucket all post (and update in place, on later runs) a real
 PR/MR comment via `ci comment`, not just log output, the same as the GitHub
 Action does.
@@ -37,7 +40,11 @@ requests.
 - [GitLab CI](#gitlab-ci)
 - [Azure Pipelines](#azure-pipelines)
 - [Bitbucket Pipelines](#bitbucket-pipelines)
-- [Terraform Cloud / Atlantis](#terraform-cloud--atlantis)
+- [A plan JSON as input](#a-plan-json-as-input)
+- [Atlantis](#atlantis)
+- [Spacelift](#spacelift)
+- [env0 and Scalr](#env0-and-scalr)
+- [Terraform Cloud](#terraform-cloud)
 - [Other CI systems](#other-ci-systems)
 - [CI detection and colored output](#ci-detection-and-colored-output)
 - [Installing CloudCostTree in a pipeline](#installing-cloudcosttree-in-a-pipeline)
@@ -96,7 +103,7 @@ there is no run quota.
 ### `ci report`
 
 ```
-cloudcosttree ci report <infrastructure_file> [-prices <path>] [-policies <path>] [-format json|md]
+cloudcosttree ci report <infrastructure_file> [-prices <path>] [-policies <path>] [-format json|md|text]
 ```
 
 A cost report, nothing more: it never fails the build over what it finds
@@ -106,7 +113,7 @@ A cost report, nothing more: it never fails the build over what it finds
 ### `ci check`
 
 ```
-cloudcosttree ci check <infrastructure_file> [-prices <path>] [-policies <path>] [-max-monthly-cost <n>] [-format json|md]
+cloudcosttree ci check <infrastructure_file> [-prices <path>] [-policies <path>] [-max-monthly-cost <n>] [-format json|md|text]
 ```
 
 Computes the cost report **and** evaluates your `policies.yaml` against it
@@ -127,8 +134,9 @@ exception: it works on every plan, Free included, and fails the run (exit
 ### `ci diff`
 
 ```
-cloudcosttree ci diff <baseline_file> <current_file> [-prices <path>] [-policies <path>] [-max-monthly-cost <n>] [-max-monthly-increase <n|n%>] [-format json|md]
+cloudcosttree ci diff <baseline_file> <current_file> [-prices <path>] [-policies <path>] [-max-monthly-cost <n>] [-max-monthly-increase <n|n%>] [-format json|md|text]
 cloudcosttree ci diff <current_file> -baseline <baseline_file>
+cloudcosttree ci diff <plan.json>
 ```
 
 Same idea as `ci check`, but for two infrastructure snapshots: typically
@@ -136,6 +144,11 @@ the base branch (`baseline`) and the PR branch (`current`). Policies are
 evaluated against `current` only (the state the PR is proposing), and the
 report shows the cost delta between the two. The exit-code table above
 applies identically.
+
+Given a single Terraform/OpenTofu plan JSON (`terraform show -json
+<planfile>`), `ci diff` compares it with the state it was planned against
+(the plan's own `prior_state`): the change that plan makes, from one file.
+See [A plan JSON as input](#a-plan-json-as-input).
 
 `-max-monthly-increase` caps what the change itself adds per month, either
 in dollars (`200`) or as a percentage of the baseline (`15%`); it is a
@@ -157,7 +170,11 @@ plus a `finops_change` section.
 cloudcosttree ci comment <github|gitlab|azure|bitbucket> <infrastructure_file> [options]
 cloudcosttree ci comment <platform> <baseline_file> <current_file> [options]
 cloudcosttree ci comment <platform> <current_file> -baseline <baseline_file> [options]
+cloudcosttree ci comment <platform> <plan.json> [options]
 ```
+
+A plan JSON alone is compared with its own prior state, as in `ci diff`:
+the comment shows the change the plan makes.
 
 The same report+policy computation as `ci check` (one file) or `ci diff`
 (two files / `-baseline`), posted directly as a PR/MR comment instead of
@@ -221,6 +238,10 @@ All four commands, uniformly:
 
   Pass `-format md` to print a human-readable Markdown report instead
   (handy when running these commands locally rather than in a pipeline).
+  Pass `-format text` for a few plain lines (totals, one `+`/`!`/`-` line
+  per added/modified/removed resource, then one `BLOCKED`/`WARNING` line per
+  cap or violation): made for output a tool shows as preformatted text,
+  like Atlantis' PR comment, where Markdown would show raw.
 
 - **GitHub Step Summary**: whenever `$GITHUB_STEP_SUMMARY` is set (GitHub
   Actions sets it on every step automatically), a PR-comment-flavored
@@ -536,37 +557,162 @@ pipelines:
             - cost-report.json
 ```
 
-## Terraform Cloud / Atlantis
+## A plan JSON as input
 
-CloudCostTree's Terraform support has two paths: a `.tf` file/directory
-triggers a live `terraform plan` this tool runs itself (needs the
-`terraform` binary and backend credentials in the runner), while a raw
-`.tfstate` file is parsed directly with **no** `terraform` binary needed at
-all (see [Input formats](README.md#input-formats)). For a Terraform
-Cloud/Atlantis-managed workspace, the state already lives remotely: the
-practical way to check its cost in CI is to pull that state and feed it the
-second path:
+Atlantis, Spacelift, env0, Scalr and Terraform Cloud already run `terraform
+plan` with the workspace's real credentials and backend. CloudCostTree can
+price that plan directly: give it the JSON `terraform show -json <planfile>`
+(or `tofu show -json <planfile>`) prints.
+
+```sh
+cloudcosttree plan.json                           # the cost of what the plan leaves behind
+cloudcosttree ci diff plan.json -format text      # what the plan changes, from this one file
+```
+
+- No `terraform` binary, no cloud credentials and no backend access on the
+  CloudCostTree side: the plan already holds the resolved values, and its
+  `prior_state` is the state it was planned against (refreshed, when the
+  plan ran with credentials). That is the baseline `ci diff` uses when it
+  gets only the plan. A first apply has no prior state: the baseline is $0.
+- The result matches what CloudCostTree builds when it plans the directory
+  itself, and the baseline matches the state file the plan was made
+  against (both pinned by tests, for Terraform 1.15.6 and OpenTofu 1.13.11).
+- Text before the JSON is skipped: Atlantis writes Terraform's warnings
+  into the same file.
+- The saved binary plan (`terraform plan -out tfplan`) can't be read: only
+  Terraform/OpenTofu can. Pass the output of `show -json` instead. A plan
+  that ended with an error (`"errored": true`) is refused, since it is
+  incomplete.
+- Budget caps work as anywhere else: `-max-monthly-cost` on every plan,
+  `-max-monthly-increase` with CloudCostTree Roots.
+
+## Atlantis
+
+[Atlantis](https://www.runatlantis.io) runs a custom workflow step after its
+own plan; the step's output goes into the comment Atlantis posts on the PR.
+A server-side workflow (`atlantis server --repo-config repos.yaml`):
+
+```yaml
+repos:
+  - id: /.*/
+    workflow: cloudcosttree
+
+workflows:
+  cloudcosttree:
+    plan:
+      steps:
+        - init
+        - plan
+        - show   # writes the plan as JSON to $SHOWFILE
+        - run: cloudcosttree ci diff "$SHOWFILE" -format text -max-monthly-cost 5000
+```
+
+- `$SHOWFILE` is the plan JSON, so the step prices the change without
+  credentials of its own and without planning again.
+- Atlantis shows a step's output inside the `diff` code block of its
+  comment. `-format text` is made for it: plain lines, with `+`, `-` and
+  `!` lines colored by that block.
+- Exit 2 (a cap exceeded) makes Atlantis mark the plan as failed, and it
+  then refuses `atlantis apply` for that plan. Leave the cap out to only
+  report. On a failed plan Atlantis shows the step's output first, under
+  "Plan Error"; on a plan that passes, after the plan.
+- Exit 1 also fails the plan; see
+  [Exit 1 in Atlantis and Spacelift](#exit-1-in-atlantis-and-spacelift).
+- Each Atlantis project runs the step on its own plan: one cost section per
+  project, and a cap fails only the project over it.
+- Defining the workflow in the repo's `atlantis.yaml` instead needs the
+  server to allow it (`allow_custom_workflows`); Atlantis recommends the
+  server-side form, since a repo-defined workflow runs commands on the
+  server.
+
+Tested live with Atlantis v0.50.0 and Terraform 1.15.6, with two projects
+in one PR. A `repos.yaml`, an
+`atlantis.yaml` and a Dockerfile that adds the binary and price catalog to
+the Atlantis image are in
+[`examples/atlantis`](examples/atlantis).
+
+## Spacelift
+
+> Written from Spacelift's documentation, **not tested on a live Spacelift
+> account**. The CloudCostTree commands were run locally against a real
+> plan, chained with `&&` the way Spacelift runs hooks.
+
+[Spacelift](https://spacelift.io) runs `after_plan` hooks right after the
+plan, joined to the plan command with `&&`: a hook that fails fails the run.
+In `.spacelift/config.yml`:
+
+```yaml
+version: "2"
+stack_defaults:
+  after_plan:
+    - ( cd /tmp && base=https://github.com/rulssss/cloudcosttree/releases/download/v0.2.45 && curl -fsSL -O "$base/cloudcosttree-linux-amd64" -O "$base/prices.json" -O "$base/checksums.txt" && grep -E ' (cloudcosttree-linux-amd64|prices\.json)$' checksums.txt | sha256sum -c - && mv cloudcosttree-linux-amd64 cloudcosttree && chmod +x cloudcosttree )
+    - terraform show -json spacelift.plan > /tmp/plan.json
+    - /tmp/cloudcosttree ci diff /tmp/plan.json -prices /tmp/prices.json -format text -export json:cloudcosttree.custom.spacelift.json
+```
+
+- The first hook downloads a pinned release and checks it against the
+  release's `checksums.txt`; its subshell keeps the other hooks in the
+  project root, where `spacelift.plan` is. The text report lands in the
+  run log. OpenTofu stacks use `tofu show -json`.
+- To stop a run from the hook (any Spacelift plan), add
+  `-max-monthly-cost <n>`: exit 2 fails it. Exit 1 fails it too (see
+  [Exit 1 in Atlantis and Spacelift](#exit-1-in-atlantis-and-spacelift)).
+- `-export json:cloudcosttree.custom.spacelift.json` writes the full report
+  at the project root. Spacelift merges every `<key>.custom.spacelift.json`
+  file into the plan policy's input, so a plan policy (Spacelift's paid
+  plans) can read it as `input.third_party_metadata.custom.cloudcosttree`
+  and `deny` or `warn` on `delta_monthly_usd`, `current_monthly_usd` or
+  `policy_violations`.
+
+The config and an example policy are in
+[`examples/spacelift`](examples/spacelift).
+
+### Exit 1 in Atlantis and Spacelift
+
+Both fail on any non-zero exit, not only on 2. On Free, `ci diff` exits 1
+only when the run itself fails (a plan it can't read, no price catalog),
+so failing then is what you want. With Roots policies (`policies.yaml`),
+exit 1 also means warn-only violations, which then fail the plan as well.
+To let warnings through and fail only on blocking violations and caps:
+
+```sh
+cloudcosttree ci diff "$SHOWFILE" -format text -max-monthly-cost 5000 || [ $? -ne 2 ]
+```
+
+That lets a failed run through too, so the cost report can then be
+missing without the plan failing.
+
+## env0 and Scalr
+
+Neither was tested live; what follows is from their documentation.
+
+- **Scalr** documents its plan file for custom hooks: run after the plan,
+  `terraform show -json /opt/data/terraform.tfplan.bin > plan.json`, then
+  `cloudcosttree ci diff plan.json -format text`. The hook's output shows in
+  the run's console. Scalr's docs don't say whether a failing hook fails the
+  run, so check that before relying on a cap to stop it.
+- **env0** stops a deployment when a custom flow command (`env0.yml`, e.g.
+  `terraformPlan: after:`) exits non-zero, but its docs don't give custom
+  steps the plan file's path. A step can make its own plan
+  (`terraform plan -out cct.tfplan && terraform show -json cct.tfplan >
+  plan.json`) at the cost of planning twice, or price the plan JSON env0
+  lets you download after the deployment (UI or API).
+
+## Terraform Cloud
+
+A Terraform Cloud/Enterprise workspace can be priced from its current state,
+live (`cloudcosttree tfc://<org>/<workspace>`, auth via `TFE_TOKEN`), or
+from a pulled state file:
 
 ```sh
 terraform state pull > terraform.tfstate
 cloudcosttree ci check terraform.tfstate -policies policies.yaml
 ```
 
-`terraform state pull` is a standard Terraform CLI command that works
-against any configured remote backend (Terraform Cloud/Enterprise's own
-backend, or Atlantis's, Atlantis itself just runs Terraform against
-whatever backend the repo's config points at), and needs only the same
-credentials a runner already has to talk to that backend, no separate
-Terraform Cloud API token or Atlantis-specific integration required.
-
-This reflects deployed infrastructure (the last successful apply), not an
-in-flight plan: the right comparison point for `ci report`/`history save`
-snapshots and `policy check` guardrails, though not a preview of a
-not-yet-applied change the way `.tf`'s live-plan path is. Piping a
-pre-generated `terraform show -json <planfile>` plan artifact (e.g. one
-Atlantis already produced for its own PR comment) directly into
-CloudCostTree isn't supported yet: only a live `.tf` plan or an
-already-applied `.tfstate` are recognized input shapes today.
+That is deployed infrastructure, the last successful apply. To price a
+change before it is applied, run `terraform show -json` on the plan in a CI
+step and use [A plan JSON as input](#a-plan-json-as-input). Pricing inside
+Terraform Cloud's own run (run tasks) isn't supported.
 
 ## Other CI systems
 

@@ -43,6 +43,8 @@ const inputFormatsHelpBlock = `{B}Input Formats{R} (auto-detected from file cont
 	  remote state); without them a plain folder is retried
 	  credential-free unless a data block needs AWS.
 	- a raw terraform.tfstate file (read directly, no binary/credentials)
+	- a plan JSON: what "terraform show -json <planfile>" (or tofu) prints,
+	  e.g. from Atlantis or Spacelift (read directly, no binary/credentials)
 	- CloudFormation template, including a "cdk synth" output template
 	- a "pulumi stack export" deployment
 	- Kubernetes manifests, e.g. "helm template" or "kustomize build" output
@@ -108,6 +110,7 @@ func printTreeUsage() {
 	cloudcosttree ./my-infra.json -d
 	cloudcosttree ./main.tf
 	cloudcosttree ./terraform.tfstate
+	cloudcosttree ./plan.json
 	cloudcosttree tfc://my-org/my-workspace
 	cloudcosttree ./live/prod/us-east-1
 	cloudcosttree ./my-infra.json --export csv:cost-tree.csv

@@ -43,6 +43,10 @@ type cliConfig struct {
 	configPath   string
 	baselinePath string
 	currentPath  string
+	// planBaseline: "ci diff"/"ci comment" got one Terraform/OpenTofu plan
+	// JSON (currentPath) and compare it with its own prior state (see
+	// ci_plan.go); baselinePath is then empty.
+	planBaseline bool
 	pricesPath   string
 	paramsPath   string
 	detailed     bool

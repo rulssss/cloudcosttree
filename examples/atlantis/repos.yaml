@@ -1,0 +1,22 @@
+# Atlantis server-side repo config (--repo-config repos.yaml): every repo
+# gets a plan workflow that prices the plan Atlantis just made and adds the
+# cost to the PR comment, under the plan output.
+#
+# Tested live with Atlantis v0.50.0 and Terraform 1.15.6.
+repos:
+  - id: /.*/
+    workflow: cloudcosttree
+
+workflows:
+  cloudcosttree:
+    plan:
+      steps:
+        - init
+        - plan
+        # "show" writes the plan as JSON to $SHOWFILE.
+        - show
+        # Compares the plan with the state it was planned against, so the
+        # comment shows what this PR changes. Exit 2 (a cap exceeded) fails
+        # the plan, and Atlantis then refuses `atlantis apply` for it.
+        # Drop -max-monthly-cost to only report.
+        - run: cloudcosttree ci diff "$SHOWFILE" -format text -max-monthly-cost 5000

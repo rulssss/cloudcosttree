@@ -41,6 +41,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
@@ -482,6 +483,12 @@ func detectInputKind(inputPath string) (inputKind, string, error) {
 	}
 	if tfsource.IsSourceFile(inputPath) {
 		return kindHCL, filepath.Dir(inputPath), nil
+	}
+	// A plan JSON (terraform/tofu show -json) is a computed snapshot like a
+	// .tfstate: nothing to patch. Checked before the probe below, which a
+	// plan with text before its JSON would otherwise send to the YAML path.
+	if parser.IsTerraformPlanJSON(inputPath) {
+		return kindUnsupported, "", nil
 	}
 
 	data, err := os.ReadFile(inputPath)

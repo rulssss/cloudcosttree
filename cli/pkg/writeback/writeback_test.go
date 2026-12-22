@@ -459,6 +459,22 @@ func TestGenerateChangedFiles_UnsupportedFormat(t *testing.T) {
 	}
 }
 
+// A plan JSON is a snapshot too: refused, also with text before the JSON
+// (Atlantis' $SHOWFILE), and nothing is written.
+func TestGenerateChangedFiles_PlanJSONIsUnsupported(t *testing.T) {
+	for _, name := range []string{"terraform-1.15.6-module-count.json", "atlantis-showfile-with-warnings.json"} {
+		inputPath := filepath.Join("..", "parser", "testdata", "planjson", name)
+		out := filepath.Join(t.TempDir(), "out")
+		_, err := GenerateChangedFiles(inputPath, out, nil, model.Infrastructure{})
+		if err == nil || !strings.Contains(err.Error(), "unsupported input format") {
+			t.Errorf("%s: err = %v, want unsupported input format", name, err)
+		}
+		if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+			t.Errorf("%s: output written for a plan JSON", name)
+		}
+	}
+}
+
 func TestGenerateChangedFiles_RefusesOutputInsideInput(t *testing.T) {
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "main.tf"), []byte(`resource "aws_instance" "web" {}`), 0o644); err != nil {

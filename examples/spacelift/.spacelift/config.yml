@@ -1,0 +1,23 @@
+# Spacelift runtime configuration (.spacelift/config.yml at the repo root).
+# Written from Spacelift's documentation; NOT tested on a live Spacelift
+# account. See README.md next to this folder.
+version: "2"
+
+stack_defaults:
+  # Spacelift joins these hooks and the plan command with "&&": if one
+  # fails, the run fails. Public workers run linux/amd64.
+  after_plan:
+    # A pinned release, checked against its checksums.txt. The subshell
+    # keeps the hooks in the project root, where spacelift.plan is.
+    - ( cd /tmp && base=https://github.com/rulssss/cloudcosttree/releases/download/v0.2.45 && curl -fsSL -O "$base/cloudcosttree-linux-amd64" -O "$base/prices.json" -O "$base/checksums.txt" && grep -E ' (cloudcosttree-linux-amd64|prices\.json)$' checksums.txt | sha256sum -c - && mv cloudcosttree-linux-amd64 cloudcosttree && chmod +x cloudcosttree )
+    # spacelift.plan is the saved plan; OpenTofu stacks: tofu show -json.
+    - terraform show -json spacelift.plan > /tmp/plan.json
+    # Prints the cost of the change in the run log, and writes the full
+    # report where a plan policy can read it, as
+    # input.third_party_metadata.custom.cloudcosttree. With
+    # -max-monthly-cost, exit 2 (cap exceeded) fails the run right here;
+    # leave it out to let the plan policy decide instead. Exit 1 fails it
+    # too: on Free that means the run itself failed (a bad plan, no price
+    # catalog); with Roots policies it also means warn-only violations
+    # (append "|| [ $? -ne 2 ]" to let those through).
+    - /tmp/cloudcosttree ci diff /tmp/plan.json -prices /tmp/prices.json -format text -export json:cloudcosttree.custom.spacelift.json

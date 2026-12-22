@@ -1,0 +1,14 @@
+variable "instance_type" { type = string }
+variable "replicas" { type = number }
+
+resource "aws_instance" "web" {
+  count         = var.replicas
+  ami           = "ami-12345678"
+  instance_type = var.instance_type
+}
+
+resource "aws_ebs_volume" "data" {
+  availability_zone = "eu-west-1a"
+  size              = 100
+  type              = "gp3"
+}
