@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
@@ -181,94 +181,19 @@ func UpdateCatalog(ctx context.Context, opts UpdateOptions) (UpdateResult, error
 		}()
 	}
 
-	// A region with any warnings had at least one dimension come back
-	// unrefreshed (still whatever base already had — the old value, on a
-	// from-scratch run). Rather than accept that, re-fetch just the
-	// still-failing regions up to maxPasses times, pausing first to let
-	// whatever triggered the failures (a transient network error or non-200
-	// response fetching a bulk file — see bulkGet, bulk.go) subside. Each
-	// pass starts from the previous pass's result, so a field that already
-	// succeeded is never re-fetched or lost — only what's still missing
-	// gets retried.
-	const maxPasses = 3
-
-	regionsToFetch := regions
-	var finalWarnings []string
-
-	for pass := 1; pass <= maxPasses; pass++ {
-		if pass > 1 {
-			backoff := time.Duration(pass-1) * 20 * time.Second
-			if opts.OnProgress != nil {
-				opts.OnProgress(fmt.Sprintf("retrying %d region(s) with errors in %s (attempt %d/%d)...", len(regionsToFetch), backoff, pass, maxPasses))
-			}
-			select {
-			case <-time.After(backoff):
-			case <-ctx.Done():
-				return UpdateResult{}, ctx.Err()
-			}
-		}
-
-		type regionResult struct {
-			region   string
-			prices   cost.RegionalPrices
-			warnings []string
-		}
-
-		results := make(chan regionResult, len(regionsToFetch))
-		var wg sync.WaitGroup
-		for _, region := range regionsToFetch {
-			wg.Add(1)
-			go func(region string) {
-				defer wg.Done()
-				base := newRegionDefaults(existing.Regions[region])
-				// One *bulkClient per region: its file cache (unlike
-				// bulkIndexes/ec2Gate) is only ever useful within a single
-				// region's fetch, so there's no reason to share it across
-				// goroutines (see bulkClient's doc comment).
-				bc := newBulkClient(defaultBulkHTTPClient, bulkIndexes, ec2Gate)
-				prices, warnings := fetchRegion(ctx, bc, l, region, base, fOpts)
-				results <- regionResult{region: region, prices: prices, warnings: warnings}
-			}(region)
-		}
-		go func() {
-			wg.Wait()
-			close(results)
-		}()
-
-		var stillFailing []string
-		for r := range results {
-			// Merge immediately (not just at the very end): whatever
-			// succeeded this pass is kept as-is even if a later pass or a
-			// different region still fails, and becomes the new base for
-			// this region if it needs another retry pass.
-			existing.Regions[r.region] = r.prices
-			if opts.OnProgress != nil {
-				if len(r.warnings) > 0 {
-					opts.OnProgress(fmt.Sprintf("%s: done (%d warnings)", r.region, len(r.warnings)))
-				} else {
-					opts.OnProgress(fmt.Sprintf("%s: done", r.region))
-				}
-			}
-			if len(r.warnings) == 0 {
-				continue
-			}
-			// A region whose only warnings are "this SKU genuinely doesn't
-			// exist here" (a small region not selling some instance
-			// type/class) will never succeed no matter how many times it's
-			// retried — only queue it for another pass if at least one
-			// warning looks like it could have been transient (throttling,
-			// a dropped connection, ...), and only while passes remain.
-			if pass < maxPasses && hasRetriableWarning(r.warnings) {
-				stillFailing = append(stillFailing, r.region)
-				continue
-			}
-			finalWarnings = append(finalWarnings, r.warnings...)
-		}
-
-		if len(stillFailing) == 0 {
-			break
-		}
-		regionsToFetch = stillFailing
+	fetch := func(ctx context.Context, region string, base cost.RegionalPrices) (cost.RegionalPrices, []string, []string) {
+		// One *bulkClient per region: its file cache (unlike
+		// bulkIndexes/ec2Gate) is only ever useful within a single
+		// region's fetch, so there's no reason to share it across
+		// goroutines (see bulkClient's doc comment).
+		bc := newBulkClient(defaultBulkHTTPClient, bulkIndexes, ec2Gate)
+		return fetchRegion(ctx, bc, l, region, base, fOpts)
+	}
+	finalWarnings, err := fetchRegionsWithRetry(ctx, regions, existing.Regions, fetch, opts.OnProgress)
+	if err != nil {
+		// Nothing is written; the warnings come back so the caller can
+		// still save them (generate-prices writes its sidecar log).
+		return UpdateResult{Warnings: append(regionWarnings, finalWarnings...)}, err
 	}
 	allWarnings := append(regionWarnings, finalWarnings...)
 	allWarnings = append(allWarnings, takeAmbiguityWarnings()...)
@@ -316,18 +241,37 @@ func UpdateCatalog(ctx context.Context, opts UpdateOptions) (UpdateResult, error
 
 // hasRetriableWarning reports whether at least one of warnings looks like
 // it could have been transient (throttling, a dropped connection, a
-// context timeout) rather than "this SKU genuinely doesn't exist in this
-// region" — every not-found error in this package's fetchers phrases it as
-// "... not found ..." (see e.g. ec2LinuxPrice, findProduct's callers), so
-// a warning missing that phrase is assumed retriable.
+// context timeout, a non-200 download) rather than permanent: AWS doesn't
+// sell that SKU in this region, or the filter matches several rows. Those
+// are phrased "... not found ...", "no ... found ...", "no Single-AZ
+// reference price ..." or "... (ambiguous filter)" (see the Errorf calls of
+// this package's fetchers); anything else is assumed retriable.
+//
+// Until 2026-12-21 only "not found" counted as permanent, so EC2's "no
+// on-demand price found for t3a.medium/Linux in me-south-1" (and every
+// other "no ... found") made every region retriable: each run fetched all
+// 34 regions three times, ~50 minutes a pass, which is how the 2026-12-20
+// run reached its time limit (see fetchRegionsWithRetry).
 func hasRetriableWarning(warnings []string) bool {
 	for _, w := range warnings {
-		if !strings.Contains(w, "not found") {
+		if !permanentWarning.MatchString(w) {
 			return true
 		}
 	}
 	return false
 }
+
+// permanentWarning matches the fetcher errors that a retry can't change.
+// "no" and "found" must be in the same segment of the warning (no ": "
+// between them), so a wrapped network error can't match by accident.
+//
+// fetchRegion's "nothing fetched this run, previous prices kept" notice is
+// matched too: it's a consequence, never a cause. A table left empty by a
+// failed download also has that fetcher's own warning, which decides; a
+// table AWS doesn't publish in the region (or one that isn't fetched at
+// all) is restored on every pass and every run, and counted as retriable it
+// made every such region take all three passes.
+var permanentWarning = regexp.MustCompile(`not found|\bno\b[^:]*\bfound\b|\bno Single-AZ reference price\b|\(ambiguous filter\)|: nothing fetched this run, previous prices kept$`)
 
 // newRegionDefaults returns existing as a fetch base, or a RegionalPrices
 // with initialized (non-nil) maps if this region has no prior entry.

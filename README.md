@@ -3865,6 +3865,19 @@ CI runner should need, so `cli/pkg/pricing/bulk.go`'s `ec2BulkGate` serializes
 just that one service's downloads across regions; every other service
 still fetches fully concurrently.
 
+A refresh is published only when it is complete. `generate-prices` fetches
+every region once, then re-fetches only the regions with a failure that
+could be transient (a dropped connection, a non-200 download); a type AWS
+doesn't sell in a region is not retried. A retry pass keeps every price an
+earlier pass of the same run fetched (`fetchRegionsWithRetry` in
+`cli/pkg/pricing/retry.go`), and running out of time in any pass fails the
+run without writing the catalog, so the previous one stays live. The
+scheduled refresh then compares the new catalog with the previous one,
+table by table, and publishes nothing when a table lost a large share of
+its prices. Added after the 2026-12-20 refresh lost part of four regions'
+EC2 rates (c7i.large in us-east-1 showed as "[Not available]"); fixed by
+the 2026-12-22 catalog.
+
 Because a bulk file carries a service's *entire* regional catalog rather
 than only the specific types this project happened to query for, instance
 coverage widened across the board at no extra fetch cost, replacing

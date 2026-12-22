@@ -229,46 +229,57 @@ func runGeneratePrices(cfg cliConfig) {
 	if err != nil {
 		printError("could not generate the price catalog: %v", err)
 		fmt.Fprintln(os.Stderr, "The existing price file was not modified (offline-first mode).")
+		// A failed run can still say what was failing (the time limit
+		// case: update-prices.yml uploads this log as an artifact).
+		if len(result.Warnings) > 0 {
+			printGenerateWarnings(cfg.pricesPath, result.Warnings)
+		}
 		os.Exit(1)
 	}
 
 	fmt.Println()
 	if len(result.Warnings) > 0 {
-		fmt.Printf("%s⚠ %d warnings during the update (some prices were left unchanged):%s\n", colorYellow, len(result.Warnings), colorReset)
-		limit := len(result.Warnings)
-		if limit > 10 {
-			limit = 10
-		}
-		for _, w := range result.Warnings[:limit] {
-			fmt.Println("  - " + w)
-		}
-		if len(result.Warnings) > limit {
-			fmt.Printf("  ... and %d more\n", len(result.Warnings)-limit)
-		}
-
-		// The console output above only ever shows the first 10 — every
-		// warning (however many thousand) still goes to a full sidecar log,
-		// so a run with unusually heavy fetch failures (e.g. AWS Price List
-		// API throttling under a large region/instance-type fan-out) is
-		// actually diagnosable afterward instead of only ever visible as a
-		// truncated, unsearchable console sample. This is what let this
-		// project find and fix a real incident where widening
-		// pkg/pricing.DefaultEC2InstanceTypes triggered enough sustained
-		// throttling to silently drop ~48 unrelated resource types' rates —
-		// undiscoverable from the console output alone.
-		warningsLogPath := cfg.pricesPath + ".warnings.log"
-		if err := os.WriteFile(warningsLogPath, []byte(strings.Join(result.Warnings, "\n")+"\n"), 0o644); err != nil {
-			fmt.Printf("  (could not write the full warning log to %s: %v)\n", warningsLogPath, err)
-		} else {
-			fmt.Printf("  Full list (%d warnings): %s\n", len(result.Warnings), warningsLogPath)
-		}
-		fmt.Println()
+		printGenerateWarnings(cfg.pricesPath, result.Warnings)
 	}
 
 	fmt.Printf("✓ Prices generated successfully in %s\n", cfg.pricesPath)
 	fmt.Printf("  Regions updated: %d\n", result.RegionCount)
 	fmt.Printf("  EC2 instance types: %d\n", result.EC2InstanceTypeCount)
 	fmt.Printf("  Last updated: %s\n", result.LastUpdated.Format(time.RFC3339))
+}
+
+// printGenerateWarnings shows the first 10 warnings and writes all of them
+// to the sidecar log next to the catalog.
+func printGenerateWarnings(pricesPath string, warnings []string) {
+	fmt.Printf("%s⚠ %d warnings during the update (some prices were left unchanged):%s\n", colorYellow, len(warnings), colorReset)
+	limit := len(warnings)
+	if limit > 10 {
+		limit = 10
+	}
+	for _, w := range warnings[:limit] {
+		fmt.Println("  - " + w)
+	}
+	if len(warnings) > limit {
+		fmt.Printf("  ... and %d more\n", len(warnings)-limit)
+	}
+
+	// The console output above only ever shows the first 10 — every
+	// warning (however many thousand) still goes to a full sidecar log,
+	// so a run with unusually heavy fetch failures (e.g. AWS Price List
+	// API throttling under a large region/instance-type fan-out) is
+	// actually diagnosable afterward instead of only ever visible as a
+	// truncated, unsearchable console sample. This is what let this
+	// project find and fix a real incident where widening
+	// pkg/pricing.DefaultEC2InstanceTypes triggered enough sustained
+	// throttling to silently drop ~48 unrelated resource types' rates —
+	// undiscoverable from the console output alone.
+	warningsLogPath := pricesPath + ".warnings.log"
+	if err := os.WriteFile(warningsLogPath, []byte(strings.Join(warnings, "\n")+"\n"), 0o644); err != nil {
+		fmt.Printf("  (could not write the full warning log to %s: %v)\n", warningsLogPath, err)
+	} else {
+		fmt.Printf("  Full list (%d warnings): %s\n", len(warnings), warningsLogPath)
+	}
+	fmt.Println()
 }
 
 // listInstanceTypesOutput is "list-instance-types"'s JSON stdout shape.
