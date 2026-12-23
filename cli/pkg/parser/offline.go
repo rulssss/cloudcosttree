@@ -114,7 +114,7 @@ const offlineOverrideFile = "zzzz_cloudcosttree_offline_override.tf"
 // block): otherwise the provider calls STS with the throwaway keys. Those
 // two are only written when the root has them. All checked with the AWS
 // provider 6.75.
-func offlineOverrideFor(dir string) string {
+func offlineOverrideFor(dir, endpoints string) string {
 	var b strings.Builder
 	b.WriteString(`terraform {
   backend "local" {}
@@ -137,6 +137,7 @@ provider "aws" {
 	if nested["assume_role_with_web_identity"] {
 		b.WriteString("\n  assume_role_with_web_identity {\n  }\n")
 	}
+	b.WriteString(endpoints)
 	b.WriteString("}\n")
 	return b.String()
 }
@@ -254,8 +255,16 @@ func loadTerraformInfrastructureOffline(path string) (model.Infrastructure, erro
 	}
 	defer os.RemoveAll(dataDir)
 
+	// The mock starts before the override is written (its endpoints go
+	// in it); it reads the modules the init below installs only when the
+	// plan sends its first EC2 request (awsmock.Config.BlockedEC2Actions).
 	overridePath := filepath.Join(dir, offlineOverrideFile)
-	if err := os.WriteFile(overridePath, []byte(offlineOverrideFor(dir)), 0o600); err != nil {
+	setStandInData(nil)
+	mock := startDataSourceMock(dir, dataDir)
+	if mock != nil {
+		defer mock.Close()
+	}
+	if err := os.WriteFile(overridePath, []byte(offlineOverrideFor(dir, mockEndpoints(mock))), 0o600); err != nil {
 		return model.Infrastructure{}, fmt.Errorf("could not write the offline override: %w", err)
 	}
 	defer os.Remove(overridePath)
@@ -305,11 +314,13 @@ func loadTerraformInfrastructureOffline(path string) (model.Infrastructure, erro
 		return model.Infrastructure{}, fmt.Errorf("%s plan without AWS credentials failed in %s (an AWS lookup needs real credentials): %s", bin.Name, dir, awsAPIErrorLine(err))
 	}
 
+	setStandInData(mock)
+
 	output, err := runTerraformOutputEnv(dir, env, bin, "show", "-json", planPath)
 	if err != nil {
 		return model.Infrastructure{}, err
 	}
-	built, err := buildTerraformInfrastructure(output)
+	built, err := buildTerraformInfrastructureInDir(output, dir)
 	if err != nil {
 		return model.Infrastructure{}, err
 	}

@@ -349,6 +349,23 @@ func runTerragruntCommand(dir string, args ...string) error {
 	return nil
 }
 
+// runTerragruntCommandCredentialFree is runTerragruntCommand without the
+// profile variables (credentialFreeEnv). It starts from cmd.Environ(), the
+// environment a plain run gets, PWD included: Terragrunt names a unit's
+// .terragrunt-cache folder after the path it sees, so a stale PWD (an
+// explicit Env keeps this process's own) plans into another folder than
+// the `show` that reads it back (seen with Terragrunt 1.1.4 under a
+// symlinked temp dir).
+func runTerragruntCommandCredentialFree(dir string, args ...string) error {
+	cmd := newTerragruntCmd(dir, args...)
+	cmd.Env = credentialFreeEnv(cmd.Environ())
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return &toolError{cmd: "terragrunt " + strings.Join(args, " "), err: err, output: strings.TrimSpace(string(output))}
+	}
+	return nil
+}
+
 func runTerragruntOutput(dir string, args ...string) ([]byte, error) {
 	cmd := newTerragruntCmd(dir, args...)
 	output, diag, err := stdoutAndDiagnostics(cmd)
@@ -404,8 +421,10 @@ func parseTerragruntVersion(s string) (major, minor int, ok bool) {
 	return major, minor, true
 }
 
-func (c terragruntCLI) runAllPlanArgs() []string {
-	planArgs := []string{"-out=" + terragruntPlanFile, "-input=false", "-no-color"}
+// runAllPlanArgs is the "plan every unit" command; extra goes to each
+// unit's terraform plan after the default flags.
+func (c terragruntCLI) runAllPlanArgs(extra ...string) []string {
+	planArgs := append([]string{"-out=" + terragruntPlanFile, "-input=false", "-no-color"}, extra...)
 	if c.redesigned {
 		return append([]string{"run", "--all", "plan", "--non-interactive", "--"}, planArgs...)
 	}
@@ -555,7 +574,17 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 				warnf("terragrunt run-all plan produced no resources for any unit (missing credentials/backend access?), falling back to static mode")
 			}
 		case isAWSAuthFailure(planErr):
-			warnf("terragrunt plan couldn't authenticate to AWS; showing a credential-free static preview instead%s", debugDetail(planErr))
+			// The same credential-free retry plain Terraform gets
+			// (retryPlanCredentialFree), so a unit's `data` lookups reach
+			// the mock instead of sending the whole tree to the static
+			// scan; only if that fails too does the static scan run.
+			if live, retryErr := retryTerragruntCredentialFree(rootDir, units, cli); retryErr == nil {
+				resources = live
+				mode = "live"
+				setCredentialFallbackNoticeFor(planErr)
+			} else {
+				warnf("terragrunt plan couldn't authenticate to AWS; showing a credential-free static preview instead%s", debugDetail(retryErr))
+			}
 		case isTerragruntSyntaxRejection(planErr):
 			// Both the version-appropriate spelling and the flipped retry
 			// were rejected as CLI syntax — an unusual Terragrunt (strict

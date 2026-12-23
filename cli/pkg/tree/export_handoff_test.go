@@ -44,7 +44,7 @@ func TestExportFormatsHandleComparisonDocument(t *testing.T) {
 	current := cost.Breakdown{Monthly: 150, Children: []cost.Breakdown{
 		{Resource: model.Resource{Name: "web", Type: "ec2"}, Monthly: 150},
 	}}
-	doc := BuildComparisonDocument(model.Infrastructure{}, baseline, model.Infrastructure{Name: "prod"}, current, "before.tf", "after.tf", finops.Selection{}, nil, nil, false)
+	doc := BuildComparisonDocument(model.Infrastructure{}, baseline, model.Infrastructure{Name: "prod"}, current, "before.tf", "after.tf", finops.Selection{}, nil, nil, false, false)
 
 	for _, format := range []export.Format{export.FormatMarkdown, export.FormatCSV, export.FormatJSON, export.FormatHTML, export.FormatPRComment} {
 		t.Run(string(format), func(t *testing.T) {

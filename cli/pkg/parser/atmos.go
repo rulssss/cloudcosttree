@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/parser/awsmock"
 
 	"gopkg.in/yaml.v3"
 )
@@ -465,10 +466,15 @@ func resolveComponentWorkingDir(rootDir string, cfg atmosConfig, stack, componen
 // working directory — mirroring runTerragruntRunAllPlan's -out= handling.
 // override, when set, is the binary Atmos plans with
 // (ATMOS_COMPONENTS_TERRAFORM_COMMAND; see atmosPairBinary).
-func runAtmosPlan(rootDir, component, stack, planFile, override string) error {
-	args := []string{"terraform", "plan", component, "-s", stack,
-		"--", "-out=" + planFile, "-input=false", "-no-color"}
+// credentialFree drops the profile variables (credentialFreeEnv) from the
+// environment; extra goes to terraform plan after the default flags.
+func runAtmosPlan(rootDir, component, stack, planFile, override string, credentialFree bool, extra ...string) error {
+	args := append([]string{"terraform", "plan", component, "-s", stack,
+		"--", "-out=" + planFile, "-input=false", "-no-color"}, extra...)
 	cmd := newAtmosCmd(rootDir, args...)
+	if credentialFree {
+		cmd.Env = credentialFreeEnv(cmd.Environ())
+	}
 	if override != "" {
 		cmd.Env = append(cmd.Env, atmosCommandEnv+"="+override)
 	}
@@ -499,39 +505,122 @@ func runAtmosTerraformShowJSON(bin TFBinary, workDir, planFile string) ([]byte, 
 // pipeline plain Terraform/Terragrunt already use. A single pair's failure
 // (plan error, unreadable JSON, unsupported plan shape) warns and skips
 // rather than aborting the whole run, exactly like Terragrunt's live path.
+// The pairs whose plan failed authenticating to AWS get the credential-free
+// retry (retryAtmosCredentialFree) before they are skipped. Resources keep
+// the pairs' order either way.
 func collectLiveAtmosResources(rootDir string, plans []atmosPairPlan) []model.Resource {
-	var all []model.Resource
-	for _, p := range plans {
-		workDir := p.workDir
-
-		if err := runAtmosPlan(rootDir, p.Component, p.Stack, atmosPlanFile, p.override); err != nil {
-			warnf("stack %s: could not plan (%v), skipping", p.RelPath, err)
+	results := make([][]model.Resource, len(plans))
+	authErrs := map[int]error{}
+	for i, p := range plans {
+		res, err := planAtmosPair(rootDir, p, false)
+		if err != nil && isAWSAuthFailure(err) {
+			authErrs[i] = err
 			continue
 		}
-		// `atmos terraform plan -out=` writes the plan file straight into the
-		// component's own working directory, which is version-controlled
-		// source (components/terraform/<component>/) — unlike the plain-.tf
-		// loader's plan, which lives in a temp dir. Remove it once read back
-		// so a live run never leaves a stray binary artifact (or a would-be
-		// accidental commit) behind in the user's repo.
-		planPath := filepath.Join(workDir, atmosPlanFile)
-
-		data, err := runAtmosTerraformShowJSON(p.bin, workDir, atmosPlanFile)
-		_ = os.Remove(planPath)
-		if err != nil {
-			warnf("stack %s: could not read the plan (%v), skipping", p.RelPath, err)
-			continue
-		}
-
-		stackInfra, err := buildTerraformInfrastructure(data)
 		if err != nil {
 			warnf("stack %s: %v, skipping", p.RelPath, err)
 			continue
 		}
-
-		all = append(all, setStackPath(stackInfra.Resources, p.RelPath)...)
+		results[i] = res
+	}
+	if len(authErrs) > 0 {
+		retryAtmosCredentialFree(rootDir, plans, authErrs, results)
+	}
+	var all []model.Resource
+	for _, r := range results {
+		all = append(all, r...)
 	}
 	return all
+}
+
+// planAtmosPair plans one pair and reads its plan back. credentialFree
+// and extra are runAtmosPlan's.
+func planAtmosPair(rootDir string, p atmosPairPlan, credentialFree bool, extra ...string) ([]model.Resource, error) {
+	if err := runAtmosPlan(rootDir, p.Component, p.Stack, atmosPlanFile, p.override, credentialFree, extra...); err != nil {
+		return nil, fmt.Errorf("could not plan (%w)", err)
+	}
+	// `atmos terraform plan -out=` writes the plan file straight into the
+	// component's own working directory, which is version-controlled
+	// source (components/terraform/<component>/) — unlike the plain-.tf
+	// loader's plan, which lives in a temp dir. Remove it once read back
+	// so a live run never leaves a stray binary artifact (or a would-be
+	// accidental commit) behind in the user's repo.
+	planPath := filepath.Join(p.workDir, atmosPlanFile)
+
+	data, err := runAtmosTerraformShowJSON(p.bin, p.workDir, atmosPlanFile)
+	_ = os.Remove(planPath)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the plan (%w)", err)
+	}
+
+	stackInfra, err := buildTerraformInfrastructure(data)
+	if err != nil {
+		return nil, err
+	}
+	return setStackPath(stackInfra.Resources, p.RelPath), nil
+}
+
+// retryAtmosCredentialFree is retryPlanCredentialFree for the Atmos pairs
+// in failed (index -> the authentication error): the override goes into
+// each one's component folder, one mock answers them all, and each plans
+// once more with -refresh=false and without the profile variables. What
+// plans lands in results; a pair that fails again is skipped with its
+// retry error, as any other failed pair.
+func retryAtmosCredentialFree(rootDir string, plans []atmosPairPlan, failed map[int]error, results [][]model.Resource) {
+	setStandInData(nil)
+	idx := make([]int, 0, len(failed))
+	for i := range plans {
+		if _, ok := failed[i]; ok {
+			idx = append(idx, i)
+		}
+	}
+	var (
+		dirs  []string
+		roots []mockRoot
+		seen  = map[string]bool{}
+	)
+	for _, i := range idx {
+		d := plans[i].workDir
+		if seen[d] {
+			continue
+		}
+		seen[d] = true
+		dirs = append(dirs, d)
+		roots = append(roots, mockRoot{dir: d, dataDir: terraformDataDir(d, os.Environ())})
+	}
+	blocked := blockedMockActionsAcross(roots)
+	lookups := lookupPolicyFor(roots)
+	mock := startDataSourceMockFor(func() map[string]bool { return blocked }, func() awsmock.LookupPolicy { return lookups })
+	if mock != nil {
+		defer mock.Close()
+	}
+	cleanup, err := writeCredentialFreeOverrides(dirs, credentialFreeOverride(mock))
+	if err != nil {
+		for _, i := range idx {
+			warnf("stack %s: %v, skipping", plans[i].RelPath, failed[i])
+		}
+		return
+	}
+	defer cleanup()
+
+	planned := false
+	var firstAuth error
+	for _, i := range idx {
+		res, err := planAtmosPair(rootDir, plans[i], true, "-refresh=false")
+		if err != nil {
+			warnf("stack %s: %v, skipping", plans[i].RelPath, err)
+			continue
+		}
+		results[i] = res
+		if !planned {
+			firstAuth = failed[i]
+		}
+		planned = true
+	}
+	if planned {
+		setStandInData(mock)
+		setCredentialFallbackNoticeFor(firstAuth)
+	}
 }
 
 // ---------------------------------------------------------------------------

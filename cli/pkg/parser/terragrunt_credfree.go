@@ -1,0 +1,161 @@
+package parser
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/parser/awsmock"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
+)
+
+// terragruntCacheDir is the folder Terragrunt copies a unit with a
+// `terraform { source = ... }` into, by default.
+const terragruntCacheDir = ".terragrunt-cache"
+
+// retryTerragruntCredentialFree is retryPlanCredentialFree for a
+// Terragrunt tree: the override goes into every unit's folder (Terragrunt
+// copies a unit's own files next to its module in .terragrunt-cache, so it
+// reaches the module wherever the source lives; checked with Terragrunt
+// 1.1.4), one mock answers every unit, and the plan runs once more with
+// -refresh=false and without the profile variables. It returns the live
+// resources, or the error that keeps the caller on the static scan: the
+// plan failed again (a `data` lookup only AWS can answer, a backend that
+// needs credentials itself), or no unit's plan could be read back.
+func retryTerragruntCredentialFree(rootDir string, units []terragruntUnit, cli terragruntCLI) ([]model.Resource, error) {
+	setStandInData(nil)
+	// The first plan already ran terraform init in every unit (it failed
+	// authenticating, after init), so the modules each one installed can
+	// be read now, before any unit asks the mock anything.
+	roots, complete := terragruntMockRoots(units, os.Environ())
+	if !complete {
+		roots = nil
+	}
+	blocked := blockedMockActionsAcross(roots)
+	lookups := lookupPolicyFor(roots)
+	mock := startDataSourceMockFor(func() map[string]bool { return blocked }, func() awsmock.LookupPolicy { return lookups })
+	if mock != nil {
+		defer mock.Close()
+	}
+
+	dirs := make([]string, 0, len(units))
+	for _, u := range units {
+		dirs = append(dirs, u.Dir)
+	}
+	cleanup, err := writeCredentialFreeOverrides(dirs, credentialFreeOverride(mock))
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		cleanup()
+		removeTerragruntCacheOverrides(units)
+	}()
+
+	if err := runTerragruntCommandCredentialFree(rootDir, cli.runAllPlanArgs("-refresh=false")...); err != nil {
+		return nil, err
+	}
+	live, err := collectLiveTerragruntResources(units, cli)
+	if err != nil {
+		return nil, err
+	}
+	if len(live) == 0 {
+		return nil, errors.New("the credential-free terragrunt plan produced no resources for any unit")
+	}
+	setStandInData(mock)
+	return live, nil
+}
+
+// terragruntMockRoots is every root module the units plan in: each folder
+// under a unit's .terragrunt-cache that holds the unit's copied
+// terragrunt.hcl or a .terraform folder (the working directory Terragrunt
+// ran terraform in; a stale one from an earlier source only adds actions
+// to block), or, for a unit planned in place, the unit's own folder.
+// complete is false when a unit's working directory can't be found (a
+// download_dir outside the unit): the caller then blocks every shared
+// action, since that unit's modules can't be read.
+func terragruntMockRoots(units []terragruntUnit, env []string) (roots []mockRoot, complete bool) {
+	for _, u := range units {
+		found := false
+		_ = filepath.WalkDir(filepath.Join(u.Dir, terragruntCacheDir), func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if !d.IsDir() {
+				return nil
+			}
+			if d.Name() == ".terraform" {
+				return filepath.SkipDir
+			}
+			if fileExists(filepath.Join(p, "terragrunt.hcl")) || dirExists(filepath.Join(p, ".terraform")) {
+				roots = append(roots, mockRoot{dir: p, dataDir: terraformDataDir(p, env)})
+				found = true
+			}
+			return nil
+		})
+		if found {
+			continue
+		}
+		if !hasTerraformSourceFiles(u.Dir) {
+			return nil, false
+		}
+		roots = append(roots, mockRoot{dir: u.Dir, dataDir: terraformDataDir(u.Dir, env)})
+	}
+	return roots, true
+}
+
+// removeTerragruntCacheOverrides deletes the copies of the override
+// Terragrunt made in each unit's .terragrunt-cache. Terragrunt would drop
+// them itself on its next run (its module manifest lists every file it
+// copied), but until then a terraform command run by hand in that folder
+// would still pick up the throwaway keys.
+func removeTerragruntCacheOverrides(units []terragruntUnit) {
+	for _, u := range units {
+		_ = filepath.WalkDir(filepath.Join(u.Dir, terragruntCacheDir), func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if d.Name() == ".terraform" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if d.Name() == credentialFreeOverrideFile {
+				_ = os.Remove(p)
+			}
+			return nil
+		})
+	}
+}
+
+// hasTerraformSourceFiles reports whether dir holds a .tf/.tofu file
+// (or its JSON form) of its own.
+func hasTerraformSourceFiles(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if tfsource.IsSourceFile(name) || strings.HasSuffix(name, ".tf.json") || strings.HasSuffix(name, ".tofu.json") {
+			return true
+		}
+	}
+	return false
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+func dirExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}

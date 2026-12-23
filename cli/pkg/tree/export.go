@@ -337,7 +337,7 @@ func orderBreakdowns(nodes []cost.Breakdown) []cost.Breakdown {
 // BuildTreeDocument for why it's passed in rather than recomputed here.
 // violations is likewise the policy evaluation result already computed
 // against currentInfra for the console's RenderPolicyViolations.
-func BuildComparisonDocument(baselineInfra model.Infrastructure, baseline cost.Breakdown, currentInfra model.Infrastructure, current cost.Breakdown, baselinePath, currentPath string, finopsSel finops.Selection, recs []finops.Recommendation, violations []policy.Violation, isPro bool) export.Document {
+func BuildComparisonDocument(baselineInfra model.Infrastructure, baseline cost.Breakdown, currentInfra model.Infrastructure, current cost.Breakdown, baselinePath, currentPath string, finopsSel finops.Selection, recs []finops.Recommendation, violations []policy.Violation, isPro, withUsage bool) export.Document {
 	baselineChildren, _ := collapseBreakdowns(baseline.Children, "")
 	currentChildren, _ := collapseBreakdowns(current.Children, "")
 	comparison := buildComparison(baselineChildren, currentChildren, baseline.Monthly, current.Monthly)
@@ -448,6 +448,7 @@ func BuildComparisonDocument(baselineInfra model.Infrastructure, baseline cost.B
 		GeneratedAt: generatedAt,
 		Summary:     summary,
 		Tables:      tables,
+		Notes:       assumedVolumeNotes(currentChildren, isPro, withUsage),
 		JSON: comparisonJSON{
 			Title:              title,
 			GeneratedAt:        generatedAt,
@@ -466,6 +467,7 @@ func BuildComparisonDocument(baselineInfra model.Infrastructure, baseline cost.B
 			CostDistribution:   distribution,
 			Score:              scoreJSONOf(sc),
 			Tier:               tierString(isPro),
+			WithUsage:          withUsage,
 			FinOps:             finopsPayload,
 			FinOpsChange:       finopsChangePayload,
 			PolicyViolations:   policyPayload,
@@ -708,6 +710,8 @@ func BuildWhatIfDocument(report WhatIfReport, sourcePath string, finopsSel finop
 		GeneratedAt: generatedAt,
 		Summary:     summary,
 		Tables:      tables,
+		// A what-if run never reads --with-usage (see cmd main's runWhatIf).
+		Notes: assumedVolumeRowNotes(collectWhatIfAssumedReasons(report.NewTree.Children), isPro, false),
 		JSON: whatIfJSON{
 			Title:            title,
 			GeneratedAt:      generatedAt,

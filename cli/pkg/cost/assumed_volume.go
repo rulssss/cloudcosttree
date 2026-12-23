@@ -161,13 +161,13 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 		// HourlyRate's flat resourceHourly fallback is Fargate's smallest
 		// task (0.25 vCPU / 0.5 GB) whenever no real size was found: the
 		// task definition is outside this configuration, a data source an
-		// older provider doesn't expose cpu/memory for, or not
-		// FARGATE-only. EC2 launch type costs nothing here (its instances
+		// older provider doesn't expose cpu/memory for, or one that allows
+		// EC2 too run by a service that doesn't declare Fargate. EC2 launch type costs nothing here (its instances
 		// are priced), and a scaled-to-zero service costs nothing either.
 		if resource.ECSEC2LaunchType || resource.DesiredZero || resource.PodVCPU > 0 || resource.PodMemoryGB > 0 {
 			return "", false
 		}
-		why := "no single Fargate cpu/memory could be read for the task definition it runs (it's outside this configuration, its task_definition can pick more than one, or it isn't FARGATE-only)"
+		why := "no single Fargate cpu/memory could be read for the task definition it runs (it's outside this configuration, its task_definition can pick more than one, or it allows EC2 too and the service doesn't declare Fargate with its launch type or capacity provider strategy)"
 		if t == "ecs_task_definition" {
 			why = "its cpu/memory aren't declared, or it isn't FARGATE-only"
 		}

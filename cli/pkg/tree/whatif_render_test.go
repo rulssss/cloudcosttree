@@ -18,7 +18,7 @@ func TestRenderWhatIf(t *testing.T) {
 		t.Fatalf("RunWhatIf: %v", err)
 	}
 
-	out := captureRender(func(w *bytes.Buffer) { RenderWhatIf(w, report) })
+	out := captureRender(func(w *bytes.Buffer) { RenderWhatIf(w, report, false) })
 	for _, want := range []string{"web", "instance-type m5.xlarge", "m5.xlarge"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected output to contain %q, got:\n%s", want, out)
@@ -39,7 +39,7 @@ func TestRenderWhatIfSurfacesNotAvailable(t *testing.T) {
 		t.Fatal("expected SomeNotAvailable = true for an unpriceable instance type")
 	}
 
-	out := captureRender(func(w *bytes.Buffer) { RenderWhatIf(w, report) })
+	out := captureRender(func(w *bytes.Buffer) { RenderWhatIf(w, report, false) })
 	if !strings.Contains(out, "could not be priced") {
 		t.Errorf("expected the NotAvailable caveat in output, got:\n%s", out)
 	}

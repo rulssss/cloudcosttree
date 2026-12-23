@@ -451,16 +451,44 @@ func tfTypeName(address string) (tfType, tfName string, ok bool) {
 	if addr == "" {
 		return "", "", false
 	}
-	segs := strings.Split(addr, ".")
+	// Drop every count/for_each key first (module ones too), honoring
+	// quotes, so a key with a dot (web["a.b"]) doesn't split the name.
+	segs := strings.Split(withoutInstanceKeys(addr), ".")
 	if len(segs) < 2 {
 		return "", "", false
 	}
 	tfType = segs[len(segs)-2]
 	tfName = segs[len(segs)-1]
-	if i := strings.IndexByte(tfName, '['); i >= 0 {
-		tfName = tfName[:i]
-	}
 	return tfType, tfName, tfType != "" && tfName != ""
+}
+
+// withoutInstanceKeys removes every [...] from a Terraform address; a "]"
+// or "." inside a quoted key stays part of the key being removed.
+func withoutInstanceKeys(address string) string {
+	var b strings.Builder
+	depth, inQuote, escaped := 0, false, false
+	for _, c := range address {
+		switch {
+		case depth > 0 && inQuote:
+			switch {
+			case escaped:
+				escaped = false
+			case c == '\\':
+				escaped = true
+			case c == '"':
+				inQuote = false
+			}
+		case depth > 0 && c == '"':
+			inQuote = true
+		case c == '[':
+			depth++
+		case c == ']' && depth > 0:
+			depth--
+		case depth == 0:
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
 }
 
 // detectInputKind decides what GenerateChangedFiles can do with inputPath.

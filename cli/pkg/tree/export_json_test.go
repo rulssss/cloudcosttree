@@ -138,7 +138,7 @@ func TestBuildComparisonDocumentJSON(t *testing.T) {
 		{Resource: model.Resource{Name: "web", Type: "ec2"}, Monthly: 150},
 	}}
 
-	doc := BuildComparisonDocument(model.Infrastructure{}, baseline, model.Infrastructure{Name: "prod"}, current, "before.tf", "after.tf", finops.Selection{}, nil, nil, false)
+	doc := BuildComparisonDocument(model.Infrastructure{}, baseline, model.Infrastructure{Name: "prod"}, current, "before.tf", "after.tf", finops.Selection{}, nil, nil, false, false)
 
 	got, ok := doc.JSON.(comparisonJSON)
 	if !ok {
@@ -171,7 +171,7 @@ func TestBuildComparisonDocumentJSONNodeMonthlyIsOwnCostNotAggregate(t *testing.
 	baseline := cost.Breakdown{Monthly: 0, Children: []cost.Breakdown{vpc}}
 	current := cost.Breakdown{Monthly: 32.85, Children: []cost.Breakdown{vpc}}
 
-	doc := BuildComparisonDocument(model.Infrastructure{}, baseline, model.Infrastructure{Name: "prod"}, current, "before.tf", "after.tf", finops.Selection{}, nil, nil, false)
+	doc := BuildComparisonDocument(model.Infrastructure{}, baseline, model.Infrastructure{Name: "prod"}, current, "before.tf", "after.tf", finops.Selection{}, nil, nil, false, false)
 
 	got, ok := doc.JSON.(comparisonJSON)
 	if !ok {
@@ -266,7 +266,7 @@ func TestBuildDocumentJSONTierReflectsIsPro(t *testing.T) {
 		t.Errorf("BuildTreeDocument(isPro=true).Tier = %q, want %q", got, "pro")
 	}
 
-	comparisonPro := BuildComparisonDocument(model.Infrastructure{}, cost.Breakdown{}, model.Infrastructure{}, cost.Breakdown{}, "before.tf", "after.tf", finops.Selection{}, nil, nil, true)
+	comparisonPro := BuildComparisonDocument(model.Infrastructure{}, cost.Breakdown{}, model.Infrastructure{}, cost.Breakdown{}, "before.tf", "after.tf", finops.Selection{}, nil, nil, true, false)
 	if got := comparisonPro.JSON.(comparisonJSON).Tier; got != "pro" {
 		t.Errorf("BuildComparisonDocument(isPro=true).Tier = %q, want %q", got, "pro")
 	}

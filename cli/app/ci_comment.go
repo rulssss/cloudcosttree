@@ -520,7 +520,7 @@ func runCIComment(cfg cliConfig) {
 		currentInfra, currentBreakdown := cur.infra, cur.breakdown
 		violations, _ = reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, true)
 		finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-		doc = tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, baseLabel, cfg.currentPath, finopsSel, finopsRecs, violations, isPro())
+		doc = tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, baseLabel, cfg.currentPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage)
 		reportPath = cfg.currentPath
 	} else {
 		infra, breakdown, err := loadAndEstimate(cfg.configPath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)

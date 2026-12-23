@@ -453,17 +453,18 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 			if arch := lambdaArchitectureFrom(cfnStringList(r.Properties, params, "Architectures")); arch != "" {
 				idx.lambdaFunctionArchitecture[logicalID] = arch
 			}
-		// AWS::ECS::TaskDefinition's real Cpu/Memory only mean Fargate
-		// pricing when RequiresCompatibilities is unambiguously exactly
-		// ["FARGATE"] — same reasoning as parser.go's
-		// buildTaskDefinitionFargateIndex doc comment.
+		// AWS::ECS::TaskDefinition's real Cpu/Memory mean Fargate pricing
+		// when RequiresCompatibilities allows FARGATE; with EC2 too it is
+		// marked mixed and only a service declaring Fargate takes it — same
+		// reasoning as parser.go's buildTaskDefinitionFargateIndex doc comment.
 		case "AWS::ECS::TaskDefinition":
 			compat := cfnStringList(r.Properties, params, "RequiresCompatibilities")
 			if ecsCompatExcludesFargate(compat) {
 				idx.taskDefinitionFargateSize[logicalID] = taskDefinitionFargateSize{ec2Only: true}
 				continue
 			}
-			if len(compat) != 1 || !strings.EqualFold(compat[0], "FARGATE") {
+			fargate, mixed := ecsFargateCompatibility(compat)
+			if !fargate {
 				continue
 			}
 			cpuUnits := cfnFloat(r.Properties, params, "Cpu")
@@ -478,6 +479,7 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 				ephemeralStorageGB: cfnFloat(cfnNestedMap(r.Properties, "EphemeralStorage"), params, "SizeInGiB"),
 				cpuArchitecture:    cfnString(runtimePlatform, params, "CpuArchitecture"),
 				osFamily:           cfnString(runtimePlatform, params, "OperatingSystemFamily"),
+				mixed:              mixed,
 			}
 		case "AWS::EC2::LaunchTemplate":
 			data := cfnNestedMap(r.Properties, "LaunchTemplateData")
@@ -2394,7 +2396,15 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		} else {
 			if taskDefID, ok := cfnRefLogicalID(props["TaskDefinition"]); ok {
 				if size, ok := crossRefs.taskDefinitionFargateSize[taskDefID]; ok {
-					applyTaskDefinitionSize(r, size)
+					var providers []string
+					if list, ok := props["CapacityProviderStrategy"].([]interface{}); ok {
+						for _, item := range list {
+							if m, ok := item.(map[string]interface{}); ok {
+								providers = append(providers, cfnString(m, params, "CapacityProvider"))
+							}
+						}
+					}
+					applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType, providers))
 				}
 			}
 		}

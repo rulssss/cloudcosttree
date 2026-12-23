@@ -120,37 +120,45 @@ func kinesisEnhancedFanoutConsumerShardHourly(ctx context.Context, bc *bulkClien
 //   - MSK tiered storage (storage_mode TIERED, standard brokers): stored
 //     $0.06/GB-month, data retrieval $0.0015/GB.
 //   - MSK Express brokers: data written $0.01/GB, stored data
-//     $0.10/GB-month.
+//     $0.10/GB-month. Data written has two rows under one usagetype:
+//     operation Data-In (m7g brokers, a regional rate: $0.0105 in
+//     mx-central-1, $0.02 in eu-west-3) and Data-In-Bundled[:m8g] (m8g
+//     brokers, $0.01 in every region, checked 2026-12-22 against the
+//     2026-12-07 offer files); the operation picks one.
 //   - MSK Serverless: partition-hour $0.0015, data in $0.10/GB, data out
 //     $0.05/GB, storage $0.10/GB-month.
 //   - Gateway Load Balancer endpoints: data processed $0.0035/GB.
 //   - OpenSearch: managed storage (UltraWarm, cold, OR1 remote store)
 //     $0.024/GB-month; io1 provisioned IOPS $0.088 per IOPS-month.
-var usagePerUnitRateSpecs = []struct{ key, service, usageType string }{
-	{"kinesis_stream_ondemand_ingest", "AmazonKinesis", "OnDemand-BilledIncomingBytes"},
-	{"kinesis_stream_ondemand_read", "AmazonKinesis", "OnDemand-BilledOutgoingBytes"},
-	{"kinesis_stream_put_payload_unit", "AmazonKinesis", "PutRequestPayloadUnits"},
-	{"kinesis_ondemand_extended_retention", "AmazonKinesis", "OnDemand-ExtendedRetention-ByteHrs"},
-	{"kinesis_ondemand_long_term_retention", "AmazonKinesis", "OnDemand-LongTermRetention-ByteHrs"},
-	{"kinesis_ondemand_efo_read", "AmazonKinesis", "OnDemand-BilledOutgoingEFOBytes"},
-	{"kinesis_long_term_retention", "AmazonKinesis", "LongTermRetention-ByteHrs"},
-	{"kinesis_long_term_read", "AmazonKinesis", "LongTermRetention-ReadBytes"},
-	{"kinesis_efo_read", "AmazonKinesis", "ReadBytes"},
-	{"msk_express_ingest", "AmazonMSK", "Express.In-Bytes"},
-	{"msk_tiered_storage", "AmazonMSK", "Kafka.Storage.Tiered"},
-	{"msk_tiered_read", "AmazonMSK", "Kafka.DataRetrieval.Tiered"},
-	{"msk_express_storage", "AmazonMSK", "Express.Storage"},
-	{"msk_serverless_partition_hour", "AmazonMSK", "KafkaServerless-PartitionHours"},
-	{"msk_serverless_ingest", "AmazonMSK", "KafkaServerless-In-Bytes"},
-	{"msk_serverless_read", "AmazonMSK", "KafkaServerless-Out-Bytes"},
-	{"msk_serverless_storage", "AmazonMSK", "KafkaServerless-StorageHours"},
-	{"vpc_endpoint_gwlbe_data", "AmazonVPC", "VpcEndpoint-GWLBE-Bytes"},
-	{"opensearch_managed_storage", "AmazonES", "ES:Managed-Storage"},
-	{"opensearch_io1_iops", "AmazonES", "ES:PIOPS"},
+//
+// operation, when set, keeps only the rows with that operation attribute,
+// for a usagetype AWS bills at more than one rate.
+var usagePerUnitRateSpecs = []struct{ key, service, usageType, operation string }{
+	{"kinesis_stream_ondemand_ingest", "AmazonKinesis", "OnDemand-BilledIncomingBytes", ""},
+	{"kinesis_stream_ondemand_read", "AmazonKinesis", "OnDemand-BilledOutgoingBytes", ""},
+	{"kinesis_stream_put_payload_unit", "AmazonKinesis", "PutRequestPayloadUnits", ""},
+	{"kinesis_ondemand_extended_retention", "AmazonKinesis", "OnDemand-ExtendedRetention-ByteHrs", ""},
+	{"kinesis_ondemand_long_term_retention", "AmazonKinesis", "OnDemand-LongTermRetention-ByteHrs", ""},
+	{"kinesis_ondemand_efo_read", "AmazonKinesis", "OnDemand-BilledOutgoingEFOBytes", ""},
+	{"kinesis_long_term_retention", "AmazonKinesis", "LongTermRetention-ByteHrs", ""},
+	{"kinesis_long_term_read", "AmazonKinesis", "LongTermRetention-ReadBytes", ""},
+	{"kinesis_efo_read", "AmazonKinesis", "ReadBytes", ""},
+	{"msk_express_ingest", "AmazonMSK", "Express.In-Bytes", "Data-In"},
+	{"msk_express_ingest_m8g", "AmazonMSK", "Express.In-Bytes", "Data-In-Bundled:m8g"},
+	{"msk_tiered_storage", "AmazonMSK", "Kafka.Storage.Tiered", ""},
+	{"msk_tiered_read", "AmazonMSK", "Kafka.DataRetrieval.Tiered", ""},
+	{"msk_express_storage", "AmazonMSK", "Express.Storage", ""},
+	{"msk_serverless_partition_hour", "AmazonMSK", "KafkaServerless-PartitionHours", ""},
+	{"msk_serverless_ingest", "AmazonMSK", "KafkaServerless-In-Bytes", ""},
+	{"msk_serverless_read", "AmazonMSK", "KafkaServerless-Out-Bytes", ""},
+	{"msk_serverless_storage", "AmazonMSK", "KafkaServerless-StorageHours", ""},
+	{"vpc_endpoint_gwlbe_data", "AmazonVPC", "VpcEndpoint-GWLBE-Bytes", ""},
+	{"opensearch_managed_storage", "AmazonES", "ES:Managed-Storage", ""},
+	{"opensearch_io1_iops", "AmazonES", "ES:PIOPS", ""},
 }
 
 // usagePerUnitRate fetches the rate of one usagetype in a region.
-func usagePerUnitRate(ctx context.Context, bc *bulkClient, region, service, usageType string) (float64, error) {
+func usagePerUnitRate(ctx context.Context, bc *bulkClient, region, service, usageType, operation string) (float64, error) {
 	f, err := bc.region(ctx, service, region)
 	if err != nil {
 		return 0, err
@@ -159,9 +167,13 @@ func usagePerUnitRate(ctx context.Context, bc *bulkClient, region, service, usag
 		return a["regionCode"] == region
 	})
 	price, ok := findProduct(products, func(p product) bool {
-		return regionPrefixedUsageType(p.Attributes["usagetype"], usageType)
+		return regionPrefixedUsageType(p.Attributes["usagetype"], usageType) &&
+			(operation == "" || p.Attributes["operation"] == operation)
 	})
 	if !ok {
+		if operation != "" {
+			return 0, fmt.Errorf("%s %s (%s) price not found in %s", service, usageType, operation, region)
+		}
 		return 0, fmt.Errorf("%s %s price not found in %s", service, usageType, region)
 	}
 	return price, nil

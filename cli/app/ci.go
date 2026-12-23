@@ -723,7 +723,7 @@ func runCIDiff(cfg cliConfig) {
 	exitCode := ci.ExitCode(violations)
 
 	finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-	doc := tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, baseLabel, cfg.currentPath, finopsSel, finopsRecs, violations, isPro())
+	doc := tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, baseLabel, cfg.currentPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage)
 
 	writeCIStepSummary(doc)
 	if ci.IsGitHubActions() {

@@ -270,6 +270,11 @@ export interface ResourceDiffNode {
   free: boolean;
   changed: boolean;
   delta_monthly_usd?: number;
+  // assumed_volume/assumed_volume_reason/assumed_not_measurable — see
+  // ResourceCostNode's own fields above.
+  assumed_volume?: boolean;
+  assumed_volume_reason?: string;
+  assumed_not_measurable?: boolean;
   // monthly_range_low_usd/high_usd — see ResourceCostNode's own doc comment
   // above. "diff" only populates these when -with-usage was passed (Roots),
   // applied separately to the baseline and current file (see runDiff in
@@ -298,6 +303,8 @@ export interface ComparisonResult {
   cost_distribution: CostDistributionEntry[];
   score: CostScore;
   tier: "free" | "pro";
+  // with_usage: this run passed --with-usage (Roots).
+  with_usage?: boolean;
   finops?: FinOpsSection;
   policy_violations?: PolicyViolation[];
 }

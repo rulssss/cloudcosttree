@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -218,7 +217,7 @@ func untouchedBlocks(show terraformShow) map[string]bool {
 	return out
 }
 
-func blockAddress(address string) string { return instanceKeys.ReplaceAllString(address, "") }
+func blockAddress(address string) string { return stripAllIndexes(address) }
 
 func collectAddresses(module *terraformModule, out map[string]bool) {
 	forEachResource(module, func(r terraformResource) { out[r.Address] = true })
@@ -363,14 +362,10 @@ func baselineOffGraph(show terraformShow) map[string]bool {
 	return out
 }
 
-// instanceKeys matches the count/for_each keys of an address ("[0]",
-// "[\"a\"]"), including a module call's.
-var instanceKeys = regexp.MustCompile(`\[[^\]]*\]`)
-
 // configWithout is a copy of the configuration module mod (whose resources'
 // addresses start with prefix) without the resources in skip.
 func configWithout(mod terraformConfigModule, prefix string, skip map[string]bool) terraformConfigModule {
-	out := terraformConfigModule{}
+	out := terraformConfigModule{Outputs: mod.Outputs}
 	for _, r := range mod.Resources {
 		if !skip[prefix+r.Address] {
 			out.Resources = append(out.Resources, r)
@@ -379,7 +374,8 @@ func configWithout(mod terraformConfigModule, prefix string, skip map[string]boo
 	if len(mod.ModuleCalls) > 0 {
 		out.ModuleCalls = map[string]terraformConfigModuleCall{}
 		for name, call := range mod.ModuleCalls {
-			out.ModuleCalls[name] = terraformConfigModuleCall{Module: configWithout(call.Module, prefix+"module."+name+".", skip)}
+			call.Module = configWithout(call.Module, prefix+"module."+name+".", skip)
+			out.ModuleCalls[name] = call
 		}
 	}
 	return out

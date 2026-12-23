@@ -55,11 +55,11 @@ const sampleStateWithID = `{
   ]
 }`
 
-// flattenResources walks resources and their Children — buildResourceTree's
-// module-grouping heuristic can nest an unrelated root-level resource under
-// another one when neither is a vpc/subnet (see findModuleRootNode), so a
-// resource-ID assertion needs to search the whole tree, not just the
-// top-level slice, same as pkg/finops.flattenWithCost does in production.
+// flattenResources walks resources and their Children — buildResourceTree
+// nests resources (dependencies, VPC furniture under its module's VPC or
+// subnet), so a resource-ID assertion needs to search the whole tree, not
+// just the top-level slice, same as pkg/finops.flattenWithCost does in
+// production.
 func flattenResources(resources []model.Resource) []model.Resource {
 	var out []model.Resource
 	for _, r := range resources {

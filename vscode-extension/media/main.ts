@@ -329,12 +329,11 @@ function activeViolations(): PolicyViolation[] {
   return (state.whatIf ? state.whatIf.policy_violations : state.analysis?.policy_violations) ?? [];
 }
 
-// with_usage only exists on AnalysisResult (pkg/tree.BuildTreeDocument) —
-// what-if/comparison runs never set a resource's assumed_volume in the
-// first place (see ResourceWhatIfNode's own doc comment), so
-// assumedVolumeResources() below always returns [] for those modes and this
-// never gets read for them.
+// with_usage words the assumed-value nudge. A what-if run never reads
+// --with-usage; a comparison carries its own flag.
 function activeWithUsage(): boolean {
+  if (state.comparison) return state.comparison.with_usage ?? false;
+  if (state.whatIf) return false;
   return state.analysis?.with_usage ?? false;
 }
 
