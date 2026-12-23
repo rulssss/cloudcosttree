@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 )
 
 // This file reads a plan made elsewhere: the JSON that `terraform show
@@ -132,7 +135,9 @@ func IsTerraformPlanJSON(path string) bool {
 
 // loadTerraformPlanBytes builds the infrastructure a plan JSON will leave
 // behind (its planned_values).
-func loadTerraformPlanBytes(payload []byte, probe planProbe) (model.Infrastructure, error) {
+// sourceDirs are the folders whose .tf may be what the plan was made
+// from (planJSONSourceDirs), read only where they agree with it.
+func loadTerraformPlanBytes(payload []byte, probe planProbe, sourceDirs []string, writtenAt time.Time) (model.Infrastructure, error) {
 	if probe.Errored {
 		return model.Infrastructure{}, errErroredPlan
 	}
@@ -140,6 +145,7 @@ func loadTerraformPlanBytes(payload []byte, probe planProbe) (model.Infrastructu
 	if err := json.Unmarshal(payload, &show); err != nil {
 		return model.Infrastructure{}, fmt.Errorf("parse terraform json: %w", err)
 	}
+	show.planSourceDirs, show.planWrittenAt = sourceDirs, writtenAt
 	built, err := buildTerraformInfrastructureFromShow(withUntouchedResources(show))
 	if err != nil {
 		return model.Infrastructure{}, err
@@ -417,4 +423,58 @@ func managedOnly(module *terraformModule, skip map[string]bool) *terraformModule
 		out.ChildModules = append(out.ChildModules, *managedOnly(&module.ChildModules[i], skip))
 	}
 	return &out
+}
+
+// planJSONSourceDirs is where the .tf of a plan JSON read from path may
+// be: path's folder (not for standard input or a pipe), then the current
+// folder, each only when it holds Terraform source files; and when the
+// plan was written (the file's modification time; now for a pipe, which
+// is being written as it's read).
+func planJSONSourceDirs(path string) ([]string, time.Time) {
+	writtenAt := time.Now()
+	if !isDescriptorPath(path) {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			writtenAt = info.ModTime()
+		}
+	}
+	var dirs []string
+	add := func(d string) {
+		if d == "" || !hasTerraformSourceFiles(d) {
+			return
+		}
+		for _, have := range dirs {
+			if have == d {
+				return
+			}
+		}
+		dirs = append(dirs, d)
+	}
+	if !isDescriptorPath(path) {
+		if abs, err := filepath.Abs(path); err == nil {
+			add(filepath.Dir(abs))
+		}
+	}
+	if wd, err := os.Getwd(); err == nil {
+		add(wd)
+	}
+	return dirs, writtenAt
+}
+
+// sourceNotNewerThan reports whether every Terraform source file in dir
+// was last changed no later than t.
+func sourceNotNewerThan(dir string, t time.Time) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.IsDir() || !tfsource.IsSourceFile(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(t) {
+			return false
+		}
+	}
+	return true
 }

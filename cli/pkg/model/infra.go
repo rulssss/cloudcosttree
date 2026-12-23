@@ -201,7 +201,10 @@ type Resource struct {
 	// ($1.60/MBps-mo) is 2.2x Gen-1 ($0.72), OpenZFS Single-AZ-HA
 	// ($0.52/MBps-mo) is 2x plain Single-AZ ($0.26) — which MultiAZ (a
 	// bool) alone can't distinguish. Empty falls back to the coarse
-	// single-vs-multi scalar rates.
+	// single-vs-multi scalar rates. For FSx for Lustre it carries
+	// "SCRATCH_1"/"SCRATCH_2"/"PERSISTENT_1"/"PERSISTENT_2", since Scratch
+	// storage bills a rate of its own (empty means AWS's SCRATCH_1 default;
+	// see pkg/cost.lustreIsScratch).
 	FSxDeploymentType string `yaml:"fsx_deployment_type,omitempty" json:"fsx_deployment_type,omitempty"`
 	// FSxProvisionedIOPS is the real declared
 	// disk_iops_configuration.iops when its mode is "USER_PROVISIONED" — a
@@ -526,6 +529,11 @@ type Resource struct {
 	// pkg/cost prices the service line at $0 rather than the flat
 	// Fargate-derived assumed baseline.
 	ECSEC2LaunchType bool `yaml:"ecs_ec2_launch_type,omitempty" json:"ecs_ec2_launch_type,omitempty"`
+	// ECSFargateSpot is true when an ecs_service's capacity provider
+	// strategy names FARGATE_SPOT. AWS's price list publishes no Fargate
+	// Spot rate (AmazonECS has OnDemand terms only), so those tasks are
+	// priced at the on-demand Fargate rate and pkg/cost discloses it.
+	ECSFargateSpot bool `yaml:"ecs_fargate_spot,omitempty" json:"ecs_fargate_spot,omitempty"`
 	// LambdaEphemeralStorageMB is a lambda_function's real declared
 	// ephemeral_storage.size (Terraform)/EphemeralStorage.Size
 	// (CloudFormation)/ephemeralStorage.size (Pulumi) — always a plain
@@ -631,7 +639,9 @@ type Resource struct {
 
 	// BackupVaultProtectedResourceType/BackupVaultStorageTier are
 	// "backup_vault"'s real protected resource type ("aurora_dsql"/
-	// "dynamodb"/"efs"/"eks"/"s3"/"sap_hana"/"timestream"/"vmware" — the
+	// "dynamodb"/"efs"/"eks"/"s3"/"sap_hana"/"timestream"/"vmware", or the
+	// backup appliance's "vmware_vm"/"mssql_database"/"oracledb_database"/
+	// "nas_filesystem"/"server_filesystem" — the
 	// only resource types AWS Backup bills through its own per-GB storage
 	// path; others like EBS/RDS are billed through their native snapshot
 	// pricing instead) and storage tier ("warm", AWS's real default, or
@@ -643,6 +653,20 @@ type Resource struct {
 	// "backup_vault" case for the full reasoning.
 	BackupVaultProtectedResourceType string `yaml:"backup_vault_protected_resource_type,omitempty" json:"backup_vault_protected_resource_type,omitempty"`
 	BackupVaultStorageTier           string `yaml:"backup_vault_storage_tier,omitempty" json:"backup_vault_storage_tier,omitempty"`
+	// BackupApplianceNodes, BackupApplianceMonthlySnapshots,
+	// BackupApplianceLogBackupRecoveryPointHours and
+	// BackupApplianceCopyToApplianceGB are the backup appliance's (AWS
+	// Backup for on-premises and self-managed workloads) billed counts
+	// beyond vault storage: appliance nodes (a per-node monthly fee, billed
+	// per appliance, so declared on one vault only), local snapshots per
+	// month (a fixed fee each), local log-backup recovery-point-hours per
+	// month (MSSQL/Oracle) and GB copied from a vault back to the appliance
+	// per month (incremental; copying to a vault is free).
+	// --usage-file-only, like the two fields above.
+	BackupApplianceNodes                       int     `yaml:"backup_appliance_nodes,omitempty" json:"backup_appliance_nodes,omitempty"`
+	BackupApplianceMonthlySnapshots            float64 `yaml:"backup_appliance_monthly_snapshots,omitempty" json:"backup_appliance_monthly_snapshots,omitempty"`
+	BackupApplianceLogBackupRecoveryPointHours float64 `yaml:"backup_appliance_log_backup_recovery_point_hours,omitempty" json:"backup_appliance_log_backup_recovery_point_hours,omitempty"`
+	BackupApplianceCopyToApplianceGB           float64 `yaml:"backup_appliance_copy_to_appliance_gb,omitempty" json:"backup_appliance_copy_to_appliance_gb,omitempty"`
 
 	// MediaLive channel ("medialive_channel") pricing has two real,
 	// separately-billed components: the channel's own input ingestion

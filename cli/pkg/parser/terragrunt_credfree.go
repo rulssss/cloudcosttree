@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser/awsmock"
@@ -54,10 +55,11 @@ func retryTerragruntCredentialFree(rootDir string, units []terragruntUnit, cli t
 		removeTerragruntCacheOverrides(units)
 	}()
 
+	planStart := time.Now()
 	if err := runTerragruntCommandCredentialFree(rootDir, cli.runAllPlanArgs("-refresh=false")...); err != nil {
 		return nil, err
 	}
-	live, err := collectLiveTerragruntResources(units, cli)
+	live, err := collectLiveTerragruntResources(units, cli, planStart)
 	if err != nil {
 		return nil, err
 	}
@@ -158,4 +160,38 @@ func fileExists(p string) bool {
 func dirExists(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && st.IsDir()
+}
+
+// terragruntPlannedDir is the folder Terragrunt ran unit's Terraform in
+// for the plan that started at since: the one folder, the unit's own or
+// one under its .terragrunt-cache, whose plan file was written from then
+// on (Terragrunt keeps older cache folders, plan file included, when a
+// source changes). "" when there is none or more than one: nothing is
+// read from the source then.
+func terragruntPlannedDir(unit terragruntUnit, since time.Time) string {
+	cutoff := since.Add(-time.Second) // filesystem timestamp granularity
+	fresh := func(dir string) bool {
+		info, err := os.Stat(filepath.Join(dir, terragruntPlanFile))
+		return err == nil && info.Mode().IsRegular() && !info.ModTime().Before(cutoff)
+	}
+	var found []string
+	if fresh(unit.Dir) {
+		found = append(found, unit.Dir)
+	}
+	_ = filepath.WalkDir(filepath.Join(unit.Dir, terragruntCacheDir), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		if d.Name() == ".terraform" {
+			return filepath.SkipDir
+		}
+		if fresh(p) {
+			found = append(found, p)
+		}
+		return nil
+	})
+	if len(found) != 1 {
+		return ""
+	}
+	return found[0]
 }

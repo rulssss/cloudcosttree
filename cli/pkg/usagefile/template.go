@@ -108,12 +108,31 @@ const DefaultTemplate = `# CloudCostTree usage file.
 # there's no single number to guess. Requires THREE fields together:
 #   backup_vault -> monthly_gb (real average stored GB)
 #                   backup_resource_type (one of: aurora_dsql, dynamodb,
-#                     efs, eks, s3, sap_hana, timestream, vmware -- the only
+#                     efs, eks, s3, sap_hana, timestream, vmware (VMware
+#                     through the Backup gateway), or, for the backup
+#                     appliance (on-premises and self-managed workloads):
+#                     vmware_vm, mssql_database, oracledb_database,
+#                     nas_filesystem, server_filesystem -- the only
 #                     types AWS Backup bills through this per-GB path; e.g.
 #                     EBS/RDS are billed through their own native snapshot
 #                     pricing instead, not here)
 #                   backup_storage_tier (warm, the real AWS default, or cold
 #                     -- optional, defaults to warm)
+#                 backup appliance fees, each optional, on top of storage:
+#                   backup_appliance_nodes (appliance nodes, a fee per
+#                     node per month; it's billed per appliance, not per
+#                     vault: when several vaults share one appliance,
+#                     declare it on one of them only, or it's counted
+#                     once per vault)
+#                   monthly_snapshots (local snapshots per month, a fixed
+#                     fee each)
+#                   monthly_log_backup_recovery_point_hours (log-backup
+#                     recovery-point-hours per month; mssql_database and
+#                     oracledb_database only)
+#                   monthly_copy_to_appliance_gb (GB copied from a vault
+#                     back to the appliance per month; incremental, only
+#                     what differs is transferred; copying to a vault is
+#                     free)
 #
 # After editing this file, run any tree/analyze/diff command with
 # --usage <this file> to see it applied.

@@ -31,22 +31,6 @@ import (
 // before checkPriceFreshness prints its soft notice.
 const priceCatalogStaleAfter = 15 * 24 * time.Hour
 
-// The price catalog published on 2026-12-20 (last_updated
-// 2026-12-20T11:36:04Z) was truncated: a generator run lost EC2 instance
-// types and about half of the reserved/dedicated rates in us-east-1,
-// us-east-2, us-west-2 and ap-northeast-1, and v0.2.45's release assets
-// carry it. The complete catalog that replaced it is from
-// 2026-12-22T04:05:14Z. A local catalog whose last_updated falls in
-// [truncatedCatalogFrom, truncatedCatalogUntil) is refreshed by
-// autoRefreshPriceCatalogIfStale even when it's less than
-// priceCatalogStaleAfter old. Once those copies have aged past the 15-day
-// rule anyway (from 2027-01-05), this window does nothing more: delete it,
-// with catalogInTruncatedWindow, in a later release.
-var (
-	truncatedCatalogFrom  = time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
-	truncatedCatalogUntil = time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
-)
-
 // publishedCatalogUpdater is pricing.UpdatePublished; tests replace it.
 var publishedCatalogUpdater = pricing.UpdatePublished
 
@@ -135,8 +119,7 @@ func Main() {
 
 // autoRefreshPriceCatalogIfStale silently refreshes pricesPath (via the same
 // no-AWS-account HTTPS download "update-prices" uses) when its last_updated
-// is more than priceCatalogStaleAfter old, *or* when it is the truncated
-// 2026-12-20 catalog (see truncatedCatalogFrom), *or* when nothing exists at
+// is more than priceCatalogStaleAfter old, *or* when nothing exists at
 // pricesPath at all yet — a real installed binary/VS Code extension run
 // against a user's own project has no repo-root "data/prices.json" to find
 // (see cost.DefaultPricesPath), so this is what actually downloads the
@@ -159,21 +142,17 @@ func Main() {
 // fails silently and is retried next run.
 func autoRefreshPriceCatalogIfStale(pricesPath string) string {
 	firstDownload := !fileExistsForCatalog(pricesPath)
-	truncated := false
 	if !firstDownload {
 		metadata, err := cost.LoadMetadata(pricesPath)
 		if err != nil {
 			return pricesPath
 		}
-		truncated = catalogInTruncatedWindow(metadata)
-		if !truncated {
-			age, err := cost.CatalogAge(metadata)
-			if err != nil {
-				return pricesPath
-			}
-			if age <= priceCatalogStaleAfter {
-				return pricesPath
-			}
+		age, err := cost.CatalogAge(metadata)
+		if err != nil {
+			return pricesPath
+		}
+		if age <= priceCatalogStaleAfter {
+			return pricesPath
 		}
 	}
 
@@ -191,8 +170,6 @@ func autoRefreshPriceCatalogIfStale(pricesPath string) string {
 	switch {
 	case firstDownload:
 		fmt.Fprintf(os.Stderr, "✓ Downloaded the AWS price catalog to %s (first run, no AWS account needed).\n", usePath)
-	case truncated:
-		fmt.Fprintf(os.Stderr, "✓ Prices refreshed automatically (the catalog from Dec 20 was incomplete).\n")
 	default:
 		fmt.Fprintf(os.Stderr, "✓ Prices refreshed automatically (it had been more than 15 days since the last update).\n")
 	}
@@ -201,18 +178,6 @@ func autoRefreshPriceCatalogIfStale(pricesPath string) string {
 	}
 	fmt.Fprintln(os.Stderr)
 	return usePath
-}
-
-// catalogInTruncatedWindow reports whether metadata's freshness marker
-// (last_updated, or the legacy date-only updated when last_updated is
-// absent, the same precedence as cost.CatalogAge) falls in the truncated
-// 2026-12-20 catalog's window. An unparseable marker is not in it.
-func catalogInTruncatedWindow(metadata cost.PriceCatalogMetadata) bool {
-	t, err := cost.CatalogUpdatedTime(metadata)
-	if err != nil {
-		return false
-	}
-	return !t.Before(truncatedCatalogFrom) && t.Before(truncatedCatalogUntil)
 }
 
 // dirWritable reports whether a file can be created in dir, the way

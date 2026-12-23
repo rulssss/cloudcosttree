@@ -356,7 +356,7 @@ type RegionalPrices struct {
 	// can identify from a public destination address; empty in a catalog
 	// generated before this field existed.
 	InterRegionDataOutPerGB map[string]float64 `json:"inter_region_data_out_per_gb,omitempty"`
-	NATDataPricePerGB       float64            `json:"nat_data_price_per_gb"`
+	NATDataPricePerGB       float64            `json:"nat_data_price_per_gb,omitempty"`
 	// TransitGatewayDataPricePerGB is Transit Gateway's real per-GB data
 	// processing rate for a VPC attachment (usagetype
 	// "TransitGateway-Bytes") -- see model.Resource.TGWDataGB's doc
@@ -565,6 +565,20 @@ type RegionalPrices struct {
 	BackupVaultWarmStorageGBMonthly map[string]float64 `json:"backup_vault_warm_storage_gb_monthly,omitempty"`
 	BackupVaultColdStorageGBMonthly map[string]float64 `json:"backup_vault_cold_storage_gb_monthly,omitempty"`
 
+	// BackupApplianceNodeMonthly, BackupApplianceSnapshotFee,
+	// BackupApplianceLogBackupRecoveryPointHourly and
+	// BackupApplianceCopyToAppliancePerGB are the backup appliance's (AWS
+	// Backup for on-premises and self-managed workloads) per-node monthly
+	// fee, fixed fee per local snapshot, local log-backup fee per
+	// recovery-point-hour and per-GB copy from a vault back to the
+	// appliance, the last three keyed like the vault storage maps above (see
+	// pkg/pricing.backupApplianceFees). Each is priced only from a --usage
+	// file count.
+	BackupApplianceNodeMonthly                  float64            `json:"backup_appliance_node_monthly,omitempty"`
+	BackupApplianceSnapshotFee                  map[string]float64 `json:"backup_appliance_snapshot_fee,omitempty"`
+	BackupApplianceLogBackupRecoveryPointHourly map[string]float64 `json:"backup_appliance_log_backup_recovery_point_hourly,omitempty"`
+	BackupApplianceCopyToAppliancePerGB         map[string]float64 `json:"backup_appliance_copy_to_appliance_per_gb,omitempty"`
+
 	// SageMakerNotebookHourly is SageMaker's on-demand hourly rate per
 	// classic notebook instance type (e.g. "ml.t3.medium") — same
 	// "range too widely for one shared rate" reasoning as DAXNodeHourly.
@@ -667,6 +681,14 @@ type RegionalPrices struct {
 	// INTELLIGENT_TIERING storage, an unrecognized tier, or a pre-regen
 	// catalog.
 	FSxLustreStorageTierPerGBMonthly map[string]float64 `json:"fsx_lustre_storage_tier_per_gb_monthly,omitempty"`
+
+	// FSxLustreScratchPerGBMonthly is FSx for Lustre's Scratch SSD per-GB
+	// monthly storage rate (SCRATCH_1 and SCRATCH_2 share it), the rate a
+	// Lustre file system bills under AWS's default deployment type. Absent
+	// where AWS publishes no Scratch row (ap-east-2), and in a catalog
+	// generated before this field existed: a Scratch file system is then
+	// unpriced, never billed at a Persistent rate.
+	FSxLustreScratchPerGBMonthly float64 `json:"fsx_lustre_scratch_per_gb_monthly,omitempty"`
 
 	// ECRPublicPerGBMonthly is Amazon ECR Public's per-GB monthly storage
 	// rate — combined with an assumed capacity into
@@ -1577,10 +1599,15 @@ func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 			"fsx_ontap_file_system":   regional.FSxONTAPMultiAZThroughputCapacityPerMibpsMonthly,
 		},
 		fsxLustreStorageTierPerGBMonthly:        normalizePriceMap(regional.FSxLustreStorageTierPerGBMonthly),
+		fsxLustreScratchPerGBMonthly:            regional.FSxLustreScratchPerGBMonthly,
 		fsxProvisionedThroughputPerMibpsMonthly: normalizePriceMap(regional.FSxProvisionedThroughputPerMibpsMonthly),
 		fsxProvisionedIOPSPerMonthly:            normalizePriceMap(regional.FSxProvisionedIOPSPerMonthly),
 		backupVaultWarmStorageGBMonthly:         normalizePriceMap(regional.BackupVaultWarmStorageGBMonthly),
 		backupVaultColdStorageGBMonthly:         normalizePriceMap(regional.BackupVaultColdStorageGBMonthly),
+		backupApplianceNodeMonthly:              regional.BackupApplianceNodeMonthly,
+		backupApplianceSnapshotFee:              normalizePriceMap(regional.BackupApplianceSnapshotFee),
+		backupApplianceLogBackupRPHourly:        normalizePriceMap(regional.BackupApplianceLogBackupRecoveryPointHourly),
+		backupApplianceCopyToAppliancePerGB:     normalizePriceMap(regional.BackupApplianceCopyToAppliancePerGB),
 		openSearchServerlessOCUHourly:           regional.OpenSearchServerlessOCUHourly,
 		rdsReservedHourly:                       normalizePriceMap(regional.RDSReservedHourly),
 

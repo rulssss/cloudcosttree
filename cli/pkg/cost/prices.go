@@ -32,6 +32,97 @@ func unpricedf(format string, args ...any) error {
 	return fmt.Errorf(format+": %w", append(args, any(ErrUnpriced))...)
 }
 
+// backupVaultMonthly prices a backup_vault from its --usage counts (see
+// UsageBasedMonthly's "backup_vault" case). ok is false when nothing is
+// declared, or when a declared count has no rate; reason then says which,
+// for HourlyRate's unpriced message ("" when nothing is declared).
+func (p *PriceCatalog) backupVaultMonthly(resource model.Resource) (monthly float64, ok bool, reason string) {
+	resourceType := strings.ToLower(strings.TrimSpace(resource.BackupVaultProtectedResourceType))
+	total, declared := 0.0, false
+	if resource.MonthlyUsageQuantity > 0 {
+		tier := "warm"
+		rates := p.backupVaultWarmStorageGBMonthly
+		if strings.EqualFold(strings.TrimSpace(resource.BackupVaultStorageTier), "cold") {
+			tier, rates = "cold", p.backupVaultColdStorageGBMonthly
+		}
+		if resourceType == "" {
+			return 0, false, "backup_vault monthly_gb needs a backup_resource_type in the --usage file"
+		}
+		perGBMonth, found := rates[resourceType]
+		if !found {
+			return 0, false, fmt.Sprintf("no AWS Backup %s storage rate for backup_resource_type %q in this region's price catalog", tier, resourceType)
+		}
+		total += resource.MonthlyUsageQuantity * perGBMonth
+		declared = true
+	}
+	if resource.BackupApplianceNodes > 0 {
+		if p.backupApplianceNodeMonthly <= 0 {
+			return 0, false, "no AWS Backup appliance node rate in this region's price catalog"
+		}
+		total += float64(resource.BackupApplianceNodes) * p.backupApplianceNodeMonthly
+		declared = true
+	}
+	if resource.BackupApplianceMonthlySnapshots > 0 {
+		fee, found := p.backupApplianceSnapshotFee[resourceType]
+		if !found || fee <= 0 {
+			return 0, false, fmt.Sprintf("no AWS Backup appliance snapshot fee for backup_resource_type %q in this region's price catalog (only the appliance types have one)", resourceType)
+		}
+		total += resource.BackupApplianceMonthlySnapshots * fee
+		declared = true
+	}
+	if resource.BackupApplianceLogBackupRecoveryPointHours > 0 {
+		rate, found := p.backupApplianceLogBackupRPHourly[resourceType]
+		if !found || rate <= 0 {
+			return 0, false, fmt.Sprintf("no AWS Backup log-backup rate for backup_resource_type %q in this region's price catalog (AWS bills log backups for mssql_database and oracledb_database only)", resourceType)
+		}
+		total += resource.BackupApplianceLogBackupRecoveryPointHours * rate
+		declared = true
+	}
+	if resource.BackupApplianceCopyToApplianceGB > 0 {
+		rate, found := p.backupApplianceCopyToAppliancePerGB[resourceType]
+		if !found || rate <= 0 {
+			return 0, false, fmt.Sprintf("no AWS Backup copy-to-appliance rate for backup_resource_type %q in this region's price catalog (only the appliance types have one)", resourceType)
+		}
+		total += resource.BackupApplianceCopyToApplianceGB * rate
+		declared = true
+	}
+	return total, declared, ""
+}
+
+// lustreMinimumCapacityGB is the smallest storage_capacity AWS accepts for
+// every FSx for Lustre SSD deployment type (API_CreateFileSystem:
+// "1200 GiB, 2400 GiB, and increments of ..."), priced when a Scratch file
+// system's capacity isn't declared.
+const lustreMinimumCapacityGB = 1200
+
+// lustreIsScratch reports whether an FSx for Lustre file system is a
+// Scratch one. An explicit SCRATCH_*/PERSISTENT_* deployment type decides.
+// Otherwise (unset, or unresolved in a static scan) AWS's own default
+// applies: SCRATCH_1 per the FSx API, CloudFormation and the Terraform
+// provider, unless a per_unit_storage_throughput is declared, which only
+// Persistent deployment types accept.
+func lustreIsScratch(deploymentType string, throughput int) bool {
+	dt := strings.ToUpper(strings.TrimSpace(deploymentType))
+	switch {
+	case strings.HasPrefix(dt, "SCRATCH"):
+		return true
+	case strings.HasPrefix(dt, "PERSISTENT"):
+		return false
+	}
+	return throughput <= 0
+}
+
+// rdsStorageUnpriced is why an RDS storage type has no rate in a region
+// whose RDS storage rates the catalog does have: one of RDS's own storage
+// types means AWS doesn't sell it there; anything else is unknown.
+func rdsStorageUnpriced(volumeType string) error {
+	switch strings.ToLower(volumeType) {
+	case "gp2", "gp3", "io1", "io2", "standard":
+		return unpricedf("AWS doesn't sell RDS %q storage in this region (no rate in its price list)", volumeType)
+	}
+	return unpricedf("unknown rds storage type %q", volumeType)
+}
+
 // efsProvisionedThroughputHourly is EFS Provisioned Throughput's real,
 // separate surcharge on top of storage (see
 // model.Resource.EFSProvisionedThroughputMibps' doc comment) — 0 when the
@@ -235,6 +326,9 @@ type PriceCatalog struct {
 	// tier resolves; falls back to that flat rate otherwise (pre-regen, or
 	// INTELLIGENT_TIERING storage / an unrecognized tier).
 	fsxLustreStorageTierPerGBMonthly map[string]float64
+	// fsxLustreScratchPerGBMonthly is FSx for Lustre's Scratch SSD per-GB
+	// monthly rate (see RegionalPrices.FSxLustreScratchPerGBMonthly).
+	fsxLustreScratchPerGBMonthly float64
 	// fsxMultiAZPerGBMonthly mirrors fsxPerGBMonthly's keys, but carries
 	// each type's real, separate Multi-AZ rate (no "fsx_lustre_file_system"
 	// entry — Lustre has no Multi-AZ SKU) — selected instead of
@@ -262,8 +356,15 @@ type PriceCatalog struct {
 	// AWS Backup's real per-GB-month storage rates, keyed by a normalized
 	// protected-resource-type (see pkg/pricing.backupVaultResourceTypeKey's
 	// doc comment) — see UsageBasedMonthly's "backup_vault" case.
-	backupVaultWarmStorageGBMonthly               map[string]float64
-	backupVaultColdStorageGBMonthly               map[string]float64
+	backupVaultWarmStorageGBMonthly map[string]float64
+	backupVaultColdStorageGBMonthly map[string]float64
+	// backupApplianceNodeMonthly/backupApplianceSnapshotFee/
+	// backupApplianceLogBackupRPHourly: see RegionalPrices.
+	// BackupApplianceNodeMonthly's doc comment.
+	backupApplianceNodeMonthly                    float64
+	backupApplianceSnapshotFee                    map[string]float64
+	backupApplianceLogBackupRPHourly              map[string]float64
+	backupApplianceCopyToAppliancePerGB           map[string]float64
 	openSearchServerlessOCUHourly                 float64
 	qBusinessIndexEditionHourly                   map[string]float64
 	bedrockProvisionedThroughputModelHourly       map[string]float64
@@ -2435,6 +2536,22 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// regression, only an improvement when the real declared value is known.
 	case "fsx_windows_file_system", "fsx_lustre_file_system", "fsx_openzfs_file_system", "fsx_ontap_file_system":
 		perGBMonthly := p.fsxPerGBMonthly[resource.Type]
+		if resource.Type == "fsx_lustre_file_system" && lustreIsScratch(resource.FSxDeploymentType, resource.FSxThroughputCapacity) {
+			// Scratch (AWS's default deployment type) bills its own storage
+			// rate, never a Persistent one (see pkg/pricing.
+			// fsxLustreScratchPerGBMonthly's doc comment). No declared
+			// storage_capacity prices AWS's 1200 GiB minimum, the smallest
+			// valid capacity for every Lustre SSD deployment type.
+			if p.fsxLustreScratchPerGBMonthly <= 0 {
+				return 0, unpricedf("no FSx for Lustre Scratch storage rate in the price catalog for this region (AWS publishes none there, or the catalog predates it)")
+			}
+			sizeGB := resource.SizeGB
+			if sizeGB <= 0 {
+				sizeGB = lustreMinimumCapacityGB
+			}
+			hourly = monthlyToHourly(float64(sizeGB) * p.fsxLustreScratchPerGBMonthly)
+			break
+		}
 		if resource.Type == "fsx_lustre_file_system" {
 			// Lustre's declared storage_type/per_unit_storage_throughput
 			// selects a real, different storage-tier rate outright (see
@@ -2460,6 +2577,12 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			hourly = monthlyToHourly(float64(resource.SizeGB) * perGBMonthly)
 		} else {
 			hourly = p.resourceHourly[strings.ToLower(resource.Type)]
+		}
+		if hourly == 0 && resource.Type == "fsx_lustre_file_system" {
+			// A Persistent Lustre file system is never free: no rate here
+			// means the region has no tier for it (il-central-1 and
+			// ap-east-2 sell no PERSISTENT_1 SSD), not a $0 resource.
+			return 0, unpricedf("no FSx for Lustre Persistent storage rate in the price catalog for this region for storage type %q at %d MB/s/TiB", resource.VolumeType, resource.FSxThroughputCapacity)
 		}
 
 		// Provisioned throughput capacity is a real, separate billed
@@ -2772,6 +2895,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		} else if price, ok := p.resourceHourly[lookupType]; ok {
 			hourly = price
 		} else if usageOnlyNoFallbackTypes[lookupType] {
+			if lookupType == "backup_vault" {
+				if _, _, reason := p.backupVaultMonthly(resource); reason != "" {
+					return 0, unpricedf("%s", reason)
+				}
+			}
 			return 0, unpricedf("%s is billed by real usage, not a fixed capacity — pass --with-usage for a real price", resource.Type)
 		} else {
 			// No base rate. The add-ons below (and after this switch) may
@@ -2950,19 +3078,24 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			rdsStorageRates = p.rdsStorageMultiAZPerGBMonth
 		}
 		monthlyPerGB, ok := rdsStorageRates[strings.ToLower(resource.VolumeType)]
-		if !ok {
+		if !ok && len(rdsStorageRates) == 0 {
 			// Falls back to the old EBS-reuse rate when the catalog doesn't
-			// have RDS's own real storage rate yet (e.g. before a regen
+			// have RDS's own real storage rates yet (e.g. before a regen
 			// picks up pkg/pricing.rdsStoragePerGBMonthPrices) -- never a
 			// regression from before that fetcher existed, only an
 			// improvement once the real declared rate is known, same
 			// posture as every other "real rate when known, same old
 			// fallback otherwise" field in this catalog (FSx's SizeGB
-			// handling above is the same shape).
+			// handling above is the same shape). When the region has RDS
+			// rates but not this type, AWS doesn't sell it there (ap-east-2
+			// has no magnetic storage): unpriced, never an EBS rate.
 			monthlyPerGB, ok = p.ebsMonthlyPerGB[strings.ToLower(resource.VolumeType)]
 			if !ok {
 				return 0, unpricedf("unknown rds storage type %q", resource.VolumeType)
 			}
+		}
+		if !ok {
+			return 0, rdsStorageUnpriced(resource.VolumeType)
 		}
 		hourly += monthlyToHourly(monthlyPerGB * float64(resource.SizeGB))
 	}
@@ -3028,8 +3161,13 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		vt := strings.ToLower(resource.VolumeType)
 		if resource.SizeGB > 0 {
 			perGB, ok := p.rdsStorageSingleAZPerGBMonth[vt]
-			if !ok {
+			if !ok && len(p.rdsStorageSingleAZPerGBMonth) == 0 {
+				// Same rule as the plain instance above: EBS only for a
+				// catalog with no RDS storage rates in the region at all.
 				perGB, ok = p.ebsMonthlyPerGB[vt]
+			}
+			if !ok && len(p.rdsStorageSingleAZPerGBMonth) > 0 {
+				return 0, rdsStorageUnpriced(resource.VolumeType)
 			}
 			if !ok {
 				return 0, unpricedf("unknown rds Multi-AZ DB cluster storage type %q", resource.VolumeType)
@@ -4135,24 +4273,24 @@ func (p *PriceCatalog) UsageBasedMonthly(resource model.Resource) (float64, bool
 	// what it protects is only known via its backup_plan/backup_selection,
 	// and even that doesn't give a real stored-GB figure for most resource
 	// types. So both dimensions require an explicit --usage file entry:
-	// BackupVaultProtectedResourceType (one of the 8 real resource types
+	// BackupVaultProtectedResourceType (one of the 13 real resource types
 	// AWS Backup bills through this per-GB path — see
 	// backupVaultResourceTypeKey's doc comment) and MonthlyUsageQuantity
 	// (the real average stored GB). Both missing/unmatched returns false,
 	// same as every other usageOnlyNoFallbackTypes member with no override.
+	//
+	// The backup appliance's own fees add on top, each from its own usage
+	// count: BackupApplianceNodes (per node per month, any type),
+	// BackupApplianceMonthlySnapshots (per local snapshot),
+	// BackupApplianceLogBackupRecoveryPointHours (MSSQL/Oracle log backups)
+	// and BackupApplianceCopyToApplianceGB (copied from a vault back to the
+	// appliance), the last three at the declared protected resource type's
+	// rate. A
+	// declared count with no rate for it makes the whole vault unpriced,
+	// never a partial figure.
 	if t == "backup_vault" {
-		if resource.MonthlyUsageQuantity <= 0 || resource.BackupVaultProtectedResourceType == "" {
-			return 0, false
-		}
-		rates := p.backupVaultWarmStorageGBMonthly
-		if strings.EqualFold(strings.TrimSpace(resource.BackupVaultStorageTier), "cold") {
-			rates = p.backupVaultColdStorageGBMonthly
-		}
-		perGBMonth, ok := rates[strings.ToLower(strings.TrimSpace(resource.BackupVaultProtectedResourceType))]
-		if !ok {
-			return 0, false
-		}
-		return resource.MonthlyUsageQuantity * perGBMonth, true
+		monthly, ok, _ := p.backupVaultMonthly(resource)
+		return monthly, ok
 	}
 
 	return 0, false

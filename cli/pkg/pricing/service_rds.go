@@ -499,7 +499,10 @@ func rdsProvisionedIOPSThroughputPrices(ctx context.Context, bc *bulkClient, reg
 // gp3 storage ~44% and gp2 ~15%. Multi-AZ's rate is exactly 2x Single-AZ's
 // for every type. Uniform across every real database engine, same as
 // rdsProvisionedIOPSThroughputPrices (databaseEngine "Any" matches
-// identically to every specific engine's own duplicate SKU).
+// identically to every specific engine's own duplicate SKU). Each type is
+// kept on its own: a region that doesn't sell one of them (ap-east-2 and
+// ap-southeast-6 have no magnetic "standard" rows, checked 2026-12-23)
+// still gets the rest; the error is only for a region with none at all.
 func rdsStoragePerGBMonthPrices(ctx context.Context, bc *bulkClient, region string) (singleAZ, multiAZ map[string]float64, err error) {
 	f, err := bc.region(ctx, "AmazonRDS", region)
 	if err != nil {
@@ -523,21 +526,19 @@ func rdsStoragePerGBMonthPrices(ctx context.Context, bc *bulkClient, region stri
 	singleAZ = map[string]float64{}
 	multiAZ = map[string]float64{}
 	for storageType, suffixes := range storageTypeSuffixes {
-		price, ok := findProduct(products, func(p product) bool {
+		if price, ok := findProduct(products, func(p product) bool {
 			return hasUsageTypeSuffix(p.Attributes["usagetype"], suffixes[0])
-		})
-		if !ok {
-			return nil, nil, fmt.Errorf("RDS %s Single-AZ storage price not found in %s", storageType, region)
+		}); ok {
+			singleAZ[storageType] = price
 		}
-		singleAZ[storageType] = price
-
-		price, ok = findProduct(products, func(p product) bool {
+		if price, ok := findProduct(products, func(p product) bool {
 			return hasUsageTypeSuffix(p.Attributes["usagetype"], suffixes[1])
-		})
-		if !ok {
-			return nil, nil, fmt.Errorf("RDS %s Multi-AZ storage price not found in %s", storageType, region)
+		}); ok {
+			multiAZ[storageType] = price
 		}
-		multiAZ[storageType] = price
+	}
+	if len(singleAZ) == 0 && len(multiAZ) == 0 {
+		return nil, nil, fmt.Errorf("RDS storage price not found in %s", region)
 	}
 	return singleAZ, multiAZ, nil
 }

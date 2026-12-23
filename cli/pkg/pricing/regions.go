@@ -14,7 +14,7 @@ var DefaultRegions = []string{
 	"us-east-1", "us-east-2", "us-west-1", "us-west-2",
 	"ca-central-1", "ca-west-1",
 	"mx-central-1",
-	"sa-east-1",
+	"sa-east-1", "sa-west-1",
 	"eu-west-1", "eu-west-2", "eu-west-3",
 	"eu-central-1", "eu-central-2",
 	"eu-south-1", "eu-south-2",
@@ -26,7 +26,8 @@ var DefaultRegions = []string{
 	"ap-east-1", "ap-east-2",
 	// me-central-2 is not here: AWS publishes no AmazonEC2 price list for
 	// it (2026-12-01). Added by the generator's region check
-	// (filterPublishedRegions): ap-southeast-6, ap-southeast-7, il-central-1.
+	// (filterPublishedRegions): ap-southeast-6, ap-southeast-7, il-central-1;
+	// sa-west-1 (Chile) on 2026-12-23.
 	"me-south-1", "me-central-1", "il-central-1",
 	"af-south-1",
 }

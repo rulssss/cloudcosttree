@@ -320,7 +320,7 @@ func loadTerraformInfrastructureOffline(path string) (model.Infrastructure, erro
 	if err != nil {
 		return model.Infrastructure{}, err
 	}
-	built, err := buildTerraformInfrastructureInDir(output, dir)
+	built, err := buildTerraformInfrastructureInDirs(output, dir, dataDir)
 	if err != nil {
 		return model.Infrastructure{}, err
 	}

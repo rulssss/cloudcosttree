@@ -1237,6 +1237,19 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 		warn("%s: backup vault cold storage: %v", region, err)
 	}
 	if err := l.do(ctx, func() error {
+		rates, err := backupApplianceFees(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.BackupApplianceNodeMonthly = rates.NodeMonthly
+		out.BackupApplianceSnapshotFee = rates.SnapshotFee
+		out.BackupApplianceLogBackupRecoveryPointHourly = rates.LogBackupRecoveryPointHourly
+		out.BackupApplianceCopyToAppliancePerGB = rates.CopyToAppliancePerGB
+		return nil
+	}); err != nil {
+		warn("%s: backup appliance fees: %v", region, err)
+	}
+	if err := l.do(ctx, func() error {
 		prices, err := sagemakerNotebookHourlyPrices(ctx, bc, region)
 		if err != nil {
 			return err
@@ -1383,6 +1396,16 @@ func fetchRegion(ctx context.Context, bc *bulkClient, l *limiter, region string,
 		return nil
 	}); err != nil {
 		warn("%s: fsx lustre: %v", region, err)
+	}
+	if err := l.do(ctx, func() error {
+		price, err := fsxLustreScratchPerGBMonthly(ctx, bc, region)
+		if err != nil {
+			return err
+		}
+		out.FSxLustreScratchPerGBMonthly = price
+		return nil
+	}); err != nil {
+		warn("%s: fsx lustre scratch: %v", region, err)
 	}
 	if err := l.do(ctx, func() error {
 		rates, err := fsxLustreStorageTierPerGBMonthly(ctx, bc, region)

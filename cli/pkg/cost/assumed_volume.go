@@ -120,6 +120,10 @@ func (p *PriceCatalog) assumedVolumeInfo(resource model.Resource) (reason string
 	return reason, true
 }
 
+// fargateSpotAssumedNote discloses that a service using FARGATE_SPOT is
+// priced at the on-demand Fargate rate.
+const fargateSpotAssumedNote = "on-demand Fargate rates for its FARGATE_SPOT tasks: AWS's price list publishes no Fargate Spot rate, and Spot tasks are billed at a discount that varies, so they cost less than shown"
+
 // assumedSizeInfo reports a flat fallback that --with-usage can't refine:
 // the amount stored or ingested isn't in any IaC attribute, so the catalog
 // prices a fixed baseline (found with the FinanzasRosa examples: an S3
@@ -164,14 +168,32 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 		// older provider doesn't expose cpu/memory for, or one that allows
 		// EC2 too run by a service that doesn't declare Fargate. EC2 launch type costs nothing here (its instances
 		// are priced), and a scaled-to-zero service costs nothing either.
-		if resource.ECSEC2LaunchType || resource.DesiredZero || resource.PodVCPU > 0 || resource.PodMemoryGB > 0 {
+		if resource.ECSEC2LaunchType || resource.DesiredZero {
+			return "", false
+		}
+		// FARGATE_SPOT in the service's capacity provider strategy: AWS's
+		// price list has no Fargate Spot rate (AmazonECS publishes OnDemand
+		// terms only, checked 2026-12-23), so the tasks are priced at the
+		// on-demand rate, with or without a real task size.
+		spot := ""
+		if t == "ecs_service" && resource.ECSFargateSpot {
+			spot = fargateSpotAssumedNote
+		}
+		if resource.PodVCPU > 0 || resource.PodMemoryGB > 0 {
+			if spot != "" {
+				return spot, true
+			}
 			return "", false
 		}
 		why := "no single Fargate cpu/memory could be read for the task definition it runs (it's outside this configuration, its task_definition can pick more than one, or it allows EC2 too and the service doesn't declare Fargate with its launch type or capacity provider strategy)"
 		if t == "ecs_task_definition" {
 			why = "its cpu/memory aren't declared, or it isn't FARGATE-only"
 		}
-		return flat("the smallest Fargate task size (0.25 vCPU / 0.5 GB per task): " + why + "; set the real size in What-If (Task vCPU / Task memory, or --ecs-vcpu / --ecs-memory)")
+		size := "the smallest Fargate task size (0.25 vCPU / 0.5 GB per task): " + why + "; set the real size in What-If (Task vCPU / Task memory, or --ecs-vcpu / --ecs-memory)"
+		if spot != "" {
+			size += "; " + spot
+		}
+		return flat(size)
 	case "s3_bucket":
 		return flat(fmt.Sprintf("%s GB stored (S3 Standard); the configuration doesn't say how much the bucket holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedBucketGB)))
 	case "ecr_repository":

@@ -71,7 +71,7 @@ func flattenResourceCostNodesCSV(nodes []resourceCostNode, depth int) [][]string
 
 var resourceDiffCSVHeaders = []string{
 	"depth", "name", "type", "stack_path", "module_path", "instance_type", "volume_type", "size_gb", "region",
-	"monthly_usd", "changed", "delta_monthly_usd",
+	"monthly_usd", "changed", "delta_monthly_usd", "assumed_volume", "assumed_volume_reason",
 }
 
 func flattenResourceDiffNodesCSV(nodes []resourceDiffNode, depth int) [][]string {
@@ -90,6 +90,8 @@ func flattenResourceDiffNodesCSV(nodes []resourceDiffNode, depth int) [][]string
 			csvFloat(n.MonthlyUSD),
 			csvBool(n.Changed),
 			csvFloat(n.DeltaMonthlyUSD),
+			csvBool(n.AssumedVolume),
+			n.AssumedVolumeReason,
 		})
 		rows = append(rows, flattenResourceDiffNodesCSV(n.Children, depth+1)...)
 	}
@@ -98,7 +100,7 @@ func flattenResourceDiffNodesCSV(nodes []resourceDiffNode, depth int) [][]string
 
 var resourceWhatIfCSVHeaders = []string{
 	"depth", "name", "type", "stack_path", "module_path", "instance_type", "volume_type", "size_gb", "region",
-	"monthly_usd", "delta_monthly_usd", "not_available", "merged_count",
+	"monthly_usd", "delta_monthly_usd", "not_available", "merged_count", "assumed_volume", "assumed_volume_reason",
 }
 
 func flattenResourceWhatIfNodesCSV(nodes []resourceWhatIfNode, depth int) [][]string {
@@ -118,6 +120,8 @@ func flattenResourceWhatIfNodesCSV(nodes []resourceWhatIfNode, depth int) [][]st
 			csvFloat(n.DeltaMonthlyUSD),
 			csvBool(n.NotAvailable),
 			csvInt(n.Merged),
+			csvBool(n.AssumedVolume),
+			n.AssumedVolumeReason,
 		})
 		rows = append(rows, flattenResourceWhatIfNodesCSV(n.Children, depth+1)...)
 	}

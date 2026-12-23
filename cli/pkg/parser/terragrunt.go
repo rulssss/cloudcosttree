@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
@@ -22,9 +23,10 @@ import (
 )
 
 // terragruntUnit is one runnable Terragrunt "unit": a directory containing a
-// terragrunt.hcl file that itself declares a `terraform { source = ... }`
-// block (as opposed to a root/parent terragrunt.hcl that's only `include`d
-// by other units and has no `terraform` block of its own).
+// terragrunt.hcl file that either declares a `terraform { source = ... }`
+// block or sits next to .tf/.tofu files of its own (a unit Terragrunt plans
+// from its own folder), as opposed to a root/parent terragrunt.hcl that's
+// only `include`d by other units and has neither.
 type terragruntUnit struct {
 	Dir     string // absolute directory containing this unit's terragrunt.hcl
 	RelPath string // path relative to the discovery root, e.g. "live/prod/us-east-1/mysql" — becomes model.Resource.StackPath
@@ -68,7 +70,8 @@ func LooksLikeTerragruntRoot(dir string) bool {
 }
 
 // TerragruntUnitDirs returns the directory of every runnable Terragrunt
-// unit under root (a terragrunt.hcl with its own terraform source), sorted,
+// unit under root (a terragrunt.hcl with its own terraform source, or with
+// .tf/.tofu files next to it), sorted,
 // by the same rule a Terragrunt directory is estimated with. A parent
 // config that only other units include is not a unit.
 func TerragruntUnitDirs(root string) []string {
@@ -84,7 +87,8 @@ func TerragruntUnitDirs(root string) []string {
 }
 
 // UnitModule is where a Terragrunt unit's module is: Dir is the local
-// module directory its terraform.source names (absolute, cleaned), or ""
+// module directory its terraform.source names, or the unit's own folder
+// when it has no source and its .tf sit next to it (absolute, cleaned), or ""
 // with Problem saying why the static scan has none (a remote source, one
 // it can't evaluate, an unreadable terragrunt.hcl).
 type UnitModule struct {
@@ -119,8 +123,12 @@ func TerragruntUnitModules(root, repoRoot string) map[string]UnitModule {
 func terragruntUnitModule(unitDir string, cfg terragruntUnitConfig) (dir, problem string) {
 	switch {
 	case !cfg.HasSource:
-		// Not a unit to discovery (a unit's terraform block has a source).
-		return "", "its terraform block has no source"
+		// Terragrunt plans the unit's own folder: its .tf are the module.
+		if hasTerraformSourceFiles(unitDir) {
+			return filepath.Clean(unitDir), ""
+		}
+		// Not a unit to discovery (no source and no .tf of its own).
+		return "", "it has no terraform.source and no .tf/.tofu files of its own"
 	case cfg.Unresolved:
 		return "", "its terraform.source isn't a path the offline scan can work out (it uses a local, an include or a function it doesn't evaluate)"
 	case !isLocalModuleSource(cfg.Source):
@@ -134,12 +142,13 @@ func terragruntUnitModule(unitDir string, cfg terragruntUnitConfig) (dir, proble
 }
 
 // discoverTerragruntUnits walks root looking for every terragrunt.hcl that
-// declares its own `terraform` block, returning one terragruntUnit per
-// match, sorted by RelPath for deterministic merge/iteration order. When
-// warn is true, a terragrunt.hcl that fails to parse (as opposed to one
-// that parses fine but simply has no "terraform" block, e.g. a root/parent
-// config — a completely normal, silent non-match) prints a warning instead
-// of silently vanishing from the tree with no indication why.
+// declares its own `terraform { source = ... }` or has .tf/.tofu files next
+// to it, returning one terragruntUnit per match, sorted by RelPath for
+// deterministic merge/iteration order. When warn is true, a terragrunt.hcl
+// that fails to parse (as opposed to one that parses fine but is neither,
+// e.g. a root/parent config — a completely normal, silent non-match)
+// prints a warning instead of silently vanishing from the tree with no
+// indication why.
 func discoverTerragruntUnits(root string, warn bool) ([]terragruntUnit, error) {
 	return discoverTerragruntUnitsMode(root, warn, false)
 }
@@ -164,7 +173,7 @@ func discoverTerragruntUnitsMode(root string, warn, strict bool) ([]terragruntUn
 			return nil
 		}
 
-		hasTerraform, _, err := inspectTerragruntFile(path)
+		hasSource, _, err := inspectTerragruntFile(path)
 		if err != nil {
 			if strict {
 				relPath, relErr := filepath.Rel(root, path)
@@ -182,11 +191,13 @@ func discoverTerragruntUnitsMode(root string, warn, strict bool) ([]terragruntUn
 			}
 			return nil
 		}
-		if !hasTerraform {
+		dir := filepath.Dir(path)
+		if !hasSource && !hasTerraformSourceFiles(dir) {
+			// A parent config other units include (or a folder with
+			// nothing to plan): not a unit.
 			return nil
 		}
 
-		dir := filepath.Dir(path)
 		rel, err := filepath.Rel(root, dir)
 		if err != nil {
 			rel = dir
@@ -204,14 +215,15 @@ func discoverTerragruntUnitsMode(root string, warn, strict bool) ([]terragruntUn
 
 // inspectTerragruntFile does a syntax-only (non-evaluating) scan of a
 // terragrunt.hcl file: it reports whether the file declares its own
-// `terraform` block (i.e. is a runnable unit, not just a parent config
-// other units `include`) and collects every `dependency` block's literal
+// `terraform` block with a source (a unit, whatever sits next to it; one
+// without, is a unit only when its folder holds .tf files, which the
+// caller checks) and collects every `dependency` block's literal
 // `config_path` (relative to this file's directory). Anything that isn't a
 // plain string literal — Terragrunt functions like find_in_parent_folders(),
 // references to `local.x`, etc. — can't be evaluated at the syntax level and
 // is simply omitted; that's fine here since dependency paths are only used
 // as an informational aid, never required.
-func inspectTerragruntFile(path string) (hasTerraform bool, dependencyConfigPaths []string, err error) {
+func inspectTerragruntFile(path string) (hasSource bool, dependencyConfigPaths []string, err error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return false, nil, err
@@ -230,7 +242,7 @@ func inspectTerragruntFile(path string) (hasTerraform bool, dependencyConfigPath
 		switch block.Type {
 		case "terraform":
 			if _, ok := block.Body.Attributes["source"]; ok {
-				hasTerraform = true
+				hasSource = true
 			}
 		case "dependency":
 			if attr, ok := block.Body.Attributes["config_path"]; ok {
@@ -245,7 +257,7 @@ func inspectTerragruntFile(path string) (hasTerraform bool, dependencyConfigPath
 		}
 	}
 
-	return hasTerraform, dependencyConfigPaths, nil
+	return hasSource, dependencyConfigPaths, nil
 }
 
 // setStackPath recursively tags resources (and every descendant) with
@@ -536,7 +548,7 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 		return model.Infrastructure{}, fmt.Errorf("could not walk the Terragrunt tree in %s: %w", rootDir, err)
 	}
 	if len(units) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("no runnable terragrunt.hcl found (with a terraform block) under %s", rootDir)
+		return model.Infrastructure{}, fmt.Errorf("no runnable terragrunt.hcl found under %s (a unit's terragrunt.hcl sets terraform.source, or has .tf/.tofu files next to it)", rootDir)
 	}
 
 	var (
@@ -552,10 +564,11 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 		// Static scan, by request: nothing to warn about.
 	} else if _, err := exec.LookPath("terragrunt"); err == nil {
 		cli := detectTerragruntCLI()
+		planStart := time.Now()
 		planErr := runTerragruntRunAllPlan(rootDir, &cli)
 		switch {
 		case planErr == nil:
-			live, lerr := collectLiveTerragruntResources(units, cli)
+			live, lerr := collectLiveTerragruntResources(units, cli, planStart)
 			if lerr != nil {
 				return model.Infrastructure{}, lerr
 			}
@@ -633,7 +646,12 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 // Terragrunt's `show -json` emits the exact same schema as `terraform show
 // -json` since Terragrunt only shells out to Terraform, so this pipeline is
 // 100% reused, not reimplemented.
-func collectLiveTerragruntResources(units []terragruntUnit, cli terragruntCLI) ([]model.Resource, error) {
+//
+// since is when the plan started: the folder whose plan file was written
+// from then on is the one Terragrunt ran Terraform in (see
+// terragruntPlannedDir), and its .tf are read for what the plan JSON only
+// lists the references of.
+func collectLiveTerragruntResources(units []terragruntUnit, cli terragruntCLI, since time.Time) ([]model.Resource, error) {
 	var all []model.Resource
 	for _, unit := range units {
 		data, err := runTerragruntShowJSON(unit.Dir, cli)
@@ -642,7 +660,7 @@ func collectLiveTerragruntResources(units []terragruntUnit, cli terragruntCLI) (
 			continue
 		}
 
-		unitInfra, err := buildTerraformInfrastructure(data)
+		unitInfra, err := buildTerraformInfrastructureInDir(data, terragruntPlannedDir(unit, since))
 		if err != nil {
 			warnf("unit %s: %v, skipping", unit.RelPath, err)
 			continue

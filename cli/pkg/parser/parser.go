@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
@@ -94,7 +95,8 @@ func LoadInfrastructure(path, paramsPath string) (model.Infrastructure, error) {
 		return loadPulumiBytes(data)
 	case formatTerraformPlan:
 		payload, probe, _ := terraformPlanPayload(data)
-		return loadTerraformPlanBytes(payload, probe)
+		dirs, writtenAt := planJSONSourceDirs(path)
+		return loadTerraformPlanBytes(payload, probe, dirs, writtenAt)
 	default:
 		return loadInfrastructureFromBytes(data)
 	}
@@ -682,8 +684,18 @@ type terraformShow struct {
 	// sourceDir is the configuration directory the plan was made from, set
 	// only when this run planned a directory itself (a plan JSON file has
 	// none): it lets ecsForEachMappings read for_each expressions the plan
-	// JSON only lists the references of.
+	// JSON only lists the references of. dataDir is the TF_DATA_DIR that
+	// plan used, whose modules/modules.json says where each module call
+	// (remote ones included) was installed.
 	sourceDir string
+	dataDir   string
+	// planSourceDirs: for a plan JSON passed as a file, the folders whose
+	// .tf may be what it was made from (see ecsForEachMappings): read only
+	// where they agree with the plan.
+	planSourceDirs []string
+	// planWrittenAt is when that plan JSON was written: a folder whose
+	// .tf changed after it isn't read.
+	planWrittenAt time.Time
 }
 
 // terraformConfigModule/terraformConfigModuleCall/terraformConfigResource
@@ -853,13 +865,25 @@ func buildTerraformInfrastructure(data []byte) (model.Infrastructure, error) {
 }
 
 // buildTerraformInfrastructureInDir is buildTerraformInfrastructure for a
-// plan this run made from the configuration in dir ("" when unknown).
+// plan this run made from the configuration in dir ("" when unknown), with
+// the TF_DATA_DIR the environment gives it.
 func buildTerraformInfrastructureInDir(data []byte, dir string) (model.Infrastructure, error) {
+	dataDir := ""
+	if dir != "" {
+		dataDir = terraformDataDir(dir, os.Environ())
+	}
+	return buildTerraformInfrastructureInDirs(data, dir, dataDir)
+}
+
+// buildTerraformInfrastructureInDirs is buildTerraformInfrastructureInDir
+// with the plan's TF_DATA_DIR given (the offline plan uses its own).
+func buildTerraformInfrastructureInDirs(data []byte, dir, dataDir string) (model.Infrastructure, error) {
 	var show terraformShow
 	if err := json.Unmarshal(data, &show); err != nil {
 		return model.Infrastructure{}, fmt.Errorf("parse terraform json: %w", err)
 	}
 	show.sourceDir = dir
+	show.dataDir = dataDir
 	return buildTerraformInfrastructureFromShow(show)
 }
 
@@ -3479,6 +3503,16 @@ func ecsServiceRunsOnFargate(launchType string, capacityProviders []string) bool
 	return true
 }
 
+// ecsUsesFargateSpot: the capacity provider strategy names FARGATE_SPOT.
+func ecsUsesFargateSpot(capacityProviders []string) bool {
+	for _, cp := range capacityProviders {
+		if strings.EqualFold(strings.TrimSpace(cp), "FARGATE_SPOT") {
+			return true
+		}
+	}
+	return false
+}
+
 // ecsCapacityProviders lists the capacity_provider of each strategy block
 // (Terraform's capacity_provider_strategy; key names vary by format).
 func ecsCapacityProviders(blocks []map[string]interface{}, key string) []string {
@@ -5032,20 +5066,23 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 	// fallback otherwise" treatment as aws_fsx_windows_file_system above.
 	// OpenZFS/ONTAP also read deployment_type into MultiAZ, same as
 	// Windows above — Lustre has no Multi-AZ deployment type in the real
-	// AWS API at all, so it's not read here. Lustre's storage_type/
+	// AWS API at all; its deployment_type (SCRATCH_* vs PERSISTENT_*) goes
+	// on FSxDeploymentType instead, because Scratch storage bills a rate of
+	// its own (see pkg/cost.lustreIsScratch). Lustre's storage_type/
 	// per_unit_storage_throughput (see fsxLustreExtrasTF) select a real,
 	// different per-GB storage rate — carried on VolumeType/
 	// FSxThroughputCapacity (reused fields, not double-purposed with their
 	// EBS/Windows-Multi-AZ meaning for any other resource type) for
 	// pkg/cost.HourlyRate's "fsx_lustre_file_system" case to look up.
 	case "aws_fsx_lustre_file_system":
-		_, storageType, throughput := fsxLustreExtrasTF(res.Values)
+		deploymentType, storageType, throughput := fsxLustreExtrasTF(res.Values)
 		return &model.Resource{
 			Type:                  "fsx_lustre_file_system",
 			Name:                  name,
 			SizeGB:                getInt(res.Values, "storage_capacity"),
 			VolumeType:            storageType,
 			FSxThroughputCapacity: throughput,
+			FSxDeploymentType:     deploymentType,
 			Region:                region,
 		}, nil
 	case "aws_fsx_openzfs_file_system":
@@ -5684,9 +5721,10 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 		if launchType == "ec2" || launchType == "external" {
 			r.ECSEC2LaunchType = true
 		} else {
+			providers := ecsCapacityProviders(getBlockList(res.Values, "capacity_provider_strategy"), "capacity_provider")
+			r.ECSFargateSpot = ecsUsesFargateSpot(providers)
 			if size, ok := resolveTaskDefinitionFargateSize(taskDefFargate, getString(res.Values, "task_definition")); ok {
-				applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType,
-					ecsCapacityProviders(getBlockList(res.Values, "capacity_provider_strategy"), "capacity_provider")))
+				applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType, providers))
 			}
 		}
 		return r, nil

@@ -1031,3 +1031,36 @@ func TestRegionPrefixedUsageType(t *testing.T) {
 		}
 	}
 }
+
+// AWSGlue il-central-1's rows (2026-12-23): the standard DPU and its Gen2
+// and Graviton variants, no memory-optimized "ETL-M-DPU-Hour". The
+// standard rate must survive; memory-optimized stays 0 (not sold there).
+func TestGlueDPUHourlyRatesWithoutMemoryOptimized(t *testing.T) {
+	row := func(sku, usagetype, usd string) bulkFixtureProduct {
+		return bulkFixtureProduct{
+			sku: sku, attributes: map[string]string{"regionCode": "il-central-1", "usagetype": usagetype},
+			onDemand: []fixtureDimension{{unit: "DPU-Hour", beginRange: "0", endRange: "Inf", usd: usd}},
+		}
+	}
+	f := newBulkFileFixture(
+		row("STD", "ILC1-ETL-DPU-Hour", "0.44"),
+		row("GEN2", "ILC1-ETL-DPU-Hour-Gen2", "0.308"),
+		row("GRAV", "ILC1-ETL-DPU-Hour-Graviton-Gen2", "0.277"),
+	)
+	bc := newTestBulkClient("AWSGlue", "il-central-1", f)
+
+	standard, memOpt, err := glueDPUHourlyRates(context.Background(), bc, "il-central-1")
+	if err != nil {
+		t.Fatalf("glueDPUHourlyRates: %v (a missing memory-optimized row must not drop the standard rate)", err)
+	}
+	if standard != 0.44 {
+		t.Errorf("standard = %v, want 0.44 (not the Gen2 0.308 or Graviton 0.277 rows)", standard)
+	}
+	if memOpt != 0 {
+		t.Errorf("memOpt = %v, want 0 (not sold in il-central-1)", memOpt)
+	}
+
+	if _, _, err := glueDPUHourlyRates(context.Background(), newTestBulkClient("AWSGlue", "il-central-1", newBulkFileFixture()), "il-central-1"); err == nil {
+		t.Error("no Glue DPU rows at all must be an error")
+	}
+}

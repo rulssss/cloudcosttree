@@ -1485,9 +1485,10 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		if launchType == "ec2" || launchType == "external" {
 			r.ECSEC2LaunchType = true
 		} else {
+			providers := ecsCapacityProviders(getBlockList(inputs, "capacityProviderStrategies"), "capacityProvider")
+			r.ECSFargateSpot = ecsUsesFargateSpot(providers)
 			if size, ok := resolveTaskDefinitionFargateSize(crossRefs.taskDefinitionFargateSize, pulumiString(inputs, "taskDefinition")); ok {
-				applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType,
-					ecsCapacityProviders(getBlockList(inputs, "capacityProviderStrategies"), "capacityProvider")))
+				applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType, providers))
 			}
 		}
 		return r
@@ -2067,7 +2068,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		return &model.Resource{Type: "fsx_windows_file_system", Name: name, SizeGB: pulumiInt(inputs, "storageCapacity"), MultiAZ: fsxDeploymentTypeIsMultiAZ(dt), FSxDeploymentType: dt, FSxThroughputCapacity: tp, FSxProvisionedIOPS: iops}
 	case "aws:fsx/lustreFileSystem:LustreFileSystem":
 		storageType, throughput := fsxLustreExtrasPulumi(inputs)
-		return &model.Resource{Type: "fsx_lustre_file_system", Name: name, SizeGB: pulumiInt(inputs, "storageCapacity"), VolumeType: storageType, FSxThroughputCapacity: throughput}
+		dt := strings.ToUpper(strings.TrimSpace(pulumiString(inputs, "deploymentType")))
+		return &model.Resource{Type: "fsx_lustre_file_system", Name: name, SizeGB: pulumiInt(inputs, "storageCapacity"), VolumeType: storageType, FSxThroughputCapacity: throughput, FSxDeploymentType: dt}
 	case "aws:fsx/openZfsFileSystem:OpenZfsFileSystem":
 		dt, tp, iops := fsxExtrasPulumi(inputs)
 		return &model.Resource{Type: "fsx_openzfs_file_system", Name: name, SizeGB: pulumiInt(inputs, "storageCapacity"), MultiAZ: fsxDeploymentTypeIsMultiAZ(dt), FSxDeploymentType: dt, FSxThroughputCapacity: tp, FSxProvisionedIOPS: iops}

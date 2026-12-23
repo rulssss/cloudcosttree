@@ -65,3 +65,42 @@ func TestECSTaskDefinitionEC2OnlyIsFreeAndNotAssumed(t *testing.T) {
 		t.Errorf("EC2-only task definition flagged as assumed: %q", reason)
 	}
 }
+
+// FARGATE_SPOT: AWS's price list has no Fargate Spot rate, so the tasks are
+// priced at the on-demand Fargate rate and that is disclosed, with a real
+// size (the only note) or without one (next to the smallest-size note).
+// The price itself is the on-demand one, unchanged.
+func TestECSFargateSpotOnDemandRateIsDisclosed(t *testing.T) {
+	c := realCatalog(t)
+	sized := model.Resource{Type: "ecs_service", Name: "api", Count: 2, PodVCPU: 1, PodMemoryGB: 2, ECSFargateSpot: true}
+	reason, ok := c.assumedSizeInfo(sized)
+	if !ok || reason != fargateSpotAssumedNote {
+		t.Errorf("sized Spot service: got %q %v, want only the Spot note", reason, ok)
+	}
+	if _, assumed, notMeasurable := c.AssumedInfo(sized); !assumed || !notMeasurable {
+		t.Errorf("sized Spot service: AssumedInfo assumed=%v notMeasurable=%v, want both true", assumed, notMeasurable)
+	}
+	unsized := model.Resource{Type: "ecs_service", Name: "api", Count: 2, ECSFargateSpot: true}
+	if reason, ok := c.assumedSizeInfo(unsized); !ok || !strings.Contains(reason, "0.25 vCPU / 0.5 GB") || !strings.HasSuffix(reason, "; "+fargateSpotAssumedNote) {
+		t.Errorf("unsized Spot service: got %q %v, want the size note then the Spot note", reason, ok)
+	}
+	for name, r := range map[string]model.Resource{
+		"scaled to 0": {Type: "ecs_service", Name: "api", DesiredZero: true, ECSFargateSpot: true},
+		"not Spot":    {Type: "ecs_service", Name: "api", Count: 2, PodVCPU: 1, PodMemoryGB: 2},
+	} {
+		if reason, ok := c.assumedSizeInfo(r); ok {
+			t.Errorf("%s: not an assumption, got %q", name, reason)
+		}
+	}
+	onDemand, err := c.HourlyRate(model.Resource{Type: "ecs_service", Name: "api", Count: 1, PodVCPU: 1, PodMemoryGB: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spot, err := c.HourlyRate(model.Resource{Type: "ecs_service", Name: "api", Count: 1, PodVCPU: 1, PodMemoryGB: 2, ECSFargateSpot: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spot != onDemand {
+		t.Errorf("Spot hourly %.6f != on-demand %.6f: the disclosed rate would be wrong", spot, onDemand)
+	}
+}
