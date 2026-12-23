@@ -1458,3 +1458,17 @@ resource "aws_db_instance" "staging" {
 		t.Fatalf("want only the staging block removed, got:\n%s", patched)
 	}
 }
+
+func TestTfTypeNameKeyWithDot(t *testing.T) {
+	for addr, want := range map[string][2]string{
+		`aws_instance.web["a.b"]`:                  {"aws_instance", "web"},
+		`module.m["x.y"].aws_instance.web[0]`:      {"aws_instance", "web"},
+		`module.vpc.aws_instance.web`:              {"aws_instance", "web"},
+		`aws_instance.web["has]bracket.and.dots"]`: {"aws_instance", "web"},
+	} {
+		ty, name, ok := tfTypeName(addr)
+		if !ok || ty != want[0] || name != want[1] {
+			t.Errorf("tfTypeName(%s) = %s, %s, %v; want %v", addr, ty, name, ok, want)
+		}
+	}
+}

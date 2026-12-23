@@ -51,7 +51,7 @@ const (
 )
 
 // RenderComparison prints a side-by-side style cost comparison report.
-func RenderComparison(w io.Writer, baselineInfra model.Infrastructure, baseline cost.Breakdown, currentInfra model.Infrastructure, current cost.Breakdown) {
+func RenderComparison(w io.Writer, baselineInfra model.Infrastructure, baseline cost.Breakdown, currentInfra model.Infrastructure, current cost.Breakdown, isPro, withUsage bool) {
 	baselineChildren, _ := collapseBreakdowns(baseline.Children, "")
 	currentChildren, _ := collapseBreakdowns(current.Children, "")
 
@@ -66,6 +66,7 @@ func RenderComparison(w io.Writer, baselineInfra model.Infrastructure, baseline 
 	}
 	fmt.Fprintf(w, "Δ Cost:             %s /month (%s)\n", formatDeltaUSD(comparison.DeltaMonthly), formatDeltaPercent(comparison.BaselineMonthly, comparison.DeltaMonthly))
 	printPricingBasisDisclosure(w)
+	printAssumedVolumeBlock(w, "Total Current", collectAssumedVolumeReasons(currentChildren), isPro, withUsage)
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "Resources added:    %d\n", len(comparison.Added))
 	fmt.Fprintf(w, "Resources modified: %d\n", len(comparison.Modified))

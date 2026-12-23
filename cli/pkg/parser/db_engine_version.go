@@ -32,16 +32,18 @@ func rdsClusterInstanceEngines(show terraformShow) map[string]clusterEngineAttrs
 
 	byClusterAddr := map[string]clusterEngineAttrs{}
 	byClusterID := map[string]clusterEngineAttrs{}
+	clusters := plannedRefIndex{}
 	for _, r := range flat {
 		if r.Type != "aws_rds_cluster" {
 			continue
 		}
+		clusters.add(r.Address)
 		a := clusterEngineAttrs{
 			engine:     getString(r.Values, "engine"),
 			version:    getString(r.Values, "engine_version"),
 			esDisabled: extendedSupportDisabled(getString(r.Values, "engine_lifecycle_support")),
 		}
-		byClusterAddr[stripIndexSuffix(r.Address)] = a
+		byClusterAddr[r.Address] = a
 		for _, k := range []string{"cluster_identifier", "id"} {
 			if v := getString(r.Values, k); v != "" {
 				byClusterID[v] = a
@@ -49,27 +51,21 @@ func rdsClusterInstanceEngines(show terraformShow) map[string]clusterEngineAttrs
 		}
 	}
 
-	clusterAddrOfInstance := map[string]string{}
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	for addr, cr := range configIndex {
-		if cr.Type != "aws_rds_cluster_instance" {
-			continue
-		}
-		if src, ok := referencedResourceAddress(cr.Expressions["cluster_identifier"], "aws_rds_cluster"); ok {
-			clusterAddrOfInstance[stripIndexSuffix(addr)] = stripIndexSuffix(src)
-		}
-	}
 
 	out := map[string]clusterEngineAttrs{}
 	for _, r := range flat {
 		if r.Type != "aws_rds_cluster_instance" {
 			continue
 		}
-		if clusterAddr := clusterAddrOfInstance[stripIndexSuffix(r.Address)]; clusterAddr != "" {
-			if a, ok := byClusterAddr[clusterAddr]; ok {
-				out[r.Address] = a
-				continue
+		// The cluster instance it names (plannedRefIndex).
+		if cr, ok := configIndex[stripAllIndexes(r.Address)]; ok {
+			if ref, ok := referencedResourceAddress(cr.Expressions["cluster_identifier"], "aws_rds_cluster"); ok {
+				if clusterAddr, ok := clusters.resolve(r.Address, ref); ok {
+					out[r.Address] = byClusterAddr[clusterAddr]
+					continue
+				}
 			}
 		}
 		if lit := getString(r.Values, "cluster_identifier"); lit != "" {

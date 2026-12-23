@@ -2535,7 +2535,7 @@ func fetchUsageBasedResourceHourly(ctx context.Context, bc *bulkClient, l *limit
 	// Express and Serverless data, storage and partitions).
 	for _, spec := range usagePerUnitRateSpecs {
 		if err := l.do(ctx, func() error {
-			rate, err := usagePerUnitRate(ctx, bc, region, spec.service, spec.usageType)
+			rate, err := usagePerUnitRate(ctx, bc, region, spec.service, spec.usageType, spec.operation)
 			if err != nil {
 				return err
 			}

@@ -255,7 +255,9 @@ type comparisonJSON struct {
 	CostDistribution   []costDistributionEntry `json:"cost_distribution"`
 	Score              scoreJSON               `json:"score"`
 	Tier               string                  `json:"tier"`
-	FinOps             *finopsJSON             `json:"finops,omitempty"`
+	// WithUsage: this run passed --with-usage (see treeJSON.WithUsage).
+	WithUsage bool        `json:"with_usage"`
+	FinOps    *finopsJSON `json:"finops,omitempty"`
 	// FinOpsChange is the FinOps section for the resources the diff adds or
 	// modifies only (see ChangeScope), with its own total; FinOps above
 	// stays the whole current infrastructure, each entry marked in_change.
@@ -289,6 +291,11 @@ type resourceDiffNode struct {
 	// NotAvailable: the catalog has no rate for this resource (see
 	// resourceCostNode's own field): MonthlyUSD 0 is a placeholder.
 	NotAvailable bool `json:"not_available,omitempty"`
+	// AssumedVolume/AssumedVolumeReason/AssumedNotMeasurable: see
+	// resourceCostNode's own fields.
+	AssumedVolume        bool   `json:"assumed_volume,omitempty"`
+	AssumedVolumeReason  string `json:"assumed_volume_reason,omitempty"`
+	AssumedNotMeasurable bool   `json:"assumed_not_measurable,omitempty"`
 	// MonthlyRangeLowUSD/HighUSD — see resourceCostNode's own doc comment
 	// for what these mean and why they're omitted (not zero-valued) when
 	// there's no real measured variance.
@@ -321,6 +328,11 @@ func buildResourceDiffNodes(nodes []cost.Breakdown, path []string, currentChange
 			Free:         !node.Unavailable && monthly <= 0,
 			NotAvailable: node.Unavailable,
 			Children:     buildResourceDiffNodes(node.Children, currentPath, currentChangeBy),
+		}
+		if node.AssumedVolume {
+			diffNode.AssumedVolume = true
+			diffNode.AssumedVolumeReason = node.AssumedVolumeReason
+			diffNode.AssumedNotMeasurable = node.AssumedNotMeasurable
 		}
 		if node.HasMonthlyRange {
 			diffNode.MonthlyRangeLowUSD = round2(node.MonthlyRangeLow)
@@ -385,12 +397,17 @@ func buildWhatIfChangeJSON(changes []WhatIfChange) []whatIfChangeJSON {
 // change didn't affect this particular resource).
 type resourceWhatIfNode struct {
 	model.Resource
-	MonthlyUSD      float64              `json:"monthly_usd"`
-	Free            bool                 `json:"free"`
-	NotAvailable    bool                 `json:"not_available,omitempty"`
-	DeltaMonthlyUSD float64              `json:"delta_monthly_usd,omitempty"`
-	Merged          int                  `json:"merged_count,omitempty"`
-	Children        []resourceWhatIfNode `json:"children,omitempty"`
+	MonthlyUSD      float64 `json:"monthly_usd"`
+	Free            bool    `json:"free"`
+	NotAvailable    bool    `json:"not_available,omitempty"`
+	DeltaMonthlyUSD float64 `json:"delta_monthly_usd,omitempty"`
+	Merged          int     `json:"merged_count,omitempty"`
+	// AssumedVolume/AssumedVolumeReason/AssumedNotMeasurable: see
+	// resourceCostNode's own fields.
+	AssumedVolume        bool                 `json:"assumed_volume,omitempty"`
+	AssumedVolumeReason  string               `json:"assumed_volume_reason,omitempty"`
+	AssumedNotMeasurable bool                 `json:"assumed_not_measurable,omitempty"`
+	Children             []resourceWhatIfNode `json:"children,omitempty"`
 }
 
 func buildResourceWhatIfNodes(nodes []whatIfDisplayNode) []resourceWhatIfNode {
@@ -424,6 +441,10 @@ func buildResourceWhatIfNodes(nodes []whatIfDisplayNode) []resourceWhatIfNode {
 			DeltaMonthlyUSD: deltaUSD,
 			Merged:          mergedCount(node.Merged),
 			Children:        buildResourceWhatIfNodes(node.Children),
+
+			AssumedVolume:        node.AssumedVolume && !node.NotAvailable,
+			AssumedVolumeReason:  assumedField(node.AssumedVolume && !node.NotAvailable, node.AssumedVolumeReason),
+			AssumedNotMeasurable: node.AssumedVolume && !node.NotAvailable && node.AssumedNotMeasurable,
 		})
 	}
 	return result
@@ -502,4 +523,12 @@ func deltaPercent(base, delta float64) float64 {
 		}
 	}
 	return round2(delta / base * 100)
+}
+
+// assumedField is reason when assumed, "" otherwise (so omitempty drops it).
+func assumedField(assumed bool, reason string) string {
+	if !assumed {
+		return ""
+	}
+	return reason
 }

@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -285,7 +284,7 @@ func loadTerraformInfrastructureKeepingPlan(path string, forced *TFBinary, allow
 		return model.Infrastructure{}, planPath, bin, cleanup, err
 	}
 
-	built, err := buildTerraformInfrastructure(output)
+	built, err := buildTerraformInfrastructureInDir(output, dir)
 	if err != nil {
 		return model.Infrastructure{}, planPath, bin, cleanup, err
 	}
@@ -386,8 +385,13 @@ func awsAPIErrorLine(err error) string {
 // ever temporarily (see retryPlanCredentialFree), to fall a real
 // provider "aws" block's failed authentication back to a credential-free
 // preview. Named distinctively enough that it can't plausibly collide with
-// a file a real Terraform config already has.
-const credentialFreeOverrideFile = "cloudcosttree_credential_override.tf"
+// a file a real Terraform config already has, and so it sorts after any
+// override file the configuration has of its own (override.tf,
+// providers_override.tf.json, which Atmos generates from a stack's
+// `providers` section): Terraform merges override files in lexical order,
+// so the last one wins, and a `profile` set by an earlier one would
+// otherwise come back (confirmed with Atmos 1.235.1 and Terraform 1.15.6).
+const credentialFreeOverrideFile = "zzzz_cloudcosttree_credential_override.tf"
 
 // credentialFallbackNotice holds the most recent credential-free-fallback
 // message, if any, for the caller to decide whether it's worth surfacing
@@ -456,20 +460,21 @@ func isAWSAuthFailure(err error) bool {
 // using aliased/multi-region AWS providers isn't covered by this fallback,
 // a documented limitation rather than a silent half-fix.
 func retryPlanCredentialFree(dir string, bin TFBinary, planPath string) error {
-	override := `provider "aws" {
-  profile                     = ""
-  access_key                  = "cloudcosttree-fallback"
-  secret_key                  = "cloudcosttree-fallback"
-  skip_credentials_validation = true
-  skip_requesting_account_id  = true
-  skip_region_validation      = true
-}
-`
-	overridePath := filepath.Join(dir, credentialFreeOverrideFile)
-	if err := os.WriteFile(overridePath, []byte(override), 0o600); err != nil {
-		return fmt.Errorf("could not write credential-free override: %w", err)
+	// The `data` lookups that can be answered without changing the
+	// estimate go to a local mock (see datamock.go); the rest still fail
+	// with the throwaway keys, as before. The override's endpoints block
+	// replaces one the provider has of its own (an override's nested
+	// block replaces the original's): only for this fallback plan.
+	setStandInData(nil)
+	mock := startDataSourceMock(dir, terraformDataDir(dir, os.Environ()))
+	if mock != nil {
+		defer mock.Close()
 	}
-	defer os.Remove(overridePath)
+	cleanup, err := writeCredentialFreeOverrides([]string{dir}, credentialFreeOverride(mock))
+	if err != nil {
+		return err
+	}
+	defer cleanup()
 
 	// The override clears the provider block's own `profile`, but the AWS
 	// SDK still reads AWS_PROFILE/AWS_DEFAULT_PROFILE from the environment
@@ -487,7 +492,11 @@ func retryPlanCredentialFree(dir string, bin TFBinary, planPath string) error {
 	// sources are still read (Terraform always reads them), so a real AWS
 	// lookup in a `data` block still fails below, as before. Confirmed
 	// against a real local state holding an aws_nat_gateway.
-	return runTerraformCommandEnv(dir, envWithout(os.Environ(), "AWS_PROFILE", "AWS_DEFAULT_PROFILE"), bin, "plan", "-refresh=false", "-out="+planPath, "-input=false", "-no-color")
+	err = runTerraformCommandEnv(dir, credentialFreeEnv(os.Environ()), bin, "plan", "-refresh=false", "-out="+planPath, "-input=false", "-no-color")
+	if err == nil {
+		setStandInData(mock)
+	}
+	return err
 }
 
 // envWithout returns env minus every KEY=... entry whose key is in keys.
@@ -563,7 +572,7 @@ func runTerraformPlan(dir string, bin TFBinary, planPath string, allowCredential
 		}
 
 		if fallbackErr := retryPlanCredentialFree(dir, bin, planPath); fallbackErr == nil {
-			setCredentialFallbackNotice(fmt.Sprintf("could not authenticate to AWS (%s) — analyzing as a credential-free preview instead. --with-usage and any real AWS resource IDs/facts stay unavailable until valid credentials are available.", awsAPIErrorLine(err)))
+			setCredentialFallbackNoticeFor(err)
 			return nil
 		} else {
 			// The fallback's own failure is a DIFFERENT error than the
@@ -670,6 +679,11 @@ type terraformShow struct {
 		// see apiGatewayLambdaProxyTargets.
 		RootModule terraformConfigModule `json:"root_module"`
 	} `json:"configuration"`
+	// sourceDir is the configuration directory the plan was made from, set
+	// only when this run planned a directory itself (a plan JSON file has
+	// none): it lets ecsForEachMappings read for_each expressions the plan
+	// JSON only lists the references of.
+	sourceDir string
 }
 
 // terraformConfigModule/terraformConfigModuleCall/terraformConfigResource
@@ -679,16 +693,37 @@ type terraformShow struct {
 type terraformConfigModule struct {
 	Resources   []terraformConfigResource            `json:"resources"`
 	ModuleCalls map[string]terraformConfigModuleCall `json:"module_calls"`
+	// Outputs: only each output's references are read, to follow a
+	// module.NAME.OUTPUT reference to what it names (see ecs_module_refs.go).
+	Outputs map[string]terraformConfigOutput `json:"outputs"`
+}
+
+type terraformConfigOutput struct {
+	Expression terraformExpression `json:"expression"`
 }
 
 type terraformConfigModuleCall struct {
+	// Source is the module call's source argument as written ("./svc",
+	// "terraform-aws-modules/ecs/aws"); only local paths are followed, to
+	// read a module's .tf files (see ecsForEachMappings).
+	Source string                `json:"source"`
 	Module terraformConfigModule `json:"module"`
+	// Expressions: the arguments the call passes in (one per input
+	// variable), relative to the calling module; ForEachExpression/
+	// CountExpression: nil when the call has none. Read to follow a
+	// var.NAME reference out of the module (see ecs_module_refs.go).
+	Expressions       map[string]terraformExpression `json:"expressions"`
+	ForEachExpression *terraformExpression           `json:"for_each_expression"`
+	CountExpression   *terraformExpression           `json:"count_expression"`
 }
 
 type terraformConfigResource struct {
 	Address     string                         `json:"address"`
 	Type        string                         `json:"type"`
 	Expressions map[string]terraformExpression `json:"expressions"`
+	// ForEachExpression is the block's for_each argument (nil without
+	// one); only its references are read (see readECSServicePlan).
+	ForEachExpression *terraformExpression `json:"for_each_expression"`
 }
 
 // terraformResourceChange is one entry of `terraform show -json`'s
@@ -698,14 +733,21 @@ type terraformConfigResource struct {
 // the one place its real, pre-destroy attribute values (id/arn/size/...)
 // can still be read from.
 type terraformResourceChange struct {
-	Address           string `json:"address"`
-	Type              string `json:"type"`
-	Name              string `json:"name"`
-	ProviderConfigKey string `json:"provider_config_key"`
-	Change            struct {
-		Actions []string               `json:"actions"`
-		Before  map[string]interface{} `json:"before"`
-	} `json:"change"`
+	Address           string          `json:"address"`
+	Type              string          `json:"type"`
+	Name              string          `json:"name"`
+	ProviderConfigKey string          `json:"provider_config_key"`
+	Change            terraformChange `json:"change"`
+}
+
+// terraformChange is a resource change's before/after detail.
+type terraformChange struct {
+	Actions []string               `json:"actions"`
+	Before  map[string]interface{} `json:"before"`
+	// AfterUnknown marks the attributes whose planned value is "known after
+	// apply" (true), mirroring the attribute's shape; planned_values omits
+	// them, which looks the same as unset there.
+	AfterUnknown map[string]interface{} `json:"after_unknown"`
 }
 
 // terraformVariable is a resolved input variable value from the plan (after
@@ -807,10 +849,17 @@ type terraformNode struct {
 }
 
 func buildTerraformInfrastructure(data []byte) (model.Infrastructure, error) {
+	return buildTerraformInfrastructureInDir(data, "")
+}
+
+// buildTerraformInfrastructureInDir is buildTerraformInfrastructure for a
+// plan this run made from the configuration in dir ("" when unknown).
+func buildTerraformInfrastructureInDir(data []byte, dir string) (model.Infrastructure, error) {
 	var show terraformShow
 	if err := json.Unmarshal(data, &show); err != nil {
 		return model.Infrastructure{}, fmt.Errorf("parse terraform json: %w", err)
 	}
+	show.sourceDir = dir
 	return buildTerraformInfrastructureFromShow(show)
 }
 
@@ -838,6 +887,7 @@ func buildTerraformInfrastructureFromShow(show terraformShow) (model.Infrastruct
 	applyRDSClusterInstanceEngines(resources, rdsClusterInstanceEngines(show))
 	applyClientVPNAssociationCounts(resources, clientVPNAssociationCounts(show))
 	applyAmplifyWAFApps(resources, amplifyWAFApps(show))
+	applyAmplifyUnknownBuildSizes(resources, amplifyUnknownBuildSizes(show))
 	applyCloudMapRegisteredInstances(resources, cloudMapRegisteredInstances(show))
 
 	infra := model.Infrastructure{
@@ -1325,6 +1375,10 @@ func qualifyConfigResource(r terraformConfigResource, prefix string) terraformCo
 	if len(r.Expressions) > 0 {
 		r.Expressions = qualifyExpressions(r.Expressions, prefix)
 	}
+	if r.ForEachExpression != nil {
+		q := qualifyExpressions(map[string]terraformExpression{"for_each": *r.ForEachExpression}, prefix)["for_each"]
+		r.ForEachExpression = &q
+	}
 	return r
 }
 
@@ -1438,19 +1492,36 @@ var associationReferenceParentSpecs = []struct {
 // terraformShow.Configuration.RootModule's doc comment for why the
 // reference graph stays resolvable even when the real value isn't.
 //
-// Known limitation: the config graph is keyed per resource *block*, not
-// per resolved count/for_each instance, so a child or parent declared with
-// count/for_each (e.g. "aws_route_table_association.this[\"a\"]") won't
-// match here — same "stays flat, doesn't mis-nest" fallback as an
-// unresolved reference, not a regression from before this existed.
+// Keyed per planned instance: each child instance (count/for_each and
+// module instances included) gets the parent instance its reference names
+// (plannedRefIndex); a reference to a multi-instance block as a whole
+// (each.key) stays flat rather than mis-nesting.
 func associationReferenceParents(show terraformShow) map[string]string {
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
+	if show.PlannedValues.RootModule == nil {
+		return nil
+	}
+	planned := flattenTerraformResources(show.PlannedValues.RootModule)
+	byType := map[string]plannedRefIndex{}
+	for _, r := range planned {
+		if byType[r.Type] == nil {
+			byType[r.Type] = plannedRefIndex{}
+		}
+		byType[r.Type].add(r.Address)
+	}
 
+	// Planned child address -> planned parent address: the parent instance
+	// the child's reference names, in the child's module instance
+	// (plannedRefIndex).
 	parents := map[string]string{}
 	for _, spec := range associationReferenceParentSpecs {
-		for addr, cr := range configIndex {
-			if cr.Type != spec.instanceType {
+		for _, r := range planned {
+			if r.Type != spec.instanceType {
+				continue
+			}
+			cr, ok := configIndex[stripAllIndexes(r.Address)]
+			if !ok {
 				continue
 			}
 			expr, ok := cr.Expressions[spec.refAttr]
@@ -1458,10 +1529,14 @@ func associationReferenceParents(show terraformShow) map[string]string {
 				continue
 			}
 			for _, parentType := range spec.parentTypes {
-				if parentAddr, ok := referencedResourceAddress(expr, parentType); ok {
-					parents[addr] = parentAddr
-					break
+				ref, ok := referencedResourceAddress(expr, parentType)
+				if !ok {
+					continue
 				}
+				if parentAddr, ok := byType[parentType].resolve(r.Address, ref); ok {
+					parents[r.Address] = parentAddr
+				}
+				break
 			}
 		}
 	}
@@ -1470,7 +1545,10 @@ func associationReferenceParents(show terraformShow) map[string]string {
 
 func referencedResourceAddress(expr terraformExpression, wantType string) (string, bool) {
 	for _, ref := range expr.References {
-		parts := strings.Split(ref, ".")
+		// Split outside [...]: a for_each key with a dot (site["a.b"]) is
+		// one segment, so the reference to that one instance is found
+		// instead of falling through to the whole block's.
+		parts := splitAddressOutsideBrackets(ref)
 		for len(parts) >= 2 && parts[0] == "module" {
 			parts = parts[2:]
 		}
@@ -1557,17 +1635,8 @@ var apiGatewayInfraWideAdvancedFeatureTypes = map[string]bool{
 func apiGatewayLambdaProxyTargets(show terraformShow) map[string]string {
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	if len(configIndex) == 0 {
+	if len(configIndex) == 0 || show.PlannedValues.RootModule == nil {
 		return nil
-	}
-
-	var flat []terraformResource
-	if show.PlannedValues.RootModule != nil {
-		flat = flattenTerraformResources(show.PlannedValues.RootModule)
-	}
-	valuesByAddress := map[string]terraformResource{}
-	for _, r := range flat {
-		valuesByAddress[stripIndexSuffix(r.Address)] = r
 	}
 
 	// Infrastructure-wide coarse disqualifier — see
@@ -1578,9 +1647,30 @@ func apiGatewayLambdaProxyTargets(show terraformShow) map[string]string {
 		}
 	}
 
-	disqualified := map[string]bool{}   // API address -> disqualified
-	lambdaTarget := map[string]string{} // API address -> config address of its single confirmed Lambda
+	// Everything is per planned instance (module instances included): each
+	// method, authorizer, integration and permission resolves the API and
+	// Lambda instance it names in its own module instance (plannedRefIndex),
+	// and results are keyed by the API's planned address.
+	flat := flattenTerraformResources(show.PlannedValues.RootModule)
+	byType := map[string]plannedRefIndex{}
+	values := map[string]terraformResource{}
+	for _, r := range flat {
+		if byType[r.Type] == nil {
+			byType[r.Type] = plannedRefIndex{}
+		}
+		byType[r.Type].add(r.Address)
+		values[r.Address] = r
+	}
+	refOf := func(r terraformResource, attr, typ string) (string, bool) {
+		cr, ok := configIndex[stripAllIndexes(r.Address)]
+		if !ok {
+			return "", false
+		}
+		return referencedResourceAddress(cr.Expressions[attr], typ)
+	}
 
+	disqualified := map[string]bool{}   // API instance -> disqualified
+	lambdaTarget := map[string]string{} // API instance -> its single confirmed Lambda instance
 	recordLambda := func(apiAddr, lambdaAddr string) {
 		if disqualified[apiAddr] {
 			return
@@ -1592,94 +1682,112 @@ func apiGatewayLambdaProxyTargets(show terraformShow) map[string]string {
 		}
 		lambdaTarget[apiAddr] = lambdaAddr
 	}
+	// A disqualifier whose API can't be pinned to one instance disqualifies
+	// every instance it could be (never lets a guarded API through).
+	disqualify := func(r terraformResource, attr, apiType string) {
+		if ref, ok := refOf(r, attr, apiType); ok {
+			for _, api := range byType[apiType].candidates(r.Address, ref) {
+				disqualified[api] = true
+			}
+		}
+	}
 
-	for _, cr := range configIndex {
+	for _, r := range flat {
 		// Any non-"NONE" method/route authorization, or any authorizer
 		// resource at all, disqualifies its parent API — a custom Lambda/
 		// Cognito authorizer or IAM auth isn't something a Function URL
 		// identically replicates.
-		if authAttr, ok := apiGatewayAuthAttrs[cr.Type]; ok {
-			apiAddr, ok := referencedResourceAddress(cr.Expressions[authAttr.apiRef], authAttr.apiType)
-			if !ok {
-				continue
-			}
-			values := valuesByAddress[stripIndexSuffix(cr.Address)].Values
-			auth, _ := values[authAttr.authAttr].(string)
+		if authAttr, ok := apiGatewayAuthAttrs[r.Type]; ok {
+			auth, _ := r.Values[authAttr.authAttr].(string)
 			if !strings.EqualFold(strings.TrimSpace(auth), "NONE") && strings.TrimSpace(auth) != "" {
-				disqualified[apiAddr] = true
+				disqualify(r, authAttr.apiRef, authAttr.apiType)
 			}
 			continue
 		}
-		if authorizerAttr, ok := apiGatewayAuthorizerAttrs[cr.Type]; ok {
-			if apiAddr, ok := referencedResourceAddress(cr.Expressions[authorizerAttr.apiRef], authorizerAttr.apiType); ok {
-				disqualified[apiAddr] = true
-			}
+		if authorizerAttr, ok := apiGatewayAuthorizerAttrs[r.Type]; ok {
+			disqualify(r, authorizerAttr.apiRef, authorizerAttr.apiType)
 			continue
 		}
 
 		// Integrations: must be a simple AWS_PROXY Lambda pass-through,
 		// targeting exactly one Lambda per API.
-		if attrs, ok := apiGatewayIntegrationAttrs[cr.Type]; ok {
-			apiAddr, ok := referencedResourceAddress(cr.Expressions[attrs.apiRef], attrs.apiType)
-			if !ok {
-				continue
-			}
-			integrationType, ok := terraformExpressionConstantString(cr.Expressions[attrs.integrationType])
-			if !ok || !strings.EqualFold(integrationType, "AWS_PROXY") {
-				disqualified[apiAddr] = true
-				continue
-			}
-			lambdaAddr, ok := referencedResourceAddress(cr.Expressions[attrs.target], "aws_lambda_function")
-			if !ok {
-				// A non-Lambda AWS_PROXY target (e.g. another HTTP
-				// backend), or a target this parser can't resolve —
-				// conservatively disqualify rather than guess.
-				disqualified[apiAddr] = true
-				continue
-			}
-			recordLambda(apiAddr, lambdaAddr)
+		attrs, ok := apiGatewayIntegrationAttrs[r.Type]
+		if !ok {
+			continue
 		}
+		cr := configIndex[stripAllIndexes(r.Address)]
+		apiRef, ok := refOf(r, attrs.apiRef, attrs.apiType)
+		if !ok {
+			continue
+		}
+		apiAddr, ok := byType[attrs.apiType].resolve(r.Address, apiRef)
+		if !ok {
+			// Which API this integration belongs to is unknown: none of
+			// the candidates can be confirmed as a single-Lambda proxy.
+			disqualify(r, attrs.apiRef, attrs.apiType)
+			continue
+		}
+		integrationType, ok := terraformExpressionConstantString(cr.Expressions[attrs.integrationType])
+		if !ok || !strings.EqualFold(integrationType, "AWS_PROXY") {
+			disqualified[apiAddr] = true
+			continue
+		}
+		lambdaRef, ok := refOf(r, attrs.target, "aws_lambda_function")
+		if !ok {
+			// A non-Lambda AWS_PROXY target (e.g. another HTTP backend), or
+			// a target this parser can't resolve — conservatively
+			// disqualify rather than guess.
+			disqualified[apiAddr] = true
+			continue
+		}
+		lambdaAddr, ok := byType["aws_lambda_function"].resolve(r.Address, lambdaRef)
+		if !ok {
+			disqualified[apiAddr] = true
+			continue
+		}
+		recordLambda(apiAddr, lambdaAddr)
 	}
 
 	// A real aws_lambda_permission granting apigateway.amazonaws.com
 	// invocation, scoped to this same API, is what actually wires the
 	// integration up at runtime — without it AWS rejects every real
 	// invocation, so its absence means this isn't really connected.
-	permittedForAPI := map[string]string{} // API address -> permitted Lambda config address
-	for _, cr := range configIndex {
-		if cr.Type != "aws_lambda_permission" {
+	permittedForAPI := map[string]string{} // API instance -> permitted Lambda instance
+	for _, r := range flat {
+		if r.Type != "aws_lambda_permission" {
 			continue
 		}
+		cr := configIndex[stripAllIndexes(r.Address)]
 		principal, ok := terraformExpressionConstantString(cr.Expressions["principal"])
 		if !ok || principal != "apigateway.amazonaws.com" {
 			continue
 		}
-		lambdaAddr, ok := referencedResourceAddress(cr.Expressions["function_name"], "aws_lambda_function")
+		lambdaRef, ok := refOf(r, "function_name", "aws_lambda_function")
 		if !ok {
 			continue
 		}
-		if apiAddr, ok := referencedResourceAddress(cr.Expressions["source_arn"], "aws_api_gateway_rest_api"); ok {
-			permittedForAPI[apiAddr] = lambdaAddr
+		lambdaAddr, ok := byType["aws_lambda_function"].resolve(r.Address, lambdaRef)
+		if !ok {
 			continue
 		}
-		if apiAddr, ok := referencedResourceAddress(cr.Expressions["source_arn"], "aws_apigatewayv2_api"); ok {
-			permittedForAPI[apiAddr] = lambdaAddr
+		for _, apiType := range []string{"aws_api_gateway_rest_api", "aws_apigatewayv2_api"} {
+			if apiRef, ok := refOf(r, "source_arn", apiType); ok {
+				if apiAddr, ok := byType[apiType].resolve(r.Address, apiRef); ok {
+					permittedForAPI[apiAddr] = lambdaAddr
+				}
+				break
+			}
 		}
 	}
 
 	out := map[string]string{}
 	for apiAddr, lambdaAddr := range lambdaTarget {
-		if disqualified[apiAddr] {
+		if disqualified[apiAddr] || permittedForAPI[apiAddr] != lambdaAddr {
 			continue
 		}
-		if permittedForAPI[apiAddr] != lambdaAddr {
-			continue
+		if functionName, _ := values[lambdaAddr].Values["function_name"].(string); functionName != "" {
+			out[apiAddr] = functionName
 		}
-		functionName, _ := valuesByAddress[stripIndexSuffix(lambdaAddr)].Values["function_name"].(string)
-		if functionName == "" {
-			continue
-		}
-		out[apiAddr] = functionName
 	}
 	return out
 }
@@ -1709,26 +1817,34 @@ func kinesisConsumerShardCounts(show terraformShow) map[string]int {
 		flat = flattenTerraformResources(show.PlannedValues.RootModule)
 	}
 	shardCountByStream := map[string]int{}
+	streams := plannedRefIndex{}
 	for _, r := range flat {
 		if r.Type == "aws_kinesis_stream" {
-			shardCountByStream[stripIndexSuffix(r.Address)] = getInt(r.Values, "shard_count")
+			shardCountByStream[r.Address] = getInt(r.Values, "shard_count")
+			streams.add(r.Address)
 		}
 	}
 	if len(shardCountByStream) == 0 {
 		return nil
 	}
 
+	// Keyed by the planned consumer address: each consumer instance gets
+	// the shard count of the stream instance it names (plannedRefIndex).
 	out := map[string]int{}
-	for _, cr := range configIndex {
-		if cr.Type != "aws_kinesis_stream_consumer" {
+	for _, r := range flat {
+		if r.Type != "aws_kinesis_stream_consumer" {
 			continue
 		}
-		streamAddr, ok := referencedResourceAddress(cr.Expressions["stream_arn"], "aws_kinesis_stream")
+		cr, ok := configIndex[stripAllIndexes(r.Address)]
 		if !ok {
 			continue
 		}
-		if count, ok := shardCountByStream[streamAddr]; ok {
-			out[cr.Address] = count
+		ref, ok := referencedResourceAddress(cr.Expressions["stream_arn"], "aws_kinesis_stream")
+		if !ok {
+			continue
+		}
+		if stream, ok := streams.resolve(r.Address, ref); ok {
+			out[r.Address] = shardCountByStream[stream]
 		}
 	}
 	return out
@@ -1775,12 +1891,14 @@ func asgLaunchTemplateInstanceTypes(show terraformShow) map[string]asgLaunchTemp
 		flat = flattenTerraformResources(show.PlannedValues.RootModule)
 	}
 	templateByAddress := map[string]asgLaunchTemplateRef{}
+	templates := plannedRefIndex{}
 	for _, r := range flat {
 		if r.Type != "aws_launch_template" {
 			continue
 		}
+		templates.add(r.Address)
 		if it := getString(r.Values, "instance_type"); it != "" {
-			templateByAddress[stripIndexSuffix(r.Address)] = asgLaunchTemplateRef{
+			templateByAddress[r.Address] = asgLaunchTemplateRef{
 				instanceType: it,
 				blockDevices: launchTemplateBlockDevices(r.Values),
 				imageID:      getString(r.Values, "image_id"),
@@ -1791,9 +1909,14 @@ func asgLaunchTemplateInstanceTypes(show terraformShow) map[string]asgLaunchTemp
 		return nil
 	}
 
+	// Keyed by the planned ASG address (see plannedRefIndex).
 	out := map[string]asgLaunchTemplateRef{}
-	for _, cr := range configIndex {
-		if cr.Type != "aws_autoscaling_group" {
+	for _, r := range flat {
+		if r.Type != "aws_autoscaling_group" {
+			continue
+		}
+		cr, ok := configIndex[stripAllIndexes(r.Address)]
+		if !ok {
 			continue
 		}
 		expr, ok := cr.Expressions["launch_template"]
@@ -1804,12 +1927,14 @@ func asgLaunchTemplateInstanceTypes(show terraformShow) map[string]asgLaunchTemp
 		if !ok {
 			continue
 		}
-		ltAddr, ok := referencedResourceAddress(idExpr, "aws_launch_template")
+		ref, ok := referencedResourceAddress(idExpr, "aws_launch_template")
 		if !ok {
 			continue
 		}
-		if ref, ok := templateByAddress[ltAddr]; ok {
-			out[cr.Address] = ref
+		if lt, ok := templates.resolve(r.Address, ref); ok {
+			if tmpl, ok := templateByAddress[lt]; ok {
+				out[r.Address] = tmpl
+			}
 		}
 	}
 	return out
@@ -1874,32 +1999,46 @@ func applyASGLaunchTemplateInstanceTypes(resources []model.Resource, templates m
 // already-applied state file, where the real instance id sits directly in
 // the association's attributes but no configuration graph exists. Same
 // dual-mechanism shape as associationReferenceParents + the Values-based
-// buildClusterInstanceParentIndexAttrs calls above. count/for_each instances
-// share the block-level address the config graph records (see
-// associationReferenceParents' "Known limitation" note); stripIndexSuffix on
-// the resource side lets those still match.
+// buildClusterInstanceParentIndexAttrs calls above. Keyed by the instance's
+// planned address: each EIP/association instance marks the instance its
+// reference names (plannedRefIndex).
 func eipAssociatedInstanceAddrs(show terraformShow) map[string]bool {
 	out := map[string]bool{}
 
-	configIndex := map[string]terraformConfigResource{}
-	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	for _, cr := range configIndex {
-		var refAttr string
-		switch cr.Type {
-		case "aws_eip":
-			refAttr = "instance"
-		case "aws_eip_association":
-			refAttr = "instance_id"
-		default:
-			continue
-		}
-		if instanceAddr, ok := referencedResourceAddress(cr.Expressions[refAttr], "aws_instance"); ok {
-			out[instanceAddr] = true
-		}
-	}
-
 	if show.PlannedValues.RootModule != nil {
 		flat := flattenTerraformResources(show.PlannedValues.RootModule)
+
+		// Config reference graph, per planned EIP/association instance:
+		// the instance it names (plannedRefIndex), keyed by planned address.
+		configIndex := map[string]terraformConfigResource{}
+		flattenConfigResources(show.Configuration.RootModule, "", configIndex)
+		instances := plannedRefIndex{}
+		for _, r := range flat {
+			if r.Type == "aws_instance" {
+				instances.add(r.Address)
+			}
+		}
+		for _, r := range flat {
+			var refAttr string
+			switch r.Type {
+			case "aws_eip":
+				refAttr = "instance"
+			case "aws_eip_association":
+				refAttr = "instance_id"
+			default:
+				continue
+			}
+			cr, ok := configIndex[stripAllIndexes(r.Address)]
+			if !ok {
+				continue
+			}
+			if ref, ok := referencedResourceAddress(cr.Expressions[refAttr], "aws_instance"); ok {
+				if inst, ok := instances.resolve(r.Address, ref); ok {
+					out[inst] = true
+				}
+			}
+		}
+
 		instanceAddrByID := map[string]string{}
 		for _, r := range flat {
 			if r.Type != "aws_instance" {
@@ -1930,7 +2069,7 @@ func eipAssociatedInstanceAddrs(show terraformShow) map[string]bool {
 }
 
 // applyEIPAssociatedPublicIPs clears PublicIPv4 on every "ec2" node whose
-// real Address (or its block-level form) is in eipInstances — see
+// planned Address is in eipInstances — see
 // eipAssociatedInstanceAddrs. A post-build tree walk, same shape as
 // applyReferencedFargateTaskDefinitions.
 func applyEIPAssociatedPublicIPs(resources []model.Resource, eipInstances map[string]bool) {
@@ -1940,8 +2079,7 @@ func applyEIPAssociatedPublicIPs(resources []model.Resource, eipInstances map[st
 	var walk func([]model.Resource)
 	walk = func(rs []model.Resource) {
 		for i := range rs {
-			if rs[i].Type == "ec2" && rs[i].PublicIPv4 &&
-				(eipInstances[rs[i].Address] || eipInstances[stripIndexSuffix(rs[i].Address)]) {
+			if rs[i].Type == "ec2" && rs[i].PublicIPv4 && eipInstances[rs[i].Address] {
 				rs[i].PublicIPv4 = false
 			}
 			walk(rs[i].Children)
@@ -1959,58 +2097,74 @@ func applyEIPAssociatedPublicIPs(resources []model.Resource, eipInstances map[st
 // apply" for a not-yet-created endpoint, so only the *config* expression —
 // not planned_values — carries the reference in a plan run) plus a
 // planned_values literal-id fallback for an already-applied state file.
-// Keyed by the endpoint's own address (stripped of any count/for_each
-// index, since an endpoint is never itself repeated per-association). An
+// Keyed by the endpoint instance's planned address: each planned
+// association instance counts once for the instance it names (see
+// plannedRefIndex; a count = 3 association block is three). An
 // endpoint whose associations live in a different plan/stack resolves to
 // nothing and keeps the flat one-endpoint-hour price — a documented gap,
 // not a guess, same posture as rdsProxyTargetInstanceClasses.
 func clientVPNAssociationCounts(show terraformShow) map[string]int {
 	out := map[string]int{}
+	if show.PlannedValues.RootModule == nil {
+		return out
+	}
+	flat := flattenTerraformResources(show.PlannedValues.RootModule)
 
+	// Every planned association instance (count = 3 is three) adds one to
+	// the endpoint instance it names; keyed by planned endpoint address.
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	for _, cr := range configIndex {
-		if cr.Type != "aws_ec2_client_vpn_network_association" {
+	endpoints := plannedRefIndex{}
+	for _, r := range flat {
+		if r.Type == "aws_ec2_client_vpn_endpoint" {
+			endpoints.add(r.Address)
+		}
+	}
+	for _, r := range flat {
+		if r.Type != "aws_ec2_client_vpn_network_association" {
 			continue
 		}
-		if endpointAddr, ok := referencedResourceAddress(cr.Expressions["client_vpn_endpoint_id"], "aws_ec2_client_vpn_endpoint"); ok {
-			out[stripIndexSuffix(endpointAddr)]++
+		cr, ok := configIndex[stripAllIndexes(r.Address)]
+		if !ok {
+			continue
+		}
+		if ref, ok := referencedResourceAddress(cr.Expressions["client_vpn_endpoint_id"], "aws_ec2_client_vpn_endpoint"); ok {
+			if endpoint, ok := endpoints.resolve(r.Address, ref); ok {
+				out[endpoint]++
+			}
 		}
 	}
 
-	if show.PlannedValues.RootModule != nil {
-		flat := flattenTerraformResources(show.PlannedValues.RootModule)
-		endpointAddrByID := map[string]string{}
+	endpointAddrByID := map[string]string{}
+	for _, r := range flat {
+		if r.Type != "aws_ec2_client_vpn_endpoint" {
+			continue
+		}
+		if id := getString(r.Values, "id"); id != "" {
+			endpointAddrByID[id] = r.Address
+		}
+	}
+	if len(endpointAddrByID) > 0 {
+		// A second, independent count from real applied ids -- takes
+		// over when the config-graph pass above under-resolves (an
+		// already-applied plan's planned_values carries literal ids the
+		// config expressions don't need to reference by address
+		// anymore). Merged with the config-graph count via max, not
+		// summed, since both passes count the same real associations.
+		literal := map[string]int{}
 		for _, r := range flat {
-			if r.Type != "aws_ec2_client_vpn_endpoint" {
+			if r.Type != "aws_ec2_client_vpn_network_association" {
 				continue
 			}
-			if id := getString(r.Values, "id"); id != "" {
-				endpointAddrByID[id] = stripIndexSuffix(r.Address)
+			if id := getString(r.Values, "client_vpn_endpoint_id"); id != "" {
+				if addr, ok := endpointAddrByID[id]; ok {
+					literal[addr]++
+				}
 			}
 		}
-		if len(endpointAddrByID) > 0 {
-			// A second, independent count from real applied ids -- takes
-			// over when the config-graph pass above under-resolves (an
-			// already-applied plan's planned_values carries literal ids the
-			// config expressions don't need to reference by address
-			// anymore). Merged with the config-graph count via max, not
-			// summed, since both passes count the same real associations.
-			literal := map[string]int{}
-			for _, r := range flat {
-				if r.Type != "aws_ec2_client_vpn_network_association" {
-					continue
-				}
-				if id := getString(r.Values, "client_vpn_endpoint_id"); id != "" {
-					if addr, ok := endpointAddrByID[id]; ok {
-						literal[addr]++
-					}
-				}
-			}
-			for addr, n := range literal {
-				if n > out[addr] {
-					out[addr] = n
-				}
+		for addr, n := range literal {
+			if n > out[addr] {
+				out[addr] = n
 			}
 		}
 	}
@@ -2030,8 +2184,6 @@ func applyClientVPNAssociationCounts(resources []model.Resource, counts map[stri
 		for i := range rs {
 			if rs[i].Type == "ec2_client_vpn_endpoint" {
 				if n, ok := counts[rs[i].Address]; ok {
-					rs[i].Count = n
-				} else if n, ok := counts[stripIndexSuffix(rs[i].Address)]; ok {
 					rs[i].Count = n
 				}
 			}
@@ -2083,11 +2235,13 @@ func rdsReplicaSourceAttributes(show terraformShow) map[string]rdsReplicaSourceA
 
 	sourceByAddr := map[string]terraformResource{}
 	sourceByIdentifier := map[string]terraformResource{}
+	sources := plannedRefIndex{}
 	for _, r := range flat {
 		if r.Type != "aws_db_instance" {
 			continue
 		}
-		sourceByAddr[stripIndexSuffix(r.Address)] = r
+		sourceByAddr[r.Address] = r
+		sources.add(r.Address)
 		if id := getString(r.Values, "identifier"); id != "" {
 			sourceByIdentifier[id] = r
 		}
@@ -2115,8 +2269,11 @@ func rdsReplicaSourceAttributes(show terraformShow) map[string]rdsReplicaSourceA
 		}
 		var src terraformResource
 		found := false
-		if srcAddr, ok := sourceAddrByReplica[stripIndexSuffix(r.Address)]; ok {
-			src, found = sourceByAddr[stripIndexSuffix(srcAddr)]
+		// The source instance it names (plannedRefIndex).
+		if ref, ok := sourceAddrByReplica[stripAllIndexes(r.Address)]; ok {
+			if srcAddr, ok := sources.resolve(r.Address, ref); ok {
+				src, found = sourceByAddr[srcAddr]
+			}
 		}
 		if !found {
 			if raw := getString(r.Values, "replicate_source_db"); raw != "" {
@@ -2197,8 +2354,8 @@ func applyRDSReplicaSourceAttributes(resources []model.Resource, replicaAttrs ma
 // Same dual join as rdsReplicaSourceAttributes: the config reference graph
 // (aws_db_proxy_target.db_proxy_name = aws_db_proxy.x.name, left "known
 // after apply" for a not-yet-created proxy) plus a planned_values literal
-// fallback for an already-applied state file. Keyed by the aws_db_proxy's
-// address. A target in another stack/plan resolves to nothing and the proxy
+// fallback for an already-applied state file. Keyed by the aws_db_proxy
+// instance's planned address. A target in another stack/plan resolves to nothing and the proxy
 // keeps the flat-baseline price — a documented gap, not a guess.
 func rdsProxyTargetInstanceClasses(show terraformShow) map[string][]string {
 	if show.PlannedValues.RootModule == nil {
@@ -2206,50 +2363,54 @@ func rdsProxyTargetInstanceClasses(show terraformShow) map[string][]string {
 	}
 	flat := flattenTerraformResources(show.PlannedValues.RootModule)
 
+	// Every value is keyed by planned address, so two instances of one
+	// block never overwrite each other; references go through
+	// plannedRefIndex (the instance they name, in the same module instance).
 	classByDBInstanceAddr := map[string]string{}
 	classByDBInstanceID := map[string]string{}
 	proxyAddrByName := map[string]string{}
 	clusterAddrByID := map[string]string{}
+	dbInstances, proxies, clusters := plannedRefIndex{}, plannedRefIndex{}, plannedRefIndex{}
 	for _, r := range flat {
 		switch r.Type {
 		case "aws_db_instance":
 			cls := getString(r.Values, "instance_class")
-			classByDBInstanceAddr[stripIndexSuffix(r.Address)] = cls
+			classByDBInstanceAddr[r.Address] = cls
+			dbInstances.add(r.Address)
 			for _, k := range []string{"identifier", "id"} {
 				if v := getString(r.Values, k); v != "" {
 					classByDBInstanceID[v] = cls
 				}
 			}
 		case "aws_db_proxy":
+			proxies.add(r.Address)
 			for _, k := range []string{"name", "id"} {
 				if v := getString(r.Values, k); v != "" {
-					proxyAddrByName[v] = stripIndexSuffix(r.Address)
+					proxyAddrByName[v] = r.Address
 				}
 			}
 		case "aws_rds_cluster":
-			addr := stripIndexSuffix(r.Address)
-			clusterAddrByID[addr] = addr
+			clusters.add(r.Address)
 			for _, k := range []string{"cluster_identifier", "id"} {
 				if v := getString(r.Values, k); v != "" {
-					clusterAddrByID[v] = addr
+					clusterAddrByID[v] = r.Address
 				}
 			}
 		}
 	}
 
-	// Cluster address → its member instance classes.
-	classesByClusterAddr := map[string][]string{}
-	clusterAddrOfInstance := map[string]string{} // cluster_instance addr → cluster addr
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	for addr, cr := range configIndex {
-		if cr.Type != "aws_rds_cluster_instance" {
-			continue
+	refOf := func(r terraformResource, attr, typ string) (string, bool) {
+		cr, ok := configIndex[stripAllIndexes(r.Address)]
+		if !ok {
+			return "", false
 		}
-		if srcAddr, ok := referencedResourceAddress(cr.Expressions["cluster_identifier"], "aws_rds_cluster"); ok {
-			clusterAddrOfInstance[stripIndexSuffix(addr)] = stripIndexSuffix(srcAddr)
-		}
+		return referencedResourceAddress(cr.Expressions[attr], typ)
 	}
+
+	// Cluster instance → its cluster; cluster → its member instance classes.
+	classesByClusterAddr := map[string][]string{}
 	for _, r := range flat {
 		if r.Type != "aws_rds_cluster_instance" {
 			continue
@@ -2258,7 +2419,10 @@ func rdsProxyTargetInstanceClasses(show terraformShow) map[string][]string {
 		if cls == "" {
 			continue
 		}
-		clusterAddr := clusterAddrOfInstance[stripIndexSuffix(r.Address)]
+		clusterAddr := ""
+		if ref, ok := refOf(r, "cluster_identifier", "aws_rds_cluster"); ok {
+			clusterAddr, _ = clusters.resolve(r.Address, ref)
+		}
 		if clusterAddr == "" {
 			if lit := getString(r.Values, "cluster_identifier"); lit != "" {
 				clusterAddr = clusterAddrByID[lit]
@@ -2270,32 +2434,15 @@ func rdsProxyTargetInstanceClasses(show terraformShow) map[string][]string {
 	}
 
 	// aws_db_proxy_target: resolve its proxy and its target(s).
-	proxyAddrOfTarget := map[string]string{}
-	dbInstanceAddrOfTarget := map[string]string{}
-	clusterAddrOfTarget := map[string]string{}
-	for addr, cr := range configIndex {
-		if cr.Type != "aws_db_proxy_target" {
-			continue
-		}
-		a := stripIndexSuffix(addr)
-		if p, ok := referencedResourceAddress(cr.Expressions["db_proxy_name"], "aws_db_proxy"); ok {
-			proxyAddrOfTarget[a] = stripIndexSuffix(p)
-		}
-		if s, ok := referencedResourceAddress(cr.Expressions["db_instance_identifier"], "aws_db_instance"); ok {
-			dbInstanceAddrOfTarget[a] = stripIndexSuffix(s)
-		}
-		if s, ok := referencedResourceAddress(cr.Expressions["db_cluster_identifier"], "aws_rds_cluster"); ok {
-			clusterAddrOfTarget[a] = stripIndexSuffix(s)
-		}
-	}
-
 	out := map[string][]string{}
 	for _, r := range flat {
 		if r.Type != "aws_db_proxy_target" {
 			continue
 		}
-		a := stripIndexSuffix(r.Address)
-		proxyAddr := proxyAddrOfTarget[a]
+		proxyAddr := ""
+		if ref, ok := refOf(r, "db_proxy_name", "aws_db_proxy"); ok {
+			proxyAddr, _ = proxies.resolve(r.Address, ref)
+		}
 		if proxyAddr == "" {
 			proxyAddr = proxyAddrByName[getString(r.Values, "db_proxy_name")]
 		}
@@ -2303,10 +2450,12 @@ func rdsProxyTargetInstanceClasses(show terraformShow) map[string][]string {
 			continue
 		}
 
-		if instAddr := dbInstanceAddrOfTarget[a]; instAddr != "" {
-			if cls := classByDBInstanceAddr[instAddr]; cls != "" {
-				out[proxyAddr] = append(out[proxyAddr], cls)
-				continue
+		if ref, ok := refOf(r, "db_instance_identifier", "aws_db_instance"); ok {
+			if inst, ok := dbInstances.resolve(r.Address, ref); ok {
+				if cls := classByDBInstanceAddr[inst]; cls != "" {
+					out[proxyAddr] = append(out[proxyAddr], cls)
+					continue
+				}
 			}
 		}
 		if lit := getString(r.Values, "db_instance_identifier"); lit != "" {
@@ -2315,7 +2464,10 @@ func rdsProxyTargetInstanceClasses(show terraformShow) map[string][]string {
 				continue
 			}
 		}
-		clusterAddr := clusterAddrOfTarget[a]
+		clusterAddr := ""
+		if ref, ok := refOf(r, "db_cluster_identifier", "aws_rds_cluster"); ok {
+			clusterAddr, _ = clusters.resolve(r.Address, ref)
+		}
 		if clusterAddr == "" {
 			if lit := getString(r.Values, "db_cluster_identifier"); lit != "" {
 				clusterAddr = clusterAddrByID[lit]
@@ -2368,15 +2520,17 @@ func rdsClusterInstanceStorageTypes(show terraformShow) map[string]string {
 
 	storageTypeByClusterAddr := map[string]string{}
 	storageTypeByClusterID := map[string]string{}
+	clusters := plannedRefIndex{}
 	for _, r := range flat {
 		if r.Type != "aws_rds_cluster" {
 			continue
 		}
+		clusters.add(r.Address)
 		st := getString(r.Values, "storage_type")
 		if st == "" {
 			continue
 		}
-		storageTypeByClusterAddr[stripIndexSuffix(r.Address)] = st
+		storageTypeByClusterAddr[r.Address] = st
 		for _, k := range []string{"cluster_identifier", "id"} {
 			if v := getString(r.Values, k); v != "" {
 				storageTypeByClusterID[v] = st
@@ -2384,28 +2538,25 @@ func rdsClusterInstanceStorageTypes(show terraformShow) map[string]string {
 		}
 	}
 
-	clusterAddrOfInstance := map[string]string{}
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	for addr, cr := range configIndex {
-		if cr.Type != "aws_rds_cluster_instance" {
-			continue
-		}
-		if src, ok := referencedResourceAddress(cr.Expressions["cluster_identifier"], "aws_rds_cluster"); ok {
-			clusterAddrOfInstance[stripIndexSuffix(addr)] = stripIndexSuffix(src)
-		}
-	}
 
 	out := map[string]string{}
 	for _, r := range flat {
 		if r.Type != "aws_rds_cluster_instance" {
 			continue
 		}
-		a := stripIndexSuffix(r.Address)
-		if clusterAddr := clusterAddrOfInstance[a]; clusterAddr != "" {
-			if st := storageTypeByClusterAddr[clusterAddr]; st != "" {
-				out[r.Address] = st
-				continue
+		// The cluster instance it names (plannedRefIndex); a resolved
+		// cluster with no storage_type is the standard default, so the
+		// literal fallback below can't pick another cluster's.
+		if cr, ok := configIndex[stripAllIndexes(r.Address)]; ok {
+			if ref, ok := referencedResourceAddress(cr.Expressions["cluster_identifier"], "aws_rds_cluster"); ok {
+				if clusterAddr, ok := clusters.resolve(r.Address, ref); ok {
+					if st := storageTypeByClusterAddr[clusterAddr]; st != "" {
+						out[r.Address] = st
+					}
+					continue
+				}
 			}
 		}
 		if lit := getString(r.Values, "cluster_identifier"); lit != "" {
@@ -2535,7 +2686,10 @@ func findModuleRootNode(nodes []*terraformNode) *terraformNode {
 		}
 	}
 
-	return nodes[0]
+	// No VPC or subnet: nothing to fold the network furniture under. It
+	// stays at the top level instead of nesting under whichever resource
+	// came first (an aws_eip under an aws_amplify_app).
+	return nil
 }
 
 func toModelResource(n *terraformNode) model.Resource {
@@ -2918,49 +3072,116 @@ func isAmplifyAppARN(arn string) bool {
 }
 
 // amplifyWAFApps resolves, from the plan's config reference graph, which
-// aws_amplify_app addresses an aws_wafv2_web_acl_association's resource_arn
-// references (e.g. resource_arn = aws_amplify_app.site.arn) — the case
-// buildAmplifyWAFIndex can't see, since a not-yet-created app's arn is
-// "known after apply". Same config-graph join as clientVPNAssociationCounts.
-// An association whose resource_arn is a variable or another module's
-// output resolves to nothing: no fee is added rather than a guessed one.
+// planned aws_amplify_app instances a planned
+// aws_wafv2_web_acl_association's resource_arn references (e.g.
+// resource_arn = aws_amplify_app.site.arn) — the case buildAmplifyWAFIndex
+// can't see, since a not-yet-created app's arn is "known after apply".
+// Per planned association instance, so one switched off (count = 0, or in a
+// module instance that isn't planned) adds no fee; the app is the instance
+// the reference names (site["a.b"] only that one; plannedRefIndex). An
+// association whose resource_arn is a variable or another module's output
+// resolves to nothing: no fee is added rather than a guessed one.
 func amplifyWAFApps(show terraformShow) map[string]bool {
 	out := map[string]bool{}
+	if show.PlannedValues.RootModule == nil {
+		return out
+	}
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	for _, cr := range configIndex {
-		if cr.Type != "aws_wafv2_web_acl_association" {
+	planned := flattenTerraformResources(show.PlannedValues.RootModule)
+	apps := plannedRefIndex{}
+	for _, r := range planned {
+		if r.Type == "aws_amplify_app" {
+			apps.add(r.Address)
+		}
+	}
+	for _, r := range planned {
+		if r.Type != "aws_wafv2_web_acl_association" {
 			continue
 		}
-		if appAddr, ok := referencedResourceAddress(cr.Expressions["resource_arn"], "aws_amplify_app"); ok {
-			// Kept as referenced: "aws_amplify_app.site[0]" names one
-			// instance, "aws_amplify_app.site" (also what Terraform lists
-			// for site[each.key]) the whole block. Config addresses never
-			// carry module instance keys.
-			out[appAddr] = true
+		cr, ok := configIndex[stripAllIndexes(r.Address)]
+		if !ok {
+			continue
+		}
+		ref, ok := referencedResourceAddress(cr.Expressions["resource_arn"], "aws_amplify_app")
+		if !ok {
+			continue
+		}
+		if app, ok := apps.resolve(r.Address, ref); ok {
+			out[app] = true
 		}
 	}
 	return out
 }
 
-// amplifyAddressIndexRE matches one instance key ("[0]", "[\"prod\"]").
-var amplifyAddressIndexRE = regexp.MustCompile(`\[[^\]]*\]`)
+// amplifyUnknownBuildSizes lists the planned aws_amplify_app instances
+// whose job_config.build_compute_type is "known after apply" because it is
+// computed from another resource: planned_values omits it, which would read
+// as unset and price the STANDARD_8GB default.
+//
+// after_unknown alone can't tell: the attribute is Optional+Computed in the
+// AWS provider, so a null (AWS's documented default, STANDARD_8GB) is
+// "known after apply" too (measured on a real plan). The configuration
+// expression decides: only variable references (always known at plan time,
+// so the value is null) stay the default; a reference to a resource, data
+// source, module output or local (which can hide one) is unknown.
+func amplifyUnknownBuildSizes(show terraformShow) map[string]bool {
+	out := map[string]bool{}
+	configIndex := map[string]terraformConfigResource{}
+	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
+	for _, rc := range show.ResourceChanges {
+		if rc.Type != "aws_amplify_app" || !amplifyBuildSizeAfterUnknown(rc.Change.AfterUnknown["job_config"]) {
+			continue
+		}
+		cr, ok := configIndex[stripAllIndexes(rc.Address)]
+		if !ok {
+			continue
+		}
+		for _, block := range cr.Expressions["job_config"].NestedBlocks {
+			for _, ref := range block["build_compute_type"].References {
+				if !strings.HasPrefix(ref, "var.") {
+					out[rc.Address] = true
+				}
+			}
+		}
+	}
+	return out
+}
 
-// applyAmplifyWAFApps sets AmplifyWAF on every "amplify_app" that apps
-// names. An app's planned address carries module and resource instance
-// keys (module.site["prod"].aws_amplify_app.this[0]) the config-graph keys
-// don't have: with the module keys removed it matches a reference to that
-// one instance, and with every key removed it matches a reference to the
-// whole block. A reference to site[0] never adds the fee to site[1].
-func applyAmplifyWAFApps(resources []model.Resource, apps map[string]bool) {
-	if len(apps) == 0 {
+// amplifyBuildSizeAfterUnknown reads after_unknown's job_config: true for
+// the whole block, or a list of blocks with build_compute_type true.
+func amplifyBuildSizeAfterUnknown(v interface{}) bool {
+	switch jc := v.(type) {
+	case bool:
+		return jc
+	case []interface{}:
+		for _, block := range jc {
+			switch b := block.(type) {
+			case bool:
+				if b {
+					return true
+				}
+			case map[string]interface{}:
+				if b["build_compute_type"] == true {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// applyAmplifyUnknownBuildSizes marks those apps' build size unresolved
+// (unpriced build minutes, with the reason in the report).
+func applyAmplifyUnknownBuildSizes(resources []model.Resource, unknown map[string]bool) {
+	if len(unknown) == 0 {
 		return
 	}
 	var walk func([]model.Resource)
 	walk = func(rs []model.Resource) {
 		for i := range rs {
-			if rs[i].Type == "amplify_app" && amplifyWAFAppMatches(rs[i].Address, apps) {
-				rs[i].AmplifyWAF = true
+			if rs[i].Type == "amplify_app" && unknown[rs[i].Address] && rs[i].AmplifyBuildComputeType == "" {
+				rs[i].AmplifyBuildComputeType = model.AmplifyBuildComputeTypeUnresolved
 			}
 			walk(rs[i].Children)
 		}
@@ -2968,16 +3189,22 @@ func applyAmplifyWAFApps(resources []model.Resource, apps map[string]bool) {
 	walk(resources)
 }
 
-func amplifyWAFAppMatches(address string, apps map[string]bool) bool {
-	if apps[address] || apps[amplifyAddressIndexRE.ReplaceAllString(address, "")] {
-		return true
+// applyAmplifyWAFApps sets AmplifyWAF on every "amplify_app" whose planned
+// address apps names (see amplifyWAFApps).
+func applyAmplifyWAFApps(resources []model.Resource, apps map[string]bool) {
+	if len(apps) == 0 {
+		return
 	}
-	// Remove only the module instance keys: every "[...]" before the
-	// resource's own "<type>.<name>" segment.
-	if cut := strings.LastIndex(address, "aws_amplify_app."); cut > 0 {
-		return apps[amplifyAddressIndexRE.ReplaceAllString(address[:cut], "")+address[cut:]]
+	var walk func([]model.Resource)
+	walk = func(rs []model.Resource) {
+		for i := range rs {
+			if rs[i].Type == "amplify_app" && apps[rs[i].Address] {
+				rs[i].AmplifyWAF = true
+			}
+			walk(rs[i].Children)
+		}
 	}
-	return false
+	walk(resources)
 }
 
 // s3LifecycleConfigIndex resolves an aws_s3_bucket's real lifecycle
@@ -3212,6 +3439,67 @@ type taskDefinitionFargateSize struct {
 	// whatever its launch_type says (e.g. none, with an EC2 capacity
 	// provider): no Fargate charge, its cost is the instances'.
 	ec2Only bool
+	// mixed: requires_compatibilities allows FARGATE and something else
+	// (["EC2","FARGATE"]). The task definition doesn't say where it runs,
+	// so a service takes this size only when it declares Fargate itself
+	// (see applyServiceTaskDefinitionSize).
+	mixed bool
+}
+
+// applyServiceTaskDefinitionSize is applyTaskDefinitionSize for a service
+// whose placement onFargate reports (ecsServiceRunsOnFargate): a
+// mixed-compatibility task definition's size applies only on Fargate;
+// otherwise the service keeps the disclosed smallest size.
+func applyServiceTaskDefinitionSize(r *model.Resource, size taskDefinitionFargateSize, onFargate bool) {
+	if size.mixed && !onFargate {
+		return
+	}
+	applyTaskDefinitionSize(r, size)
+}
+
+// ecsServiceRunsOnFargate: the service itself says it runs on Fargate,
+// with launch_type FARGATE or a capacity provider strategy made only of
+// FARGATE/FARGATE_SPOT. No launch_type and no strategy means the
+// cluster's default capacity provider, which the configuration doesn't
+// show; an EC2 capacity provider in the strategy leaves the split unknown.
+func ecsServiceRunsOnFargate(launchType string, capacityProviders []string) bool {
+	if strings.EqualFold(strings.TrimSpace(launchType), "FARGATE") {
+		return true
+	}
+	if len(capacityProviders) == 0 {
+		return false
+	}
+	for _, cp := range capacityProviders {
+		switch strings.ToUpper(strings.TrimSpace(cp)) {
+		case "FARGATE", "FARGATE_SPOT":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// ecsCapacityProviders lists the capacity_provider of each strategy block
+// (Terraform's capacity_provider_strategy; key names vary by format).
+func ecsCapacityProviders(blocks []map[string]interface{}, key string) []string {
+	var out []string
+	for _, b := range blocks {
+		if s, ok := b[key].(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// ecsFargateCompatibility reads requires_compatibilities: whether FARGATE is
+// allowed at all, and whether something else is allowed too.
+func ecsFargateCompatibility(compat []string) (fargate, mixed bool) {
+	for _, c := range compat {
+		if strings.EqualFold(strings.TrimSpace(c), "FARGATE") {
+			fargate = true
+		}
+	}
+	return fargate, fargate && len(compat) > 1
 }
 
 // applyTaskDefinitionSize gives a service the size of the task definition
@@ -3238,13 +3526,13 @@ type taskDefinitionFargateIndex map[string]taskDefinitionFargateSize
 // before conversion, indexed by both "family" and "arn" (aws_ecs_service's
 // task_definition attribute can reference either — a bare family name, a
 // "family:revision" string, or the task definition's ARN via a Terraform
-// reference like aws_ecs_task_definition.app.arn). Only indexes task
-// definitions whose requires_compatibilities is unambiguously exactly
-// ["FARGATE"] (case-insensitive) -- a task definition compatible with both
-// EC2 and FARGATE launch types doesn't say which one a referencing service
-// actually uses, and guessing Fargate for an EC2-launched service would be
-// a confidently wrong number, not just an unpriced gap (per this project's
-// standing "never guess" rule). cpu/memory are Terraform's own real
+// reference like aws_ecs_task_definition.app.arn). Indexes task
+// definitions whose requires_compatibilities allows FARGATE. One that
+// allows EC2 too is marked mixed: it doesn't say which launch type a
+// referencing service uses, so only a service that declares Fargate itself
+// takes its size (applyServiceTaskDefinitionSize) -- guessing Fargate for
+// an EC2-launched service would be a confidently wrong number, not just an
+// unpriced gap (per this project's standing "never guess" rule). cpu/memory are Terraform's own real
 // top-level string attributes on the task definition (AWS CPU units/1024 =
 // vCPU, MB/1024 = GB, the same units model.Resource.PodVCPU/PodMemoryGB
 // already use for k8s_workload) -- both are AWS-mandatory when FARGATE is
@@ -3272,14 +3560,15 @@ func buildTaskDefinitionFargateIndex(all []terraformResource) taskDefinitionFarg
 
 // fargateSizeFromTaskDefinition reads one aws_ecs_task_definition's real
 // Fargate size from its planned values, with the rules documented on
-// buildTaskDefinitionFargateIndex: requires_compatibilities exactly
-// ["FARGATE"], cpu and memory both declared.
+// buildTaskDefinitionFargateIndex: requires_compatibilities allows FARGATE
+// (mixed when it allows something else too), cpu and memory both declared.
 func fargateSizeFromTaskDefinition(values map[string]interface{}) (taskDefinitionFargateSize, bool) {
 	compat := getStringList(values, "requires_compatibilities")
 	if ecsCompatExcludesFargate(compat) {
 		return taskDefinitionFargateSize{ec2Only: true}, true
 	}
-	if len(compat) != 1 || !strings.EqualFold(compat[0], "FARGATE") {
+	fargate, mixed := ecsFargateCompatibility(compat)
+	if !fargate {
 		return taskDefinitionFargateSize{}, false
 	}
 	cpuUnits := getNumericString(values, "cpu")
@@ -3294,6 +3583,7 @@ func fargateSizeFromTaskDefinition(values map[string]interface{}) (taskDefinitio
 		ephemeralStorageGB: getFloat(getNestedBlock(values, "ephemeral_storage"), "size_in_gib"),
 		cpuArchitecture:    getString(runtimePlatform, "cpu_architecture"),
 		osFamily:           getString(runtimePlatform, "operating_system_family"),
+		mixed:              mixed,
 	}, true
 }
 
@@ -5395,7 +5685,8 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			r.ECSEC2LaunchType = true
 		} else {
 			if size, ok := resolveTaskDefinitionFargateSize(taskDefFargate, getString(res.Values, "task_definition")); ok {
-				applyTaskDefinitionSize(r, size)
+				applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType,
+					ecsCapacityProviders(getBlockList(res.Values, "capacity_provider_strategy"), "capacity_provider")))
 			}
 		}
 		return r, nil
@@ -6095,11 +6386,16 @@ func inferTerraformProvider(resources []model.Resource) string {
 // terraformAddressType returns the resource type of a Terraform address
 // ("module.app.aws_s3_bucket.site[0]" -> "aws_s3_bucket"), or "".
 func terraformAddressType(address string) string {
-	parts := strings.Split(address, ".")
+	// Split outside [...]: a module key with a dot (module.m["a.b"]) stays
+	// one segment.
+	parts := splitAddressOutsideBrackets(address)
 	for i := 0; i+1 < len(parts); i++ {
-		if parts[i] == "module" || parts[i] == "data" {
-			i++ // skip the module name / data source marker
+		switch parts[i] {
+		case "module":
+			i++ // skip the module name
 			continue
+		case "data":
+			continue // skip the data source marker
 		}
 		return parts[i]
 	}
@@ -6931,7 +7227,7 @@ func normalizeTerraformResourceName(res terraformResource) string {
 	}
 
 	if res.Address != "" {
-		parts := strings.Split(res.Address, ".")
+		parts := splitAddressOutsideBrackets(res.Address)
 		if len(parts) > 0 {
 			namePart := stripTerraformIndex(parts[len(parts)-1])
 			if namePart != "" && !isGenericTerraformName(namePart) {
@@ -7020,7 +7316,7 @@ func DefaultExamplePath() string {
 }
 
 // cloudMapRegisteredInstances maps each aws_service_discovery_service
-// (configuration address, module prefix included) to the number of
+// instance (planned address) to the number of
 // instances ECS registers into it: every aws_ecs_service whose
 // service_registries.registry_arn references it contributes its task count
 // (desired_count; explicit 0 = none; unset = 1, the same default the ECS
@@ -7028,33 +7324,35 @@ func DefaultExamplePath() string {
 func cloudMapRegisteredInstances(show terraformShow) map[string]int {
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
-	if len(configIndex) == 0 {
+	if len(configIndex) == 0 || show.PlannedValues.RootModule == nil {
 		return nil
 	}
-	var planned []terraformResource
-	if show.PlannedValues.RootModule != nil {
-		planned = flattenTerraformResources(show.PlannedValues.RootModule)
+	planned := flattenTerraformResources(show.PlannedValues.RootModule)
+	registries := plannedRefIndex{}
+	for _, r := range planned {
+		if r.Type == "aws_service_discovery_service" {
+			registries.add(r.Address)
+		}
 	}
+	// Per planned ECS service instance: its tasks go to the registry
+	// instance each service_registries block names (plannedRefIndex), keyed
+	// by the registry's planned address. A service switched off (count = 0)
+	// has no instance and registers nothing.
 	out := map[string]int{}
-	for fullAddr, cr := range configIndex {
-		if cr.Type != "aws_ecs_service" {
+	for _, r := range planned {
+		if r.Type != "aws_ecs_service" {
 			continue
 		}
-		tasks, instances := 0, 0
-		for _, r := range planned {
-			if stripIndexSuffix(r.Address) != fullAddr {
-				continue
-			}
-			instances++
-			switch n := getInt(r.Values, "desired_count"); {
-			case n > 0:
-				tasks += n
-			case isExplicitZeroInt(r.Values, "desired_count"):
-			default:
-				tasks++
-			}
+		cr, ok := configIndex[stripAllIndexes(r.Address)]
+		if !ok {
+			continue
 		}
-		if instances == 0 {
+		tasks := 0
+		switch n := getInt(r.Values, "desired_count"); {
+		case n > 0:
+			tasks = n
+		case isExplicitZeroInt(r.Values, "desired_count"):
+		default:
 			tasks = 1
 		}
 		for _, block := range cr.Expressions["service_registries"].NestedBlocks {
@@ -7062,7 +7360,9 @@ func cloudMapRegisteredInstances(show terraformShow) map[string]int {
 			if !ok {
 				continue
 			}
-			out[ref] += tasks
+			if reg, ok := registries.resolve(r.Address, ref); ok {
+				out[reg] += tasks
+			}
 		}
 	}
 	return out
@@ -7075,7 +7375,7 @@ func applyCloudMapRegisteredInstances(resources []model.Resource, counts map[str
 	var walk func([]model.Resource)
 	walk = func(rs []model.Resource) {
 		for i := range rs {
-			if n, ok := counts[stripIndexSuffix(rs[i].Address)]; ok && strings.HasSuffix(rs[i].Type, "discovery_service") {
+			if n, ok := counts[rs[i].Address]; ok && strings.HasSuffix(rs[i].Type, "discovery_service") {
 				rs[i].CloudMapRegisteredInstances = n
 				rs[i].CloudMapInstancesKnown = true
 			}

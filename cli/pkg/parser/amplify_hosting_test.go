@@ -2,6 +2,8 @@ package parser
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
@@ -270,5 +272,68 @@ func TestPulumiAmplifySecretBuildSizeIsUnresolved(t *testing.T) {
 	}
 	if got := amplifyByName(t, infra.Resources, "site").AmplifyBuildComputeType; got != model.AmplifyBuildComputeTypeUnresolved {
 		t.Errorf("AmplifyBuildComputeType = %q, want unresolved", got)
+	}
+}
+
+// A whole jobConfig that is a Pulumi secret: unknown size without the
+// plaintext (never the STANDARD_8GB default), the real one with it.
+func TestPulumiAmplifyWholeJobConfigSecret(t *testing.T) {
+	cases := map[string]string{
+		`{"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "ciphertext": "x"}`:                                    model.AmplifyBuildComputeTypeUnresolved,
+		`{"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "plaintext": "{\"buildComputeType\":\"LARGE_16GB\"}"}`: "LARGE_16GB",
+		`{"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "plaintext": "{}"}`:                                    "",
+		`{"buildComputeType": {"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "plaintext": "\"XLARGE_72GB\""}}`: "XLARGE_72GB",
+	}
+	for jobConfig, want := range cases {
+		stack := `{"deployment": {"resources": [
+    {"urn": "urn:pulumi:s::p::aws:amplify/app:App::site", "type": "aws:amplify/app:App", "custom": true,
+      "inputs": {"name": "site", "jobConfig": ` + jobConfig + `}}]}}`
+		infra, err := loadPulumiBytes([]byte(stack))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := amplifyByName(t, infra.Resources, "site").AmplifyBuildComputeType; got != want {
+			t.Errorf("jobConfig %s: AmplifyBuildComputeType = %q, want %q", jobConfig, got, want)
+		}
+	}
+}
+
+// Gap: an association switched off (count = 0) added the $15 firewall fee.
+// Real plan: var.waf = false, so the association has no planned instance.
+func TestAmplifyWAFAssociationCountZeroAddsNoFee(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "amplifygaps", "waf-count0", "plan.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	infra, err := buildTerraformInfrastructure(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if amplifyByName(t, infra.Resources, "site").AmplifyWAF {
+		t.Error("AmplifyWAF = true for an association with count = 0")
+	}
+}
+
+// Gap: a build size computed from another resource ("known after apply")
+// was priced at the STANDARD_8GB default. Real plan: computed comes from a
+// terraform_data output (unknown), nulled is var.size = null (AWS's
+// default; the provider reports it unknown too), large is a literal.
+func TestAmplifyTerraformBuildSizeUnknownAtPlan(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "amplifygaps", "unknown-size", "plan.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	infra, err := buildTerraformInfrastructure(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"computed": model.AmplifyBuildComputeTypeUnresolved,
+		"nulled":   "",
+		"large":    "LARGE_16GB",
+	} {
+		if got := amplifyByName(t, infra.Resources, name).AmplifyBuildComputeType; got != want {
+			t.Errorf("%s: AmplifyBuildComputeType = %q, want %q", name, got, want)
+		}
 	}
 }

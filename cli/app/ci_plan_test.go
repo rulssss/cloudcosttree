@@ -70,7 +70,7 @@ func diffText(t *testing.T, cfg cliConfig) (string, int) {
 		t.Fatal(err)
 	}
 	violations, _ := reportGates(cfg, cur.infra, budgetTotals(cur.breakdown), &diffBase{infra: base.infra, totals: budgetTotals(base.breakdown)}, true)
-	doc := tree.BuildComparisonDocument(base.infra, base.breakdown, cur.infra, cur.breakdown, baseLabel, cfg.currentPath, finops.Selection{}, nil, violations, false)
+	doc := tree.BuildComparisonDocument(base.infra, base.breakdown, cur.infra, cur.breakdown, baseLabel, cfg.currentPath, finops.Selection{}, nil, violations, false, false)
 	var buf bytes.Buffer
 	if err := tree.RenderCIText(doc, &buf); err != nil {
 		t.Fatal(err)

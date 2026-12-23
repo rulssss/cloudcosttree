@@ -25,7 +25,8 @@ import (
 // no longer publishes go away), derived (recomputes the values built from
 // other catalog rates, such as assumed-volume ones, without AWS),
 // usage_tiers (per-unit volume ladders, usageTierSpecs), per_unit (rates
-// of declared usage, usagePerUnitRateSpecs), msk_brokers (rebuilt from
+// of declared usage, usagePerUnitRateSpecs), msk_express_ingest (only the
+// two MSK Express data-written rates), msk_brokers (rebuilt from
 // scratch), neptune_analytics (price per graph size),
 // opensearch_extended_support (per-type surcharge + instance rates rebuilt
 // from the ESInstance rows only), aurora_instances (one table per engine),
@@ -237,6 +238,25 @@ func TestRefetchDimensions(t *testing.T) {
 				}
 			}
 		}
+		if dims["msk_express_ingest"] {
+			// Only the two MSK Express data-written keys (one row per
+			// broker family, see usagePerUnitRateSpecs).
+			for _, spec := range usagePerUnitRateSpecs {
+				if spec.key != "msk_express_ingest" && spec.key != "msk_express_ingest_m8g" {
+					continue
+				}
+				rate, err := usagePerUnitRate(ctx, bc, region, spec.service, spec.usageType, spec.operation)
+				if err != nil {
+					delete(rp.UsageBasedPerUnitRates, spec.key)
+					fail(spec.key, err)
+					continue
+				}
+				if rp.UsageBasedPerUnitRates == nil {
+					rp.UsageBasedPerUnitRates = map[string]float64{}
+				}
+				rp.UsageBasedPerUnitRates[spec.key] = rate
+			}
+		}
 		if dims["msk_brokers"] {
 			if fresh, err := mskBrokerInstanceHourlyPrices(ctx, bc, region); err == nil {
 				rp.MSKBrokerInstanceHourly = fresh
@@ -246,7 +266,7 @@ func TestRefetchDimensions(t *testing.T) {
 		}
 		if dims["per_unit"] {
 			for _, spec := range usagePerUnitRateSpecs {
-				rate, err := usagePerUnitRate(ctx, bc, region, spec.service, spec.usageType)
+				rate, err := usagePerUnitRate(ctx, bc, region, spec.service, spec.usageType, spec.operation)
 				if err != nil {
 					delete(rp.UsageBasedPerUnitRates, spec.key)
 					fail(spec.key, err)

@@ -488,7 +488,7 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 		printError("could not read the configuration: %v", err)
 		os.Exit(1)
 	}
-	printCredentialFallbackNoticeIfPro()
+	printCredentialFallbackNotices()
 	if cfg.usagePath != "" {
 		infra, err = applyUsageFile(infra, cfg.usagePath)
 		if err != nil {
@@ -525,7 +525,7 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 	violations, blocking := reportGates(cfg, report.SimulatedInfra, budget.Totals{Monthly: report.NewTotal, SomeUnpriced: report.SomeNotAvailable}, nil, quiet)
 	printUsageAssumptionNote(report.SimulatedInfra)
 	if !quiet {
-		tree.RenderWhatIf(os.Stdout, report)
+		tree.RenderWhatIf(os.Stdout, report, isPro())
 		tree.RenderCostScore(os.Stdout, tree.ComputeWhatIfCostScore(report, finopsRecs, violations))
 		tree.RenderFinOpsRecommendations(os.Stdout, finopsSel)
 		tree.RenderPolicyViolations(os.Stdout, violations)
@@ -593,7 +593,7 @@ func runDryParse(cfg cliConfig) {
 		printError("could not read the configuration: %v", err)
 		os.Exit(1)
 	}
-	printCredentialFallbackNoticeIfPro()
+	printCredentialFallbackNotices()
 
 	byType := map[string]int{}
 	var count int
@@ -680,7 +680,7 @@ func runDiff(cfg cliConfig, quiet bool) {
 	}
 
 	if !quiet {
-		tree.RenderComparison(os.Stdout, baselineInfra, baselineBreakdown, currentInfra, currentBreakdown)
+		tree.RenderComparison(os.Stdout, baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, isPro(), cfg.withUsage)
 		tree.RenderReconcile(os.Stdout, reconciliation)
 		tree.RenderCostScore(os.Stdout, tree.ComputeCostScore(currentBreakdown, finopsRecs, violations))
 		tree.RenderFinOpsForChange(os.Stdout, finopsSel, tree.NewChangeScope(baselineBreakdown, currentBreakdown), cfg.currentPath)
@@ -688,7 +688,7 @@ func runDiff(cfg cliConfig, quiet bool) {
 		tree.RenderComparisonLegend(os.Stdout, false)
 	}
 	exportReport(cfg, tree.WithReconciliation(
-		tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, cfg.baselinePath, cfg.currentPath, finopsSel, finopsRecs, violations, isPro()),
+		tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, cfg.baselinePath, cfg.currentPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage),
 		reconciliation))
 	if blocking {
 		os.Exit(1)
@@ -1010,7 +1010,7 @@ func loadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverrid
 	if err != nil {
 		return model.Infrastructure{}, cost.Breakdown{}, fmt.Errorf("could not read the configuration: %w", err)
 	}
-	printCredentialFallbackNoticeIfPro()
+	printCredentialFallbackNotices()
 	return estimateLoaded(infra, pricesPath, usagePath, priceOverridesPath, usageOverride)
 }
 

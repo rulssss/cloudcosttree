@@ -19,6 +19,11 @@ type whatIfNode struct {
 	Monthly      float64
 	Children     []whatIfNode
 	NotAvailable bool
+	// Assumed*: priced from an assumed value, as cost.Breakdown's
+	// AssumedVolume/AssumedVolumeReason/AssumedNotMeasurable.
+	AssumedVolume        bool
+	AssumedVolumeReason  string
+	AssumedNotMeasurable bool
 }
 
 // WhatIfChange describes a single simulated flag application and its monthly cost impact.
@@ -562,7 +567,7 @@ func removeResourceByPointer(items *[]model.Resource, target *model.Resource) bo
 }
 
 // RenderWhatIf prints the what-if analysis in CLI-friendly format.
-func RenderWhatIf(w io.Writer, report WhatIfReport) {
+func RenderWhatIf(w io.Writer, report WhatIfReport, isPro bool) {
 	line := strings.Repeat("─", sectionWidth)
 
 	fmt.Fprintln(w, line)
@@ -578,6 +583,8 @@ func RenderWhatIf(w io.Writer, report WhatIfReport) {
 		fmt.Fprintln(w, "  New Total/Δ Cost don't include their real cost, don't assume they're now free.")
 	}
 	printPricingBasisDisclosure(w)
+	// A what-if run never reads --with-usage (see cmd main's runWhatIf).
+	printAssumedVolumeBlock(w, "New Total", collectWhatIfAssumedReasons(report.NewTree.Children), isPro, false)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Changes Applied:")
 	for _, change := range report.Changes {
@@ -640,6 +647,20 @@ type whatIfDisplayNode struct {
 	// the same simulated instance type). Starts at 1 per resource.
 	Merged   int
 	Children []whatIfDisplayNode
+	// Assumed*: see whatIfNode; carried through collapseWhatIfDisplay the
+	// way collapseBreakdowns carries cost.Breakdown's.
+	AssumedVolume        bool
+	AssumedVolumeReason  string
+	AssumedNotMeasurable bool
+}
+
+// carryAssumed marks dst assumed from src when dst isn't already.
+func (dst *whatIfDisplayNode) carryAssumed(src whatIfDisplayNode) {
+	if src.AssumedVolume && !dst.AssumedVolume {
+		dst.AssumedVolume = true
+		dst.AssumedVolumeReason = src.AssumedVolumeReason
+		dst.AssumedNotMeasurable = src.AssumedNotMeasurable
+	}
 }
 
 // buildWhatIfDisplayTree walks the simulated tree and attaches each node's
@@ -677,6 +698,10 @@ func buildWhatIfDisplayTree(nodes []whatIfNode, path []string, deltaByKey map[st
 			NotAvailable: node.NotAvailable,
 			Merged:       1,
 			Children:     childrenDisplay,
+
+			AssumedVolume:        node.AssumedVolume,
+			AssumedVolumeReason:  node.AssumedVolumeReason,
+			AssumedNotMeasurable: node.AssumedNotMeasurable,
 		})
 	}
 
@@ -702,6 +727,7 @@ func collapseWhatIfDisplay(nodes []whatIfDisplayNode, parentKey string) ([]whatI
 		node.Delta += childCarry.Delta
 		node.NotAvailable = node.NotAvailable || childCarry.NotAvailable
 		node.Merged += childCarry.Merged
+		node.carryAssumed(childCarry)
 
 		key := collapseKey(node.Resource)
 		if parentKey != "" && key == parentKey {
@@ -709,6 +735,7 @@ func collapseWhatIfDisplay(nodes []whatIfDisplayNode, parentKey string) ([]whatI
 			carry.Delta += node.Delta
 			carry.NotAvailable = carry.NotAvailable || node.NotAvailable
 			carry.Merged += node.Merged
+			carry.carryAssumed(node)
 			carry.Children = append(carry.Children, node.Children...)
 			continue
 		}
@@ -717,6 +744,7 @@ func collapseWhatIfDisplay(nodes []whatIfDisplayNode, parentKey string) ([]whatI
 			existing.Delta += node.Delta
 			existing.NotAvailable = existing.NotAvailable || node.NotAvailable
 			existing.Merged += node.Merged
+			existing.carryAssumed(node)
 			existing.Children = append(existing.Children, node.Children...)
 			continue
 		}
@@ -1163,6 +1191,7 @@ func estimateWhatIfResource(resource model.Resource, defaultCatalog *cost.PriceC
 			monthlyHours = resource.HoursPerMonth
 		}
 		node.Monthly = hourly * monthlyHours
+		node.AssumedVolumeReason, node.AssumedVolume, node.AssumedNotMeasurable = catalog.AssumedInfo(resource)
 	}
 
 	for _, child := range resource.Children {
@@ -2302,4 +2331,29 @@ func setDeclaredOS(r *model.Resource, osName string) {
 	r.OS = osName
 	r.OSAssumed = false
 	r.OSUnsupported = ""
+}
+
+// collectWhatIfAssumedReasons is collectAssumedVolumeReasons for a what-if
+// tree: every simulated resource still priced from an assumed value, in
+// tree order, exact (label, reason) duplicates removed. A flag that sets
+// the real value (--ecs-vcpu, --lambda-memory, ...) takes the resource off
+// the list, since this reads the resource as simulated.
+func collectWhatIfAssumedReasons(nodes []whatIfNode) []assumedVolumeRow {
+	var out []assumedVolumeRow
+	seen := map[string]bool{}
+	var walk func([]whatIfNode)
+	walk = func(ns []whatIfNode) {
+		for _, n := range ns {
+			if n.AssumedVolume && n.AssumedVolumeReason != "" && !n.NotAvailable {
+				label := mergedLabel(n.Resource, 1)
+				if key := label + "\x00" + n.AssumedVolumeReason; !seen[key] {
+					seen[key] = true
+					out = append(out, assumedVolumeRow{label: label, reason: n.AssumedVolumeReason, notMeasurable: n.AssumedNotMeasurable})
+				}
+			}
+			walk(n.Children)
+		}
+	}
+	walk(nodes)
+	return out
 }

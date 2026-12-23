@@ -1,0 +1,200 @@
+package parser
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+)
+
+// The modules a Terragrunt unit plans are found where Terragrunt ran
+// terraform: the working directory in .terragrunt-cache (the one holding
+// the unit's copied terragrunt.hcl), or the unit itself when it plans in
+// place. A unit whose working directory isn't found (a download_dir
+// elsewhere) makes the set incomplete, so every shared action is blocked.
+func TestTerragruntMockRoots(t *testing.T) {
+	root := t.TempDir()
+	cached := filepath.Join(root, "cached")
+	work := filepath.Join(cached, terragruntCacheDir, "abc", "def")
+	writeFile(t, filepath.Join(cached, "terragrunt.hcl"), `terraform { source = "../mod" }`)
+	writeFile(t, filepath.Join(work, "terragrunt.hcl"), `terraform { source = "../mod" }`)
+	writeFile(t, filepath.Join(work, "main.tf"), `data "aws_subnets" "all" {}`)
+	// A module installed under .terraform is read through modules.json,
+	// never walked as a working directory of its own.
+	writeFile(t, filepath.Join(work, ".terraform", "modules", "x", "terragrunt.hcl"), ``)
+
+	inPlace := filepath.Join(root, "inplace")
+	writeFile(t, filepath.Join(inPlace, "terragrunt.hcl"), `terraform {}`)
+	writeFile(t, filepath.Join(inPlace, "main.tf"), `data "aws_vpcs" "all" {}`)
+
+	units := []terragruntUnit{{Dir: cached, RelPath: "cached"}, {Dir: inPlace, RelPath: "inplace"}}
+	roots, complete := terragruntMockRoots(units, nil)
+	if !complete {
+		t.Fatal("complete = false")
+	}
+	if len(roots) != 2 || roots[0].dir != work || roots[1].dir != inPlace {
+		t.Fatalf("roots = %+v, want [%s %s]", roots, work, inPlace)
+	}
+	if got := blockedMockActionsAcross(roots); !got["DescribeSubnets"] || !got["DescribeVpcs"] || len(got) != 2 {
+		t.Fatalf("blocked = %v", got)
+	}
+
+	elsewhere := filepath.Join(root, "elsewhere")
+	writeFile(t, filepath.Join(elsewhere, "terragrunt.hcl"), `terraform { source = "git::https://example.com/m.git" }`)
+	if _, complete := terragruntMockRoots(append(units, terragruntUnit{Dir: elsewhere, RelPath: "elsewhere"}), nil); complete {
+		t.Fatal("a unit with no working directory found: complete = true")
+	}
+}
+
+// Terragrunt copies the override next to the module in its cache; those
+// copies go too, wherever they sit.
+func TestRemoveTerragruntCacheOverrides(t *testing.T) {
+	unit := t.TempDir()
+	copies := []string{
+		filepath.Join(unit, terragruntCacheDir, "a", "b", credentialFreeOverrideFile),
+		filepath.Join(unit, terragruntCacheDir, "a", "b", "modules", "web", credentialFreeOverrideFile),
+	}
+	keep := filepath.Join(unit, terragruntCacheDir, "a", "b", "main.tf")
+	for _, p := range append(copies, keep) {
+		writeFile(t, p, "x")
+	}
+	removeTerragruntCacheOverrides([]terragruntUnit{{Dir: unit}})
+	for _, p := range copies {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s left (%v)", p, err)
+		}
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("%s removed: %v", keep, err)
+	}
+}
+
+// credentialFreeTerragruntModule is one module with the `data` lookups the
+// mock answers (Availability Zones, an AMI by name, the account ID) and
+// two instances counted from the zone list.
+const credentialFreeTerragruntModule = `
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+  }
+}
+variable "instance_type" { type = string }
+data "aws_availability_zones" "az" { state = "available" }
+data "aws_caller_identity" "me" {}
+data "aws_ami" "al" {
+  most_recent = true
+  owners      = ["amazon"]
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-x86_64"]
+  }
+}
+resource "aws_instance" "web" {
+  count             = 2
+  ami               = data.aws_ami.al.id
+  instance_type     = var.instance_type
+  availability_zone = data.aws_availability_zones.az.names[count.index]
+  tags              = { Owner = data.aws_caller_identity.me.account_id }
+}
+`
+
+// withoutAWSCredentials points the AWS SDK at no credentials at all, so
+// a plan fails authenticating the way it does on a machine without them.
+func withoutAWSCredentials(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{"AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", os.DevNull)
+	t.Setenv("AWS_CONFIG_FILE", os.DevNull)
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+}
+
+// instancesByStack counts the EC2 instances of each stack/unit.
+func instancesByStack(resources []model.Resource) map[string]map[string]int {
+	out := map[string]map[string]int{}
+	for _, r := range flattenResources(resources) {
+		if r.InstanceType == "" {
+			continue
+		}
+		if out[r.StackPath] == nil {
+			out[r.StackPath] = map[string]int{}
+		}
+		out[r.StackPath][r.InstanceType]++
+	}
+	return out
+}
+
+// TestTerragruntCredentialFreeRetryLive: a Terragrunt tree whose provider
+// (generated by Terragrunt, with a profile that doesn't exist) can't
+// authenticate gets the credential-free retry and plans live against the
+// mock, instead of the static scan (which can't count the instances).
+// Opt-in like TestLoadInfrastructure_TerragruntLivePlan: it downloads the
+// AWS provider.
+func TestTerragruntCredentialFreeRetryLive(t *testing.T) {
+	if os.Getenv("CCT_TERRAGRUNT_LIVE_TEST") == "" {
+		t.Skip("set CCT_TERRAGRUNT_LIVE_TEST=1 to run the live terragrunt end-to-end test")
+	}
+	if _, err := exec.LookPath("terragrunt"); err != nil {
+		t.Skip("no terragrunt binary in PATH")
+	}
+	if _, err := exec.LookPath("terraform"); err != nil {
+		t.Skip("no terraform binary in PATH")
+	}
+	withoutAWSCredentials(t)
+
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "root.hcl"), `
+generate "provider" {
+  path      = "provider.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = <<PROV
+provider "aws" {
+  region  = "us-east-1"
+  profile = "cloudcosttree-test-missing-profile"
+}
+PROV
+}
+`)
+	writeFile(t, filepath.Join(dir, "modules/web/main.tf"), credentialFreeTerragruntModule)
+	for unit, size := range map[string]string{"web": "t3.medium", "app": "m5.large"} {
+		writeFile(t, filepath.Join(dir, "live", unit, "terragrunt.hcl"), `
+include "root" { path = find_in_parent_folders("root.hcl") }
+terraform { source = "../../modules/web" }
+inputs = { instance_type = "`+size+`" }
+`)
+	}
+
+	TakeStandInData()
+	TakeCredentialFallbackNotice()
+	infra, err := LoadInfrastructure(filepath.Join(dir, "live"), "")
+	if err != nil {
+		t.Fatalf("LoadInfrastructure: %v", err)
+	}
+	got := instancesByStack(infra.Resources)
+	if got["web"]["t3.medium"] != 2 || got["app"]["m5.large"] != 2 {
+		t.Fatalf("instances = %v, want 2 t3.medium in web and 2 m5.large in app (the live plan's count)", got)
+	}
+	if TakeStandInData().Notice == "" {
+		t.Error("no stand-in notice: the lookups were not answered by the mock")
+	}
+	if TakeCredentialFallbackNotice() == "" {
+		t.Error("no credential-fallback notice")
+	}
+	assertNoCredentialFreeOverrideLeft(t, dir)
+}
+
+// assertNoCredentialFreeOverrideLeft fails for any copy of the override
+// under dir, .terragrunt-cache included.
+func assertNoCredentialFreeOverrideLeft(t *testing.T, dir string) {
+	t.Helper()
+	_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err == nil && info.Name() == credentialFreeOverrideFile {
+			t.Errorf("override left behind: %s", p)
+		}
+		return nil
+	})
+}

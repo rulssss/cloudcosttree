@@ -411,7 +411,7 @@ func TestOfflineAtmosBrokenComponentIsAnError(t *testing.T) {
 
 func TestOfflineOverrideFor(t *testing.T) {
 	dir := t.TempDir()
-	plain := offlineOverrideFor(dir)
+	plain := offlineOverrideFor(dir, "")
 	if strings.Contains(plain, "assume_role") {
 		t.Errorf("no assume_role in the root, yet the override has one:\n%s", plain)
 	}
@@ -439,7 +439,7 @@ provider "aws" {
   }
 }
 `})
-	got := offlineOverrideFor(dir)
+	got := offlineOverrideFor(dir, "")
 	if !strings.Contains(got, "assume_role {\n    role_arn = \"\"\n  }") || !strings.Contains(got, "assume_role_with_web_identity {\n  }") {
 		t.Errorf("override doesn't replace the assume_role blocks:\n%s", got)
 	}

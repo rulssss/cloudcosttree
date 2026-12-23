@@ -293,14 +293,80 @@ Reserved Instances, measured data transfer, what AWS billed you) is
 [Roots](#open-source-vs-roots) (`--with-usage`, `--reconcile`,
 `--flow-logs`): active credentials alone don't turn it on.
 
-Without credentials, or when they fail, a folder whose `data` blocks need
-AWS can't be planned: CloudCostTree names those blocks and the ways on
-(run with credentials, analyze the `.tfstate` instead, or replace the
-blocks with fixed values). A plain Terraform/OpenTofu folder that needs
-nothing from AWS is planned again with throwaway keys, the provider's
-`skip_*` flags and `-refresh=false`, which makes no AWS call. Terragrunt
-and Atmos fall back to their static scan instead. `guard` does neither:
-it applies the plan it priced, so it needs a real one.
+Without credentials, or when they fail, a plain Terraform/OpenTofu folder,
+a Terragrunt tree or an Atmos stack is planned again with throwaway keys,
+the provider's `skip_*` flags and `-refresh=false` (a temporary
+`zzzz_cloudcosttree_credential_override.tf` in the folder, each Terragrunt
+unit or each Atmos component, removed afterwards, with Terragrunt's copies
+in `.terragrunt-cache`; it sorts after any override file of your own, or
+the `providers_override.tf.json` Atmos writes, so a `profile` set there
+doesn't come back). The provider's `ec2`, `sts`, `ssm`, `kms`, `acm`,
+`iam`, `route53` and `secretsmanager` endpoints point at
+a small local server inside CloudCostTree (127.0.0.1, only for that plan)
+that answers the `data` lookups whose stand-in value gives the same
+estimate as the real one; everything else still goes to AWS with the
+throwaway keys and fails. Answered without credentials:
+
+- `aws_availability_zones` / `aws_availability_zone`: the region's real
+  zone list (35 regions, read on 2026-12-22/23), with its filters,
+  `all_availability_zones` and `exclude_names`. It is the list an account
+  sees by default; yours may differ (us-west-1 and ap-northeast-1 show
+  each account a subset), and a count built from it would follow, so the
+  run says when it was used. In me-south-1, ap-east-1, ap-east-2,
+  ap-southeast-4, eu-south-2, il-central-1 and sa-west-1 the list comes
+  from AWS's public region parameters, which hold Availability Zones only:
+  there `all_availability_zones = true` (which adds Local Zones) keeps
+  asking for credentials.
+- `aws_ami`, only when the filter can only match Linux/UNIX images: a name
+  starting with `al2023-ami-`, `amzn2-ami-`, `amzn-ami-` or
+  `bottlerocket-` from Amazon's owners (`amazon`, or their account IDs),
+  or `ubuntu/images/` from Canonical (`099720109477`). Every public image
+  those match was checked to be billed as Linux/UNIX in 28 regions
+  (not yet re-checked in the 7 above).
+  Windows, RHEL, SUSE, SQL Server, Ubuntu Pro, your own or Marketplace
+  images, a lookup by image ID, a broader pattern (`amzn2-*`) or an
+  unknown filter keep asking for credentials: the EC2 rate comes from the
+  AMI.
+- `aws_ssm_parameter` for AWS's public AMI parameters
+  (`/aws/service/ami-amazon-linux-latest/...`, `/aws/service/ami-windows-latest/...`,
+  `.../image_id`, `.../ami-id`): the OS comes from the parameter's path.
+- `aws_caller_identity` (stand-in account `123456789012`), and single
+  `aws_vpc`, `aws_subnet` and `aws_security_group` lookups (stand-in IDs).
+- Existing KMS, ACM, IAM, Route 53 and Secrets Manager resources looked up
+  one at a time: `aws_kms_key`, `aws_kms_alias`, `aws_acm_certificate`,
+  `aws_iam_role`, `aws_iam_policy`, `aws_iam_instance_profile`,
+  `aws_route53_zone` and `aws_secretsmanager_secret` (its metadata, never
+  its value). The stand-in echoes what the block names (the ARN, ID or
+  name, with account `123456789012` when the block gives none), so it
+  prices the same only when the configuration reads an identifier from
+  it: `id`, `arn`, `name` (plus `key_id`, `target_key_id`/`target_key_arn`,
+  `domain`, `zone_id`, `role_name`/`role_arn`/`role_id`). Anywhere a
+  configuration reads anything else from one of them (`multi_region`,
+  `private_zone`, `name_servers`, a policy document, a certificate body,
+  the whole object, a splat), that service's lookups keep asking for
+  credentials. An alias, a certificate by domain, a policy by name and a
+  zone by name are only answered when the block writes the name as a
+  literal (AWS lists them all and the provider filters on your machine,
+  so the request doesn't say which one), and not for a certificate or
+  zone filtered by `tags`, or a zone by `vpc_id`. While the configuration
+  has `aws_iam_session_context`, `aws_route53_zones`,
+  `aws_route53_records` or `aws_secretsmanager_secret_rotation` (they send
+  one of those requests and read more from it), the lookup it shares
+  isn't answered.
+
+Still needing credentials: `aws_subnets`, `aws_vpcs`, `aws_security_groups`,
+`aws_ami_ids` and `aws_route_tables` (they count, and while one is anywhere
+in the configuration, its singular sibling isn't answered either: AWS
+can't tell the two requests apart), any other SSM parameter,
+`aws_secretsmanager_secret_version` and the KMS encrypt/decrypt data
+sources (their value could be anything), and every other data source
+(`aws_ec2_instance_type`, `aws_iam_user`, ...). For those, CloudCostTree names the blocks
+and the ways on (run with credentials, analyze the `.tfstate` instead, or
+replace the blocks with fixed values). When that second plan fails,
+Terragrunt and Atmos fall back to their static scan instead (so does a
+Terragrunt or Atmos backend that needs credentials itself, such as an S3
+`remote_state`: the override only changes the provider). `guard` does
+neither: it applies the plan it priced, so it needs a real one.
 
 To keep credentials away from the plan, unset them for the run, or
 analyze the `.tfstate` instead. A `.tfstate` file, CloudFormation, CDK and
@@ -435,9 +501,10 @@ Auto-detected regardless of file extension:
   its own `terraform { source = ... }` block) is discovered and the output
   is grouped by stack automatically (tree/diff/what-if/CSV all render one
   heading per unit); see `examples/terragrunt/terragrunt-demo/`. When the `terragrunt`
-  binary is in PATH and cloud credentials are available, a real
-  `terragrunt run-all plan` is evaluated; otherwise it falls back to a
-  static, credential-free scan of each unit's `inputs` merged over its
+  binary is in PATH, a real `terragrunt run-all plan` is evaluated (without
+  AWS credentials, once more credential-free, with the `data` lookups
+  [answered locally](#aws-credentials-and-the-plan) where the stand-in prices
+  the same); otherwise it falls back to a static, credential-free scan of each unit's `inputs` merged over its
   module's `variable` defaults — the same fallback the plain-Terraform
   loader uses, with one extra limit: a unit whose module `source` is remote
   (`git::`, a registry shorthand, an `s3::`/http URL) is skipped in static
@@ -453,7 +520,8 @@ Auto-detected regardless of file extension:
   every plan. When the `atmos` binary
   is in PATH, every stack/component pair's real `atmos terraform plan` is
   evaluated (Atmos's own config resolution correctly handles `import:`
-  catalog/mixin inheritance) and grouped into stack sections exactly like
+  catalog/mixin inheritance; a pair that can't authenticate to AWS is
+  planned once more credential-free, like Terragrunt) and grouped into stack sections exactly like
   Terragrunt; without the binary, falls back to a static, credential-free
   scan of each stack YAML file's own directly-declared vars (`import:` is
   not followed in this mode) merged over each component module's variable
@@ -656,16 +724,34 @@ service is a real **$0** instead (ECS on an EC2/external capacity pool has
 no per-task charge at all — that cost is entirely in the EC2 instances,
 priced separately as an ASG/`aws_instance` fleet). The service finds its
 task definition through the reference itself (`aws_ecs_task_definition.api.arn`,
-also inside modules and with a literal `count` index), so a fresh plan where
-the ARN is still "known after apply" gets the real size; CloudFormation
-(`Ref`) and Pulumi do the same. A task definition created elsewhere and read
+also inside modules and with a literal `count` index), and follows it across
+module boundaries: a task definition passed into the service's module as an
+input variable, or coming out of another module as an output
+(`module.td.arn`), nested at any depth. So a fresh plan where the ARN is still
+"known after apply" gets the real size; CloudFormation
+(`Ref`) and Pulumi do the same. A `for_each` service with
+`task_definition = each.value` (or `each.value.arn`) gets each instance's own
+size when cloudcosttree plans the directory itself and the `for_each` says
+which entry runs which task definition: a map literal
+(`{ api = aws_ecs_task_definition.api.arn, ... }`), the task definition
+resource itself (`for_each = aws_ecs_task_definition.app`), a `for` that
+keeps the key (`{ for k, td in aws_ecs_task_definition.app : k => td.arn }`),
+or a local in the same module holding one of those; with only a plan JSON,
+an instance whose value is still unknown takes the size of the task
+definitions being created when they all share one. Either way, the task
+definitions the `for_each` names aren't priced a second time on their own
+line. A task definition created elsewhere and read
 with `data "aws_ecs_task_definition"` gets its real size too when the plan
 runs with AWS credentials and the AWS provider exposes `cpu`/`memory` on that
 data source (recent versions do). When the size still can't be known (a
-variable or hard-coded ARN, an expression that can pick more than one task
-definition or instances of different sizes, no credentials, a
-mixed-compatibility task), the
-service is priced at the smallest Fargate task, 0.25 vCPU / 0.5 GB, and the
+root variable or hard-coded ARN, an expression that can pick more than one task
+definition (also in the module argument that passes it in, or a module
+`for_each`/`count` giving each instance its own) or instances of different
+sizes, no credentials, a task definition that allows both EC2 and FARGATE run
+by a service that doesn't declare Fargate itself with
+`launch_type = "FARGATE"` or a `capacity_provider_strategy` of only
+`FARGATE`/`FARGATE_SPOT`),
+the service is priced at the smallest Fargate task, 0.25 vCPU / 0.5 GB, and the
 report says so next to it; set the real size with `--ecs-vcpu`/`--ecs-memory`
 in What-If. A task definition declared only for EC2 (`requires_compatibilities
 = ["EC2"]`) has no Fargate charge, and neither does a service that runs one:
@@ -691,7 +777,10 @@ KMS,
 Secrets Manager, MSK (Kafka: priced by each broker's real declared
 `instance_type` × `number_of_broker_nodes`, plus real per-broker EBS
 storage and, when declared, the real per-MiBps-per-broker provisioned
-storage-throughput surcharge; not a flat representative-instance rate),
+storage-throughput surcharge; not a flat representative-instance rate;
+Express brokers have no EBS volume and add the data written and stored
+from a `--usage` file instead, with the data-written rate of their own
+broker family: m7g at the region's rate, m8g at $0.01/GB everywhere),
 OpenSearch/Elasticsearch
 (priced by each domain's real declared data-node `instance_type` ×
 `instance_count`, plus its own real per-data-node EBS storage when
@@ -1473,11 +1562,24 @@ Pulumi `aws:amplify/app:App`) is priced from `monthly_build_minutes`,
 requests) and `monthly_compute_gb_hours` (SSR compute). Build minutes are
 priced at the build size the app declares (`job_config` /
 `JobConfig.BuildComputeType`: Standard, or the pricier Large 16 GB and
-XLarge 72 GB; unset is AWS's Standard default; a size the template sets
-but that can't be read, such as a CloudFormation `Fn::If`, leaves the app
-unpriced rather than billed at Standard). When a WAFv2 web ACL
-association in the same infrastructure targets the app, Amplify's fixed
-per-app firewall fee is added on top of AWS WAF's own web ACL charges.
+XLarge 72 GB; unset is AWS's Standard default; a size that is set but
+can't be known, such as a CloudFormation `Fn::If`, a Pulumi secret without
+its plaintext, or a Terraform value computed from another resource at
+apply time, leaves the app unpriced rather than billed at Standard). When
+a WAFv2 web ACL association in the same infrastructure targets the app,
+Amplify's fixed per-app firewall fee is added on top of AWS WAF's own web
+ACL charges, to that app instance only (`aws_amplify_app.site["prod"]`),
+and not when the association is switched off (`count = 0`).
+
+Cross-resource references in a Terraform plan (a Kinesis consumer's
+stream, an Auto Scaling group's launch template, an RDS Proxy's targets,
+Client VPN associations, Cloud Map registrations, Aurora and read-replica
+sources, EIP associations, a WAF association's app) resolve to the exact
+instance they name: `aws_kinesis_stream.s["prod"]` takes that stream's
+shard count, never another instance's, including keys with a dot and
+resources inside module instances. A reference to a `count`/`for_each`
+block as a whole (through `each.key`) is resolved only when the block has a
+single instance; otherwise it is left as unresolved rather than guessed.
 
 No file, or no entry for a given resource, changes nothing: the
 documented assumed volume applies exactly as it always has, so this is
@@ -1509,7 +1611,11 @@ and its own "Assumed Usage Volume" section). The trailing nudge is
 tier/flag-aware: Free is told to upgrade, Roots without `--with-usage` is
 told to pass it on this run, and Roots that already passed it is told no
 real usage data landed for that specific resource this run — never a
-nudge to add a flag that's already on.
+nudge to add a flag that's already on. What-If (`analyze`) and `diff`
+show the same banner and notes, and mark the same nodes in `--export
+json`: What-If for the resources still on an assumed value after the
+simulated change (setting the real value, e.g. `--ecs-vcpu`/`--ecs-memory`,
+takes a resource off the list), `diff` for the current side.
 
 On **Roots**, `--with-usage` (below) goes one step further for Lambda,
 DataSync, API Gateway, Kinesis Video Streams, Aurora DSQL, Direct-PUT
@@ -2598,10 +2704,16 @@ cache warm:
 | Terragrunt module used by 2 units + an Atmos component | 0.7 s |
 | no infrastructure in the commit (a workflow YAML, a README) | 0.5 s |
 
-**What offline can't price.** A `data` source that needs a real AWS lookup
-(`data "aws_ami"`, an AZ list) can't be read without credentials: the root
-is reported (`⚠ couldn't be priced: needs AWS credentials for data.aws_ami
-(try --live)`) and the commit goes on. Add `--strict` to block instead.
+**What offline can't price.** Offline plans answer the same `data`
+lookups as a run without credentials (Availability Zones, Linux-only AMI
+filters, public AMI parameters, the account ID, single VPC/subnet/security
+group lookups; see [AWS credentials and the plan](#aws-credentials-and-the-plan)),
+and the hook adds a line when a root's Availability Zones came from the
+region's default list. Any other `data` source that needs a real AWS
+lookup (a Windows `data "aws_ami"`, `data "aws_subnets"`, ...) can't be
+read without credentials: the root is reported (`⚠ couldn't be priced:
+needs AWS credentials for data.aws_ami (try --live)`) and the commit goes
+on. Add `--strict` to block instead.
 Aliased AWS providers (`provider "aws" { alias = ... }`) keep their own
 credential settings, so a root that uses one needs `--live` too. A
 Terragrunt unit whose `terraform.source` is remote (`git::`, a registry) or

@@ -292,7 +292,7 @@ func (s *mcpServer) compareCost(_ context.Context, _ *mcp.CallToolRequest, in mc
 	baseTotals := budgetTotals(baseBreakdown)
 	budgetLines, violations := caps.check(&baseTotals, budgetTotals(curBreakdown))
 	sel, recs := computeFinOpsSelection(curInfra, s.pricesPath, "", false, false, "")
-	doc := tree.BuildComparisonDocument(baseInfra, baseBreakdown, curInfra, curBreakdown, in.BaselinePath, in.CurrentPath, sel, recs, violations, isPro())
+	doc := tree.BuildComparisonDocument(baseInfra, baseBreakdown, curInfra, curBreakdown, in.BaselinePath, in.CurrentPath, sel, recs, violations, isPro(), false)
 	delta := curBreakdown.Monthly - baseBreakdown.Monthly
 	summary := fmt.Sprintf("Monthly cost: $%.2f (baseline) -> $%.2f (current), %s/month.", mcpCents(baseBreakdown.Monthly), mcpCents(curBreakdown.Monthly), formatSignedDollars(delta))
 	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)

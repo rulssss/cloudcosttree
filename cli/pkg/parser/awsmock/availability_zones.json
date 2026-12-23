@@ -1,0 +1,1491 @@
+{
+ "af-south-1": [
+  {
+   "border": "af-south-1-los-1",
+   "group": "af-south-1-los-1",
+   "id": "afs1-los1-az1",
+   "name": "af-south-1-los-1a",
+   "opt_in": "not-opted-in",
+   "parent": "af-south-1a",
+   "parent_id": "afs1-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "af-south-1",
+   "group": "af-south-1-zg-1",
+   "id": "afs1-az1",
+   "name": "af-south-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "af-south-1",
+   "group": "af-south-1-zg-1",
+   "id": "afs1-az2",
+   "name": "af-south-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "af-south-1",
+   "group": "af-south-1-zg-1",
+   "id": "afs1-az3",
+   "name": "af-south-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-east-1": [
+  {
+   "border": "ap-east-1",
+   "group": "ap-east-1-zg-1",
+   "id": "ape1-az1",
+   "name": "ap-east-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-east-1",
+   "group": "ap-east-1-zg-1",
+   "id": "ape1-az2",
+   "name": "ap-east-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-east-1",
+   "group": "ap-east-1-zg-1",
+   "id": "ape1-az3",
+   "name": "ap-east-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-east-2": [
+  {
+   "border": "ap-east-2",
+   "group": "ap-east-2-zg-1",
+   "id": "ape2-az1",
+   "name": "ap-east-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-east-2",
+   "group": "ap-east-2-zg-1",
+   "id": "ape2-az2",
+   "name": "ap-east-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-east-2",
+   "group": "ap-east-2-zg-1",
+   "id": "ape2-az3",
+   "name": "ap-east-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-northeast-1": [
+  {
+   "border": "ap-northeast-1-wl1-kix-wlz-1",
+   "group": "ap-northeast-1-wl1",
+   "id": "apne1-wl1-kix-wlz1",
+   "name": "ap-northeast-1-wl1-kix-wlz-1",
+   "opt_in": "not-opted-in",
+   "parent": "ap-northeast-1c",
+   "parent_id": "apne1-az2",
+   "state": "available",
+   "type": "wavelength-zone"
+  },
+  {
+   "border": "ap-northeast-1-wl1-nrt-wlz-1",
+   "group": "ap-northeast-1-wl1",
+   "id": "apne1-wl1-nrt-wlz1",
+   "name": "ap-northeast-1-wl1-nrt-wlz-1",
+   "opt_in": "not-opted-in",
+   "parent": "ap-northeast-1a",
+   "parent_id": "apne1-az1",
+   "state": "available",
+   "type": "wavelength-zone"
+  },
+  {
+   "border": "ap-northeast-1",
+   "group": "ap-northeast-1-zg-1",
+   "id": "apne1-az1",
+   "name": "ap-northeast-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-northeast-1",
+   "group": "ap-northeast-1-zg-1",
+   "id": "apne1-az2",
+   "name": "ap-northeast-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-northeast-1",
+   "group": "ap-northeast-1-zg-1",
+   "id": "apne1-az4",
+   "name": "ap-northeast-1d",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-northeast-2": [
+  {
+   "border": "ap-northeast-2",
+   "group": "ap-northeast-2-zg-1",
+   "id": "apne2-az1",
+   "name": "ap-northeast-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-northeast-2",
+   "group": "ap-northeast-2-zg-1",
+   "id": "apne2-az2",
+   "name": "ap-northeast-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-northeast-2",
+   "group": "ap-northeast-2-zg-1",
+   "id": "apne2-az3",
+   "name": "ap-northeast-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-northeast-2",
+   "group": "ap-northeast-2-zg-1",
+   "id": "apne2-az4",
+   "name": "ap-northeast-2d",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-northeast-3": [
+  {
+   "border": "ap-northeast-3",
+   "group": "ap-northeast-3-zg-1",
+   "id": "apne3-az1",
+   "name": "ap-northeast-3a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-northeast-3",
+   "group": "ap-northeast-3-zg-1",
+   "id": "apne3-az2",
+   "name": "ap-northeast-3b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-northeast-3",
+   "group": "ap-northeast-3-zg-1",
+   "id": "apne3-az3",
+   "name": "ap-northeast-3c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-south-1": [
+  {
+   "border": "ap-south-1-ccu-1",
+   "group": "ap-south-1-ccu-1",
+   "id": "aps1-ccu1-az1",
+   "name": "ap-south-1-ccu-1a",
+   "opt_in": "not-opted-in",
+   "parent": "ap-south-1a",
+   "parent_id": "aps1-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "ap-south-1-del-1",
+   "group": "ap-south-1-del-1",
+   "id": "aps1-del1-az1",
+   "name": "ap-south-1-del-1a",
+   "opt_in": "not-opted-in",
+   "parent": "ap-south-1b",
+   "parent_id": "aps1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "ap-south-1",
+   "group": "ap-south-1-zg-1",
+   "id": "aps1-az1",
+   "name": "ap-south-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-south-1",
+   "group": "ap-south-1-zg-1",
+   "id": "aps1-az2",
+   "name": "ap-south-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-south-1",
+   "group": "ap-south-1-zg-1",
+   "id": "aps1-az3",
+   "name": "ap-south-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-south-2": [
+  {
+   "border": "ap-south-2",
+   "group": "ap-south-2-zg-1",
+   "id": "aps2-az1",
+   "name": "ap-south-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-south-2",
+   "group": "ap-south-2-zg-1",
+   "id": "aps2-az2",
+   "name": "ap-south-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-south-2",
+   "group": "ap-south-2-zg-1",
+   "id": "aps2-az3",
+   "name": "ap-south-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-southeast-1": [
+  {
+   "border": "ap-southeast-1-han-1",
+   "group": "ap-southeast-1-han-1",
+   "id": "apse1-han1-az1",
+   "name": "ap-southeast-1-han-1a",
+   "opt_in": "not-opted-in",
+   "parent": "ap-southeast-1c",
+   "parent_id": "apse1-az3",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "ap-southeast-1-mnl-1",
+   "group": "ap-southeast-1-mnl-1",
+   "id": "apse1-mnl1-az1",
+   "name": "ap-southeast-1-mnl-1a",
+   "opt_in": "not-opted-in",
+   "parent": "ap-southeast-1b",
+   "parent_id": "apse1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "ap-southeast-1",
+   "group": "ap-southeast-1-zg-1",
+   "id": "apse1-az1",
+   "name": "ap-southeast-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-1",
+   "group": "ap-southeast-1-zg-1",
+   "id": "apse1-az2",
+   "name": "ap-southeast-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-1",
+   "group": "ap-southeast-1-zg-1",
+   "id": "apse1-az3",
+   "name": "ap-southeast-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-southeast-2": [
+  {
+   "border": "ap-southeast-2-per-1",
+   "group": "ap-southeast-2-per-1",
+   "id": "apse2-per1-az1",
+   "name": "ap-southeast-2-per-1a",
+   "opt_in": "not-opted-in",
+   "parent": "ap-southeast-2a",
+   "parent_id": "apse2-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "ap-southeast-2",
+   "group": "ap-southeast-2-zg-1",
+   "id": "apse2-az1",
+   "name": "ap-southeast-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-2",
+   "group": "ap-southeast-2-zg-1",
+   "id": "apse2-az2",
+   "name": "ap-southeast-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-2",
+   "group": "ap-southeast-2-zg-1",
+   "id": "apse2-az3",
+   "name": "ap-southeast-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-southeast-3": [
+  {
+   "border": "ap-southeast-3",
+   "group": "ap-southeast-3-zg-1",
+   "id": "apse3-az1",
+   "name": "ap-southeast-3a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-3",
+   "group": "ap-southeast-3-zg-1",
+   "id": "apse3-az2",
+   "name": "ap-southeast-3b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-3",
+   "group": "ap-southeast-3-zg-1",
+   "id": "apse3-az3",
+   "name": "ap-southeast-3c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-southeast-4": [
+  {
+   "border": "ap-southeast-4",
+   "group": "ap-southeast-4-zg-1",
+   "id": "apse4-az1",
+   "name": "ap-southeast-4a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-4",
+   "group": "ap-southeast-4-zg-1",
+   "id": "apse4-az2",
+   "name": "ap-southeast-4b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-4",
+   "group": "ap-southeast-4-zg-1",
+   "id": "apse4-az3",
+   "name": "ap-southeast-4c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-southeast-5": [
+  {
+   "border": "ap-southeast-5",
+   "group": "ap-southeast-5-zg-1",
+   "id": "apse5-az1",
+   "name": "ap-southeast-5a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-5",
+   "group": "ap-southeast-5-zg-1",
+   "id": "apse5-az2",
+   "name": "ap-southeast-5b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-5",
+   "group": "ap-southeast-5-zg-1",
+   "id": "apse5-az3",
+   "name": "ap-southeast-5c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-southeast-6": [
+  {
+   "border": "ap-southeast-6",
+   "group": "ap-southeast-6-zg-1",
+   "id": "apse6-az1",
+   "name": "ap-southeast-6a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-6",
+   "group": "ap-southeast-6-zg-1",
+   "id": "apse6-az2",
+   "name": "ap-southeast-6b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-6",
+   "group": "ap-southeast-6-zg-1",
+   "id": "apse6-az3",
+   "name": "ap-southeast-6c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ap-southeast-7": [
+  {
+   "border": "ap-southeast-7",
+   "group": "ap-southeast-7-zg-1",
+   "id": "apse7-az1",
+   "name": "ap-southeast-7a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-7",
+   "group": "ap-southeast-7-zg-1",
+   "id": "apse7-az2",
+   "name": "ap-southeast-7b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ap-southeast-7",
+   "group": "ap-southeast-7-zg-1",
+   "id": "apse7-az3",
+   "name": "ap-southeast-7c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ca-central-1": [
+  {
+   "border": "ca-central-1",
+   "group": "ca-central-1-zg-1",
+   "id": "cac1-az1",
+   "name": "ca-central-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ca-central-1",
+   "group": "ca-central-1-zg-1",
+   "id": "cac1-az2",
+   "name": "ca-central-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ca-central-1",
+   "group": "ca-central-1-zg-1",
+   "id": "cac1-az4",
+   "name": "ca-central-1d",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "ca-west-1": [
+  {
+   "border": "ca-west-1",
+   "group": "ca-west-1-zg-1",
+   "id": "caw1-az1",
+   "name": "ca-west-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ca-west-1",
+   "group": "ca-west-1-zg-1",
+   "id": "caw1-az2",
+   "name": "ca-west-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "ca-west-1",
+   "group": "ca-west-1-zg-1",
+   "id": "caw1-az3",
+   "name": "ca-west-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-central-1": [
+  {
+   "border": "eu-central-1-ath-1",
+   "group": "eu-central-1-ath-1",
+   "id": "euc1-ath1-az1",
+   "name": "eu-central-1-ath-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-central-1a",
+   "parent_id": "euc1-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "eu-central-1-ham-1",
+   "group": "eu-central-1-ham-1",
+   "id": "euc1-ham1-az1",
+   "name": "eu-central-1-ham-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-central-1b",
+   "parent_id": "euc1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "eu-central-1-ist-1",
+   "group": "eu-central-1-ist-1",
+   "id": "euc1-ist1-az1",
+   "name": "eu-central-1-ist-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-central-1c",
+   "parent_id": "euc1-az3",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "eu-central-1-waw-1",
+   "group": "eu-central-1-waw-1",
+   "id": "euc1-waw1-az1",
+   "name": "eu-central-1-waw-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-central-1b",
+   "parent_id": "euc1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "eu-central-1",
+   "group": "eu-central-1-zg-1",
+   "id": "euc1-az1",
+   "name": "eu-central-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-central-1",
+   "group": "eu-central-1-zg-1",
+   "id": "euc1-az2",
+   "name": "eu-central-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-central-1",
+   "group": "eu-central-1-zg-1",
+   "id": "euc1-az3",
+   "name": "eu-central-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-central-2": [
+  {
+   "border": "eu-central-2",
+   "group": "eu-central-2-zg-1",
+   "id": "euc2-az1",
+   "name": "eu-central-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-central-2",
+   "group": "eu-central-2-zg-1",
+   "id": "euc2-az2",
+   "name": "eu-central-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-central-2",
+   "group": "eu-central-2-zg-1",
+   "id": "euc2-az3",
+   "name": "eu-central-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-north-1": [
+  {
+   "border": "eu-north-1-cph-1",
+   "group": "eu-north-1-cph-1",
+   "id": "eun1-cph1-az1",
+   "name": "eu-north-1-cph-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-north-1b",
+   "parent_id": "eun1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "eu-north-1-hel-1",
+   "group": "eu-north-1-hel-1",
+   "id": "eun1-hel1-az1",
+   "name": "eu-north-1-hel-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-north-1a",
+   "parent_id": "eun1-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "eu-north-1",
+   "group": "eu-north-1-zg-1",
+   "id": "eun1-az1",
+   "name": "eu-north-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-north-1",
+   "group": "eu-north-1-zg-1",
+   "id": "eun1-az2",
+   "name": "eu-north-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-north-1",
+   "group": "eu-north-1-zg-1",
+   "id": "eun1-az3",
+   "name": "eu-north-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-south-1": [
+  {
+   "border": "eu-south-1",
+   "group": "eu-south-1-zg-1",
+   "id": "eus1-az1",
+   "name": "eu-south-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-south-1",
+   "group": "eu-south-1-zg-1",
+   "id": "eus1-az2",
+   "name": "eu-south-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-south-1",
+   "group": "eu-south-1-zg-1",
+   "id": "eus1-az3",
+   "name": "eu-south-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-south-2": [
+  {
+   "border": "eu-south-2",
+   "group": "eu-south-2-zg-1",
+   "id": "eus2-az1",
+   "name": "eu-south-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-south-2",
+   "group": "eu-south-2-zg-1",
+   "id": "eus2-az2",
+   "name": "eu-south-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-south-2",
+   "group": "eu-south-2-zg-1",
+   "id": "eus2-az3",
+   "name": "eu-south-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-west-1": [
+  {
+   "border": "eu-west-1",
+   "group": "eu-west-1-zg-1",
+   "id": "euw1-az1",
+   "name": "eu-west-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-west-1",
+   "group": "eu-west-1-zg-1",
+   "id": "euw1-az2",
+   "name": "eu-west-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-west-1",
+   "group": "eu-west-1-zg-1",
+   "id": "euw1-az3",
+   "name": "eu-west-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-west-2": [
+  {
+   "border": "eu-west-2-wl2-man-wlz-1",
+   "group": "eu-west-2-wl2",
+   "id": "euw2-wl2-man-wlz1",
+   "name": "eu-west-2-wl2-man-wlz-1",
+   "opt_in": "not-opted-in",
+   "parent": "eu-west-2c",
+   "parent_id": "euw2-az3",
+   "state": "available",
+   "type": "wavelength-zone"
+  },
+  {
+   "border": "eu-west-2",
+   "group": "eu-west-2-zg-1",
+   "id": "euw2-az1",
+   "name": "eu-west-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-west-2",
+   "group": "eu-west-2-zg-1",
+   "id": "euw2-az2",
+   "name": "eu-west-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-west-2",
+   "group": "eu-west-2-zg-1",
+   "id": "euw2-az3",
+   "name": "eu-west-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-west-2",
+   "group": "eu-west-2-zg-1",
+   "id": "euw2-az4",
+   "name": "eu-west-2d",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "eu-west-3": [
+  {
+   "border": "eu-west-3-cmn-wlz-1",
+   "group": "eu-west-3-cmn-wlz-1",
+   "id": "euw3-cmn1-wlz1",
+   "name": "eu-west-3-cmn-wlz-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-west-3a",
+   "parent_id": "euw3-az1",
+   "state": "available",
+   "type": "wavelength-zone"
+  },
+  {
+   "border": "eu-west-3-dss-wlz-1",
+   "group": "eu-west-3-dss-wlz-1",
+   "id": "euw3-dss1-wlz1",
+   "name": "eu-west-3-dss-wlz-1a",
+   "opt_in": "not-opted-in",
+   "parent": "eu-west-3b",
+   "parent_id": "euw3-az2",
+   "state": "available",
+   "type": "wavelength-zone"
+  },
+  {
+   "border": "eu-west-3",
+   "group": "eu-west-3-zg-1",
+   "id": "euw3-az1",
+   "name": "eu-west-3a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-west-3",
+   "group": "eu-west-3-zg-1",
+   "id": "euw3-az2",
+   "name": "eu-west-3b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "eu-west-3",
+   "group": "eu-west-3-zg-1",
+   "id": "euw3-az3",
+   "name": "eu-west-3c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "il-central-1": [
+  {
+   "border": "il-central-1",
+   "group": "il-central-1-zg-1",
+   "id": "ilc1-az1",
+   "name": "il-central-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "il-central-1",
+   "group": "il-central-1-zg-1",
+   "id": "ilc1-az2",
+   "name": "il-central-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "il-central-1",
+   "group": "il-central-1-zg-1",
+   "id": "ilc1-az3",
+   "name": "il-central-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "me-central-1": [
+  {
+   "border": "me-central-1",
+   "group": "me-central-1-zg-1",
+   "id": "mec1-az1",
+   "name": "me-central-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "me-central-1",
+   "group": "me-central-1-zg-1",
+   "id": "mec1-az2",
+   "name": "me-central-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "me-central-1",
+   "group": "me-central-1-zg-1",
+   "id": "mec1-az3",
+   "name": "me-central-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "me-south-1": [
+  {
+   "border": "me-south-1",
+   "group": "me-south-1-zg-1",
+   "id": "mes1-az1",
+   "name": "me-south-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "me-south-1",
+   "group": "me-south-1-zg-1",
+   "id": "mes1-az2",
+   "name": "me-south-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "me-south-1",
+   "group": "me-south-1-zg-1",
+   "id": "mes1-az3",
+   "name": "me-south-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "mx-central-1": [
+  {
+   "border": "mx-central-1",
+   "group": "mx-central-1-zg-1",
+   "id": "mxc1-az1",
+   "name": "mx-central-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "mx-central-1",
+   "group": "mx-central-1-zg-1",
+   "id": "mxc1-az2",
+   "name": "mx-central-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "mx-central-1",
+   "group": "mx-central-1-zg-1",
+   "id": "mxc1-az3",
+   "name": "mx-central-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "sa-east-1": [
+  {
+   "border": "sa-east-1",
+   "group": "sa-east-1-zg-1",
+   "id": "sae1-az1",
+   "name": "sa-east-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "sa-east-1",
+   "group": "sa-east-1-zg-1",
+   "id": "sae1-az2",
+   "name": "sa-east-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "sa-east-1",
+   "group": "sa-east-1-zg-1",
+   "id": "sae1-az3",
+   "name": "sa-east-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "sa-west-1": [
+  {
+   "border": "sa-west-1",
+   "group": "sa-west-1-zg-1",
+   "id": "saw1-az1",
+   "name": "sa-west-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "sa-west-1",
+   "group": "sa-west-1-zg-1",
+   "id": "saw1-az2",
+   "name": "sa-west-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "sa-west-1",
+   "group": "sa-west-1-zg-1",
+   "id": "saw1-az3",
+   "name": "sa-west-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "us-east-1": [
+  {
+   "border": "us-east-1-atl-2",
+   "group": "us-east-1-atl-2",
+   "id": "use1-atl2-az1",
+   "name": "us-east-1-atl-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1f",
+   "parent_id": "use1-az6",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-atl-2",
+   "group": "us-east-1-atl-2",
+   "id": "use1-atl2-az2",
+   "name": "us-east-1-atl-2b",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1b",
+   "parent_id": "use1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-bog-1",
+   "group": "us-east-1-bog-1",
+   "id": "use1-bog1-az1",
+   "name": "us-east-1-bog-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1b",
+   "parent_id": "use1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-bos-1",
+   "group": "us-east-1-bos-1",
+   "id": "use1-bos1-az1",
+   "name": "us-east-1-bos-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1c",
+   "parent_id": "use1-az3",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-bue-1",
+   "group": "us-east-1-bue-1",
+   "id": "use1-bue1-az1",
+   "name": "us-east-1-bue-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1b",
+   "parent_id": "use1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-chi-2",
+   "group": "us-east-1-chi-2",
+   "id": "use1-chi2-az1",
+   "name": "us-east-1-chi-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1d",
+   "parent_id": "use1-az4",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-dfw-2",
+   "group": "us-east-1-dfw-2",
+   "id": "use1-dfw2-az1",
+   "name": "us-east-1-dfw-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1c",
+   "parent_id": "use1-az3",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-iah-2",
+   "group": "us-east-1-iah-2",
+   "id": "use1-iah2-az1",
+   "name": "us-east-1-iah-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1b",
+   "parent_id": "use1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-lim-1",
+   "group": "us-east-1-lim-1",
+   "id": "use1-lim1-az1",
+   "name": "us-east-1-lim-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1b",
+   "parent_id": "use1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-mci-1",
+   "group": "us-east-1-mci-1",
+   "id": "use1-mci1-az1",
+   "name": "us-east-1-mci-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1b",
+   "parent_id": "use1-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-mia-2",
+   "group": "us-east-1-mia-2",
+   "id": "use1-mia2-az1",
+   "name": "us-east-1-mia-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1d",
+   "parent_id": "use1-az4",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-msp-1",
+   "group": "us-east-1-msp-1",
+   "id": "use1-msp1-az1",
+   "name": "us-east-1-msp-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1f",
+   "parent_id": "use1-az6",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-nyc-2",
+   "group": "us-east-1-nyc-2",
+   "id": "use1-nyc2-az1",
+   "name": "us-east-1-nyc-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1f",
+   "parent_id": "use1-az6",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-phl-1",
+   "group": "us-east-1-phl-1",
+   "id": "use1-phl1-az1",
+   "name": "us-east-1-phl-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1a",
+   "parent_id": "use1-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1-scl-1",
+   "group": "us-east-1-scl-1",
+   "id": "use1-scl1-az1",
+   "name": "us-east-1-scl-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-east-1a",
+   "parent_id": "use1-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-east-1",
+   "group": "us-east-1-zg-1",
+   "id": "use1-az1",
+   "name": "us-east-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-east-1",
+   "group": "us-east-1-zg-1",
+   "id": "use1-az2",
+   "name": "us-east-1b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-east-1",
+   "group": "us-east-1-zg-1",
+   "id": "use1-az3",
+   "name": "us-east-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-east-1",
+   "group": "us-east-1-zg-1",
+   "id": "use1-az4",
+   "name": "us-east-1d",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-east-1",
+   "group": "us-east-1-zg-1",
+   "id": "use1-az5",
+   "name": "us-east-1e",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-east-1",
+   "group": "us-east-1-zg-1",
+   "id": "use1-az6",
+   "name": "us-east-1f",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "us-east-2": [
+  {
+   "border": "us-east-2",
+   "group": "us-east-2-zg-1",
+   "id": "use2-az1",
+   "name": "us-east-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-east-2",
+   "group": "us-east-2-zg-1",
+   "id": "use2-az2",
+   "name": "us-east-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-east-2",
+   "group": "us-east-2-zg-1",
+   "id": "use2-az3",
+   "name": "us-east-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "us-west-1": [
+  {
+   "border": "us-west-1",
+   "group": "us-west-1-zg-1",
+   "id": "usw1-az1",
+   "name": "us-west-1a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-west-1",
+   "group": "us-west-1-zg-1",
+   "id": "usw1-az3",
+   "name": "us-west-1c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ],
+ "us-west-2": [
+  {
+   "border": "us-west-2-den-1",
+   "group": "us-west-2-den-1",
+   "id": "usw2-den1-az1",
+   "name": "us-west-2-den-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-west-2d",
+   "parent_id": "usw2-az4",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-west-2-hnl-1",
+   "group": "us-west-2-hnl-1",
+   "id": "usw2-hnl1-az1",
+   "name": "us-west-2-hnl-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-west-2c",
+   "parent_id": "usw2-az3",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-west-2-las-2",
+   "group": "us-west-2-las-2",
+   "id": "usw2-las2-az1",
+   "name": "us-west-2-las-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-west-2b",
+   "parent_id": "usw2-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-west-2-lax-1",
+   "group": "us-west-2-lax-1",
+   "id": "usw2-lax1-az1",
+   "name": "us-west-2-lax-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-west-2a",
+   "parent_id": "usw2-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-west-2-lax-1",
+   "group": "us-west-2-lax-1",
+   "id": "usw2-lax1-az2",
+   "name": "us-west-2-lax-1b",
+   "opt_in": "not-opted-in",
+   "parent": "us-west-2d",
+   "parent_id": "usw2-az4",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-west-2-phx-2",
+   "group": "us-west-2-phx-2",
+   "id": "usw2-phx2-az1",
+   "name": "us-west-2-phx-2a",
+   "opt_in": "not-opted-in",
+   "parent": "us-west-2a",
+   "parent_id": "usw2-az1",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-west-2-sea-1",
+   "group": "us-west-2-sea-1",
+   "id": "usw2-sea1-az1",
+   "name": "us-west-2-sea-1a",
+   "opt_in": "not-opted-in",
+   "parent": "us-west-2b",
+   "parent_id": "usw2-az2",
+   "state": "available",
+   "type": "local-zone"
+  },
+  {
+   "border": "us-west-2",
+   "group": "us-west-2-zg-1",
+   "id": "usw2-az1",
+   "name": "us-west-2a",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-west-2",
+   "group": "us-west-2-zg-1",
+   "id": "usw2-az2",
+   "name": "us-west-2b",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-west-2",
+   "group": "us-west-2-zg-1",
+   "id": "usw2-az3",
+   "name": "us-west-2c",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  },
+  {
+   "border": "us-west-2",
+   "group": "us-west-2-zg-1",
+   "id": "usw2-az4",
+   "name": "us-west-2d",
+   "opt_in": "opt-in-not-required",
+   "state": "available",
+   "type": "availability-zone"
+  }
+ ]
+}

@@ -80,19 +80,7 @@ func Render(w io.Writer, infra model.Infrastructure, breakdown cost.Breakdown, d
 		}
 	}
 	if aggregateAssumedVolume(breakdown) {
-		fmt.Fprintln(w, "⚠ One or more resources are priced from an assumed usage volume, size or OS, not your real one —")
-		fmt.Fprintln(w, "  treat their Current Total contribution as a rough placeholder.")
-		trailer := assumedVolumeTrailer(isPro, withUsage)
-		for _, a := range collectAssumedVolumeReasons(children) {
-			fmt.Fprintf(w, "  • %s\n", a.label)
-			text := fmt.Sprintf("assumed %s. %s", a.reason, trailer)
-			if a.notMeasurable {
-				text = fmt.Sprintf("assumed %s.", a.reason)
-			}
-			for _, line := range wrapWords(text, maxTreeLineWidth-4) {
-				fmt.Fprintf(w, "    %s\n", line)
-			}
-		}
+		printAssumedVolumeBlock(w, "Current Total", collectAssumedVolumeReasons(children), isPro, withUsage)
 	}
 
 	fmt.Fprintln(w)
@@ -889,7 +877,33 @@ func assumedVolumeTrailer(isPro, withUsage bool) string {
 // "omit the field" behavior the JSON/omitempty tag already gives every
 // other Notes producer.
 func assumedVolumeNotes(nodes []cost.Breakdown, isPro, withUsage bool) []string {
-	reasons := collectAssumedVolumeReasons(nodes)
+	return assumedVolumeRowNotes(collectAssumedVolumeReasons(nodes), isPro, withUsage)
+}
+
+// printAssumedVolumeBlock prints the console banner listing every resource
+// priced from an assumed value (nothing when reasons is empty), shared by
+// the tree, what-if and diff reports; total names the figure they feed.
+func printAssumedVolumeBlock(w io.Writer, total string, reasons []assumedVolumeRow, isPro, withUsage bool) {
+	if len(reasons) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "⚠ One or more resources are priced from an assumed usage volume, size or OS, not your real one —")
+	fmt.Fprintf(w, "  treat their %s contribution as a rough placeholder.\n", total)
+	trailer := assumedVolumeTrailer(isPro, withUsage)
+	for _, a := range reasons {
+		fmt.Fprintf(w, "  • %s\n", a.label)
+		text := fmt.Sprintf("assumed %s. %s", a.reason, trailer)
+		if a.notMeasurable {
+			text = fmt.Sprintf("assumed %s.", a.reason)
+		}
+		for _, line := range wrapWords(text, maxTreeLineWidth-4) {
+			fmt.Fprintf(w, "    %s\n", line)
+		}
+	}
+}
+
+// assumedVolumeRowNotes is assumedVolumeNotes for already-collected rows.
+func assumedVolumeRowNotes(reasons []assumedVolumeRow, isPro, withUsage bool) []string {
 	if len(reasons) == 0 {
 		return nil
 	}

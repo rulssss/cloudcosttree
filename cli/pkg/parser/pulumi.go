@@ -600,7 +600,8 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 				}
 				continue
 			}
-			if len(compat) != 1 || !strings.EqualFold(compat[0], "FARGATE") {
+			fargate, mixed := ecsFargateCompatibility(compat)
+			if !fargate {
 				continue
 			}
 			cpuUnits := pulumiNumericString(r.Inputs, "cpu")
@@ -615,6 +616,7 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 				ephemeralStorageGB: pulumiFloat(pulumiNestedMap(r.Inputs, "ephemeralStorage"), "sizeInGib"),
 				cpuArchitecture:    pulumiString(runtimePlatform, "cpuArchitecture"),
 				osFamily:           pulumiString(runtimePlatform, "operatingSystemFamily"),
+				mixed:              mixed,
 			}
 			if family := pulumiString(r.Inputs, "family"); family != "" {
 				idx.taskDefinitionFargateSize[family] = size
@@ -1484,7 +1486,8 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			r.ECSEC2LaunchType = true
 		} else {
 			if size, ok := resolveTaskDefinitionFargateSize(crossRefs.taskDefinitionFargateSize, pulumiString(inputs, "taskDefinition")); ok {
-				applyTaskDefinitionSize(r, size)
+				applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType,
+					ecsCapacityProviders(getBlockList(inputs, "capacityProviderStrategies"), "capacityProvider")))
 			}
 		}
 		return r
@@ -2530,8 +2533,18 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 		if arn := pulumiOutputString(res, "arn"); arn != "" && crossRefs.amplifyWAFARNs[arn] {
 			r.AmplifyWAF = true
 		}
-		if jc := pulumiNestedMap(inputs, "jobConfig"); jc != nil {
-			r.AmplifyBuildComputeType = pulumiString(jc, "buildComputeType")
+		// jobConfig, or just its buildComputeType, can be a Pulumi secret:
+		// read from its plaintext when the export carries it
+		// (--show-secrets), otherwise the size is unknown (unpriced), never
+		// the STANDARD_8GB default.
+		jobConfig, jcSecret, jcReadable := pulumiUnwrapSecret(inputs["jobConfig"])
+		if jcSecret && !jcReadable {
+			r.AmplifyBuildComputeType = model.AmplifyBuildComputeTypeUnresolved
+		} else if jc, ok := jobConfig.(map[string]interface{}); ok {
+			size, sizeSecret, sizeReadable := pulumiUnwrapSecret(jc["buildComputeType"])
+			if s, isStr := size.(string); isStr && (!sizeSecret || sizeReadable) {
+				r.AmplifyBuildComputeType = s
+			}
 			if raw, declared := jc["buildComputeType"]; declared && raw != nil && r.AmplifyBuildComputeType == "" {
 				r.AmplifyBuildComputeType = model.AmplifyBuildComputeTypeUnresolved
 			}
@@ -2785,6 +2798,33 @@ func pulumiTags(inputs map[string]interface{}) map[string]string {
 		return nil
 	}
 	return tags
+}
+
+// pulumiSecretSig is the marker key/value of a secret in a Pulumi stack
+// export: {"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270",
+// "ciphertext": "..."}, or "plaintext" (the value, JSON-encoded) with
+// `pulumi stack export --show-secrets`.
+const (
+	pulumiSecretSigKey   = "4dabf18193072939515e22adb298388d"
+	pulumiSecretSigValue = "1b47061264138c4ac30d75fd1eb44270"
+)
+
+// pulumiUnwrapSecret returns v itself when it isn't a secret; for a secret,
+// secret is true and value is the decoded plaintext when readable.
+func pulumiUnwrapSecret(v interface{}) (value interface{}, secret, readable bool) {
+	m, ok := v.(map[string]interface{})
+	if !ok || m[pulumiSecretSigKey] != pulumiSecretSigValue {
+		return v, false, true
+	}
+	plain, ok := m["plaintext"].(string)
+	if !ok {
+		return nil, true, false
+	}
+	var decoded interface{}
+	if err := json.Unmarshal([]byte(plain), &decoded); err != nil {
+		return nil, true, false
+	}
+	return decoded, true, true
 }
 
 func pulumiString(inputs map[string]interface{}, key string) string {

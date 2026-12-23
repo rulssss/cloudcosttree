@@ -2216,8 +2216,14 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		// trailing `hourly *= resourceCount` multiplies by the broker
 		// count, so the cluster's total is spread over the brokers here.
 		if strings.HasPrefix(strings.ToLower(resource.InstanceType), "express.") {
+			// Data written: m8g brokers have their own rate ($0.01/GB in
+			// every region); m7g brokers the regional one.
+			ingestKey := "msk_express_ingest"
+			if strings.HasPrefix(strings.ToLower(resource.InstanceType), "express.m8g.") {
+				ingestKey = "msk_express_ingest_m8g"
+			}
 			data, err := p.sumPerUnitUsage(
-				perUnitItem{"msk_express_ingest", resource.MonthlyUsageQuantity},
+				perUnitItem{ingestKey, resource.MonthlyUsageQuantity},
 				perUnitItem{"msk_express_storage", resource.StoredGB})
 			if err != nil {
 				return 0, err
@@ -4772,6 +4778,7 @@ var perUnitUsageLabel = map[string]string{
 	"kinesis_long_term_read":               "Kinesis Data Streams long-term data retrieval",
 	"kinesis_efo_read":                     "Kinesis Data Streams enhanced fan-out read",
 	"msk_express_ingest":                   "MSK Express data-written",
+	"msk_express_ingest_m8g":               "MSK Express (m8g) data-written",
 	"msk_express_storage":                  "MSK Express storage",
 	"msk_tiered_storage":                   "MSK tiered storage",
 	"msk_tiered_read":                      "MSK tiered storage data retrieval",
@@ -4899,7 +4906,7 @@ func (p *PriceCatalog) amplifyBuildMinuteRate(resource model.Resource) (float64,
 		"XLARGE_72GB":  "amplify_build_minute_xlarge72gb",
 	}[size]
 	if resource.AmplifyBuildComputeType == model.AmplifyBuildComputeTypeUnresolved {
-		return 0, unpricedf("amplify_app %q: build_compute_type is set but could not be resolved from the template, so the build-minute rate is unknown", resource.Name)
+		return 0, unpricedf("amplify_app %q: build_compute_type is set but its value is not known here (computed at apply, an unresolved intrinsic, or a secret), so the build-minute rate is unknown", resource.Name)
 	}
 	if key == "" {
 		return 0, unpricedf("amplify_app %q: unknown build_compute_type %q", resource.Name, resource.AmplifyBuildComputeType)

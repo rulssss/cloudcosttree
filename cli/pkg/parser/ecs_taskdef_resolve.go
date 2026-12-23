@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
@@ -30,6 +31,10 @@ type ecsServicePlan struct {
 	// "aws_ecs_task_definition.api[1]", "data.aws_ecs_task_definition.x");
 	// "" when the expression can pick more than one.
 	rel string
+	// abs: instead of rel, a task definition in another module, reached
+	// through var./module. references (ecs_module_refs.go): its full config
+	// address, with the literal resource index when the reference had one.
+	abs string
 	// fallback: when rel is a data source, the managed task definitions
 	// (config addresses) it reads. On a first plan a data source that
 	// depends on a task definition not created yet isn't read, so its size
@@ -41,6 +46,17 @@ type ecsServicePlan struct {
 	// same module instance counts), false when reached through a data
 	// source's family (any planned instance of the service counts).
 	candidates map[string]bool
+	// eachValue: task_definition is each.value[.attr] of a for_each, so
+	// each instance runs the task definition its own map entry names.
+	eachValue bool
+	// byKey (from the .tf source, see ecs_foreach_hcl.go) maps an instance
+	// key to that task definition, relative to the module instance.
+	byKey func(key string) (string, bool)
+	// newOnly: without byKey, the task definitions (config addresses) the
+	// for_each can name, when it references nothing else. An instance whose
+	// task_definition is still unknown runs one whose ARN is unknown too
+	// (one being created or replaced): a known one would make it known.
+	newOnly map[string]bool
 }
 
 // ecsTaskDefPlans holds the plans and every size the plan can give.
@@ -51,6 +67,13 @@ type ecsTaskDefPlans struct {
 	// Fargate size (nil when it has none: not FARGATE-only, or cpu/memory
 	// not exposed).
 	sizes map[string]*taskDefinitionFargateSize
+	// unknownARN: planned managed task definition instances whose arn isn't
+	// known yet; unknownTaskDef: planned service instances whose
+	// task_definition isn't known yet.
+	unknownARN, unknownTaskDef map[string]bool
+	// onFargate: planned service instances that declare Fargate themselves
+	// (ecsServiceRunsOnFargate), for mixed-compatibility task definitions.
+	onFargate map[string]bool
 }
 
 // buildECSTaskDefPlans reads the plan. Data sources (data
@@ -59,7 +82,7 @@ type ecsTaskDefPlans struct {
 // and recent AWS providers expose cpu/memory/requires_compatibilities/
 // runtime_platform there with the resource's own shapes.
 func buildECSTaskDefPlans(show terraformShow) ecsTaskDefPlans {
-	out := ecsTaskDefPlans{services: map[string]ecsServicePlan{}, sizes: map[string]*taskDefinitionFargateSize{}}
+	out := ecsTaskDefPlans{services: map[string]ecsServicePlan{}, sizes: map[string]*taskDefinitionFargateSize{}, unknownARN: map[string]bool{}, unknownTaskDef: map[string]bool{}, onFargate: map[string]bool{}}
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
 	if len(configIndex) == 0 {
@@ -71,8 +94,20 @@ func buildECSTaskDefPlans(show terraformShow) ecsTaskDefPlans {
 			return
 		}
 		for _, r := range flattenTerraformResources(mod) {
+			if r.Type == "aws_ecs_service" && !wantData {
+				if getString(r.Values, "task_definition") == "" {
+					out.unknownTaskDef[r.Address] = true
+				}
+				if ecsServiceRunsOnFargate(getString(r.Values, "launch_type"),
+					ecsCapacityProviders(getBlockList(r.Values, "capacity_provider_strategy"), "capacity_provider")) {
+					out.onFargate[r.Address] = true
+				}
+			}
 			if r.Type != "aws_ecs_task_definition" || (r.Mode == "data") != wantData {
 				continue
+			}
+			if !wantData && getString(r.Values, "arn") == "" {
+				out.unknownARN[r.Address] = true
 			}
 			if size, ok := fargateSizeFromTaskDefinition(r.Values); ok {
 				out.sizes[r.Address] = &size
@@ -90,9 +125,19 @@ func buildECSTaskDefPlans(show terraformShow) ecsTaskDefPlans {
 	addSizes(show.PlannedValues.RootModule, false)
 	addSizes(show.PriorState.Values.RootModule, true)
 
+	mappings := ecsForEachMappings(show)
+	modules := buildConfigModuleIndex(show.Configuration.RootModule)
 	for _, cr := range configIndex {
 		if cr.Type == "aws_ecs_service" {
-			out.services[cr.Address] = readECSServicePlan(cr, configIndex, families)
+			plan := readECSServicePlan(cr, configIndex, families, modules)
+			if m, ok := mappings[cr.Address]; ok && plan.eachValue {
+				plan.byKey = m.resolver()
+				prefix := ecsServiceModulePrefix(cr.Address)
+				for _, rel := range m.rels() {
+					plan.candidates[prefix+rel] = true
+				}
+			}
+			out.services[cr.Address] = plan
 		}
 	}
 	return out
@@ -105,7 +150,8 @@ func buildECSTaskDefPlans(show terraformShow) ecsTaskDefPlans {
 // conditional (var.big ? a.arn : b.arn, api[0] vs api[1]) or a fallback to
 // a variable (coalesce(var.td, api.arn)) picks from a value we don't see,
 // so the service keeps the disclosed smallest size rather than taking the
-// first (each.value is such a value too). count.index / each.key are allowed (they come from
+// first. task_definition = each.value goes to readECSForEachPlan instead.
+// count.index / each.key are allowed (they come from
 // the service itself), but are not matched instance by instance: the plan
 // can't tell api[count.index] from api[count.index + 1], so sizeFor then
 // resolves only when every instance has the same size; next to a literal
@@ -115,15 +161,32 @@ func buildECSTaskDefPlans(show terraformShow) ecsTaskDefPlans {
 // that same one, the pattern Terraform's docs show
 // ("${aws_ecs_task_definition.api.family}:${max(aws_ecs_task_definition.api.revision,
 // data.aws_ecs_task_definition.api.revision)}"); the size is the managed one's.
-func readECSServicePlan(cr terraformConfigResource, configIndex map[string]terraformConfigResource, families map[string]map[string]bool) ecsServicePlan {
+func readECSServicePlan(cr terraformConfigResource, configIndex map[string]terraformConfigResource, families map[string]map[string]bool, modules map[string]configModuleEntry) ecsServicePlan {
 	modulePrefix := ecsServiceModulePrefix(cr.Address)
 	plan := ecsServicePlan{candidates: map[string]bool{}}
 	managed, data := map[string]bool{}, map[string]bool{}
+	// foreign: managed task definitions in another module, reached through
+	// var./module. references (full config addresses).
+	foreign := map[string]bool{}
 	ownIndex, other := false, false
-	for _, r := range cr.Expressions["task_definition"].References {
+	refs := cr.Expressions["task_definition"].References
+	if onlyEachValue(refs) && cr.ForEachExpression != nil {
+		return readECSForEachPlan(cr, modulePrefix)
+	}
+	expanded := expandModuleRefs(refs, modulePrefix, modules)
+	if expanded.dynamic {
+		other = true
+	}
+	for _, r := range expanded.refs {
 		if r == "count.index" || r == "each.key" {
 			ownIndex = true
 			continue
+		}
+		if tdPrefix := ecsModulePrefixBefore(r, "aws_ecs_task_definition"); tdPrefix != modulePrefix && (tdPrefix == "" || strings.HasPrefix(tdPrefix, "module.")) {
+			if rel, isData, ok := ecsTaskDefRefRel(r, tdPrefix); ok && !isData && strings.HasPrefix(r, tdPrefix) {
+				foreign[tdPrefix+rel] = true
+				continue
+			}
 		}
 		rel, isData, ok := ecsTaskDefRefRel(r, modulePrefix)
 		switch {
@@ -146,6 +209,33 @@ func readECSServicePlan(cr terraformConfigResource, configIndex map[string]terra
 				plan.candidates[addr] = strings.HasPrefix(addr, modulePrefix) && ecsModulePrefixBefore(addr, "aws_ecs_task_definition") == modulePrefix
 			}
 		}
+	}
+
+	// Task definitions in other modules: priced through this service
+	// whichever instance of it is planned; the size only when they are
+	// all there is and name exactly one.
+	if len(foreign) > 0 {
+		for addr := range foreign {
+			if addr == stripIndexSuffix(addr) && !other && !ownIndex && len(data) == 0 {
+				indexed := false
+				for o := range foreign {
+					if o != addr && stripIndexSuffix(o) == addr {
+						indexed = true
+					}
+				}
+				if indexed {
+					continue
+				}
+			}
+			plan.candidates[addr] = false
+		}
+		for rel := range managed {
+			plan.candidates[modulePrefix+rel] = true
+		}
+		if target, ok := ecsSingleTarget(foreign); ok && !other && !ownIndex && len(managed) == 0 && len(data) == 0 {
+			plan.abs = target
+		}
+		return plan
 	}
 
 	// Candidates from managed references. Terraform lists a literal index
@@ -194,6 +284,72 @@ func readECSServicePlan(cr terraformConfigResource, configIndex map[string]terra
 	}
 	plan.rel = target
 	return plan
+}
+
+// readECSForEachPlan is readECSServicePlan for task_definition =
+// each.value[.attr]. Every managed task definition the for_each references
+// is a candidate (priced through the service, like a direct reference);
+// when it references nothing else, newOnly lets sizeFor resolve an
+// instance whose value is unknown (see ecsServicePlan.newOnly).
+func readECSForEachPlan(cr terraformConfigResource, modulePrefix string) ecsServicePlan {
+	plan := ecsServicePlan{candidates: map[string]bool{}, eachValue: true}
+	managed := map[string]bool{}
+	pure := true
+	for _, r := range cr.ForEachExpression.References {
+		rel, isData, ok := ecsTaskDefRefRel(r, modulePrefix)
+		if !ok || isData {
+			pure = false
+			continue
+		}
+		managed[rel] = true
+	}
+	for rel := range managed {
+		if rel == stripIndexSuffix(rel) {
+			indexed := false
+			for o := range managed {
+				if o != rel && stripIndexSuffix(o) == rel {
+					indexed = true
+				}
+			}
+			if indexed {
+				continue
+			}
+		}
+		plan.candidates[modulePrefix+rel] = true
+	}
+	if pure && len(plan.candidates) > 0 {
+		plan.newOnly = map[string]bool{}
+		for addr := range plan.candidates {
+			plan.newOnly[addr] = true
+		}
+	}
+	return plan
+}
+
+// onlyEachValue: every reference is each.value or an attribute of it.
+func onlyEachValue(refs []string) bool {
+	for _, r := range refs {
+		if r != "each.value" && !strings.HasPrefix(r, "each.value.") {
+			return false
+		}
+	}
+	return len(refs) > 0
+}
+
+// ecsInstanceKey is a resource address's own for_each key
+// (aws_ecs_service.svc["a"] -> "a"); "" when it has none.
+func ecsInstanceKey(address string) (string, bool) {
+	parts := splitAddressOutsideBrackets(address)
+	last := parts[len(parts)-1]
+	open := strings.Index(last, "[")
+	if open < 0 || !strings.HasSuffix(last, "]") {
+		return "", false
+	}
+	key, err := strconv.Unquote(last[open+1 : len(last)-1])
+	if err != nil {
+		return "", false
+	}
+	return key, true
 }
 
 // ecsSingleTarget picks the one task definition a set of relative
@@ -265,6 +421,20 @@ func ecsTaskDefinitionsReadBy(ds terraformConfigResource, families map[string]ma
 // A data source that wasn't read takes its managed task definition's size.
 func (p ecsTaskDefPlans) sizeFor(serviceAddress string) (taskDefinitionFargateSize, bool) {
 	plan, ok := p.services[stripAllIndexes(serviceAddress)]
+	if ok && plan.eachValue {
+		return p.forEachSizeFor(serviceAddress, plan)
+	}
+	if ok && plan.abs != "" {
+		// Every planned instance of it (its module may have several)
+		// must share one size.
+		size, found, uniform := p.uniformSize(func(addr string) bool {
+			if plan.abs != stripIndexSuffix(plan.abs) {
+				return ecsConfigFormWithResourceIndex(addr) == plan.abs
+			}
+			return stripAllIndexes(addr) == plan.abs
+		})
+		return size, found && uniform
+	}
 	if !ok || plan.rel == "" {
 		return taskDefinitionFargateSize{}, false
 	}
@@ -291,6 +461,39 @@ func (p ecsTaskDefPlans) sizeFor(serviceAddress string) (taskDefinitionFargateSi
 		}
 		// A task definition in the service's own module is the one in the
 		// service's own module instance.
+		tdPrefix := ecsModulePrefixBefore(addr, "aws_ecs_task_definition")
+		return stripAllIndexes(tdPrefix) != stripAllIndexes(prefix) || tdPrefix == prefix
+	})
+	return size, found && uniform
+}
+
+// forEachSizeFor resolves one instance of a task_definition = each.value
+// service: from its own map entry when the source says which one, else
+// from the task definitions being created when its value is unknown and
+// they all share one size.
+func (p ecsTaskDefPlans) forEachSizeFor(serviceAddress string, plan ecsServicePlan) (taskDefinitionFargateSize, bool) {
+	prefix := ecsServiceModulePrefix(serviceAddress)
+	if plan.byKey != nil {
+		key, ok := ecsInstanceKey(serviceAddress)
+		if !ok {
+			return taskDefinitionFargateSize{}, false
+		}
+		rel, ok := plan.byKey(key)
+		if !ok {
+			return taskDefinitionFargateSize{}, false
+		}
+		if size := p.sizes[prefix+rel]; size != nil {
+			return *size, true
+		}
+		return taskDefinitionFargateSize{}, false
+	}
+	if len(plan.newOnly) == 0 || !p.unknownTaskDef[serviceAddress] {
+		return taskDefinitionFargateSize{}, false
+	}
+	size, found, uniform := p.uniformSize(func(addr string) bool {
+		if !p.unknownARN[addr] || !(plan.newOnly[ecsConfigFormWithResourceIndex(addr)] || plan.newOnly[stripAllIndexes(addr)]) {
+			return false
+		}
 		tdPrefix := ecsModulePrefixBefore(addr, "aws_ecs_task_definition")
 		return stripAllIndexes(tdPrefix) != stripAllIndexes(prefix) || tdPrefix == prefix
 	})
@@ -343,7 +546,7 @@ func applyECSTaskDefinitionPlans(resources []model.Resource, plans ecsTaskDefPla
 				planned[cfg][ecsServiceModulePrefix(r.Address)] = true
 				if !r.ECSEC2LaunchType && r.PodVCPU == 0 && r.PodMemoryGB == 0 {
 					if size, ok := plans.sizeFor(r.Address); ok {
-						applyTaskDefinitionSize(r, size)
+						applyServiceTaskDefinitionSize(r, size, plans.onFargate[r.Address])
 					}
 				}
 			}

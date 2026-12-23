@@ -206,6 +206,9 @@ type precommitResult struct {
 	totals  budget.Totals
 	missing bool  // no infrastructure at this version: $0
 	err     error // couldn't be priced
+	// standInAZRegions: regions whose Availability Zone list was the
+	// offline plan's stand-in (parser.StandInData).
+	standInAZRegions []string
 }
 
 // precommitRefreshPrices is autoRefreshPriceCatalogIfStale; tests replace
@@ -369,6 +372,8 @@ func precommitRun(cfg cliConfig) int {
 		compared   = baseline != ""
 		deltaKnown = compared
 		violations []policy.Violation
+		// roots whose offline plan used the stand-in AZ list
+		standInAZRoots []string
 	)
 	for _, root := range roots {
 		if interrupted() {
@@ -400,6 +405,9 @@ func precommitRun(cfg cliConfig) int {
 		}
 
 		printPrecommitLine(root, cur, base, compared)
+		if len(cur.standInAZRegions) > 0 {
+			standInAZRoots = append(standInAZRoots, root.Path)
+		}
 
 		if cur.err != nil {
 			failed = append(failed, root.Path)
@@ -456,6 +464,13 @@ func precommitRun(cfg cliConfig) int {
 	if unpriced > 0 {
 		fmt.Println("  Some resources couldn't be priced and aren't in these totals: run cloudcosttree on the root for details.")
 	}
+	if len(standInAZRoots) > 0 {
+		// Planned without credentials (offline, or --live falling back),
+		// an Availability Zone list is the region's default one, not
+		// necessarily the account's: say so wherever a count may rest on
+		// it.
+		fmt.Printf("  Availability Zones in %s: the region's default list (planned without AWS credentials); your account may list a different set (--live with credentials uses yours).\n", strings.Join(standInAZRoots, ", "))
+	}
 	if cfg.maxMonthlyIncreaseSet && cfg.precommitNoDiff {
 		printNotice(os.Stderr, "note", "--max-monthly-increase judges the change against the last commit, so --no-diff leaves nothing to check.")
 	}
@@ -500,9 +515,10 @@ func pricePrecommitRoot(cfg cliConfig, root precommit.Root, path string, opts pa
 		return precommitResult{missing: true}
 	}
 	infra, err := parser.LoadInfrastructureWith(path, "", opts)
+	standIns := parser.TakeStandInData()
 	if errors.Is(err, parser.ErrNoSupportedResources) {
 		// Nothing priceable left (or only free resources): $0.
-		return precommitResult{}
+		return precommitResult{standInAZRegions: standIns.AvailabilityZoneRegions}
 	}
 	if err != nil {
 		return precommitResult{err: inRepoTerms(err, opts.RepoRoot)}
@@ -511,7 +527,7 @@ func pricePrecommitRoot(cfg cliConfig, root precommit.Root, path string, opts pa
 	if err != nil {
 		return precommitResult{err: err}
 	}
-	return precommitResult{totals: budgetTotals(breakdown)}
+	return precommitResult{totals: budgetTotals(breakdown), standInAZRegions: standIns.AvailabilityZoneRegions}
 }
 
 // precommitRootExists reports whether root still holds infrastructure at

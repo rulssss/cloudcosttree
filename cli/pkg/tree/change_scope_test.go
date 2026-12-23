@@ -147,7 +147,7 @@ func TestSplitSelectionTotalsAddUp(t *testing.T) {
 
 func comparisonDoc(base, cur cost.Breakdown, sel finops.Selection) export.Document {
 	infra := model.Infrastructure{Name: "staging", Provider: "aws"}
-	return BuildComparisonDocument(infra, base, infra, cur, "base.tf", "pr.tf", sel, sel.All, nil, false)
+	return BuildComparisonDocument(infra, base, infra, cur, "base.tf", "pr.tf", sel, sel.All, nil, false, false)
 }
 
 func TestBuildComparisonDocumentSplitsFinOps(t *testing.T) {

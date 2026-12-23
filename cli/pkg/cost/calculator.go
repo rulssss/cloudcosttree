@@ -215,14 +215,7 @@ func (c *Calculator) estimateResource(resource model.Resource) (Breakdown, error
 		// byte metrics). Combine them as independent variances, then set one
 		// range from the total.
 		catalog := c.catalogFor(resource)
-		if reason, assumed := catalog.assumedVolumeInfo(resource); assumed {
-			breakdown.AssumedVolume = true
-			breakdown.AssumedVolumeReason = reason
-		} else if reason, assumed := catalog.assumedSizeInfo(resource); assumed {
-			breakdown.AssumedVolume = true
-			breakdown.AssumedVolumeReason = reason
-			breakdown.AssumedNotMeasurable = true
-		}
+		breakdown.AssumedVolumeReason, breakdown.AssumedVolume, breakdown.AssumedNotMeasurable = catalog.AssumedInfo(resource)
 		usageStdDev := 0.0
 		if _, high, ok := catalog.UsageBasedMonthlyRange(resource, breakdown.Monthly); ok {
 			// high is always pointMonthly + dollarStdDev (only low is
@@ -279,4 +272,19 @@ func sumBreakdownStdDev(items []Breakdown) float64 {
 		}
 	}
 	return math.Sqrt(variance)
+}
+
+// AssumedInfo reports whether resource's rate comes from an assumed value
+// (a usage volume, or a size/OS the configuration doesn't give) rather
+// than its own, with a short description of it; notMeasurable marks one
+// --with-usage can't replace. Call it on the resource as priced, after
+// HourlyRate succeeded (see Breakdown.AssumedVolume).
+func (p *PriceCatalog) AssumedInfo(resource model.Resource) (reason string, assumed, notMeasurable bool) {
+	if reason, ok := p.assumedVolumeInfo(resource); ok {
+		return reason, true, false
+	}
+	if reason, ok := p.assumedSizeInfo(resource); ok {
+		return reason, true, true
+	}
+	return "", false, false
 }

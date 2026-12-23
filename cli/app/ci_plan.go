@@ -80,7 +80,7 @@ func loadDiffSide(cfg cliConfig, path string, prior, allowEmpty bool) (diffSide,
 	if err != nil {
 		return diffSide{}, false, fmt.Errorf("could not read the configuration: %w", err)
 	}
-	printCredentialFallbackNoticeIfPro()
+	printCredentialFallbackNotices()
 	infra, breakdown, err := estimateLoaded(infra, cfg.pricesPath, cfg.usagePath, cfg.priceOverridesPath, nil)
 	if err != nil {
 		return diffSide{}, false, err

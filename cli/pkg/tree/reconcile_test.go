@@ -136,7 +136,7 @@ func TestWithReconciliationAttachesToComparisonDoc(t *testing.T) {
 	base := BuildComparisonDocument(
 		model.Infrastructure{Name: "p", Provider: "aws"}, cost.Breakdown{Monthly: 100},
 		model.Infrastructure{Name: "p", Provider: "aws"}, cost.Breakdown{Monthly: 300},
-		"base.tf", "cur.tf", finops.Selection{}, nil, nil, true)
+		"base.tf", "cur.tf", finops.Selection{}, nil, nil, true, false)
 
 	r := sampleReconResult()
 	r.TagKey = "Environment"

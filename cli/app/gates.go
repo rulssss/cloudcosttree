@@ -145,7 +145,11 @@ func fetchReconciliation(infra model.Infrastructure, breakdown cost.Breakdown, o
 	})
 }
 
-// printCredentialFallbackNoticeIfPro surfaces parser.TakeCredentialFallbackNotice
+// printCredentialFallbackNotices prints, on every tier, which `data`
+// lookups a credential-free plan answered with stand-in values
+// (parser.TakeStandInData): the estimate rests on them, an
+// Availability Zone list above all. Then it surfaces
+// parser.TakeCredentialFallbackNotice
 // (set when a .tf provider's own AWS auth failed and CloudCostTree
 // transparently retried with throwaway credentials — see
 // retryPlanCredentialFree in pkg/parser/parser.go) only on Roots. The fallback
@@ -158,7 +162,10 @@ func fetchReconciliation(infra model.Infrastructure, breakdown cost.Breakdown, o
 // after every parser.LoadInfrastructure (family) call — see
 // TakeCredentialFallbackNotice's own doc comment for why this is a pop, not
 // a plain getter.
-func printCredentialFallbackNoticeIfPro() {
+func printCredentialFallbackNotices() {
+	if standIns := parser.TakeStandInData(); standIns.Notice != "" {
+		printNotice(os.Stderr, "note", "%s", standIns.Notice)
+	}
 	notice := parser.TakeCredentialFallbackNotice()
 	if notice == "" || !isPro() {
 		return

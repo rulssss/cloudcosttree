@@ -14,10 +14,7 @@ func TestExtractPendingDeletionsFindsDeletedInstance(t *testing.T) {
 				Address: "aws_instance.web",
 				Type:    "aws_instance",
 				Name:    "web",
-				Change: struct {
-					Actions []string               `json:"actions"`
-					Before  map[string]interface{} `json:"before"`
-				}{
+				Change: terraformChange{
 					Actions: []string{"delete"},
 					Before: map[string]interface{}{
 						"id":            "i-0123456789abcdef0",
@@ -57,10 +54,7 @@ func TestExtractPendingDeletionsIgnoresNonDeleteActions(t *testing.T) {
 				Address: "aws_instance.web",
 				Type:    "aws_instance",
 				Name:    "web",
-				Change: struct {
-					Actions []string               `json:"actions"`
-					Before  map[string]interface{} `json:"before"`
-				}{
+				Change: terraformChange{
 					Actions: []string{"create"},
 					Before:  nil,
 				},
@@ -69,10 +63,7 @@ func TestExtractPendingDeletionsIgnoresNonDeleteActions(t *testing.T) {
 				Address: "aws_instance.api",
 				Type:    "aws_instance",
 				Name:    "api",
-				Change: struct {
-					Actions []string               `json:"actions"`
-					Before  map[string]interface{} `json:"before"`
-				}{
+				Change: terraformChange{
 					Actions: []string{"update"},
 					Before:  map[string]interface{}{"id": "i-existing"},
 				},
@@ -98,10 +89,7 @@ func TestExtractPendingDeletionsIgnoresIrrelevantTypes(t *testing.T) {
 				Address: "aws_s3_bucket.data",
 				Type:    "aws_s3_bucket",
 				Name:    "data",
-				Change: struct {
-					Actions []string               `json:"actions"`
-					Before  map[string]interface{} `json:"before"`
-				}{
+				Change: terraformChange{
 					Actions: []string{"delete"},
 					Before:  map[string]interface{}{"id": "data-bucket"},
 				},
@@ -125,10 +113,7 @@ func TestExtractPendingDeletionsHandlesReplace(t *testing.T) {
 				Address: "aws_instance.web",
 				Type:    "aws_instance",
 				Name:    "web",
-				Change: struct {
-					Actions []string               `json:"actions"`
-					Before  map[string]interface{} `json:"before"`
-				}{
+				Change: terraformChange{
 					Actions: []string{"delete", "create"},
 					Before:  map[string]interface{}{"id": "i-old"},
 				},
