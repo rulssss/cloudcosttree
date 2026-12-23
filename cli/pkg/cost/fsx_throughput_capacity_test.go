@@ -1,6 +1,7 @@
 package cost
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,13 +83,11 @@ func TestHourlyRateFSxThroughputCapacity(t *testing.T) {
 	}
 
 	// FSx for Lustre has no separate throughput SKU at all -- a declared
-	// FSxThroughputCapacity must be a harmless no-op, not a guessed charge.
-	lustre, err := catalog.HourlyRate(model.Resource{Type: "fsx_lustre_file_system", SizeGB: 1200, FSxThroughputCapacity: 50})
-	if err != nil {
-		t.Fatalf("HourlyRate(lustre): %v", err)
-	}
-	if lustre != 0 {
-		t.Errorf("HourlyRate(lustre) = %v, want 0 (no fsx_lustre_per_gb_monthly in fixture, and throughput has no Lustre SKU)", lustre)
+	// FSxThroughputCapacity must never become a guessed charge. With no
+	// Lustre storage rate in the fixture it is unpriced, not $0 (a Lustre
+	// file system is never free).
+	if lustre, err := catalog.HourlyRate(model.Resource{Type: "fsx_lustre_file_system", SizeGB: 1200, FSxThroughputCapacity: 50}); !errors.Is(err, ErrUnpriced) {
+		t.Errorf("HourlyRate(lustre) = %v, %v; want ErrUnpriced (no fsx_lustre_per_gb_monthly in fixture, and throughput has no Lustre SKU)", lustre, err)
 	}
 
 	// OpenZFS/ONTAP get the same surcharge treatment.

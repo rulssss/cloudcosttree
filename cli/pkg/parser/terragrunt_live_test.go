@@ -122,6 +122,15 @@ include "root" { path = find_in_parent_folders("root.hcl") }
 terraform { source = "../../modules/s3" }
 inputs = { name = "prod-bkt" }
 `)
+	// A unit with no terraform.source: Terragrunt plans its own .tf.
+	writeFile(t, filepath.Join(dir, "live/inplace/terragrunt.hcl"), `
+include "root" { path = find_in_parent_folders("root.hcl") }
+inputs = { name = "inplace-bkt" }
+`)
+	writeFile(t, filepath.Join(dir, "live/inplace/main.tf"), `
+variable "name" { type = string }
+resource "aws_s3_bucket" "b" { bucket = var.name }
+`)
 
 	infra, err := LoadInfrastructure(dir, "")
 	if err != nil {
@@ -134,7 +143,7 @@ inputs = { name = "prod-bkt" }
 			byUnit[r.StackPath]++
 		}
 	}
-	for _, want := range []string{"live/dev", "live/prod"} {
+	for _, want := range []string{"live/dev", "live/inplace", "live/prod"} {
 		if byUnit[want] == 0 {
 			t.Errorf("live plan: missing an S3 bucket for unit %q (got %v)", want, byUnit)
 		}

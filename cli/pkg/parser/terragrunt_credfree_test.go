@@ -167,6 +167,13 @@ terraform { source = "../../modules/web" }
 inputs = { instance_type = "`+size+`" }
 `)
 	}
+	// A unit with no terraform.source: the same module, next to its
+	// terragrunt.hcl.
+	writeFile(t, filepath.Join(dir, "live/inplace/terragrunt.hcl"), `
+include "root" { path = find_in_parent_folders("root.hcl") }
+inputs = { instance_type = "c5.large" }
+`)
+	writeFile(t, filepath.Join(dir, "live/inplace/main.tf"), credentialFreeTerragruntModule)
 
 	TakeStandInData()
 	TakeCredentialFallbackNotice()
@@ -175,8 +182,8 @@ inputs = { instance_type = "`+size+`" }
 		t.Fatalf("LoadInfrastructure: %v", err)
 	}
 	got := instancesByStack(infra.Resources)
-	if got["web"]["t3.medium"] != 2 || got["app"]["m5.large"] != 2 {
-		t.Fatalf("instances = %v, want 2 t3.medium in web and 2 m5.large in app (the live plan's count)", got)
+	if got["web"]["t3.medium"] != 2 || got["app"]["m5.large"] != 2 || got["inplace"]["c5.large"] != 2 {
+		t.Fatalf("instances = %v, want 2 t3.medium in web, 2 m5.large in app and 2 c5.large in inplace (the live plan's count)", got)
 	}
 	if TakeStandInData().Notice == "" {
 		t.Error("no stand-in notice: the lookups were not answered by the mock")

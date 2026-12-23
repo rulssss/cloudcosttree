@@ -73,7 +73,7 @@ func TestRootsForFiles(t *testing.T) {
 	tg := func(p string) Root { return Root{KindTerragrunt, p} }
 	atmos := func(p string) Root { return Root{KindAtmos, p} }
 
-	allUnits := []Root{tg("tg/live/dev/app"), tg("tg/live/dev/local"), tg("tg/live/dev/remote"), tg("tg/live/dev/subdir"), tg("tg/live/dev/tmpl"), tg("tg/live/prod/app")}
+	allUnits := []Root{tg("tg/live/dev/app"), tg("tg/live/dev/inplace"), tg("tg/live/dev/local"), tg("tg/live/dev/remote"), tg("tg/live/dev/subdir"), tg("tg/live/dev/tmpl"), tg("tg/live/prod/app")}
 
 	cases := []struct {
 		name  string
@@ -91,7 +91,8 @@ func TestRootsForFiles(t *testing.T) {
 		{"terragrunt shared hcl prices each unit", []string{"tg/root.hcl"}, Options{}, allUnits},
 		{"terragrunt parent config prices each unit below it", []string{"tg/live/terragrunt.hcl"}, Options{}, allUnits},
 		{"terragrunt module reaches every unit, // and get_repo_root() sources too", []string{"tgmodules/bucket/main.tf"}, Options{}, []Root{tg("tg/live/dev/app"), tg("tg/live/dev/subdir"), tg("tg/live/dev/tmpl"), tg("tg/live/prod/app")}},
-		{"terragrunt.hcl without a source: its .tf files are a plain root", []string{"tg/live/dev/inplace/main.tf"}, Options{}, []Root{tf("tg/live/dev/inplace")}},
+		{"terragrunt.hcl without a source, .tf next to it: a unit planned in place", []string{"tg/live/dev/inplace/main.tf"}, Options{}, []Root{tg("tg/live/dev/inplace")}},
+		{"terragrunt.hcl of a unit planned in place", []string{"tg/live/dev/inplace/terragrunt.hcl"}, Options{}, []Root{tg("tg/live/dev/inplace")}},
 		{"terragrunt unit that no longer parses is still priced (and fails)", []string{"tg/live/dev/broken/terragrunt.hcl"}, Options{}, []Root{tg("tg/live/dev/broken")}},
 		{"tfvars outside any root", []string{"envs/prod/terraform.tfvars"}, Options{}, nil},
 		{"tfvars only a -var-file reads", []string{"stacks/other/prod.tfvars"}, Options{}, nil},
@@ -170,7 +171,7 @@ func TestAllRoots(t *testing.T) {
 		{KindTerraform, "stacks/json"},
 		{KindTerraform, "stacks/other"},
 		{KindTerragrunt, "tg/live/dev/app"},
-		{KindTerraform, "tg/live/dev/inplace"},
+		{KindTerragrunt, "tg/live/dev/inplace"},
 		{KindTerragrunt, "tg/live/dev/local"},
 		{KindTerragrunt, "tg/live/dev/remote"},
 		{KindTerragrunt, "tg/live/dev/subdir"},

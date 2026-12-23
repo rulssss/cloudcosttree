@@ -112,3 +112,70 @@ func TestWhatIfAndDiffJSONMarkAssumedNodes(t *testing.T) {
 		t.Errorf("diff JSON: want the ECS service marked assumed, got:\n%s", buf.String())
 	}
 }
+
+// csvAssumedCells returns the assumed_volume and assumed_volume_reason cells
+// of the row named name in doc's CSV table titled title.
+func csvAssumedCells(t *testing.T, doc export.Document, title, name string) (assumed, reason string) {
+	t.Helper()
+	for _, tbl := range doc.CSV {
+		if tbl.Title != title {
+			continue
+		}
+		assumedCol, reasonCol := -1, -1
+		for i, h := range tbl.Headers {
+			switch h {
+			case "assumed_volume":
+				assumedCol = i
+			case "assumed_volume_reason":
+				reasonCol = i
+			}
+		}
+		if assumedCol < 0 || reasonCol < 0 {
+			t.Fatalf("%s headers = %v, want assumed_volume and assumed_volume_reason", title, tbl.Headers)
+		}
+		for _, row := range tbl.Rows {
+			if len(row) != len(tbl.Headers) {
+				t.Fatalf("%s row %v has %d cells, headers %d", title, row, len(row), len(tbl.Headers))
+			}
+			if row[1] == name {
+				return row[assumedCol], row[reasonCol]
+			}
+		}
+		t.Fatalf("no %q row in %s: %v", name, title, tbl.Rows)
+	}
+	t.Fatalf("no %q CSV table", title)
+	return "", ""
+}
+
+// The CSV exports of What-If and diff carry the per-row assumed columns the
+// plain report's CSV has.
+func TestWhatIfAndDiffCSVCarryAssumedColumns(t *testing.T) {
+	report, err := RunWhatIf(assumedInfra(), map[string]string{"instance-type": "t3.large"}, "web", testPricesPath(t), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := BuildWhatIfDocument(report, "main.tf", finops.Selection{}, nil, nil, false)
+	if assumed, reason := csvAssumedCells(t, doc, "Resources", "api"); assumed != "true" || reason == "" {
+		t.Errorf("what-if CSV api: assumed_volume = %q, reason = %q; want true and a reason", assumed, reason)
+	}
+	if assumed, reason := csvAssumedCells(t, doc, "Resources", "web"); assumed != "false" || reason != "" {
+		t.Errorf("what-if CSV web: assumed_volume = %q, reason = %q; want false and empty", assumed, reason)
+	}
+
+	catalog, err := cost.LoadPriceCatalogForRegion(testPricesPath(t), "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := assumedInfra()
+	curB, err := cost.NewCalculator(catalog).Estimate(cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc = BuildComparisonDocument(model.Infrastructure{}, cost.Breakdown{}, cur, curB, "a.tf", "b.tf", finops.Selection{}, nil, nil, false, false)
+	if assumed, reason := csvAssumedCells(t, doc, "Current Tree", "api"); assumed != "true" || reason == "" {
+		t.Errorf("diff CSV api: assumed_volume = %q, reason = %q; want true and a reason", assumed, reason)
+	}
+	if assumed, _ := csvAssumedCells(t, doc, "Current Tree", "web"); assumed != "false" {
+		t.Errorf("diff CSV web: assumed_volume = %q, want false", assumed)
+	}
+}

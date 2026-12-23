@@ -1,6 +1,7 @@
 package cost
 
 import (
+	"errors"
 	"math"
 	"testing"
 
@@ -118,16 +119,14 @@ func TestHourlyRateFSxLustreFallsBackToFlatRate(t *testing.T) {
 		t.Errorf("unrecognized tier = %v, want %v (flat fallback)", got, want)
 	}
 
-	// FSxThroughputCapacity unset (e.g. a Scratch deployment, which has no
-	// per_unit_storage_throughput at all) also falls back to the flat rate.
-	got, err = catalog.HourlyRate(model.Resource{
+	// FSxThroughputCapacity unset is a Scratch deployment (AWS's default,
+	// and Scratch takes no per_unit_storage_throughput): it never falls
+	// back to the Persistent flat rate. With no Scratch rate in the catalog
+	// it is unpriced (see lustre_scratch_test.go for the priced case).
+	if got, err := catalog.HourlyRate(model.Resource{
 		Type: "fsx_lustre_file_system", SizeGB: 1200, VolumeType: "ssd",
-	})
-	if err != nil {
-		t.Fatalf("HourlyRate: %v", err)
-	}
-	if math.Abs(got-want) > 1e-9 {
-		t.Errorf("scratch (no throughput) = %v, want %v (flat fallback)", got, want)
+	}); !errors.Is(err, ErrUnpriced) {
+		t.Errorf("scratch (no throughput) = %v, %v; want ErrUnpriced, not the Persistent flat rate", got, err)
 	}
 }
 

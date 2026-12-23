@@ -1846,7 +1846,7 @@ func mqBrokerHourlyPrices(ctx context.Context, bc *bulkClient, region string) (m
 
 // backupVaultResourceTypeKey maps AWS Backup's real bulk-file
 // "backup_service" attribute value to this catalog's normalized map key
-// (lowercase, spaces/slashes stripped to underscores) — the same 8 real
+// (lowercase, spaces/slashes stripped to underscores) — the 13 real
 // values confirmed present under vaulttype="BackupVault" (the plain
 // aws_backup_vault kind, not the newer "LAGVault"/Logically Air-Gapped
 // Vault) with operation="Storage" and no storagetier attribute (which would
@@ -1856,8 +1856,27 @@ func mqBrokerHourlyPrices(ctx context.Context, bc *bulkClient, region string) (m
 // Backup per-GB fee (confirmed absent from this list entirely: EBS, RDS,
 // Aurora (non-DSQL), Redshift, FSx, Neptune, DocumentDB) are intentionally
 // not mapped here — there is no AWS Backup-specific rate for them to fetch.
+//
+// "VMware" is VMware through the Backup gateway (us-east-1 Warm $0.05). The
+// upper-case VMWARE_VM, MSSQL_DATABASE, ORACLEDB_DATABASE, NAS_FILESYSTEM
+// and SERVER_FILESYSTEM values are a separate product, AWS Backup for
+// on-premises and self-managed workloads (the backup appliance), with
+// rates of their own (us-east-1 Warm $0.12, Cold $0.035; eu-south-2 and
+// il-central-1 Warm $0.132, Cold $0.0385; checked 2026-12-23). That
+// product's other line items aren't vault storage: see
+// backupApplianceFees.
 func backupVaultResourceTypeKey(backupService string) string {
 	switch backupService {
+	case "VMWARE_VM":
+		return "vmware_vm"
+	case "MSSQL_DATABASE":
+		return "mssql_database"
+	case "ORACLEDB_DATABASE":
+		return "oracledb_database"
+	case "NAS_FILESYSTEM":
+		return "nas_filesystem"
+	case "SERVER_FILESYSTEM":
+		return "server_filesystem"
 	case "Aurora DSQL":
 		return "aurora_dsql"
 	case "DDB":
@@ -1881,7 +1900,7 @@ func backupVaultResourceTypeKey(backupService string) string {
 
 // backupVaultWarmStorageGBMonthlyPrices and
 // backupVaultColdStorageGBMonthlyPrices fetch AWS Backup's real per-GB-month
-// storage rates for each of the 8 real protected-resource-types confirmed
+// storage rates for each of the 13 real protected-resource-types confirmed
 // above, keyed by backupVaultResourceTypeKey's normalized form. Round 19's
 // replacement for the old flat backupVaultPerGBMonthly, which filtered for
 // a "BackupUsage" usagetype suffix that no longer exists anywhere in the
@@ -1932,16 +1951,85 @@ func backupVaultStorageGBMonthlyPrices(ctx context.Context, bc *bulkClient, regi
 	return prices, nil
 }
 
-// cloudHSMHourly fetches the current-generation (CloudHSMv2, hsm1.medium)
-// flat per-HSM hourly rate (CloudHSM has just one hardware type per
-// generation, no instance-type dimension to filter by). Confirmed against
-// the real bulk offer file: the service code is "CloudHSM" (this catalog's
-// first attempt guessed "AWSCloudHSM", which doesn't exist and so matched
-// nothing in every region); operation "Hourly" (as opposed to "upfront",
-// a reserved-capacity purchase option) with a usagetype ending in
-// "CloudHSMv2Usage" (as opposed to the legacy "CloudHSMUsage" v1
-// generation, the "CloudHSMTrialUsage" free-trial SKU, or the
-// "CloudHSMv2Usage-hsm2m.m" newer/different node size variant).
+// backupApplianceFeeRates are the backup appliance's fees other than vault
+// storage (see backupApplianceFees).
+type backupApplianceFeeRates struct {
+	NodeMonthly                  float64
+	SnapshotFee                  map[string]float64
+	LogBackupRecoveryPointHourly map[string]float64
+	CopyToAppliancePerGB         map[string]float64
+}
+
+// backupApplianceFees fetches the backup appliance product's (AWS Backup
+// for on-premises and self-managed workloads) fees other than vault
+// storage, from the bulk rows: the per-node monthly appliance management
+// fee (usagetype "<prefix>-BackupAppliance-Node-Month", no backup_service;
+// aws.amazon.com/backup/pricing: "a monthly appliance management fee for
+// each node in your backup appliance"), the fixed fee per local snapshot
+// ("Snapshot-Creation-FixedFee-<TYPE>", per Count), the local log-backup
+// fee per recovery-point-hour ("LogBackup-Creation-Hours-<TYPE>",
+// MSSQL_DATABASE and ORACLEDB_DATABASE only) and the per-GB copy from a
+// vault back to the appliance ("BackupApplianceCopy-<TYPE>", operation
+// DataTransfer; the pricing page's Example 6: "copy it from the vault back
+// to the appliance ... 200 x $0.02", incremental; copying to a vault is
+// free), the per-type ones keyed by backupVaultResourceTypeKey. Checked
+// 2026-12-23: us-east-1 $15 / $0.10 / $0.01 / $0.02, eu-south-2 and
+// il-central-1 $16.50 / $0.11 / $0.011 / $0.022.
+func backupApplianceFees(ctx context.Context, bc *bulkClient, region string) (backupApplianceFeeRates, error) {
+	rates := backupApplianceFeeRates{
+		SnapshotFee:                  map[string]float64{},
+		LogBackupRecoveryPointHourly: map[string]float64{},
+		CopyToAppliancePerGB:         map[string]float64{},
+	}
+	f, err := bc.region(ctx, "AWSBackup", region)
+	if err != nil {
+		return rates, err
+	}
+	products := f.products(func(a map[string]string) bool {
+		return a["regionCode"] == region && (a["operation"] == "LocalBackup" || a["operation"] == "DataTransfer")
+	})
+	for _, p := range products {
+		price, ok := firstPrice([]product{p})
+		if !ok || price <= 0 {
+			continue
+		}
+		usagetype := p.Attributes["usagetype"]
+		service := p.Attributes["backup_service"]
+		key := backupVaultResourceTypeKey(service)
+		switch op := p.Attributes["operation"]; {
+		case op == "LocalBackup" && hasUsageTypeSuffix(usagetype, "BackupAppliance-Node-Month"):
+			rates.NodeMonthly = price
+		case key == "":
+			continue
+		case op == "LocalBackup" && hasUsageTypeSuffix(usagetype, "Snapshot-Creation-FixedFee-"+service):
+			setPrice(rates.SnapshotFee, key, price)
+		case op == "LocalBackup" && hasUsageTypeSuffix(usagetype, "LogBackup-Creation-Hours-"+service):
+			setPrice(rates.LogBackupRecoveryPointHourly, key, price)
+		case op == "DataTransfer" && hasUsageTypeSuffix(usagetype, "BackupApplianceCopy-"+service):
+			setPrice(rates.CopyToAppliancePerGB, key, price)
+		}
+	}
+	if rates.NodeMonthly == 0 && len(rates.SnapshotFee) == 0 && len(rates.LogBackupRecoveryPointHourly) == 0 && len(rates.CopyToAppliancePerGB) == 0 {
+		return rates, fmt.Errorf("no AWS Backup appliance fees found in %s", region)
+	}
+	return rates, nil
+}
+
+// cloudHSMHourly fetches CloudHSM's flat per-HSM hourly rate (CloudHSMv2).
+// Confirmed against the real bulk offer file: the service code is
+// "CloudHSM"; operation "Hourly" (as opposed to "upfront", a reserved-
+// capacity purchase option); the hsm1.medium usagetype ends in
+// "CloudHSMv2Usage" and the hsm2m.medium one in "CloudHSMv2Usage-hsm2m.m"
+// (as opposed to the legacy "CloudHSMUsage" v1 generation or the
+// "CloudHSMTrialUsage" free-trial SKU). aws_cloudhsm_v2_hsm carries no HSM
+// type of its own (the cluster's hsm_type picks it), so one rate has to
+// stand for both: checked 2026-12-23 across all 32 regions with a CloudHSM
+// offer file, every region selling both types bills them the same (us-east-1
+// 1.60/1.60, il-central-1 2.51/2.51), and six sell only hsm2m.medium
+// (ap-southeast-5 1.67, ap-southeast-6 2.09, ap-southeast-7 1.67, ca-west-1
+// 2.0, eu-south-2 1.47, mx-central-1 1.68). Before this, those six regions
+// had no CloudHSM rate at all. A region whose two rates ever differ is an
+// error rather than a pick, since the HSM's real type isn't known here.
 func cloudHSMHourly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
 	f, err := bc.region(ctx, "CloudHSM", region)
 	if err != nil {
@@ -1950,13 +2038,24 @@ func cloudHSMHourly(ctx context.Context, bc *bulkClient, region string) (float64
 	products := f.products(func(a map[string]string) bool {
 		return a["regionCode"] == region && a["operation"] == "Hourly"
 	})
-	price, ok := findProduct(products, func(p product) bool {
+	hsm1, okHSM1 := findProduct(products, func(p product) bool {
 		return hasUsageTypeSuffix(p.Attributes["usagetype"], "CloudHSMv2Usage")
 	})
-	if !ok {
-		return 0, fmt.Errorf("CloudHSM hourly price not found in %s", region)
+	hsm2m, okHSM2m := findProduct(products, func(p product) bool {
+		return hasUsageTypeSuffix(p.Attributes["usagetype"], "CloudHSMv2Usage-hsm2m.m")
+	})
+	switch {
+	case okHSM1 && okHSM2m:
+		if hsm1 != hsm2m {
+			return 0, fmt.Errorf("CloudHSM hsm1.medium (%v/hr) and hsm2m.medium (%v/hr) rates differ in %s", hsm1, hsm2m, region)
+		}
+		return hsm1, nil
+	case okHSM1:
+		return hsm1, nil
+	case okHSM2m:
+		return hsm2m, nil
 	}
-	return price, nil
+	return 0, fmt.Errorf("CloudHSM hourly price not found in %s", region)
 }
 
 // route53ResolverEndpointHourly fetches the flat per-IP-address hourly rate
@@ -2420,18 +2519,16 @@ func mwaaComponentHourlyPrices(ctx context.Context, bc *bulkClient, region strin
 }
 
 // fsxLustrePerGBMonthly fetches FSx for Lustre's Persistent, SSD, 50MB/s-
-// per-TiB per-GB monthly storage rate — combined with a real declared
-// storage_capacity when available (see pkg/cost.HourlyRate's
-// "fsx_lustre_file_system" case), or the same fetched-rate-times-assumed-
-// capacity pattern as fsxWindowsPerGBMonthly otherwise. Confirmed against
-// the real bulk offer file: Persistent+SSD has several throughput tiers
-// ($0.19 to $0.60/GB-mo); 50MB/s/TiB ($0.21) is the baseline PERSISTENT_1
-// tier aws_fsx_lustre_file_system defaults to. Scratch deployment types
-// (cheaper, no data replication) aren't fetched — Persistent is the safer
-// default to price against since it's what most production Lustre file
-// systems use. The real bulk offer file's deployment attribute is
-// "deploymentOption", not "deploymentType" (same real-attribute-name bug
-// fsxWindowsPerGBMonthly had — see its doc comment).
+// per-TiB per-GB monthly storage rate (the slowest PERSISTENT_1 SSD tier) —
+// the fallback for a Persistent file system whose declared throughput
+// doesn't resolve a tier in fsxLustreStorageTierPerGBMonthly below, and
+// (times an assumed capacity) resource_hourly["fsx_lustre_file_system"].
+// It is not the default deployment type: AWS, CloudFormation and the
+// Terraform provider all default deployment_type to SCRATCH_1, which bills
+// fsxLustreScratchPerGBMonthly's rate instead. The real bulk offer file's
+// deployment attribute is "deploymentOption", not "deploymentType" (same
+// real-attribute-name bug fsxWindowsPerGBMonthly had — see its doc
+// comment).
 func fsxLustrePerGBMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
 	f, err := bc.region(ctx, "AmazonFSx", region)
 	if err != nil {
@@ -2445,6 +2542,34 @@ func fsxLustrePerGBMonthly(ctx context.Context, bc *bulkClient, region string) (
 	})
 	if !ok {
 		return 0, fmt.Errorf("FSx Lustre storage price not found in %s", region)
+	}
+	return price, nil
+}
+
+// fsxLustreScratchPerGBMonthly fetches FSx for Lustre's Scratch SSD per-GB
+// monthly storage rate. In the bulk offer file it is the Lustre SSD row
+// with deploymentOption "Single-AZ", no throughputCapacity ("N/A") and a
+// usagetype of just "<prefix>-Storage" (us-east-1 USE1-Storage $0.140,
+// matching the $0.140/GB-month "scratch file system" example on
+// aws.amazon.com/fsx/lustre/pricing). There is one row, so SCRATCH_1 and
+// SCRATCH_2 share it. Checked 2026-12-23 across the 40 regions of the
+// AmazonFSx region index: every region with a PERSISTENT_1 SSD.50 row also
+// has a Scratch row, at a rate that often differs (sa-east-1 0.223 vs
+// 0.248, us-west-1 0.154 vs 0.170), and il-central-1 has Scratch (0.163)
+// but no PERSISTENT_1 tier at all.
+func fsxLustreScratchPerGBMonthly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
+	f, err := bc.region(ctx, "AmazonFSx", region)
+	if err != nil {
+		return 0, err
+	}
+	products := f.products(func(a map[string]string) bool {
+		return a["regionCode"] == region && a["fileSystemType"] == "Lustre" && a["storageType"] == "SSD" && a["deploymentOption"] == "Single-AZ"
+	})
+	price, ok := findProduct(products, func(p product) bool {
+		return hasUsageTypeSuffix(p.Attributes["usagetype"], "Storage")
+	})
+	if !ok {
+		return 0, fmt.Errorf("FSx Lustre Scratch storage price not found in %s", region)
 	}
 	return price, nil
 }
@@ -2984,7 +3109,10 @@ func auroraServerlessV1ACUHourly(ctx context.Context, bc *bulkClient, region str
 // "ETL-MemOptimized-DPU-Hour" — note "MemOptimized", not "M-DPU-Hour") that
 // don't apply to a plain aws_glue_job and are confirmed not to collide with
 // either canonical suffix here. See pkg/cost.HourlyRate's "glue_job" case
-// for the worker_type -> DPU-count/rate mapping.
+// for the worker_type -> DPU-count/rate mapping. The two are independent:
+// most regions sell only the standard DPU (24 of 34 have no
+// "ETL-M-DPU-Hour" row, checked 2026-12-23), so a missing
+// memory-optimized rate is 0 (none) and never drops the standard one.
 func glueDPUHourlyRates(ctx context.Context, bc *bulkClient, region string) (standard, memoryOptimized float64, err error) {
 	f, err := bc.region(ctx, "AWSGlue", region)
 	if err != nil {
@@ -2993,17 +3121,14 @@ func glueDPUHourlyRates(ctx context.Context, bc *bulkClient, region string) (sta
 	products := f.products(func(a map[string]string) bool {
 		return a["regionCode"] == region
 	})
-	standard, ok := findProduct(products, func(p product) bool {
+	standard, okStandard := findProduct(products, func(p product) bool {
 		return hasUsageTypeSuffix(p.Attributes["usagetype"], "ETL-DPU-Hour")
 	})
-	if !ok {
-		return 0, 0, fmt.Errorf("Glue standard ETL DPU-hour price not found in %s", region)
-	}
-	memoryOptimized, ok = findProduct(products, func(p product) bool {
+	memoryOptimized, okMemory := findProduct(products, func(p product) bool {
 		return hasUsageTypeSuffix(p.Attributes["usagetype"], "ETL-M-DPU-Hour")
 	})
-	if !ok {
-		return 0, 0, fmt.Errorf("Glue memory-optimized ETL DPU-hour price not found in %s", region)
+	if !okStandard && !okMemory {
+		return 0, 0, fmt.Errorf("Glue ETL DPU-hour price not found in %s", region)
 	}
 	return standard, memoryOptimized, nil
 }

@@ -148,12 +148,22 @@ type ResourceUsage struct {
 	// so both are required overrides, not an assumed-volume refinement the
 	// way every other field in this struct is. BackupResourceType is one of
 	// "aurora_dsql"/"dynamodb"/"efs"/"eks"/"s3"/"sap_hana"/"timestream"/
-	// "vmware" (the only resource types AWS Backup bills through its own
-	// per-GB storage path); MonthlyGB above supplies the real average
+	// "vmware" (VMware through the Backup gateway), or the backup
+	// appliance's "vmware_vm"/"mssql_database"/"oracledb_database"/
+	// "nas_filesystem"/"server_filesystem" (the only resource types AWS
+	// Backup bills through its own per-GB storage path); MonthlyGB above supplies the real average
 	// stored GB. BackupStorageTier is "warm" (AWS's real default) or
 	// "cold".
 	BackupResourceType string `yaml:"backup_resource_type,omitempty"`
 	BackupStorageTier  string `yaml:"backup_storage_tier,omitempty"`
+	// BackupApplianceNodes/MonthlySnapshots/
+	// MonthlyLogBackupRecoveryPointHours/MonthlyCopyToApplianceGB are the
+	// backup appliance's billed counts beyond vault storage
+	// (model.Resource.BackupApplianceNodes and its three siblings).
+	BackupApplianceNodes               int     `yaml:"backup_appliance_nodes,omitempty"`
+	MonthlySnapshots                   float64 `yaml:"monthly_snapshots,omitempty"`
+	MonthlyLogBackupRecoveryPointHours float64 `yaml:"monthly_log_backup_recovery_point_hours,omitempty"`
+	MonthlyCopyToApplianceGB           float64 `yaml:"monthly_copy_to_appliance_gb,omitempty"`
 }
 
 // quantity returns whichever one of ResourceUsage's per-type volume fields
@@ -206,6 +216,7 @@ var zeroableVolumeFields = map[string]bool{
 	"monthly_retained_gb": true, "monthly_long_term_read_gb": true, "monthly_efo_read_gb": true,
 	"monthly_tiered_stored_gb": true, "monthly_tiered_read_gb": true,
 	"monthly_dynamo_read_request_units": true, "monthly_dynamo_write_request_units": true,
+	"monthly_snapshots": true, "monthly_log_backup_recovery_point_hours": true, "monthly_copy_to_appliance_gb": true,
 }
 
 // markZeroTraffic sets ZeroTraffic on every entry whose declared volume
@@ -335,6 +346,18 @@ func applyResources(resources []model.Resource, file File) []model.Resource {
 				}
 				if usage.BackupStorageTier != "" {
 					r.BackupVaultStorageTier = usage.BackupStorageTier
+				}
+				if usage.BackupApplianceNodes > 0 {
+					r.BackupApplianceNodes = usage.BackupApplianceNodes
+				}
+				if usage.MonthlySnapshots > 0 {
+					r.BackupApplianceMonthlySnapshots = usage.MonthlySnapshots
+				}
+				if usage.MonthlyLogBackupRecoveryPointHours > 0 {
+					r.BackupApplianceLogBackupRecoveryPointHours = usage.MonthlyLogBackupRecoveryPointHours
+				}
+				if usage.MonthlyCopyToApplianceGB > 0 {
+					r.BackupApplianceCopyToApplianceGB = usage.MonthlyCopyToApplianceGB
 				}
 			}
 		}

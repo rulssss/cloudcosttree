@@ -17,41 +17,11 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/pricing"
 )
 
-const (
-	truncatedRefreshMsg = "✓ Prices refreshed automatically (the catalog from Dec 20 was incomplete)."
-	staleRefreshMsg     = "✓ Prices refreshed automatically (it had been more than 15 days since the last update)."
-)
+const staleRefreshMsg = "✓ Prices refreshed automatically (it had been more than 15 days since the last update)."
 
-// TestCatalogInTruncatedWindowRealDates pins the window to the real bad and
-// good catalogs' markers. Pure, so it doesn't depend on today's date.
-func TestCatalogInTruncatedWindowRealDates(t *testing.T) {
-	cases := []struct {
-		name string
-		meta cost.PriceCatalogMetadata
-		want bool
-	}{
-		{"the truncated catalog", cost.PriceCatalogMetadata{LastUpdated: "2026-12-20T11:36:04Z"}, true},
-		{"window start, inclusive", cost.PriceCatalogMetadata{LastUpdated: "2026-12-20T00:00:00Z"}, true},
-		{"last second of the window", cost.PriceCatalogMetadata{LastUpdated: "2026-12-21T23:59:59Z"}, true},
-		{"the day before", cost.PriceCatalogMetadata{LastUpdated: "2026-12-19T23:59:59Z"}, false},
-		{"window end, exclusive", cost.PriceCatalogMetadata{LastUpdated: "2026-12-22T00:00:00Z"}, false},
-		{"the complete replacement (v0.2.46)", cost.PriceCatalogMetadata{LastUpdated: "2026-12-22T04:05:14Z"}, false},
-		{"other offset, same instant inside", cost.PriceCatalogMetadata{LastUpdated: "2026-12-20T08:36:04-03:00"}, true},
-		{"other offset, UTC before the window", cost.PriceCatalogMetadata{LastUpdated: "2026-12-20T01:00:00+03:00"}, false},
-		{"legacy updated only", cost.PriceCatalogMetadata{Updated: "2026-12-20"}, true},
-		{"legacy updated only, outside", cost.PriceCatalogMetadata{Updated: "2026-12-22"}, false},
-		{"last_updated wins over updated", cost.PriceCatalogMetadata{LastUpdated: "2026-12-22T04:05:14Z", Updated: "2026-12-20"}, false},
-		{"unparseable", cost.PriceCatalogMetadata{LastUpdated: "yesterday"}, false},
-		{"empty", cost.PriceCatalogMetadata{}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := catalogInTruncatedWindow(c.meta); got != c.want {
-				t.Fatalf("catalogInTruncatedWindow(%+v) = %v, want %v", c.meta, got, c.want)
-			}
-		})
-	}
-}
+// staleAge is past the 15-day rule, so autoRefreshPriceCatalogIfStale
+// refreshes a catalog this old.
+const staleAge = 16 * 24 * time.Hour
 
 // writeCatalogMeta writes a catalog file that has only the metadata
 // autoRefreshPriceCatalogIfStale reads.
@@ -76,29 +46,17 @@ func fakeUpdater(t *testing.T, err error) *int {
 	return &calls
 }
 
-// shiftTruncatedWindow moves the window to [now-48h, now-24h) so the
-// integrated tests below keep meaning the same thing after the real window
-// has aged past the 15-day rule.
-func shiftTruncatedWindow(t *testing.T, now time.Time) {
-	t.Helper()
-	from, until := truncatedCatalogFrom, truncatedCatalogUntil
-	truncatedCatalogFrom, truncatedCatalogUntil = now.Add(-48*time.Hour), now.Add(-24*time.Hour)
-	t.Cleanup(func() { truncatedCatalogFrom, truncatedCatalogUntil = from, until })
-}
-
-func TestAutoRefreshForcesTruncatedCatalogUnder15Days(t *testing.T) {
+func TestAutoRefreshFifteenDayRule(t *testing.T) {
 	now := time.Now()
-	shiftTruncatedWindow(t, now)
 	cases := []struct {
 		name        string
 		lastUpdated time.Time
 		wantCalls   int
 		wantMsg     string
 	}{
-		{"inside the window, 36h old", now.Add(-36 * time.Hour), 1, truncatedRefreshMsg},
-		{"before the window, 60h old", now.Add(-60 * time.Hour), 0, ""},
-		{"after the window, 12h old", now.Add(-12 * time.Hour), 0, ""},
-		{"15-day rule still applies", now.Add(-16 * 24 * time.Hour), 1, staleRefreshMsg},
+		{"36h old", now.Add(-36 * time.Hour), 0, ""},
+		{"14 days old", now.Add(-14 * 24 * time.Hour), 0, ""},
+		{"16 days old", now.Add(-staleAge), 1, staleRefreshMsg},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -122,6 +80,31 @@ func TestAutoRefreshForcesTruncatedCatalogUnder15Days(t *testing.T) {
 	}
 }
 
+// The truncated 2026-12-20 catalog (last_updated 2026-12-20T11:36:04Z) no
+// longer gets a refresh of its own: like any other catalog, it's refreshed
+// only once it's past the 15-day rule. Before 2027-01-04T11:36:04Z this
+// checks it's left alone; from then on, that it's refreshed as stale.
+func TestAutoRefreshDec20CatalogOnlyByAge(t *testing.T) {
+	dec20 := time.Date(2026, 12, 20, 11, 36, 4, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "prices.json")
+	writeCatalogMeta(t, path, dec20)
+	calls := fakeUpdater(t, nil)
+	out := captureStderr(t, func() { autoRefreshPriceCatalogIfStale(path) })
+	wantCalls := 0
+	if time.Since(dec20) > priceCatalogStaleAfter {
+		wantCalls = 1
+	}
+	if *calls != wantCalls {
+		t.Fatalf("updater calls = %d, want %d", *calls, wantCalls)
+	}
+	if wantCalls == 1 && strings.TrimSpace(out) != staleRefreshMsg {
+		t.Fatalf("stderr = %q, want %q", out, staleRefreshMsg)
+	}
+	if wantCalls == 0 && out != "" {
+		t.Fatalf("stderr = %q, want nothing", out)
+	}
+}
+
 func TestAutoRefreshFirstDownloadUnchanged(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "prices.json")
 	calls := fakeUpdater(t, nil)
@@ -131,13 +114,12 @@ func TestAutoRefreshFirstDownloadUnchanged(t *testing.T) {
 	}
 }
 
-// A failed refresh of the truncated catalog says nothing, leaves the file
-// as it was, and is tried again on the next run (the window still matches).
-func TestAutoRefreshTruncatedCatalogNetworkFailure(t *testing.T) {
+// A failed refresh of a stale catalog says nothing, leaves the file as it
+// was, and is tried again on the next run.
+func TestAutoRefreshStaleCatalogNetworkFailure(t *testing.T) {
 	now := time.Now()
-	shiftTruncatedWindow(t, now)
 	path := filepath.Join(t.TempDir(), "prices.json")
-	writeCatalogMeta(t, path, now.Add(-36*time.Hour))
+	writeCatalogMeta(t, path, now.Add(-staleAge))
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -161,11 +143,10 @@ func TestAutoRefreshTruncatedCatalogNetworkFailure(t *testing.T) {
 	}
 }
 
-// The real download path end to end: the truncated catalog is replaced by
-// the served one, and the next run finds nothing to do.
-func TestAutoRefreshTruncatedCatalogRealDownload(t *testing.T) {
+// The real download path end to end: the stale catalog is replaced by the
+// served one, and the next run finds nothing to do.
+func TestAutoRefreshStaleCatalogRealDownload(t *testing.T) {
 	now := time.Now()
-	shiftTruncatedWindow(t, now)
 	fresh := now.Add(-1 * time.Hour).UTC().Format(time.RFC3339)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, `{"metadata":{"last_updated":%q},"ec2_hourly":{"t3.micro":0.0104}}`, fresh)
@@ -180,10 +161,10 @@ func TestAutoRefreshTruncatedCatalogRealDownload(t *testing.T) {
 	t.Cleanup(func() { publishedCatalogUpdater = orig })
 
 	path := filepath.Join(t.TempDir(), "prices.json")
-	writeCatalogMeta(t, path, now.Add(-36*time.Hour))
+	writeCatalogMeta(t, path, now.Add(-staleAge))
 	out := captureStderr(t, func() { autoRefreshPriceCatalogIfStale(path) })
-	if strings.TrimSpace(out) != truncatedRefreshMsg {
-		t.Fatalf("stderr = %q, want %q", out, truncatedRefreshMsg)
+	if strings.TrimSpace(out) != staleRefreshMsg {
+		t.Fatalf("stderr = %q, want %q", out, staleRefreshMsg)
 	}
 	meta, err := cost.LoadMetadata(path)
 	if err != nil {
@@ -229,13 +210,12 @@ func skipIfCantMakeReadOnly(t *testing.T) {
 func TestAutoRefreshReadOnlyExplicitPathNotRedirected(t *testing.T) {
 	skipIfCantMakeReadOnly(t)
 	now := time.Now()
-	shiftTruncatedWindow(t, now)
 	t.Setenv("HOME", t.TempDir())
-	servePublished(t, "2026-12-22T04:05:14Z")
+	servePublished(t, now.Add(-1*time.Hour).UTC().Format(time.RFC3339))
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "prices.json")
-	writeCatalogMeta(t, path, now.Add(-36*time.Hour))
+	writeCatalogMeta(t, path, now.Add(-staleAge))
 	before, _ := os.ReadFile(path)
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
@@ -264,7 +244,6 @@ func TestAutoRefreshReadOnlyExplicitPathNotRedirected(t *testing.T) {
 func TestAutoRefreshReadOnlyBundledCatalogMovesToHome(t *testing.T) {
 	skipIfCantMakeReadOnly(t)
 	now := time.Now()
-	shiftTruncatedWindow(t, now)
 	t.Setenv("HOME", t.TempDir())
 	wd, _ := os.Getwd()
 	if err := os.Chdir(t.TempDir()); err != nil { // no cwd data/prices.json
@@ -286,7 +265,7 @@ func TestAutoRefreshReadOnlyBundledCatalogMovesToHome(t *testing.T) {
 		t.Skipf("can't create %s: %v", dataDir, err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dataDir, 0o755); _ = os.RemoveAll(dataDir) })
-	writeCatalogMeta(t, bundled, now.Add(-36*time.Hour))
+	writeCatalogMeta(t, bundled, now.Add(-staleAge))
 	if err := os.Chmod(dataDir, 0o555); err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +279,7 @@ func TestAutoRefreshReadOnlyBundledCatalogMovesToHome(t *testing.T) {
 	if got != home {
 		t.Fatalf("returned path = %q, want the home catalog %q", got, home)
 	}
-	if !strings.Contains(out, truncatedRefreshMsg) || !strings.Contains(out, "Saved to "+home) {
+	if !strings.Contains(out, staleRefreshMsg) || !strings.Contains(out, "Saved to "+home) {
 		t.Fatalf("stderr = %q, want the refresh line and where it was saved", out)
 	}
 	meta, err := cost.LoadMetadata(home)

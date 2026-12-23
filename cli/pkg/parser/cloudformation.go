@@ -1569,8 +1569,10 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 			dt, tp, iops := fsxExtrasCFN(cfnNestedMap(props, "WindowsConfiguration"), params)
 			return &model.Resource{Type: "fsx_windows_file_system", Name: logicalID, SizeGB: sizeGB, MultiAZ: fsxDeploymentTypeIsMultiAZ(dt), FSxDeploymentType: dt, FSxThroughputCapacity: tp, FSxProvisionedIOPS: iops}
 		case "lustre":
-			storageType, throughput := fsxLustreExtrasCFN(props, cfnNestedMap(props, "LustreConfiguration"), params)
-			return &model.Resource{Type: "fsx_lustre_file_system", Name: logicalID, SizeGB: sizeGB, VolumeType: storageType, FSxThroughputCapacity: throughput}
+			lustreConfig := cfnNestedMap(props, "LustreConfiguration")
+			storageType, throughput := fsxLustreExtrasCFN(props, lustreConfig, params)
+			dt := strings.ToUpper(strings.TrimSpace(cfnString(lustreConfig, params, "DeploymentType")))
+			return &model.Resource{Type: "fsx_lustre_file_system", Name: logicalID, SizeGB: sizeGB, VolumeType: storageType, FSxThroughputCapacity: throughput, FSxDeploymentType: dt}
 		case "openzfs":
 			dt, tp, iops := fsxExtrasCFN(cfnNestedMap(props, "OpenZFSConfiguration"), params)
 			return &model.Resource{Type: "fsx_openzfs_file_system", Name: logicalID, SizeGB: sizeGB, MultiAZ: fsxDeploymentTypeIsMultiAZ(dt), FSxDeploymentType: dt, FSxThroughputCapacity: tp, FSxProvisionedIOPS: iops}
@@ -2394,16 +2396,17 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		if launchType == "ec2" || launchType == "external" {
 			r.ECSEC2LaunchType = true
 		} else {
+			var providers []string
+			if list, ok := props["CapacityProviderStrategy"].([]interface{}); ok {
+				for _, item := range list {
+					if m, ok := item.(map[string]interface{}); ok {
+						providers = append(providers, cfnString(m, params, "CapacityProvider"))
+					}
+				}
+			}
+			r.ECSFargateSpot = ecsUsesFargateSpot(providers)
 			if taskDefID, ok := cfnRefLogicalID(props["TaskDefinition"]); ok {
 				if size, ok := crossRefs.taskDefinitionFargateSize[taskDefID]; ok {
-					var providers []string
-					if list, ok := props["CapacityProviderStrategy"].([]interface{}); ok {
-						for _, item := range list {
-							if m, ok := item.(map[string]interface{}); ok {
-								providers = append(providers, cfnString(m, params, "CapacityProvider"))
-							}
-						}
-					}
 					applyServiceTaskDefinitionSize(r, size, ecsServiceRunsOnFargate(launchType, providers))
 				}
 			}

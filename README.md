@@ -240,11 +240,7 @@ AWS for an `analyze`/`tree`/`diff` run. What does touch the network:
   refreshed on its own when it's more than 15 days old (a public file from
   this project's GitHub, no account needed; a short timeout, and an
   offline run just keeps the catalog it has). `update-prices` fetches it
-  on demand. A catalog whose `last_updated` is from 2026-12-20 or
-  2026-12-21 (the incomplete 2026-12-20 refresh, also shipped in v0.2.45's
-  release assets) is refreshed on the next run however new it is, with
-  "✓ Prices refreshed automatically (the catalog from Dec 20 was
-  incomplete)."; a failed download is retried on the next run. Where
+  on demand; a failed download is retried on the next run. Where
   the catalog that ships next to the binary can't be written (the apt
   package's `/usr/bin/data/prices.json` is owned by root), the refresh is
   saved to `~/.cloudcosttree/prices.json` instead and used from that run
@@ -498,7 +494,8 @@ Auto-detected regardless of file extension:
   is fetched and priced exactly like a local `.tfstate` file: no new
   parsing, just a new byte source. See `cli/pkg/parser/tfc.go`.
 - A Terragrunt root directory: every runnable unit (a `terragrunt.hcl` with
-  its own `terraform { source = ... }` block) is discovered and the output
+  its own `terraform { source = ... }` block, or one with `.tf`/`.tofu` files
+  next to it, which Terragrunt plans from that folder) is discovered and the output
   is grouped by stack automatically (tree/diff/what-if/CSV all render one
   heading per unit); see `examples/terragrunt/terragrunt-demo/`. When the `terragrunt`
   binary is in PATH, a real `terragrunt run-all plan` is evaluated (without
@@ -731,14 +728,27 @@ input variable, or coming out of another module as an output
 "known after apply" gets the real size; CloudFormation
 (`Ref`) and Pulumi do the same. A `for_each` service with
 `task_definition = each.value` (or `each.value.arn`) gets each instance's own
-size when cloudcosttree plans the directory itself and the `for_each` says
-which entry runs which task definition: a map literal
+size when cloudcosttree plans the directory itself (a Terraform/OpenTofu
+directory, a Terragrunt unit, read from the `.terragrunt-cache` folder
+that run planned in, or an Atmos component) and the `for_each` says
+which entry runs which task definition (in the root module or in any
+module, remote ones included, read from where `terraform init` installed
+them): a map literal
 (`{ api = aws_ecs_task_definition.api.arn, ... }`), the task definition
 resource itself (`for_each = aws_ecs_task_definition.app`), a `for` that
-keeps the key (`{ for k, td in aws_ecs_task_definition.app : k => td.arn }`),
-or a local in the same module holding one of those; with only a plan JSON,
-an instance whose value is still unknown takes the size of the task
-definitions being created when they all share one. Either way, the task
+keeps the key (`{ for k, td in aws_ecs_task_definition.app : k => td.arn }`)
+or renames it with fixed text (`"svc-${k}" => td.arn`), a `merge()` of
+those (the later argument wins a key, as in Terraform; the task definition
+resource itself only as the first argument), a condition on root module
+variables (`var.env == "prod" ? { ... } : { ... }`, decided with the
+plan's own variable values), or a local in the same module holding one of
+those. A plan JSON passed as a file reads the `.tf` next to it, or in the
+current folder (run it from the configuration's folder when the plan JSON
+is elsewhere, or comes on standard input), only where that `.tf` agrees
+with the plan: the same references and instance keys, no local (a plan
+JSON doesn't carry locals), and not changed after the plan was written.
+Without one, an instance whose value is still unknown takes the size of
+the task definitions being created when they all share one. Either way, the task
 definitions the `for_each` names aren't priced a second time on their own
 line. A task definition created elsewhere and read
 with `data "aws_ecs_task_definition"` gets its real size too when the plan
@@ -755,7 +765,10 @@ the service is priced at the smallest Fargate task, 0.25 vCPU / 0.5 GB, and the
 report says so next to it; set the real size with `--ecs-vcpu`/`--ecs-memory`
 in What-If. A task definition declared only for EC2 (`requires_compatibilities
 = ["EC2"]`) has no Fargate charge, and neither does a service that runs one:
-its cost is the EC2 instances'), RDS Proxy (`$0.015` per
+its cost is the EC2 instances'. A service whose `capacity_provider_strategy`
+names `FARGATE_SPOT` is priced at the on-demand Fargate rate, with a note
+next to it: AWS's price list publishes no Fargate Spot rate, and Spot tasks
+are billed at a discount that varies, so they cost less than shown), RDS Proxy (`$0.015` per
 vCPU-hour of its target DB instances' summed vCPU, AWS's real 2-vCPU
 per-proxy minimum applied), Lambda
 (invocations + GB-seconds), CloudFront, CloudWatch (Logs ingestion, custom
@@ -823,7 +836,19 @@ and memory both meet the declared minimums, not just the closest by
 vCPU alone), DynamoDB Accelerator
 (DAX, priced per node type), AWS Managed
 Microsoft AD, Amazon MQ (priced per broker instance type), AWS Backup
-(vault storage), CloudHSM, Amazon SageMaker (classic notebook instances;
+(vault storage, Warm or Cold, from a `--usage` file's `monthly_gb` and
+`backup_resource_type`: aurora_dsql, dynamodb, efs, eks, s3, sap_hana,
+timestream, vmware through the Backup gateway, or the backup appliance for
+on-premises and self-managed workloads: vmware_vm, mssql_database,
+oracledb_database, nas_filesystem, server_filesystem; the appliance's
+own fees add on top from `backup_appliance_nodes` (per node per month;
+AWS bills it per appliance, so when several vaults share one appliance
+declare it on one vault only, or it is counted once per vault),
+`monthly_snapshots` (per local snapshot),
+`monthly_log_backup_recovery_point_hours` (MSSQL/Oracle log backups) and
+`monthly_copy_to_appliance_gb` (GB copied from a vault back to the
+appliance; copying to a vault is free); a declared count with no rate in
+the region leaves the vault unpriced, never partly priced), CloudHSM, Amazon SageMaker (classic notebook instances;
 real-time inference endpoints are priced too, see below), Amazon SageMaker
 Studio/RStudio apps (`aws_sagemaker_app`'s real per-instance-type rate for
 KernelGateway/CodeEditor/JupyterLab/RStudioServerPro/RSessionGateway,
@@ -884,7 +909,12 @@ genuinely different per-GB storage rate outright — SSD 50/100/200 MB/s/TiB
 (PERSISTENT_1 only, with or without the read cache) — confirmed against
 the real bulk offer file's distinct per-tier SKUs, up to 4.3× apart;
 previously every Lustre file system was priced at the cheapest 50 MB/s/TiB
-SSD tier regardless of its real declared throughput),
+SSD tier regardless of its real declared throughput. A Scratch file system
+(`deployment_type` SCRATCH_1/SCRATCH_2, and AWS's SCRATCH_1 default when it
+is unset) bills its own Scratch storage rate, often different from that
+Persistent tier (sa-east-1 $0.223 vs $0.248/GB-month); where the region
+publishes no Scratch rate (or no tier for a Persistent one) the file system
+is shown unpriced, never free),
 Kinesis Data Analytics v2 (priced at the single-KPU
 minimum every application runs at least, same "documented floor" posture as
 Lambda/SQS/SNS below), AWS App Runner (priced at an assumed 1 vCPU/2GB
@@ -1613,7 +1643,8 @@ told to pass it on this run, and Roots that already passed it is told no
 real usage data landed for that specific resource this run — never a
 nudge to add a flag that's already on. What-If (`analyze`) and `diff`
 show the same banner and notes, and mark the same nodes in `--export
-json`: What-If for the resources still on an assumed value after the
+json` and in their CSV export (`assumed_volume`/`assumed_volume_reason`
+on each row): What-If for the resources still on an assumed value after the
 simulated change (setting the real value, e.g. `--ecs-vcpu`/`--ecs-memory`,
 takes a resource off the list), `diff` for the current side.
 
@@ -2646,8 +2677,8 @@ too); each is mapped to what it belongs to:
 | `.tf`/`.tofu` (or `.tf.json`) in a root module, `terraform.tfvars` or `*.auto.tfvars` | that root module |
 | any other `.tfvars` (only a `-var-file` reads it), or one in a directory with no `.tf` | nothing, with a note saying so: the offline plan doesn't read it |
 | `.tf`/`.tofu` in a local module (`source = "../modules/x"`) | every root (Terragrunt unit, or Atmos root whose component calls it) that reaches it, through any number of module levels. A unit's `source` can be a relative path (`"../modules//x"` included) or use `get_repo_root()`, `get_terragrunt_dir()`, `get_path_to_repo_root()`, `find_in_parent_folders()` and `dirname()`; one built from `local`s or an `include` can't be traced |
-| `terragrunt.hcl` of a unit, or a file inside it | that unit (a deleted unit shows `removed`) |
-| a parent `terragrunt.hcl` (no `terraform.source`), or another `.hcl` (`root.hcl`, `env.hcl`, ...) | every Terragrunt unit below it (for another `.hcl`: every unit), each as its own root (so a cap stays per unit) |
+| `terragrunt.hcl` of a unit, or a file inside it (a unit's own `.tf` too, when it has no `terraform.source`) | that unit (a deleted unit shows `removed`) |
+| a parent `terragrunt.hcl` (no `terraform.source` and no `.tf` next to it), or another `.hcl` (`root.hcl`, `env.hcl`, ...) | every Terragrunt unit below it (for another `.hcl`: every unit), each as its own root (so a cap stays per unit) |
 | a file under a directory with `atmos.yaml` (components or stacks) | that Atmos root |
 | `.terraform.lock.hcl` | nothing (provider versions don't change cost) |
 | any other file | nothing, unless `--any-format` (see below) |
@@ -3113,7 +3144,7 @@ stacks with the same rules the estimate uses, and writes nothing else:
 | Found | Becomes |
 |---|---|
 | A folder with `atmos.yaml` | One Atmos stack (the whole root) |
-| A Terragrunt unit (`terragrunt.hcl` with a `terraform { source = ... }`) | One stack per unit; a parent config only units include is not one |
+| A Terragrunt unit (`terragrunt.hcl` with a `terraform { source = ... }`, or with `.tf`/`.tofu` files next to it) | One stack per unit; a parent config only units include (no source, no `.tf` next to it) is not one |
 | A folder with `.tf` files | One Terraform stack; folders under it (its local modules) are not scanned again |
 | A CloudFormation template in JSON (CDK's `cdk.out/<Stack>.template.json` included) | One stack per template |
 | A Pulumi stack export (`pulumi stack export > f.json`) | One stack |

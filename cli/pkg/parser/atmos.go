@@ -553,7 +553,9 @@ func planAtmosPair(rootDir string, p atmosPairPlan, credentialFree bool, extra .
 		return nil, fmt.Errorf("could not read the plan (%w)", err)
 	}
 
-	stackInfra, err := buildTerraformInfrastructure(data)
+	// The component folder is where the plan ran, so its .tf (for_each
+	// expressions the plan JSON only lists the references of) are read.
+	stackInfra, err := buildTerraformInfrastructureInDir(data, p.workDir)
 	if err != nil {
 		return nil, err
 	}
