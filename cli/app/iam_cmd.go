@@ -316,6 +316,7 @@ func runIAM(cfg cliConfig) {
 				fmt.Fprintf(os.Stderr, "A role takes %d managed policies by default; the quota can be raised to 25.\n", iam.RoleManagedPoliciesDefault)
 			}
 			renderIAMJSONReviews(cfg, privesc, costReview, scopeNotes, scopableCount)
+			iam.RenderSetupNotes(os.Stderr, iam.SetupNotes(result))
 			return
 		}
 		fmt.Fprintf(os.Stderr, "The policy fits in one managed policy (%d of %d characters): not split.\n", iam.PolicySize(doc), iam.ManagedPolicyMaxChars)
@@ -344,11 +345,13 @@ func runIAM(cfg cliConfig) {
 			iam.RenderSizeNote(os.Stderr, doc)
 		}
 		renderIAMJSONReviews(cfg, privesc, costReview, scopeNotes, scopableCount)
+		iam.RenderSetupNotes(os.Stderr, iam.SetupNotes(result))
 	default:
 		iam.RenderText(w, result, cfg.configPath)
 		iam.RenderPrivesc(w, privesc)
 		iam.RenderCostReview(w, costReview)
 		renderScopeStatus(w, scopeNotes, scopableCount)
+		iam.RenderSetupNotes(w, iam.SetupNotes(result))
 		iam.RenderSizeNote(w, doc)
 	}
 }
@@ -534,7 +537,7 @@ func scanIAMTarget(path, planPath, statePath string) (iam.ScanResult, error) {
 			if err != nil {
 				return iam.ScanResult{}, err
 			}
-			scan.Instances = mergeOverlayInstances(scan.Instances, stateScan.Instances)
+			scan.Instances = overlayState(scan.Instances, stateScan.Instances, scan.Moves...)
 		}
 		return scan, nil
 	}
@@ -579,17 +582,18 @@ func looksLikeCloudCostTreeFile(data []byte) bool {
 }
 
 // mergeOverlayInstances overlays a scan with real per-instance identity
-// (a `terraform show -json` plan's precise action + resolved attributes,
-// or an already-applied state's real, already-resolved values) on top of a
-// static HCL scan: for a resource the overlay also describes (matched on
+// (a `terraform show -json` plan's precise action + resolved attributes) on
+// top of a static HCL scan: for a resource the overlay also describes (matched on
 // type + logical name), the overlay's data wins; a resource only the HCL
 // scan saw (e.g. a plan's no-op, or a resource the state export predates)
 // is kept as-is; a resource only the overlay saw is appended. Same
-// precedence as iamatic's own `analyze --plan`, extended to --state.
+// precedence as iamatic's own `analyze --plan`. A state goes through
+// overlayState instead.
 func mergeOverlayInstances(base, overlay []iam.ResourceInstance) []iam.ResourceInstance {
-	overlayByKey := make(map[string]iam.ResourceInstance, len(overlay))
+	// Several per key with count/for_each: each may need its own actions.
+	overlayByKey := make(map[string][]iam.ResourceInstance, len(overlay))
 	for _, p := range overlay {
-		overlayByKey[instanceKey(p)] = p
+		overlayByKey[instanceKey(p)] = append(overlayByKey[instanceKey(p)], p)
 	}
 
 	out := make([]iam.ResourceInstance, 0, len(base)+len(overlay))
@@ -597,7 +601,9 @@ func mergeOverlayInstances(base, overlay []iam.ResourceInstance) []iam.ResourceI
 	for _, h := range base {
 		key := instanceKey(h)
 		if p, ok := overlayByKey[key]; ok {
-			out = append(out, p)
+			if !usedFromOverlay[key] {
+				out = append(out, p...)
+			}
 			usedFromOverlay[key] = true
 			continue
 		}
@@ -609,6 +615,189 @@ func mergeOverlayInstances(base, overlay []iam.ResourceInstance) []iam.ResourceI
 		}
 	}
 	return out
+}
+
+// overlayState puts a state's deployed instances over the code's or the
+// plan's: a deployed one wins, since only the state knows its ARN, and one
+// the next apply creates keeps its own, not a deployed namesake's.
+func overlayState(base, state []iam.ResourceInstance, moves ...iam.Move) []iam.ResourceInstance {
+	baseByKey := make(map[string][]int, len(base))
+	planByAddress := make(map[string]int)   // by the address the state has
+	codeByAddress := make(map[string][]int) // without instance keys
+	partlyPlanned := make(map[string]bool)  // keys a plan has an address for
+	seenData := make(map[string]bool)
+	for i, b := range base {
+		if b.DataSource {
+			seenData[instanceKey(b)] = true
+			continue
+		}
+		baseByKey[instanceKey(b)] = append(baseByKey[instanceKey(b)], i)
+		switch {
+		case len(b.Addresses) == 0:
+		case b.Planned == nil:
+			for _, a := range b.Addresses {
+				codeByAddress[a] = append(codeByAddress[a], i)
+			}
+		default:
+			partlyPlanned[instanceKey(b)] = true
+			// A moved resource is in the state at its previous address,
+			// which a new one may be taking over.
+			before := b.Addresses[len(b.Addresses)-1]
+			if _, taken := planByAddress[before]; !taken || len(b.Addresses) > 1 {
+				planByAddress[before] = i
+			}
+		}
+	}
+	matches := make([][]int, len(state))
+	sameRoot := false                           // some address is in both, so all can be compared
+	deployedAt := make(map[int]map[string]bool) // code addresses found in the state
+	for i, s := range state {
+		if s.DataSource || len(s.Addresses) == 0 {
+			continue
+		}
+		address := s.Addresses[0]
+		if b, ok := planByAddress[address]; ok {
+			matches[i] = []int{b}
+		} else {
+			code := iam.CodeAddress(iam.MovedAddress(address, moves))
+			for _, b := range codeByAddress[code] {
+				matches[i] = append(matches[i], b)
+				if deployedAt[b] == nil {
+					deployedAt[b] = make(map[string]bool)
+				}
+				deployedAt[b][code] = true
+			}
+		}
+		sameRoot = sameRoot || len(matches[i]) > 0
+	}
+
+	byBase := make(map[int][]iam.ResourceInstance)
+	replaces := make(map[int]bool)
+	var alone []iam.ResourceInstance
+	for i, s := range state {
+		if s.DataSource {
+			if !seenData[instanceKey(s)] {
+				seenData[instanceKey(s)] = true
+				alone = append(alone, s)
+			}
+			continue
+		}
+		found := matches[i]
+		if len(found) == 0 {
+			// Without addresses, or when the scanned directory isn't the
+			// state's root, go by type and name.
+			for _, b := range baseByKey[instanceKey(s)] {
+				if len(base[b].Addresses) == 0 || len(s.Addresses) == 0 || (!sameRoot && base[b].Planned == nil) {
+					found = append(found, b)
+				}
+			}
+		}
+		if len(found) == 0 {
+			if partlyPlanned[instanceKey(s)] && len(s.Addresses) > 0 {
+				s.Action = iam.ActionRead // the plan changes others of the block, not this one
+			}
+			alone = append(alone, s)
+			continue
+		}
+		sources := make([]iam.ResourceInstance, 0, len(found))
+		for _, b := range found {
+			sources = append(sources, base[b])
+		}
+		s = linkSources(s, sources)
+		if len(found) == 1 && createsAnew(base[found[0]]) {
+			// The state's ARN is the old one's: it's only deleted.
+			s.Action = iam.ActionDelete
+			replaces[found[0]] = true
+		}
+		byBase[found[0]] = append(byBase[found[0]], s)
+		for _, b := range found[1:] {
+			if _, ok := byBase[b]; !ok {
+				byBase[b] = nil
+			}
+		}
+	}
+
+	out := make([]iam.ResourceInstance, 0, len(base)+len(state))
+	for i, b := range base {
+		deployed, ok := byBase[i]
+		out = append(out, deployed...)
+		if replaces[i] {
+			b.Action = iam.ActionCreate
+		}
+		// A module called twice is scanned once: one call may be new.
+		partly := deployedAt[i] != nil && len(deployedAt[i]) < len(b.Addresses)
+		if !ok || replaces[i] || partly {
+			out = append(out, b)
+		}
+	}
+	return append(out, alone...)
+}
+
+// createsAnew reports whether a plan replaces the resource, or creates it
+// although the state has one: either way the new one gets an ARN of its own.
+func createsAnew(planned iam.ResourceInstance) bool {
+	if planned.Planned == nil {
+		return false
+	}
+	return planned.Action == iam.ActionCreate ||
+		(planned.Action == iam.ActionAll && planned.Changed != nil && len(planned.Changed) == 0)
+}
+
+// linkSources links a state instance to the code's (or the plan's) versions
+// of it, and counts what they declare as declared: the policy is for the
+// next apply, which may add a setting the deployed resource doesn't have yet.
+func linkSources(s iam.ResourceInstance, sources []iam.ResourceInstance) iam.ResourceInstance {
+	s.Sources = sources
+	for _, c := range sources {
+		s.Declared = unionDeclared(s.Declared, c.Declared)
+	}
+	keepPlannedChange(&s)
+	return s
+}
+
+// keepPlannedChange gives a state instance the action and the changes a plan
+// found for it (--plan and --state together): the state only adds its ARN.
+// Without a plan for every source there's nothing to carry.
+func keepPlannedChange(s *iam.ResourceInstance) {
+	if len(s.Sources) == 0 {
+		return
+	}
+	planned, prior, changed := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	action := s.Sources[0].Action
+	for _, c := range s.Sources {
+		if c.Planned == nil {
+			return
+		}
+		if c.Action != action {
+			action = iam.ActionAll
+		}
+		planned = unionDeclared(planned, c.Planned)
+		prior = unionDeclared(prior, c.Prior)
+		if c.Changed == nil && (c.Action == iam.ActionCreate || c.Action == iam.ActionDelete) {
+			continue // changes nothing in place
+		}
+		if changed != nil && c.Changed != nil {
+			changed = unionDeclared(changed, c.Changed)
+		} else {
+			changed = nil
+		}
+	}
+	s.Action, s.Planned, s.Prior, s.Changed = action, planned, prior, changed
+}
+
+// unionDeclared joins a state's Declared set and the code's. Code this scan
+// can't read (nil, a .tf.json file) leaves the state's set as it is.
+func unionDeclared(a, b map[string]bool) map[string]bool {
+	if a == nil || b == nil {
+		return a
+	}
+	union := make(map[string]bool, len(a)+len(b))
+	for _, m := range []map[string]bool{a, b} {
+		for k := range m {
+			union[k] = true
+		}
+	}
+	return union
 }
 
 // instanceKey identifies a scanned instance across scans; a `data` block is

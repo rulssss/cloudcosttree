@@ -281,3 +281,120 @@ func TestMCPOrgReportOpenSourceSaysOfficialBuild(t *testing.T) {
 		t.Errorf("org_report in the open-source build: isError=%v %v", isError, texts)
 	}
 }
+
+// fakeStandInNotices makes each infrastructure load report the next notice
+// in order ("" = the mock answered nothing), as a credential-free plan with
+// `data` lookups would, without running Terraform.
+func fakeStandInNotices(t *testing.T, notices ...string) {
+	t.Helper()
+	orig := takeStandInNotice
+	t.Cleanup(func() { takeStandInNotice = orig })
+	takeStandInNotice = func() string {
+		if len(notices) == 0 {
+			return ""
+		}
+		n := notices[0]
+		notices = notices[1:]
+		return n
+	}
+}
+
+const testStandInNotice = "no AWS credentials, so these data lookups were answered locally with values that don't change the estimate: the Availability Zones of us-east-1. Run with your AWS credentials to use your account's real values."
+
+// wantStandInLine is the summary line for testStandInNotice.
+func wantStandInLine(label string) string {
+	if label != "" {
+		label = " (" + label + ")"
+	}
+	return "\nNote" + label + ": N" + testStandInNotice[1:]
+}
+
+func TestMCPEstimateCostCarriesStandInNotice(t *testing.T) {
+	session := connectMCPTestClient(t)
+	plain, _ := callMCPTool(t, session, "estimate_cost", map[string]any{"path": mcpTestFixture})
+	fakeStandInNotices(t, testStandInNotice)
+
+	texts, isError := callMCPTool(t, session, "estimate_cost", map[string]any{"path": mcpTestFixture})
+	if isError {
+		t.Fatalf("estimate_cost returned an error: %v", texts)
+	}
+	if want := plain[0] + wantStandInLine(""); texts[0] != want {
+		t.Errorf("summary = %q, want %q", texts[0], want)
+	}
+	if mcpReportMonthly(t, texts) != mcpReportMonthly(t, plain) {
+		t.Errorf("the notice must not change the report")
+	}
+}
+
+func TestMCPEstimateCostWithoutStandInsUnchanged(t *testing.T) {
+	session := connectMCPTestClient(t)
+	fakeStandInNotices(t)
+	texts, _ := callMCPTool(t, session, "estimate_cost", map[string]any{"path": mcpTestFixture})
+	if strings.Contains(texts[0], "Note") || strings.Contains(texts[0], "stand-in") {
+		t.Errorf("no stand-ins answered, yet the summary mentions them: %q", texts[0])
+	}
+}
+
+func TestMCPCompareCostLabelsStandInNotices(t *testing.T) {
+	session := connectMCPTestClient(t)
+	base := writeMCPTestYAML(t, "t3.medium")
+	cur := writeMCPTestYAML(t, "t3.large")
+
+	// Only the current side's plan used the mock.
+	fakeStandInNotices(t, "", testStandInNotice)
+	texts, isError := callMCPTool(t, session, "compare_cost", map[string]any{"baseline_path": base, "current_path": cur})
+	if isError {
+		t.Fatalf("compare_cost returned an error: %v", texts)
+	}
+	if !strings.HasSuffix(texts[0], wantStandInLine("current")) || strings.Contains(texts[0], "Note (baseline)") {
+		t.Errorf("summary should carry only the current side's note, got %q", texts[0])
+	}
+
+	fakeStandInNotices(t, testStandInNotice, testStandInNotice)
+	texts, _ = callMCPTool(t, session, "compare_cost", map[string]any{"baseline_path": base, "current_path": cur})
+	if !strings.HasSuffix(texts[0], wantStandInLine("baseline")+wantStandInLine("current")) {
+		t.Errorf("both sides should be noted, baseline first, got %q", texts[0])
+	}
+}
+
+func TestMCPWhatIfCarriesStandInNotice(t *testing.T) {
+	session := connectMCPTestClient(t)
+	fakeStandInNotices(t, testStandInNotice)
+	texts, isError := callMCPTool(t, session, "what_if", map[string]any{
+		"path":    mcpTestFixture,
+		"changes": []map[string]any{{"target": "web-server", "flags": map[string]string{"instance-type": "t3.small"}}},
+	})
+	if isError {
+		t.Fatalf("what_if returned an error: %v", texts)
+	}
+	if !strings.Contains(texts[0], "-$") || !strings.HasSuffix(texts[0], wantStandInLine("")) {
+		t.Errorf("summary should keep the saving and end with the stand-in note, got %q", texts[0])
+	}
+}
+
+// A load that fails after its plan answered stand-ins must not leave the
+// notice for the next call: the MCP server outlives the failed call.
+func TestMCPFailedLoadDoesNotLeakStandInNotice(t *testing.T) {
+	session := connectMCPTestClient(t)
+	calls := 0
+	orig := takeStandInNotice
+	t.Cleanup(func() { takeStandInNotice = orig })
+	pending := ""
+	takeStandInNotice = func() string { calls++; n := pending; pending = ""; return n }
+
+	pending = testStandInNotice
+	bad := filepath.Join(t.TempDir(), "broken.yaml")
+	if err := os.WriteFile(bad, []byte("resources: [\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, isError := callMCPTool(t, session, "estimate_cost", map[string]any{"path": bad}); !isError {
+		t.Fatal("a broken file should be a tool error")
+	}
+	if calls != 1 || pending != "" {
+		t.Fatalf("the failed load should have popped the notice (calls=%d, pending=%q)", calls, pending)
+	}
+	texts, _ := callMCPTool(t, session, "estimate_cost", map[string]any{"path": mcpTestFixture})
+	if strings.Contains(texts[0], "Note") {
+		t.Errorf("a notice leaked into the next call: %q", texts[0])
+	}
+}

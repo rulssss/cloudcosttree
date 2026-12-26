@@ -26,9 +26,12 @@ import "sort"
 //   - pmapperRef: NCC Group PMapper's local privilege-escalation checks
 //     (https://github.com/nccgroup/PMapper), which extend the Rhino set to
 //     SageMaker and CodeBuild.
+//   - hackingTheCloudRef: Hacking the Cloud's page on rewriting an EC2
+//     instance's user data.
 const (
-	rhinoRef   = `Rhino Security Labs, "AWS IAM Privilege Escalation – Methods and Mitigation" (rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation-part-1)`
-	pmapperRef = `NCC Group PMapper local privilege-escalation checks (github.com/nccgroup/PMapper)`
+	rhinoRef           = `Rhino Security Labs, "AWS IAM Privilege Escalation – Methods and Mitigation" (rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation-part-1)`
+	hackingTheCloudRef = `Hacking the Cloud, "EC2 Privilege Escalation Through User Data" (hackingthe.cloud/aws/exploitation/local_ec2_priv_esc_through_user_data)`
+	pmapperRef         = `NCC Group PMapper local privilege-escalation checks (github.com/nccgroup/PMapper)`
 )
 
 // PrivescSeverity ranks how directly a finding yields escalation.
@@ -90,6 +93,21 @@ var privescTechniques = []privescTechnique{
 		summary:   `iam:PassRole + ec2:RunInstances: launch an EC2 instance with an arbitrary instance-profile role and retrieve that role's credentials from the instance metadata service.`,
 		required:  []string{"iam:PassRole", "ec2:RunInstances"},
 		reference: rhinoRef,
+	},
+	{
+		method:    "EC2PrivilegeEscalationThroughUserData",
+		severity:  PrivescHigh,
+		summary:   `ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances: stop an instance, replace its user data and start it again, running code on it with the role it already has.`,
+		required:  []string{"ec2:ModifyInstanceAttribute", "ec2:StopInstances", "ec2:StartInstances"},
+		reference: hackingTheCloudRef,
+	},
+	{
+		// PMapper has no method names: this one follows Rhino's style.
+		method:    "PassExistingRoleToRunningEC2",
+		severity:  PrivescHigh,
+		summary:   `iam:PassRole + ec2:AssociateIamInstanceProfile: attach an arbitrary instance-profile role to an instance and retrieve that role's credentials from its metadata service.`,
+		required:  []string{"iam:PassRole", "ec2:AssociateIamInstanceProfile"},
+		reference: pmapperRef,
 	},
 	{
 		method:    "PassExistingRoleToNewGlueDevEndpoint",

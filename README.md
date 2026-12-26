@@ -289,14 +289,21 @@ Reserved Instances, measured data transfer, what AWS billed you) is
 [Roots](#open-source-vs-roots) (`--with-usage`, `--reconcile`,
 `--flow-logs`): active credentials alone don't turn it on.
 
-Without credentials, or when they fail, a plain Terraform/OpenTofu folder,
-a Terragrunt tree or an Atmos stack is planned again with throwaway keys,
+Without credentials, or when they fail (a role in the provider's
+`assume_role` or `assume_role_with_web_identity` that can't be assumed
+here counts, such as a CI token file this machine doesn't have), a plain
+Terraform/OpenTofu folder, a Terragrunt tree or an Atmos stack is planned
+again with throwaway keys,
 the provider's `skip_*` flags and `-refresh=false` (a temporary
 `zzzz_cloudcosttree_credential_override.tf` in the folder, each Terragrunt
 unit or each Atmos component, removed afterwards, with Terragrunt's copies
 in `.terragrunt-cache`; it sorts after any override file of your own, or
 the `providers_override.tf.json` Atmos writes, so a `profile` set there
-doesn't come back). The provider's `ec2`, `sts`, `ssm`, `kms`, `acm`,
+doesn't come back). The same override clears `allowed_account_ids`/
+`forbidden_account_ids` and replaces the provider's `assume_role`/
+`assume_role_with_web_identity` blocks with ones that assume nothing,
+including those a Terragrunt `generate` block or an Atmos stack's
+`providers` section adds. The provider's `ec2`, `sts`, `ssm`, `kms`, `acm`,
 `iam`, `route53` and `secretsmanager` endpoints point at
 a small local server inside CloudCostTree (127.0.0.1, only for that plan)
 that answers the `data` lookups whose stand-in value gives the same
@@ -350,6 +357,10 @@ throwaway keys and fails. Answered without credentials:
   one of those requests and read more from it), the lookup it shares
   isn't answered.
 
+Whenever a lookup was answered this way, the run says which in a note
+(on stderr; the MCP tools `estimate_cost`, `compare_cost` and `what_if`
+add it to their summary, so an assistant knows which values were stand-ins).
+
 Still needing credentials: `aws_subnets`, `aws_vpcs`, `aws_security_groups`,
 `aws_ami_ids` and `aws_route_tables` (they count, and while one is anywhere
 in the configuration, its singular sibling isn't answered either: AWS
@@ -382,6 +393,7 @@ cloudcosttree ci report|check|diff|comment                           # CI/CD-fri
 cloudcosttree history save|list|trend|compare|delete|export|import   # track cost over time
 cloudcosttree license buy|activate|status|machines|deactivate         # CloudCostTree Roots
 cloudcosttree license add-machines|remove-machines [packs]           # +5 machines per pack; you confirm from an emailed link first
+cloudcosttree license billing                                        # email a link to the billing portal: card, invoices, cancel
 cloudcosttree precommit [files...]                                   # price what a commit changes, offline (the pre-commit hook)
 cloudcosttree guard -- terraform apply                               # local apply-time policy gate (not the CI Cost Guard workflow)
 cloudcosttree guard -- tofu apply                                    # the same gate for OpenTofu
@@ -501,8 +513,15 @@ Auto-detected regardless of file extension:
   binary is in PATH, a real `terragrunt run-all plan` is evaluated (without
   AWS credentials, once more credential-free, with the `data` lookups
   [answered locally](#aws-credentials-and-the-plan) where the stand-in prices
-  the same); otherwise it falls back to a static, credential-free scan of each unit's `inputs` merged over its
-  module's `variable` defaults — the same fallback the plain-Terraform
+  the same). A parent `terragrunt.hcl` that isn't a unit and has no
+  `generate` block is left out of that plan (Terragrunt would run it as a
+  unit and fail with "Did not find any Terraform files"); one with a
+  `generate` block plans as usual. Otherwise it falls back to a static, credential-free scan of each unit's `inputs` merged over its
+  module's `variable` defaults (a unit with a `terraform.source` and
+  `.tf`/`.tofu` files of its own is read as Terragrunt runs it: the module
+  with the unit's folder copied over it, a unit file replacing the
+  module's file of the same name and a local `./` module call reaching
+  both folders) — the same fallback the plain-Terraform
   loader uses, with one extra limit: a unit whose module `source` is remote
   (`git::`, a registry shorthand, an `s3::`/http URL) is skipped in static
   mode, since resolving it means letting `terragrunt` fetch it. A
@@ -737,16 +756,23 @@ them): a map literal
 (`{ api = aws_ecs_task_definition.api.arn, ... }`), the task definition
 resource itself (`for_each = aws_ecs_task_definition.app`), a `for` that
 keeps the key (`{ for k, td in aws_ecs_task_definition.app : k => td.arn }`)
-or renames it with fixed text (`"svc-${k}" => td.arn`), a `merge()` of
+or renames it with fixed text (`"svc-${k}" => td.arn`) or with string
+functions of the key (`lower`, `upper`, `format`, `trimprefix`,
+`trimsuffix`, `trimspace`, `replace` without a regular expression; applied
+to the task definitions' planned keys), a `merge()` of
 those (the later argument wins a key, as in Terraform; the task definition
-resource itself only as the first argument), a condition on root module
+resource itself only as the first argument), a condition on the module's
 variables (`var.env == "prod" ? { ... } : { ... }`, decided with the
-plan's own variable values), or a local in the same module holding one of
-those. A plan JSON passed as a file reads the `.tf` next to it, or in the
+plan's own variable values in the root module; in a child module with what
+the module call passes, a literal or a template over known variables,
+else the variable's literal default), or a local in the same module
+holding one of those. A plan JSON passed as a file reads the `.tf` next to it, or in the
 current folder (run it from the configuration's folder when the plan JSON
 is elsewhere, or comes on standard input), only where that `.tf` agrees
-with the plan: the same references and instance keys, no local (a plan
-JSON doesn't carry locals), and not changed after the plan was written.
+with the plan: the same references and instance keys, and not changed
+after the plan was written. A local (a plan JSON doesn't carry locals) is
+read there only when the `for_each` is that local alone and it references
+nothing but variables and task definitions the plan's module declares.
 Without one, an instance whose value is still unknown takes the size of
 the task definitions being created when they all share one. Either way, the task
 definitions the `for_each` names aren't priced a second time on their own
@@ -848,7 +874,10 @@ declare it on one vault only, or it is counted once per vault),
 `monthly_log_backup_recovery_point_hours` (MSSQL/Oracle log backups) and
 `monthly_copy_to_appliance_gb` (GB copied from a vault back to the
 appliance; copying to a vault is free); a declared count with no rate in
-the region leaves the vault unpriced, never partly priced), CloudHSM, Amazon SageMaker (classic notebook instances;
+the region leaves the vault unpriced, never partly priced; an entry that
+declares only zeros, such as `monthly_gb: 0`, is a vault that stores
+nothing and costs $0, plus any `backup_appliance_nodes` declared with it),
+CloudHSM, Amazon SageMaker (classic notebook instances;
 real-time inference endpoints are priced too, see below), Amazon SageMaker
 Studio/RStudio apps (`aws_sagemaker_app`'s real per-instance-type rate for
 KernelGateway/CodeEditor/JupyterLab/RStudioServerPro/RSessionGateway,
@@ -2265,6 +2294,42 @@ clears the assumed-OS note), `--region`, `--count`, `--auto-scaling-min`/
 `--hours-per-month`, `--lambda-memory`, `--ecs-vcpu`/`--ecs-memory` (Fargate
 task size), and more; run
 `cloudcosttree analyze --help` for the complete, resource-scoped list.
+
+Sizes and node counts work on the managed services too, not only on EC2
+and RDS:
+
+| Service | Size | Nodes |
+| --- | --- | --- |
+| ElastiCache, MemoryDB | `--instance-class cache.r6g.large` | `--count` (total nodes) |
+| OpenSearch, Redshift, MSK, DAX | `--instance-type r6g.large.search` | `--count` (data nodes or brokers) |
+| DocumentDB, Neptune and DMS instances | `--instance-class db.r6g.large` | |
+| Amazon MQ, SageMaker, AppStream, GameLift, Lightsail, Dedicated Hosts and the other types priced by instance type | `--instance-type` | |
+
+Their storage and Kinesis shards too:
+
+| Service | Flags |
+| --- | --- |
+| OpenSearch | `--volume-size` (per data node), `--volume-type gp2\|gp3\|io1`, `--iops` (io1 only) |
+| MSK | `--volume-size`, `--throughput` (both per broker; not on Express brokers) |
+| FSx for Windows, OpenZFS, ONTAP | `--volume-size`, `--throughput`, `--iops` |
+| FSx for Lustre | `--volume-size`, `--throughput` (MB/s per TiB, Persistent only) |
+| SageMaker notebooks and endpoints | `--volume-size` |
+| Kinesis Data Streams, provisioned mode | `--shards` (its enhanced fan-out consumers are repriced with it) |
+
+A flag that wouldn't change the bill (`--shards` on an on-demand stream,
+`--iops` on a gp3 OpenSearch volume) is refused with the reason.
+
+These need `--target`. OpenSearch's dedicated master and UltraWarm nodes are
+their own targets, `<domain>-master` and `<domain>-warm`. A relative
+`--count +2` starts from the count being priced, so a domain with no
+`instance_count` goes from 1 to 3. A type with no rate in the catalog shows
+as not available, never as $0. With
+[`--write-changes`](#writing-simulated-changes-to-disk---write-changes),
+`--count` is written to the service's own attribute
+(`number_of_broker_nodes`, `num_cache_nodes`, `number_of_nodes`,
+`replication_factor`, `cluster_config.instance_count`). A replication
+group's or a MemoryDB cluster's count comes from several attributes, so it
+is priced and listed as skipped.
 
 ### Multi-resource scenarios (`--scenario`)
 
@@ -3720,12 +3785,88 @@ for PassRole only to launch an instance with a role, so a stack whose
 instances have none doesn't get it. A reference counts as declared, and
 when a file can't be read the permission stays.
 
+The same goes for other calls the provider makes only for one setting:
+they're included when the resource declares it. On `aws_instance`,
+`ec2:ModifyVolume` comes with a `root_block_device`,
+`ec2:ModifyInstanceMetadataOptions` with `metadata_options`, and so on;
+stopping and starting it, which changing the instance type needs, is
+always included. On `aws_db_instance`, creating a replica, restoring a
+snapshot and restoring to a point in time each bring their own action, and
+so does `blue_green_update`. With `--plan`, an update gets only the actions
+of the settings that change: a tag change on an instance with a profile
+doesn't bring `iam:PassRole`. Removing a setting from the code can need
+its action one last time (promoting a replica, detaching a profile): run
+`iam` with `--plan` for that change, since a plan shows the old value too.
+A deployed state lists settings nobody wrote (every instance has
+`metadata_options`), so `--state` without `--plan` includes the actions of
+those too; add `--plan` for the tightest policy.
+
+`--state` matches each deployed resource to the code by its Terraform
+address, module path and `moved` blocks included, so a resource that isn't deployed yet keeps
+its own scope and doesn't get the ARN of a deployed one with the same type
+and name. A state alone doesn't say whether the next apply adds a
+`count`/`for_each` instance or replaces one, so a note asks for `--plan`
+there. With both, the new resource and the one being deleted are scoped
+separately.
+
+The RDS family follows the same rule for roles and Aurora. `iam:PassRole`
+comes with `monitoring_role_arn`, `domain_iam_role_name`, `s3_import` or a
+cluster's `iam_roles` (with `rds:AddRoleToDBCluster` and
+`rds:RemoveRoleFromDBCluster`), and with a DB proxy, an export task and the
+role associations, which always take a role. The Data API's
+`rds:EnableHttpEndpoint`, `rds:PromoteReadReplicaDBCluster` and
+`rds:RemoveFromGlobalCluster` come with the settings that need them. On
+Roots, a role given to RDS as a literal ARN is the one `iam:PassRole`
+allows, even if the configuration doesn't declare it; for a reference it's
+the roles the configuration declares, with a note.
+
+With `--plan`, a resource created with tags (its own or the provider's
+`default_tags`) also gets its tag action (`rds:AddTagsToResource`,
+`ec2:CreateTags`, ...), which AWS checks on the create itself.
+
+Some creates make a second call, and the policy includes it: a new
+`aws_security_group` revokes the allow-all egress rule AWS gives it and then
+adds its own rules, `aws_vpc` and `aws_subnet` set their DNS and public IP
+options, `aws_lb` and `aws_lb_target_group` set their attributes, and an RDS
+parameter group sets its parameters. When the call depends on a setting, it
+comes with that setting: `logs:PutRetentionPolicy` with a log group's
+`retention_in_days`, `kms:EnableKeyRotation` with `enable_key_rotation`,
+`ec2:CreateRoute` with a route table's own `route` blocks,
+`dynamodb:UpdateTimeToLive` with a table's `ttl`. About 200 resource types
+make such a call; they were found by following every type's Create function
+in the source of the AWS provider v6.75. Deleting a
+security group or a subnet also needs `ec2:DescribeNetworkInterfaces`, which
+the provider calls first.
+
+An OpenSearch domain in a VPC needs a service-linked role the account may
+not have yet. The policy doesn't grant creating it; `iam` prints the
+one-time command instead.
+
 Some actions are also authorized against a second resource the request
 names: `ec2:CreateSecurityGroup` against the VPC, `ec2:CreateFlowLogs`
 against the subnet it logs, an ENI's security-group change against each
 new group. When that resource comes from a reference, which a static
 scan can't resolve, the action goes to the `"*"` statement. A rule on a
 custom EventBridge bus is scoped as `rule/<bus>/<name>`.
+
+For the other create and update actions AWS's Service Authorization
+Reference lists with several resource types, Roots allows the extra ones as
+a type, on that action alone: `ec2:CreateNatGateway` gets `subnet/*` and
+`elastic-ip/*` next to the NAT gateway's own ARN, and
+`network-firewall:CreateFirewall` the firewall policies. Every such action
+was reviewed against that reference, and a test fails when a new one isn't.
+A resource another account can share (a subnet, a transit gateway, a log
+destination) is allowed in any account.
+
+Creating or modifying an RDS, Aurora, DocumentDB or Neptune instance, and
+modifying a cluster, is also authorized against its parameter, option and
+subnet groups. Roots adds those ARNs to these actions alone, not to
+delete or tags: the group's name when it's a literal, `pg:*` when it's a
+reference, `pg:default*` (AWS's default group) when it's left out, or `pg:*` in a
+replica or a restore, which take their source's group. With
+`blue_green_update`, the actions that touch the staging instance,
+`rds:DeleteDBInstance` included, go to the `"*"` statement: AWS names that
+instance itself and accepts only a wildcard. A note says so.
 
 **Refresh reads:** Terraform's AWS provider reads more than a resource's
 own Describe/Get on every refresh and before a delete: tags, versions,
@@ -3763,11 +3904,13 @@ you would any least-privilege tool's starting point.
 **Privilege-escalation review:** a least-privilege deployer policy still
 grants real permissions, and some of them are the building blocks of
 documented IAM privilege-escalation techniques — `iam:PassRole` alongside a
-compute-launch action (`lambda:CreateFunction`, `ec2:RunInstances`,
+compute action (`lambda:CreateFunction`, `ec2:RunInstances`,
+`ec2:AssociateIamInstanceProfile`,
 `glue:CreateDevEndpoint`, `cloudformation:CreateStack`, SageMaker,
 CodeBuild), or a direct principal-mutation action (`iam:AttachRolePolicy`,
 `iam:PutRolePolicy`, `iam:CreateAccessKey`, `iam:UpdateAssumeRolePolicy`,
-…). Whenever the generated `Action` set contains such a combination, `iam`
+…), or one that changes code already running with a role
+(`lambda:UpdateFunctionCode`, an instance's user data). Whenever the generated `Action` set contains such a combination, `iam`
 prints a **Privilege-escalation review** block naming the technique, the
 exact actions, and which input resource pulled them in. It's appended to
 the text report; for `--output json` the policy document stays a clean,
@@ -3852,6 +3995,11 @@ fits. The verdicts are the same ones `ci diff` gives on the same files,
 and a cap that fails also appears in the JSON report's
 `policy_violations`. The MCP server never blocks anything: the gate is
 still your CI.
+
+When a `.tf` input's plan ran [without credentials](#aws-credentials-and-the-plan)
+and some `data` lookups were answered with stand-in values, the summary
+gets a `Note:` line saying which (`Note (baseline):` / `Note (current):`
+in `compare_cost`), the same note the CLI prints on stderr.
 
 To run it in a container instead, build the image from this repository
 (`docker build -t cloudcosttree-mcp .`, then `docker run -i --rm -v
@@ -4002,6 +4150,16 @@ cloudcosttree license activate <key>
 A Roots license belongs to an organization: one key, plus unlimited CI
 runs (which never use a machine slot). The license check is part of the
 official binaries, not of this repository.
+
+```
+cloudcosttree license billing    # email a link to the billing portal
+```
+
+The billing portal (run by Paddle, the payment provider) is where you
+update the payment method, download invoices or cancel. `license billing`
+sends a link to the subscription's billing email, never to the terminal;
+the link works for 24 hours, and each key can ask for 3 a day. The link in
+every Paddle receipt email opens the same portal.
 
 ### Machines & seats
 

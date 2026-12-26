@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -105,41 +106,55 @@ func LoadInfrastructureWith(path, paramsPath string, opts LoadOptions) (model.In
 // lexical order, so the last one wins.
 const offlineOverrideFile = "zzzz_cloudcosttree_offline_override.tf"
 
-// offlineOverrideFor is the override for the root module in dir.
+// offlineOverrideFor is the override for the root module in dir (see
+// awsProviderAuthOverride for the account-ID lists and assume_role blocks).
+func offlineOverrideFor(dir, endpoints string) string {
+	return `terraform {
+  backend "local" {}
+}
+
+` + throwawayProviderOverride("cloudcosttree-offline", defaultAWSProviderBlocks(dir), endpoints)
+}
+
+// throwawayProviderOverride is the provider "aws" block of an offline plan
+// or a credential-free retry: throwaway keys named key, every call
+// authentication would make skipped, the profile cleared, the account
+// lists and assume_role blocks neutralized (awsProviderAuthOverride, from
+// nested: the nested block types the real provider has), and endpoints
+// (the data-source mock's, or "").
+func throwawayProviderOverride(key string, nested map[string]bool, endpoints string) string {
+	return `provider "aws" {
+  profile                     = ""
+  access_key                  = "` + key + `"
+  secret_key                  = "` + key + `"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_region_validation      = true
+` + awsProviderAuthOverride(nested) + endpoints + "}\n"
+}
+
+// awsProviderAuthOverride is what keeps a provider's own account and role
+// settings from failing a plan with throwaway keys.
 // allowed_account_ids/forbidden_account_ids are cleared (no account ID is
 // looked up, so either one fails the plan). A nested block in an override
 // replaces the original blocks of its type, so an assume_role or
 // assume_role_with_web_identity block the provider has is replaced with
-// one that assumes nothing (an empty role_arn; an empty web-identity
-// block): otherwise the provider calls STS with the throwaway keys. Those
-// two are only written when the root has them. All checked with the AWS
-// provider 6.75.
-func offlineOverrideFor(dir, endpoints string) string {
-	var b strings.Builder
-	b.WriteString(`terraform {
-  backend "local" {}
-}
-
-provider "aws" {
-  profile                     = ""
-  access_key                  = "cloudcosttree-offline"
-  secret_key                  = "cloudcosttree-offline"
-  skip_credentials_validation = true
-  skip_requesting_account_id  = true
-  skip_region_validation      = true
-  allowed_account_ids         = null
-  forbidden_account_ids       = null
-`)
-	nested := defaultAWSProviderBlocks(dir)
+// one that assumes nothing (an empty role_arn): otherwise the provider
+// calls STS with the throwaway keys. The web-identity one also needs a
+// token, or provider 5.x and 6.x reject the block (a stand-in string; with
+// no role it is never sent). Each block is only written when the provider
+// has it: a provider version too old to know it would reject it. Checked
+// with the AWS provider 5.100 and 6.75, with and without the blocks in the
+// real provider.
+func awsProviderAuthOverride(nested map[string]bool) string {
+	out := "  allowed_account_ids         = null\n  forbidden_account_ids       = null\n"
 	if nested["assume_role"] {
-		b.WriteString("\n  assume_role {\n    role_arn = \"\"\n  }\n")
+		out += "\n  assume_role {\n    role_arn = \"\"\n  }\n"
 	}
 	if nested["assume_role_with_web_identity"] {
-		b.WriteString("\n  assume_role_with_web_identity {\n  }\n")
+		out += "\n  assume_role_with_web_identity {\n    role_arn           = \"\"\n    web_identity_token = \"cloudcosttree\"\n  }\n"
 	}
-	b.WriteString(endpoints)
-	b.WriteString("}\n")
-	return b.String()
+	return out
 }
 
 // defaultAWSProviderProfile is the literal profile the unaliased provider
@@ -175,7 +190,9 @@ func defaultAWSProviderProfile(dir string) string {
 }
 
 // defaultAWSProviderBlocks is the set of nested block types in the
-// unaliased provider "aws" blocks of the .tf/.tofu files in dir.
+// unaliased provider "aws" blocks of the .tf/.tofu files in dir, and of its
+// .tf.json files (Atmos writes a stack's `providers` section, where an
+// assume_role often sits, to providers_override.tf.json).
 func defaultAWSProviderBlocks(dir string) map[string]bool {
 	out := map[string]bool{}
 	entries, err := os.ReadDir(dir)
@@ -183,7 +200,14 @@ func defaultAWSProviderBlocks(dir string) map[string]bool {
 		return out
 	}
 	for _, e := range entries {
-		if e.IsDir() || !tfsource.IsSourceFile(e.Name()) {
+		if e.IsDir() {
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(e.Name()), ".tf.json") {
+			jsonAWSProviderBlocks(filepath.Join(dir, e.Name()), out)
+			continue
+		}
+		if !tfsource.IsSourceFile(e.Name()) {
 			continue
 		}
 		body, err := parseHCLBody(filepath.Join(dir, e.Name()))
@@ -203,6 +227,66 @@ func defaultAWSProviderBlocks(dir string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// awsProviderBlocksIn is defaultAWSProviderBlocks over several folders.
+func awsProviderBlocksIn(dirs []string) map[string]bool {
+	out := map[string]bool{}
+	for _, d := range dirs {
+		for k := range defaultAWSProviderBlocks(d) {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// jsonAWSProviderBlocks adds to out the keys of the unaliased provider
+// "aws" in a .tf.json file whose value is an object or a list of objects
+// (JSON doesn't tell a nested block from an object attribute; for the
+// blocks awsProviderAuthOverride replaces, there is no such attribute).
+// Terraform's JSON syntax allows `"provider": {"aws": {...}}`, with a list
+// at either level.
+func jsonAWSProviderBlocks(path string, out map[string]bool) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var doc map[string]any
+	if json.Unmarshal(src, &doc) != nil {
+		return
+	}
+	var providers []map[string]any
+	for _, p := range jsonObjects(doc["provider"]) {
+		providers = append(providers, jsonObjects(p["aws"])...)
+	}
+	for _, aws := range providers {
+		if _, aliased := aws["alias"]; aliased {
+			continue
+		}
+		for k, v := range aws {
+			if len(jsonObjects(v)) > 0 {
+				out[k] = true
+			}
+		}
+	}
+}
+
+// jsonObjects is v as a list of JSON objects: v itself when it is one, its
+// object elements when it is a list, nil otherwise.
+func jsonObjects(v any) []map[string]any {
+	switch t := v.(type) {
+	case map[string]any:
+		return []map[string]any{t}
+	case []any:
+		var out []map[string]any
+		for _, e := range t {
+			if m, ok := e.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // offlineAuthFailure stands in for an AWS error in the errors an offline

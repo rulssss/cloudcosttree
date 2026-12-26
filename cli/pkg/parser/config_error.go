@@ -103,6 +103,7 @@ func isAWSAPICallFailure(msg string) bool {
 		"UnrecognizedClientException",
 		"SignatureDoesNotMatch",
 		"No valid credential sources found",
+		"Cannot assume IAM Role",
 	} {
 		if strings.Contains(msg, marker) {
 			return true

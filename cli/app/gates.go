@@ -163,14 +163,41 @@ func fetchReconciliation(infra model.Infrastructure, breakdown cost.Breakdown, o
 // TakeCredentialFallbackNotice's own doc comment for why this is a pop, not
 // a plain getter.
 func printCredentialFallbackNotices() {
-	if standIns := parser.TakeStandInData(); standIns.Notice != "" {
-		printNotice(os.Stderr, "note", "%s", standIns.Notice)
+	standIn, fallback := takeLoadNotices()
+	if standIn != "" {
+		printNotice(os.Stderr, "note", "%s", standIn)
 	}
-	notice := parser.TakeCredentialFallbackNotice()
-	if notice == "" || !isPro() {
-		return
+	if fallback != "" {
+		printNotice(os.Stderr, "warning", "%s", fallback)
 	}
-	printNotice(os.Stderr, "warning", "%s", notice)
+}
+
+// takeStandInNotice pops parser.TakeStandInData's notice. A variable so
+// tests can stand in for a credential-free plan without running Terraform.
+var takeStandInNotice = func() string { return parser.TakeStandInData().Notice }
+
+// takeLoadNotices pops both notices the last parser.LoadInfrastructure
+// left (see printCredentialFallbackNotices): the stand-in notice on every
+// tier, the credential-fallback one only on Roots ("" on Free).
+func takeLoadNotices() (standIn, fallback string) {
+	standIn = takeStandInNotice()
+	fallback = parser.TakeCredentialFallbackNotice()
+	if !isPro() {
+		fallback = ""
+	}
+	return standIn, fallback
+}
+
+// takeStandInNoticeForReply is printCredentialFallbackNotices for a caller
+// that hands the stand-in notice to someone instead of printing it: the MCP
+// tools put it in their reply, since an assistant never sees the server's
+// stderr. The Roots fallback warning still goes to stderr, as before.
+func takeStandInNoticeForReply() string {
+	standIn, fallback := takeLoadNotices()
+	if fallback != "" {
+		printNotice(os.Stderr, "warning", "%s", fallback)
+	}
+	return standIn
 }
 
 // writeWhatIfChanges is --write-changes: the call into pkg/writeback that

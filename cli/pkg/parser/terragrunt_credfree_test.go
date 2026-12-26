@@ -153,8 +153,12 @@ generate "provider" {
   if_exists = "overwrite_terragrunt"
   contents  = <<PROV
 provider "aws" {
-  region  = "us-east-1"
-  profile = "cloudcosttree-test-missing-profile"
+  region              = "us-east-1"
+  profile             = "cloudcosttree-test-missing-profile"
+  allowed_account_ids = ["111111111111"]
+  assume_role {
+    role_arn = "arn:aws:iam::111111111111:role/deploy"
+  }
 }
 PROV
 }

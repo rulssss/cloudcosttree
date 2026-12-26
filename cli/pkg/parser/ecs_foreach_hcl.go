@@ -2,6 +2,7 @@ package parser
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,9 +11,13 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/ext/typeexpr"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
+	"github.com/zclconf/go-cty/cty/convert"
+	"github.com/zclconf/go-cty/cty/function"
+	"github.com/zclconf/go-cty/cty/function/stdlib"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
 )
 
@@ -69,6 +74,102 @@ type ecsForEachMapping struct {
 	// viaLocal: a local's value was read, which a plan JSON doesn't
 	// carry, so the mapping can't be checked against one.
 	viaLocal bool
+	// keyExpr, when set, is a for expression's key written with string
+	// functions of the key variable keyVar (upper(k), format("%s-svc",
+	// k)): it can't be inverted, so withPlannedKeys applies it to the
+	// task definition's planned keys instead, into byKey.
+	keyExpr hclsyntax.Expression
+	keyVar  string
+}
+
+// keyFunctions are the string functions a for expression's key may use,
+// as Terraform defines them (lang/functions.go): pure, one result per
+// input. replace refuses a /regex/ pattern, which Terraform's own replace
+// would read as a regular expression.
+var keyFunctions = map[string]function.Function{
+	"lower":      stdlib.LowerFunc,
+	"upper":      stdlib.UpperFunc,
+	"format":     stdlib.FormatFunc,
+	"trimprefix": stdlib.TrimPrefixFunc,
+	"trimsuffix": stdlib.TrimSuffixFunc,
+	"trimspace":  stdlib.TrimSpaceFunc,
+	"replace": function.New(&function.Spec{
+		Params: []function.Parameter{
+			{Name: "str", Type: cty.String},
+			{Name: "substr", Type: cty.String},
+			{Name: "replace", Type: cty.String},
+		},
+		Type: function.StaticReturnType(cty.String),
+		Impl: func(args []cty.Value, retType cty.Type) (cty.Value, error) {
+			sub := args[1].AsString()
+			if len(sub) > 1 && strings.HasPrefix(sub, "/") && strings.HasSuffix(sub, "/") {
+				return cty.NilVal, fmt.Errorf("a regular expression")
+			}
+			return stdlib.ReplaceFunc.Call(args)
+		},
+	}),
+}
+
+// keyFunctionExpr reports whether e is a key written with keyFunctions of
+// keyVar alone (and literals), referencing keyVar.
+func keyFunctionExpr(e hclsyntax.Expression, keyVar string) bool {
+	vars := e.Variables()
+	if len(vars) == 0 {
+		return false
+	}
+	for _, v := range vars {
+		if v.RootName() != keyVar || len(v) != 1 {
+			return false
+		}
+	}
+	diags := hclsyntax.VisitAll(e, func(n hclsyntax.Node) hcl.Diagnostics {
+		if fc, isCall := n.(*hclsyntax.FunctionCallExpr); isCall {
+			if _, known := keyFunctions[fc.Name]; !known || fc.ExpandFinal {
+				return hcl.Diagnostics{{Severity: hcl.DiagError, Summary: "not a key function"}}
+			}
+		}
+		return nil
+	})
+	return !diags.HasErrors()
+}
+
+// withPlannedKeys turns a keyExpr mapping into byKey entries: each planned
+// key k of identRel (keys) runs identRel[k] under the key keyExpr gives it;
+// a key byKey already has (a later merge() argument) stays. A key that
+// doesn't evaluate, or two keys giving the same one, map nothing (Terraform
+// rejects a duplicate key anyway).
+func (m ecsForEachMapping) withPlannedKeys(keys []string) (ecsForEachMapping, bool) {
+	if m.keyExpr == nil {
+		return m, true
+	}
+	ctx := &hcl.EvalContext{Variables: map[string]cty.Value{}, Functions: keyFunctions}
+	got := map[string]string{}
+	for _, k := range keys {
+		ctx.Variables[m.keyVar] = cty.StringVal(k)
+		v, diags := m.keyExpr.Value(ctx)
+		if diags.HasErrors() || v.IsNull() || !v.IsKnown() || v.Type() != cty.String {
+			return ecsForEachMapping{}, false
+		}
+		if _, dup := got[v.AsString()]; dup {
+			return ecsForEachMapping{}, false
+		}
+		got[v.AsString()] = k
+	}
+	if len(got) == 0 {
+		return ecsForEachMapping{}, false
+	}
+	out := m
+	out.byKey = map[string]string{}
+	for k, rel := range m.byKey {
+		out.byKey[k] = rel
+	}
+	for key, k := range got {
+		if _, set := out.byKey[key]; !set {
+			out.byKey[key] = m.identRel + "[" + strconv.Quote(k) + "]"
+		}
+	}
+	out.identity, out.keyExpr, out.keyVar = false, nil, ""
+	return out, true
 }
 
 // ecsForEachMappings reads the for_each of every aws_ecs_service whose
@@ -103,8 +204,20 @@ func ecsForEachMappingsFrom(show terraformShow, sourceDir, dataDir string, plann
 	files := map[string]*moduleHCL{}
 	rootVars := planVariableValues(show.Variables)
 	installed := installedModuleDirs(sourceDir, dataDir)
-	var walk func(mod terraformConfigModule, prefix, key, dir string)
-	walk = func(mod terraformConfigModule, prefix, key, dir string) {
+	tdKeys := plannedResourceKeys(show, "aws_ecs_task_definition")
+	hclFor := func(dir string) *moduleHCL {
+		m := files[dir]
+		if m == nil {
+			m = readModuleHCL(dir)
+			files[dir] = m
+		}
+		return m
+	}
+	// vars gives the module's variable values (the root's from the plan,
+	// a child's from moduleCallVars), worked out only when a service needs
+	// them, so a configuration without such a service reads no extra .tf.
+	var walk func(mod terraformConfigModule, prefix, key, dir string, vars func() map[string]cty.Value)
+	walk = func(mod terraformConfigModule, prefix, key, dir string, vars func() map[string]cty.Value) {
 		for _, r := range mod.Resources {
 			if r.Type != "aws_ecs_service" || r.ForEachExpression == nil {
 				continue
@@ -112,22 +225,17 @@ func ecsForEachMappingsFrom(show terraformShow, sourceDir, dataDir string, plann
 			if planned != nil && !sourceNotNewerThan(dir, show.planWrittenAt) {
 				continue // changed after the plan: not what it was made from
 			}
-			m := files[dir]
-			if m == nil {
-				m = readModuleHCL(dir)
-				files[dir] = m
-			}
+			m := hclFor(dir)
 			name := strings.TrimPrefix(r.Address, "aws_ecs_service.")
-			var vars map[string]cty.Value
-			if prefix == "" {
-				vars = rootVars
-			}
-			mapping, ok := m.serviceMapping(name, vars)
+			mapping, ok := m.serviceMapping(name, vars())
 			if !ok {
 				continue
 			}
+			if mapping, ok = mapping.withPlannedKeys(tdKeys[prefix+mapping.identRel]); !ok {
+				continue
+			}
 			if planned != nil {
-				if _, done := out[prefix+r.Address]; done || !m.planAgrees(name, r, mapping, planned[prefix+r.Address]) {
+				if _, done := out[prefix+r.Address]; done || !m.planAgrees(name, r, mapping, planned[prefix+r.Address], configResourceSet(mod)) {
 					continue
 				}
 			}
@@ -153,25 +261,34 @@ func ecsForEachMappingsFrom(show terraformShow, sourceDir, dataDir string, plann
 				}
 				childDir = filepath.Join(dir, call.Source)
 			}
-			walk(call.Module, prefix+"module."+n+".", childKey, childDir)
+			parentDir, parentVars, name, call := dir, vars, n, call
+			childVars := memoVars(func() map[string]cty.Value {
+				return moduleCallVars(hclFor(parentDir), parentVars(), name, call, hclFor(childDir))
+			})
+			walk(call.Module, prefix+"module."+n+".", childKey, childDir, childVars)
 		}
 	}
-	walk(show.Configuration.RootModule, "", "", sourceDir)
+	walk(show.Configuration.RootModule, "", "", sourceDir, func() map[string]cty.Value { return rootVars })
 }
 
 // planAgrees reports whether a service's .tf is what a plan JSON was made
 // from: its for_each and task_definition reference exactly the objects the
-// plan's configuration lists, no local was read (the plan doesn't carry
-// locals), and the mapping's keys are the plan's instances (every one of
-// them resolves; a literal map names no other).
-func (m *moduleHCL) planAgrees(name string, cr terraformConfigResource, mapping ecsForEachMapping, keys map[string]bool) bool {
+// plan's configuration lists, and the mapping's keys are the plan's
+// instances (every one of them resolves; a literal map names no other).
+// A local the plan doesn't carry is read only when the for_each is that
+// local alone and the local references nothing but variables and task
+// definitions the plan's module (resources, by relative address) declares.
+func (m *moduleHCL) planAgrees(name string, cr terraformConfigResource, mapping ecsForEachMapping, keys map[string]bool, resources map[string]bool) bool {
 	body := m.services[name]
-	if body == nil || mapping.viaLocal || cr.ForEachExpression == nil || len(keys) == 0 {
+	if body == nil || cr.ForEachExpression == nil || len(keys) == 0 {
 		return false
 	}
 	fe, td := body.Attributes["for_each"], body.Attributes["task_definition"]
 	planTD, ok := cr.Expressions["task_definition"]
 	if fe == nil || td == nil || !ok {
+		return false
+	}
+	if mapping.viaLocal && !m.localAgrees(fe.Expr, resources) {
 		return false
 	}
 	if !sameRefObjects(hclRefObjects(fe.Expr), planRefObjects(cr.ForEachExpression.References)) ||
@@ -194,12 +311,70 @@ func (m *moduleHCL) planAgrees(name string, cr terraformConfigResource, mapping 
 	return true
 }
 
+// localAgrees: e is local.NAME alone, and that local references only
+// var.X and aws_ecs_task_definition resources in resources.
+func (m *moduleHCL) localAgrees(e hclsyntax.Expression, resources map[string]bool) bool {
+	if p, isParen := e.(*hclsyntax.ParenthesesExpr); isParen {
+		e = p.Expression
+	}
+	root, attr, ok := traversalParts(e)
+	if !ok || root != "local" || len(attr) != 1 {
+		return false
+	}
+	local, ok := m.locals[attr[0]]
+	if !ok {
+		return false
+	}
+	refs := hclRefObjects(local)
+	if len(refs) == 0 {
+		return false
+	}
+	for ref := range refs {
+		switch {
+		case strings.HasPrefix(ref, "var."):
+		case strings.HasPrefix(ref, "aws_ecs_task_definition.") && resources[ref]:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// configResourceSet is the set of a configuration module's own resource
+// addresses (relative to it).
+func configResourceSet(mod terraformConfigModule) map[string]bool {
+	out := make(map[string]bool, len(mod.Resources))
+	for _, r := range mod.Resources {
+		out[r.Address] = true
+	}
+	return out
+}
+
 // plannedInstanceKeys maps each planned aws_ecs_service's configuration
 // address (module-qualified, no indexes) to its instance keys.
 func plannedInstanceKeys(show terraformShow) map[string]map[string]bool {
+	return plannedKeySets(show, "aws_ecs_service")
+}
+
+// plannedResourceKeys is plannedKeySets as sorted lists.
+func plannedResourceKeys(show terraformShow, resType string) map[string][]string {
+	out := map[string][]string{}
+	for addr, keys := range plannedKeySets(show, resType) {
+		for k := range keys {
+			out[addr] = append(out[addr], k)
+		}
+		sort.Strings(out[addr])
+	}
+	return out
+}
+
+// plannedKeySets maps each planned managed resType resource's
+// configuration address (module-qualified, no indexes) to its instance
+// keys (every module instance's together).
+func plannedKeySets(show terraformShow, resType string) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
 	for _, r := range flattenTerraformResources(show.PlannedValues.RootModule) {
-		if r.Type != "aws_ecs_service" || r.Mode == "data" {
+		if r.Type != resType || r.Mode == "data" {
 			continue
 		}
 		key, ok := ecsInstanceKey(r.Address)
@@ -349,14 +524,30 @@ func (m ecsForEachMapping) rels() []string {
 	return out
 }
 
-// moduleHCL holds one module directory's resource and locals blocks.
+// moduleHCL holds one module directory's resource, locals, module and
+// variable blocks.
 type moduleHCL struct {
 	services map[string]*hclsyntax.Body
 	locals   map[string]hclsyntax.Expression
+	// modules: each module call's body, by name.
+	modules map[string]*hclsyntax.Body
+	// variables: each declared variable's default (nil without one).
+	variables map[string]hclsyntax.Expression
+	// varTypes: each declared variable's type constraint
+	// (cty.DynamicPseudoType without one); a variable whose type can't be
+	// read is absent, and takes no value.
+	varTypes map[string]cty.Type
 }
 
 func readModuleHCL(dir string) *moduleHCL {
-	m := &moduleHCL{services: map[string]*hclsyntax.Body{}, locals: map[string]hclsyntax.Expression{}}
+	m := &moduleHCL{
+		services:  map[string]*hclsyntax.Body{},
+		locals:    map[string]hclsyntax.Expression{},
+		modules:   map[string]*hclsyntax.Body{},
+		variables: map[string]hclsyntax.Expression{},
+		varTypes:  map[string]cty.Type{},
+	}
+	dupMod, dupVar := map[string]bool{}, map[string]bool{}
 	paths, _ := filepath.Glob(filepath.Join(dir, "*.tf"))
 	p := hclparse.NewParser()
 	dup, dupSvc := map[string]bool{}, map[string]bool{}
@@ -390,6 +581,28 @@ func readModuleHCL(dir string) *moduleHCL {
 					}
 					m.locals[name] = a.Expr
 				}
+			case b.Type == "module" && len(b.Labels) == 1:
+				if _, seen := m.modules[b.Labels[0]]; seen {
+					dupMod[b.Labels[0]] = true
+				}
+				m.modules[b.Labels[0]] = b.Body
+			case b.Type == "variable" && len(b.Labels) == 1:
+				if _, seen := m.variables[b.Labels[0]]; seen {
+					dupVar[b.Labels[0]] = true
+				}
+				var def hclsyntax.Expression
+				if a, ok := b.Body.Attributes["default"]; ok {
+					def = a.Expr
+				}
+				m.variables[b.Labels[0]] = def
+				delete(m.varTypes, b.Labels[0])
+				if a, ok := b.Body.Attributes["type"]; ok {
+					if ty, diags := typeexpr.TypeConstraint(a.Expr); !diags.HasErrors() {
+						m.varTypes[b.Labels[0]] = ty
+					}
+				} else {
+					m.varTypes[b.Labels[0]] = cty.DynamicPseudoType
+				}
 			}
 		}
 	}
@@ -399,12 +612,135 @@ func readModuleHCL(dir string) *moduleHCL {
 	for name := range dupSvc {
 		delete(m.services, name)
 	}
+	// An override file merges into these: what Terraform ends up with
+	// isn't read here, so they resolve nothing.
+	for name := range dupMod {
+		delete(m.modules, name)
+	}
+	for name := range dupVar {
+		delete(m.variables, name)
+		delete(m.varTypes, name)
+	}
 	return m
 }
 
-// serviceMapping reads one service's for_each. vars holds the root
-// module's variable values from the plan (nil in a child module, whose
-// variables the plan doesn't give): only a condition on them resolves.
+// memoVars runs f once, on the first call.
+func memoVars(f func() map[string]cty.Value) func() map[string]cty.Value {
+	var (
+		done bool
+		v    map[string]cty.Value
+	)
+	return func() map[string]cty.Value {
+		if !done {
+			v, done = f(), true
+		}
+		return v
+	}
+}
+
+// moduleCallVars is the value of each variable of the module a call
+// reaches (child, read from its .tf), for a condition in that module's
+// for_each: the argument the call passes (the plan's constant_value, or
+// the parent's .tf expression evaluated over parentVars when its
+// references are the plan's), else the variable's literal default.
+// Anything else is unknown (cty.DynamicVal), so a condition on it maps
+// nothing: an argument that isn't literal or a known parent variable, one
+// that picks per module instance (each./count.), a null. A value is
+// converted to the variable's type constraint, as Terraform does ("3" for
+// a string variable given 3); one that doesn't convert, or a variable
+// whose type isn't read, is unknown.
+func moduleCallVars(parent *moduleHCL, parentVars map[string]cty.Value, name string, call terraformConfigModuleCall, child *moduleHCL) map[string]cty.Value {
+	out := moduleCallRawVars(parent, parentVars, name, call, child)
+	for v, val := range out {
+		ty, ok := child.varTypes[v]
+		if !ok {
+			out[v] = cty.DynamicVal
+			continue
+		}
+		if !val.IsKnown() || ty == cty.DynamicPseudoType {
+			continue
+		}
+		conv, err := convert.Convert(val, ty)
+		if err != nil {
+			out[v] = cty.DynamicVal
+			continue
+		}
+		out[v] = conv
+	}
+	return out
+}
+
+// moduleCallRawVars is moduleCallVars before the type conversion.
+func moduleCallRawVars(parent *moduleHCL, parentVars map[string]cty.Value, name string, call terraformConfigModuleCall, child *moduleHCL) map[string]cty.Value {
+	out := make(map[string]cty.Value, len(child.variables))
+	for v, def := range child.variables {
+		out[v] = cty.DynamicVal
+		if def != nil {
+			if val, ok := knownValue(def, nil); ok {
+				out[v] = val
+			}
+		}
+	}
+	var callBody *hclsyntax.Body
+	if parent != nil {
+		callBody = parent.modules[name]
+	}
+	ctx := &hcl.EvalContext{Variables: map[string]cty.Value{"var": cty.ObjectVal(parentVars)}}
+	for arg, expr := range call.Expressions {
+		if _, declared := out[arg]; !declared {
+			continue
+		}
+		out[arg] = cty.DynamicVal
+		if len(expr.References) == 0 && expr.ConstantValue != nil {
+			if val, ok := jsonToCty(expr.ConstantValue); ok {
+				out[arg] = val
+			}
+			continue
+		}
+		if callBody == nil || refsPickPerInstance(expr.References) {
+			continue
+		}
+		a, ok := callBody.Attributes[arg]
+		if !ok || !sameRefObjects(hclRefObjects(a.Expr), planRefObjects(expr.References)) {
+			continue
+		}
+		if val, ok := knownValue(a.Expr, ctx); ok {
+			out[arg] = val
+		}
+	}
+	return out
+}
+
+// knownValue evaluates e (no functions) to a known, non-null, wholly
+// known value.
+func knownValue(e hclsyntax.Expression, ctx *hcl.EvalContext) (cty.Value, bool) {
+	v, diags := e.Value(ctx)
+	if diags.HasErrors() || v.IsNull() || !v.IsWhollyKnown() {
+		return cty.NilVal, false
+	}
+	return v, true
+}
+
+// jsonToCty converts a value decoded from a plan's JSON.
+func jsonToCty(v interface{}) (cty.Value, bool) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return cty.NilVal, false
+	}
+	ty, err := ctyjson.ImpliedType(raw)
+	if err != nil {
+		return cty.NilVal, false
+	}
+	val, err := ctyjson.Unmarshal(raw, ty)
+	if err != nil {
+		return cty.NilVal, false
+	}
+	return val, true
+}
+
+// serviceMapping reads one service's for_each. vars holds the module's
+// variable values (the root's from the plan, a child's from
+// moduleCallVars; nil when unknown): only a condition on them resolves.
 func (m *moduleHCL) serviceMapping(name string, vars map[string]cty.Value) (ecsForEachMapping, bool) {
 	body := m.services[name]
 	if body == nil {
@@ -516,14 +852,21 @@ func (r shapeReader) shape(e hclsyntax.Expression, viaLocal bool) (ecsForEachMap
 			return ecsForEachMapping{}, false
 		}
 		prefix, suffix, ok := keyTemplate(x.KeyExpr, x.KeyVar)
+		var keyExpr hclsyntax.Expression
 		if !ok {
-			return ecsForEachMapping{}, false
+			if !keyFunctionExpr(x.KeyExpr, x.KeyVar) {
+				return ecsForEachMapping{}, false
+			}
+			keyExpr = x.KeyExpr
 		}
 		root, parts, ok := traversalParts(x.ValExpr)
 		if !ok || root != x.ValVar || len(parts) > 1 {
 			return ecsForEachMapping{}, false
 		}
 		m := ecsForEachMapping{identity: true, identRel: rel, keyPrefix: prefix, keySuffix: suffix}
+		if keyExpr != nil {
+			m.keyExpr, m.keyVar = keyExpr, x.KeyVar
+		}
 		if len(parts) == 1 {
 			if !ecsTaskDefIdentityAttrs[parts[0]] {
 				return ecsForEachMapping{}, false
@@ -542,7 +885,7 @@ func (r shapeReader) shape(e hclsyntax.Expression, viaLocal bool) (ecsForEachMap
 				return ecsForEachMapping{}, false
 			}
 			if i == 0 {
-				out = ecsForEachMapping{identity: m.identity, identRel: m.identRel, keyPrefix: m.keyPrefix, keySuffix: m.keySuffix, attr: m.attr, byKey: map[string]string{}}
+				out = ecsForEachMapping{identity: m.identity, identRel: m.identRel, keyPrefix: m.keyPrefix, keySuffix: m.keySuffix, attr: m.attr, keyExpr: m.keyExpr, keyVar: m.keyVar, byKey: map[string]string{}}
 			} else if m.identity {
 				return ecsForEachMapping{}, false
 			}
@@ -610,19 +953,9 @@ func keyTemplate(e hclsyntax.Expression, keyVar string) (prefix, suffix string, 
 func planVariableValues(vars map[string]terraformVariable) map[string]cty.Value {
 	out := map[string]cty.Value{}
 	for name, v := range vars {
-		raw, err := json.Marshal(v.Value)
-		if err != nil {
-			continue
+		if val, ok := jsonToCty(v.Value); ok {
+			out[name] = val
 		}
-		ty, err := ctyjson.ImpliedType(raw)
-		if err != nil {
-			continue
-		}
-		val, err := ctyjson.Unmarshal(raw, ty)
-		if err != nil {
-			continue
-		}
-		out[name] = val
 	}
 	return out
 }

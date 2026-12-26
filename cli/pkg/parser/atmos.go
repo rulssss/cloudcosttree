@@ -44,6 +44,11 @@ type atmosStackComponent struct {
 	// Command is the binary Atmos plans this pair with (live path only:
 	// the resolved components.terraform.command from describe stacks).
 	Command string
+	// AWSProviderBlocks are the nested block types the stack's resolved
+	// `providers.aws` section sets (live path only, from describe stacks):
+	// Atmos writes them to providers_override.tf.json at plan time, so the
+	// credential-free retry must neutralize an assume_role there too.
+	AWSProviderBlocks map[string]bool
 }
 
 // atmosConfig holds the two atmos.yaml settings this loader needs, with
@@ -387,6 +392,8 @@ type atmosDescribeComponentEntry struct {
 	// Command is the component's resolved components.terraform.command
 	// (atmos.yaml, the stack, or ATMOS_COMPONENTS_TERRAFORM_COMMAND).
 	Command string `json:"command"`
+	// Providers is the component's resolved `providers` section.
+	Providers map[string]any `json:"providers"`
 }
 
 func atmosDescribeStacks(rootDir string) (map[string]atmosDescribeStackEntry, error) {
@@ -436,11 +443,31 @@ func collectAtmosStackComponentsFromDescribe(out map[string]atmosDescribeStackEn
 				Component: component,
 				RelPath:   stack + "/" + component,
 				Command:   c.Command,
+
+				AWSProviderBlocks: atmosAWSProviderBlocks(c.Providers),
 			})
 		}
 	}
 	sort.Slice(pairs, func(i, j int) bool { return pairs[i].RelPath < pairs[j].RelPath })
 	return pairs
+}
+
+// atmosAWSProviderBlocks is the set of keys in a resolved `providers`
+// section's aws entry whose value is an object or a list of objects (the
+// nested blocks, as in jsonAWSProviderBlocks), nil when there is none.
+func atmosAWSProviderBlocks(providers map[string]any) map[string]bool {
+	var out map[string]bool
+	for _, aws := range jsonObjects(providers["aws"]) {
+		for k, v := range aws {
+			if len(jsonObjects(v)) > 0 {
+				if out == nil {
+					out = map[string]bool{}
+				}
+				out[k] = true
+			}
+		}
+	}
+	return out
 }
 
 // resolveComponentWorkingDir learns component's real Terraform working
@@ -596,7 +623,25 @@ func retryAtmosCredentialFree(rootDir string, plans []atmosPairPlan, failed map[
 	if mock != nil {
 		defer mock.Close()
 	}
-	cleanup, err := writeCredentialFreeOverrides(dirs, credentialFreeOverride(mock))
+	// A folder's provider blocks: the component's own .tf, plus every
+	// stack's `providers` section planned there (Atmos rewrites
+	// providers_override.tf.json for each stack, so the file on disk only
+	// tells about the last one). One override serves every stack in the
+	// folder; a block written for one stack and absent from another's is
+	// harmless (checked with the AWS provider 5.100 and 6.75).
+	nested := map[string]map[string]bool{}
+	for _, i := range idx {
+		d := plans[i].workDir
+		if nested[d] == nil {
+			nested[d] = defaultAWSProviderBlocks(d)
+		}
+		for k := range plans[i].AWSProviderBlocks {
+			nested[d][k] = true
+		}
+	}
+	cleanup, err := writeCredentialFreeOverrides(dirs, func(d string) string {
+		return credentialFreeOverride(mock, nested[d])
+	})
 	if err != nil {
 		for _, i := range idx {
 			warnf("stack %s: %v, skipping", plans[i].RelPath, failed[i])

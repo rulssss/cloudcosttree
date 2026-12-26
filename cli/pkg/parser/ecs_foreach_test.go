@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/zclconf/go-cty/cty"
 )
@@ -126,9 +128,10 @@ func TestECSForEachUnmappableFormsMapNothing(t *testing.T) {
 		"merge with different attributes": `merge({ a = aws_ecs_task_definition.api.arn }, { b = aws_ecs_task_definition.worker.family })`,
 		"merge of a variable":             `merge({ a = aws_ecs_task_definition.api.arn }, var.extra)`,
 		"merge with expansion":            `merge([{ a = aws_ecs_task_definition.api.arn }]...)`,
-		"key used twice":                  `{ for k, td in aws_ecs_task_definition.app : "${k}-${k}" => td.arn }`,
 		"key from the value":              `{ for k, td in aws_ecs_task_definition.app : td.family => td.arn }`,
-		"key through a function":          `{ for k, td in aws_ecs_task_definition.app : upper(k) => td.arn }`,
+		"key through another function":    `{ for k, td in aws_ecs_task_definition.app : sha1(k) => td.arn }`,
+		"key function of the value":       `{ for k, td in aws_ecs_task_definition.app : upper(td.family) => td.arn }`,
+		"key function without the key":    `{ for k, td in aws_ecs_task_definition.app : upper("x") => td.arn }`,
 		"other function":                  `tomap({ a = aws_ecs_task_definition.api.arn })`,
 	}
 	for name, fe := range cases {
@@ -361,5 +364,150 @@ func TestECSForEachRemoteModuleFromManifest(t *testing.T) {
 		if got := ecsSizeAt(t, noManifest, addr); got != unresolved {
 			t.Errorf("no manifest: %s = %v, want unresolved", addr, got)
 		}
+	}
+}
+
+// A condition in a child module takes the module call's arguments: a
+// literal (the plan's constant_value), a root variable or a template over
+// one (the parent's .tf, evaluated over the plan's value), the variable's
+// default when not passed (staging: the other branch), and one module
+// further down. An argument through a function isn't read: nothing maps.
+func TestECSForEachConditionInAModuleUsesItsArguments(t *testing.T) {
+	infra := loadECSForEachFixture(t, "module-conditional", true)
+	cases := map[string]struct{ api, worker ecsSize }{
+		"module.lit.":             {sizeAPI, sizeWorker},
+		"module.fromvar.":         {sizeAPI, sizeWorker},
+		"module.templ.":           {sizeAPI, sizeWorker},
+		"module.dflt.":            {sizeWorker, sizeAPI},
+		"module.wrap.module.svc.": {sizeAPI, sizeWorker},
+		"module.func.":            {unresolved, unresolved},
+	}
+	for prefix, want := range cases {
+		if got := ecsSizeAt(t, infra, prefix+`aws_ecs_service.svc["api"]`); got != want.api {
+			t.Errorf(`%saws_ecs_service.svc["api"] = %v, want %v`, prefix, got, want.api)
+		}
+		if got := ecsSizeAt(t, infra, prefix+`aws_ecs_service.svc["worker"]`); got != want.worker {
+			t.Errorf(`%saws_ecs_service.svc["worker"] = %v, want %v`, prefix, got, want.worker)
+		}
+	}
+}
+
+func TestModuleCallVarsUnknowns(t *testing.T) {
+	parentDir, childDir := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(parentDir, "main.tf"), `
+module "m" {
+  source = "./x"
+  per    = each.key
+  gone   = null
+  moved  = var.other
+  known  = var.stage
+}
+`)
+	writeFile(t, filepath.Join(childDir, "main.tf"), `
+variable "per" { default = "a" }
+variable "gone" { default = "b" }
+variable "moved" { default = "c" }
+variable "known" {}
+variable "unset" {}
+`)
+	call := terraformConfigModuleCall{Expressions: map[string]terraformExpression{
+		"per":   {References: []string{"each.key"}},
+		"gone":  {},
+		"moved": {References: []string{"var.stage"}}, // the plan was made from another expression
+		"known": {References: []string{"var.stage"}},
+	}}
+	parentVars := map[string]cty.Value{"stage": cty.StringVal("prod"), "other": cty.StringVal("x")}
+	got := moduleCallVars(readModuleHCL(parentDir), parentVars, "m", call, readModuleHCL(childDir))
+	for _, name := range []string{"per", "gone", "moved", "unset"} {
+		if got[name].IsKnown() {
+			t.Errorf("%s = %#v, want unknown", name, got[name])
+		}
+	}
+	if v := got["known"]; !v.IsKnown() || v.AsString() != "prod" {
+		t.Errorf("known = %#v, want prod", v)
+	}
+}
+
+// A key written with string functions of the key: applied to the task
+// definitions' planned keys (api, worker), it maps each instance. A
+// /regex/ replace isn't read: nothing maps.
+func TestECSForEachKeyThroughStringFunctions(t *testing.T) {
+	infra := loadECSForEachFixture(t, "key-function", true)
+	want := map[string]ecsSize{
+		`aws_ecs_service.upper["API"]`:         sizeAPI,
+		`aws_ecs_service.upper["WORKER"]`:      sizeWorker,
+		`aws_ecs_service.format["api-svc"]`:    sizeAPI,
+		`aws_ecs_service.format["worker-svc"]`: sizeWorker,
+		`aws_ecs_service.template["x-API"]`:    sizeAPI,
+		`aws_ecs_service.template["x-WORKER"]`: sizeWorker,
+		`aws_ecs_service.replace["api"]`:       sizeAPI,
+		`aws_ecs_service.replace["workER"]`:    sizeWorker,
+		`aws_ecs_service.regex["api"]`:         unresolved,
+		`aws_ecs_service.regex["workER"]`:      unresolved,
+	}
+	for addr, size := range want {
+		if got := ecsSizeAt(t, infra, addr); got != size {
+			t.Errorf("%s = %v, want %v", addr, got, size)
+		}
+	}
+}
+
+// Two planned keys giving the same instance key map nothing.
+func TestECSForEachKeyFunctionCollisionMapsNothing(t *testing.T) {
+	m := ecsForEachMapping{identity: true, identRel: "aws_ecs_task_definition.app"}
+	expr, diags := hclsyntax.ParseExpression([]byte(`lower(k)`), "x.tf", hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	m.keyExpr, m.keyVar = expr, "k"
+	if _, ok := m.withPlannedKeys([]string{"Api", "api"}); ok {
+		t.Error("colliding keys mapped")
+	}
+	got, ok := m.withPlannedKeys([]string{"Api", "Worker"})
+	if !ok || got.byKey["api"] != `aws_ecs_task_definition.app["Api"]` || got.identity {
+		t.Errorf("got %+v %v", got, ok)
+	}
+	// The key used twice in a template: no inverse, but applied forward
+	// it is exact.
+	twice, diags := hclsyntax.ParseExpression([]byte(`"${k}-${k}"`), "x.tf", hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	m.keyExpr = twice
+	got, ok = m.withPlannedKeys([]string{"api"})
+	if !ok || got.byKey["api-api"] != `aws_ecs_task_definition.app["api"]` {
+		t.Errorf("twice: got %+v %v", got, ok)
+	}
+}
+
+// Values take the variable's type constraint, as Terraform converts them:
+// 3 given to a string variable is "3"; "abc" doesn't convert to a number,
+// and a type that isn't read gives no value.
+func TestModuleCallVarsTypeConversion(t *testing.T) {
+	parentDir, childDir := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(parentDir, "main.tf"), "module \"m\" {\n  source = \"./x\"\n}\n")
+	writeFile(t, filepath.Join(childDir, "main.tf"), `
+variable "s" { type = string }
+variable "n" { type = number }
+variable "weird" { type = notatype }
+variable "free" {}
+`)
+	call := terraformConfigModuleCall{Expressions: map[string]terraformExpression{
+		"s":     {ConstantValue: float64(3)},
+		"n":     {ConstantValue: "abc"},
+		"weird": {ConstantValue: "x"},
+		"free":  {ConstantValue: float64(3)},
+	}}
+	got := moduleCallVars(readModuleHCL(parentDir), nil, "m", call, readModuleHCL(childDir))
+	if v := got["s"]; !v.IsKnown() || v.Type() != cty.String || v.AsString() != "3" {
+		t.Errorf("s = %#v, want \"3\"", v)
+	}
+	for _, name := range []string{"n", "weird"} {
+		if got[name].IsKnown() {
+			t.Errorf("%s = %#v, want unknown", name, got[name])
+		}
+	}
+	if v := got["free"]; !v.IsKnown() || v.Type() != cty.Number {
+		t.Errorf("free = %#v, want the number as given", v)
 	}
 }

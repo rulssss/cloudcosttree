@@ -196,11 +196,8 @@ func repriceMonthly(r model.Resource, mutate func(*model.Resource), catalog *cos
 // resourcespec.Registry entirely (TypesFor returns nil, e.g.
 // "hours-per-month", which applies to any resource type) is unrestricted;
 // a flag that IS registered but doesn't list this resource type (e.g.
-// "instance-class" for "ebs", or an old-generation ElastiCache instance —
-// ElastiCache is priced from a flat representative rate, not per instance
-// type, so no what-if flag targets a resize there at all) means this
-// resource genuinely can't take this fix, so Fix stays nil — same as any
-// other not-representable recommendation.
+// "instance-class" for "ebs") means this resource genuinely can't take this
+// fix, so Fix stays nil — same as any other not-representable recommendation.
 func singleFlagFix(r model.Resource, flag, value string) *Fix {
 	if types := resourcespec.TypesFor(flag); types != nil && !resourcespec.HasType(flag, strings.ToLower(r.Type)) {
 		return nil
@@ -222,10 +219,12 @@ func volumeTypeFlagFor(resourceType string) string {
 // instanceFlagFor picks the what-if flag key for an InstanceType change,
 // which differs by resource kind even though ruleOldGenerationInstance/
 // ruleGravitonMigration mutate the same model.Resource field across all of
-// them. singleFlagFix's resourcespec.HasType check is what actually rejects
-// a type this doesn't apply to (e.g. elasticache).
+// them: the one whose resourcespec entry lists the type ("instance-type"
+// for EC2 and the node/broker types of OpenSearch, Redshift, MSK, ...),
+// else "instance-class". singleFlagFix's resourcespec.HasType check is what
+// actually rejects a type neither applies to.
 func instanceFlagFor(resourceType string) string {
-	if resourceType == "ec2" {
+	if resourcespec.HasType("instance-type", resourceType) {
 		return "instance-type"
 	}
 	return "instance-class"

@@ -81,3 +81,29 @@ func TestHourlyRateBackupVaultUnpricedReason(t *testing.T) {
 		}
 	}
 }
+
+// A usage entry that declares only zeros (monthly_gb: 0) is a vault that
+// stores nothing: $0, not "billed by real usage". Nodes declared next to
+// it are still priced (backup_appliance_nodes isn't a volume field, so the
+// entry is zero-traffic all the same).
+func TestBackupVaultDeclaredZeroUsageIsFree(t *testing.T) {
+	p := euSouth2BackupCatalog()
+
+	zero := model.Resource{Type: "backup_vault", DeclaredZeroUsage: true}
+	if got, ok := p.UsageBasedMonthly(zero); !ok || got != 0 {
+		t.Errorf("declared zero = %v, %v; want 0, true", got, ok)
+	}
+	if hourly, err := p.HourlyRate(zero); err != nil || hourly != 0 {
+		t.Errorf("HourlyRate(declared zero) = %v, %v; want 0, nil", hourly, err)
+	}
+
+	nodes := model.Resource{Type: "backup_vault", DeclaredZeroUsage: true, BackupApplianceNodes: 2}
+	if got, ok := p.UsageBasedMonthly(nodes); !ok || math.Abs(got-2*16.5) > 1e-9 {
+		t.Errorf("declared zero + 2 nodes = %v, %v; want %v", got, ok, 2*16.5)
+	}
+
+	// A declared count with no rate still makes it unpriced, zero or not.
+	if got, ok := p.UsageBasedMonthly(model.Resource{Type: "backup_vault", DeclaredZeroUsage: true, BackupVaultProtectedResourceType: "vmware_vm", BackupApplianceLogBackupRecoveryPointHours: 10}); ok {
+		t.Errorf("zero storage + log backups for vmware_vm = %v, want unpriced", got)
+	}
+}

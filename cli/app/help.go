@@ -249,6 +249,34 @@ func printAnalyzeUsage() {
 	  --rds-backup-retention <days>
 	  --backup-storage <GB>
 
+	elasticache_cluster, memorydb_cluster, docdb_cluster_instance,
+	neptune_cluster_instance, dms_replication_instance:
+	  --instance-class <type>         node type or class, e.g. cache.r6g.large
+	  --count <number>                total nodes (ElastiCache and MemoryDB only)
+
+	opensearch_domain, redshift, msk_cluster, dax_cluster:
+	  --instance-type <type>          node or broker type, e.g. r6g.large.search
+	  --count <number>                nodes or brokers (OpenSearch: data nodes;
+	                                  target <domain>-master / <domain>-warm for
+	                                  the dedicated master / UltraWarm nodes)
+
+	opensearch_domain, msk_cluster, fsx_*_file_system, sagemaker_notebook,
+	sagemaker_endpoint:
+	  --volume-size <GB>              storage per node, or of the file system
+	  --volume-type <gp2|gp3|io1>     OpenSearch only
+	  --iops <number>                 OpenSearch io1 volumes, FSx (not Lustre)
+	  --throughput <MB/s>             MSK (per broker) and FSx (Lustre: per TiB)
+
+	kinesis_stream (provisioned mode):
+	  --shards <number>               shard count; its enhanced fan-out consumers
+	                                  are repriced with it
+
+	mq_broker, sagemaker_notebook, sagemaker_endpoint, sagemaker_app,
+	appstream_fleet, gamelift_fleet, ec2_dedicated_host and the other types
+	priced by instance type:
+	  --instance-type <type>          a type the flag doesn't apply to is refused
+	                                  with the full list
+
 	ebs:
 	  --volume-size <GB>
 	  --volume-type <gp2|gp3|io1|io2|st1|sc1>

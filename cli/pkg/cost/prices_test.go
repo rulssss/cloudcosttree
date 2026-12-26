@@ -2522,6 +2522,11 @@ func m2CatalogFixture(t *testing.T) *PriceCatalog {
 func TestHourlyRateM2EnvironmentPricesRealInstanceEngineTimesDesiredCapacity(t *testing.T) {
 	catalog := m2CatalogFixture(t)
 
+	// The provider's own spelling of the type, "M2." prefix included.
+	if got, err := catalog.HourlyRate(model.Resource{Type: "m2_environment", InstanceType: "m2.m5.large_bluage"}); err != nil || got != 0.31 {
+		t.Errorf("m2.m5.large_bluage = %v, %v, want 0.31", got, err)
+	}
+
 	microfocusRate, err := catalog.HourlyRate(model.Resource{Type: "m2_environment", InstanceType: "m5.large_microfocus", Count: 2})
 	if err != nil {
 		t.Fatalf("HourlyRate(microfocus): %v", err)

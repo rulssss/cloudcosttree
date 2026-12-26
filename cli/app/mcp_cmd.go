@@ -231,7 +231,7 @@ func (s *mcpServer) estimateCost(_ context.Context, _ *mcp.CallToolRequest, in m
 	if err := validateConfigPath(in.Path); err != nil {
 		return nil, nil, err
 	}
-	infra, breakdown, err := loadAndEstimate(in.Path, s.pricesPath, "", "", "", nil)
+	infra, breakdown, standIn, err := loadAndEstimateNoted(in.Path, s.pricesPath)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -239,6 +239,7 @@ func (s *mcpServer) estimateCost(_ context.Context, _ *mcp.CallToolRequest, in m
 	sel, recs := computeFinOpsSelection(infra, s.pricesPath, "", false, false, "")
 	doc := tree.BuildTreeDocument(infra, breakdown, false, in.Path, sel, recs, violations, isPro(), false)
 	summary := fmt.Sprintf("Estimated monthly cost of %s: $%.2f (CloudCostTree engine, AWS on-demand list prices unless noted).", in.Path, mcpCents(breakdown.Monthly))
+	summary = withStandInNotes(summary, mcpStandIn{notice: standIn})
 	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)
 }
 
@@ -281,11 +282,11 @@ func (s *mcpServer) compareCost(_ context.Context, _ *mcp.CallToolRequest, in mc
 	if err := validateConfigPath(in.CurrentPath); err != nil {
 		return nil, nil, fmt.Errorf("invalid current_path: %w", err)
 	}
-	baseInfra, baseBreakdown, err := loadAndEstimate(in.BaselinePath, s.pricesPath, "", "", "", nil)
+	baseInfra, baseBreakdown, baseStandIn, err := loadAndEstimateNoted(in.BaselinePath, s.pricesPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not compute baseline: %w", err)
 	}
-	curInfra, curBreakdown, err := loadAndEstimate(in.CurrentPath, s.pricesPath, "", "", "", nil)
+	curInfra, curBreakdown, curStandIn, err := loadAndEstimateNoted(in.CurrentPath, s.pricesPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not compute current: %w", err)
 	}
@@ -295,6 +296,7 @@ func (s *mcpServer) compareCost(_ context.Context, _ *mcp.CallToolRequest, in mc
 	doc := tree.BuildComparisonDocument(baseInfra, baseBreakdown, curInfra, curBreakdown, in.BaselinePath, in.CurrentPath, sel, recs, violations, isPro(), false)
 	delta := curBreakdown.Monthly - baseBreakdown.Monthly
 	summary := fmt.Sprintf("Monthly cost: $%.2f (baseline) -> $%.2f (current), %s/month.", mcpCents(baseBreakdown.Monthly), mcpCents(curBreakdown.Monthly), formatSignedDollars(delta))
+	summary = withStandInNotes(summary, mcpStandIn{label: "baseline", notice: baseStandIn}, mcpStandIn{label: "current", notice: curStandIn})
 	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)
 }
 
@@ -323,6 +325,7 @@ func (s *mcpServer) whatIf(_ context.Context, _ *mcp.CallToolRequest, in mcpWhat
 		return nil, nil, err
 	}
 	infra, err := parser.LoadInfrastructure(in.Path, "")
+	standIn := takeStandInNoticeForReply() // popped even on error, see loadAndEstimateNoted
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not read the configuration: %w", err)
 	}
@@ -338,6 +341,7 @@ func (s *mcpServer) whatIf(_ context.Context, _ *mcp.CallToolRequest, in mcpWhat
 	if report.SomeNotAvailable {
 		summary += " Some resources couldn't be priced after the change, so the new total is incomplete (see notes)."
 	}
+	summary = withStandInNotes(summary, mcpStandIn{notice: standIn})
 	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)
 }
 
@@ -362,6 +366,7 @@ func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpI
 	var review bytes.Buffer
 	iam.RenderPrivesc(&review, b.privesc)
 	renderScopeStatus(&review, b.scopeNotes, b.scopableCount)
+	iam.RenderSetupNotes(&review, iam.SetupNotes(b.result))
 	iam.RenderSizeNote(&review, b.doc)
 	if len(b.result.Unmapped) > 0 {
 		fmt.Fprintf(&review, "\nnote: no IAM mapping for these resource types, so their actions are not in the policy: %s\n", strings.Join(b.result.Unmapped, ", "))
@@ -408,6 +413,32 @@ func withBudgetLines(summary string, lines []string) string {
 		return summary
 	}
 	return summary + "\n" + strings.Join(lines, "\n")
+}
+
+// mcpStandIn is one load's stand-in `data` notice (takeStandInNoticeForReply)
+// and, when a tool loads more than one input, which one it came from.
+type mcpStandIn struct {
+	label  string
+	notice string
+}
+
+// withStandInNotes adds each non-empty stand-in notice to the summary, one
+// "Note:" line per input: the CLI prints it to stderr, which an assistant
+// never sees, so without this it couldn't tell stand-in values from real
+// ones. The summary, not the JSON report: the report is exactly
+// `--export json`, which has no notes.
+func withStandInNotes(summary string, standIns ...mcpStandIn) string {
+	for _, s := range standIns {
+		if s.notice == "" {
+			continue
+		}
+		label := ""
+		if s.label != "" {
+			label = " (" + s.label + ")"
+		}
+		summary += "\nNote" + label + ": " + strings.ToUpper(s.notice[:1]) + s.notice[1:]
+	}
+	return summary
 }
 
 // mcpCents rounds a dollar amount exactly the way the JSON export does

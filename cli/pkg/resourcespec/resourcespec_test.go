@@ -4,7 +4,7 @@ import "testing"
 
 func TestTypesFor_KnownFlag(t *testing.T) {
 	got := TypesFor("iops")
-	want := []string{"rds", "rds_cluster", "ebs", "ec2"}
+	want := []string{"rds", "rds_cluster", "ebs", "ec2", "opensearch_domain", "fsx_windows_file_system", "fsx_openzfs_file_system", "fsx_ontap_file_system"}
 	if len(got) != len(want) {
 		t.Fatalf("TypesFor(iops) = %v, want %v", got, want)
 	}
@@ -117,5 +117,39 @@ func TestInstanceClassDistinguishesRDSFromCluster(t *testing.T) {
 	path, ok := PathFor("instance-class", "aws_rds_cluster_instance")
 	if !ok || len(path) != 1 || path[0] != "instance_class" {
 		t.Errorf("PathFor(instance-class, aws_rds_cluster_instance) = %v, %v, want [instance_class], true", path, ok)
+	}
+}
+
+// An entry naming the Terraform type wins over the "*" one, whatever the
+// order; one without a Path means "priced, not written", not "use *".
+func TestPathFor_ExactTypeBeatsWildcard(t *testing.T) {
+	for tfType, want := range map[string]string{
+		"aws_msk_cluster":         "number_of_broker_nodes",
+		"aws_redshift_cluster":    "number_of_nodes",
+		"aws_dax_cluster":         "replication_factor",
+		"aws_elasticache_cluster": "num_cache_nodes",
+		"aws_instance":            "count",
+	} {
+		path, ok := PathFor("count", tfType)
+		if !ok || len(path) != 1 || path[0] != want {
+			t.Errorf("PathFor(count, %s) = %v, %v, want [%s]", tfType, path, ok, want)
+		}
+	}
+	for _, tfType := range []string{"aws_elasticache_replication_group", "aws_memorydb_cluster"} {
+		if path, ok := PathFor("count", tfType); ok {
+			t.Errorf("PathFor(count, %s) = %v, want not-ok (never the count meta-argument)", tfType, path)
+		}
+	}
+}
+
+func TestTypesFor_NoDuplicates(t *testing.T) {
+	for flag := range Registry {
+		seen := map[string]bool{}
+		for _, typ := range TypesFor(flag) {
+			if seen[typ] {
+				t.Errorf("TypesFor(%s) lists %s twice", flag, typ)
+			}
+			seen[typ] = true
+		}
 	}
 }

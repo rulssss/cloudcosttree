@@ -222,12 +222,11 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 		skip("no resolved value to write for this flag")
 		return
 	}
-	// ElastiCache's model InstanceType is the composed
-	// "cache.<family>.<size>_<engine>" key; the HCL "node_type" attribute is
-	// just the bare node type. (The own-schema path keeps the composed
-	// value — its instance_type field stores exactly what the parser
-	// re-reads.)
-	if flag == "instance-class" && strings.HasPrefix(strings.ToLower(res.Type), "elasticache") {
+	// ElastiCache's and MemoryDB's model InstanceType is the composed
+	// "<node type>_<engine>" key; the HCL "node_type" attribute is just
+	// the bare node type. (The own-schema path keeps the composed value —
+	// its instance_type field stores exactly what the parser re-reads.)
+	if lt := strings.ToLower(res.Type); flag == "instance-class" && (strings.HasPrefix(lt, "elasticache") || lt == "memorydb_cluster") {
 		if s, ok := raw.(string); ok {
 			raw = strings.SplitN(s, "_", 2)[0]
 		}

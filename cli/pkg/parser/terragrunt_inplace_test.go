@@ -118,6 +118,43 @@ func TestDiscoverTerragruntUnitsInPlace(t *testing.T) {
 	}
 }
 
+// The terragrunt.hcl files run --all must skip: not units, and no
+// generate block (one with a generate block gets .tf from Terragrunt and
+// plans as before). Units are never excluded, a root.hcl is never seen.
+func TestDiscoverTerragruntTreePlanExcludes(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "root.hcl"), "inputs = {}\n")
+	writeFile(t, filepath.Join(dir, "terragrunt.hcl"), "locals { env = \"x\" }\n")
+	writeFile(t, filepath.Join(dir, "live/terragrunt.hcl"), "inputs = { team = \"a\" }\n")
+	writeFile(t, filepath.Join(dir, "live/eu/terragrunt.hcl"), "terraform {\n  extra_arguments \"x\" {\n    commands = [\"plan\"]\n  }\n}\n")
+	writeFile(t, filepath.Join(dir, "gen/terragrunt.hcl"), "generate \"provider\" {\n  path     = \"provider.tf\"\n  if_exists = \"overwrite\"\n  contents = \"\"\n}\n")
+	writeFile(t, filepath.Join(dir, "live/eu/web/terragrunt.hcl"), "terraform { source = \"../../../modules/web\" }\n")
+	writeFile(t, filepath.Join(dir, "live/inplace/terragrunt.hcl"), "inputs = {}\n")
+	writeFile(t, filepath.Join(dir, "live/inplace/main.tf"), "resource \"aws_s3_bucket\" \"b\" {}\n")
+
+	units, excludes, err := discoverTerragruntTree(dir, false, false)
+	if err != nil {
+		t.Fatalf("discoverTerragruntTree: %v", err)
+	}
+	var gotUnits []string
+	for _, u := range units {
+		gotUnits = append(gotUnits, u.RelPath)
+	}
+	if want := "live/eu/web,live/inplace"; strings.Join(gotUnits, ",") != want {
+		t.Errorf("units = %v, want %s", gotUnits, want)
+	}
+	want := []string{dir, filepath.Join(dir, "live"), filepath.Join(dir, "live/eu")}
+	if strings.Join(excludes, ",") != strings.Join(want, ",") {
+		t.Errorf("planExcludes = %v, want %v (gen/ has a generate block)", excludes, want)
+	}
+
+	// The units list is the same as before.
+	plain, err := discoverTerragruntUnits(dir, false)
+	if err != nil || len(plain) != len(units) {
+		t.Errorf("discoverTerragruntUnits = %v, %v; want the same %d units", plain, err, len(units))
+	}
+}
+
 func TestLooksLikeTerragruntRootInPlaceUnit(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "terragrunt.hcl"), "inputs = {}\n")

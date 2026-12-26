@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -136,7 +137,7 @@ func validateWhatIfFlagValue(key, raw string) error {
 		"rds-backup-retention", "dynamo-rcu", "dynamo-wcu", "root-volume-size",
 		"volume-size", "allocated-storage", "backup-storage", "retention-days",
 		"hours-per-month", "count", "desired-capacity", "auto-scaling-min", "auto-scaling-max",
-		"lambda-memory", "ecs-vcpu", "ecs-memory":
+		"lambda-memory", "ecs-vcpu", "ecs-memory", "shards":
 		_, err := parseNumericOperand(raw, key)
 		return err
 
@@ -220,11 +221,12 @@ var orderedWhatIfFlags = []string{
 	"storage-type",
 	"allocated-storage",
 	"backup-storage",
+	"volume-type", // before the flags that depend on the type
+	"volume-size",
 	"iops",
 	"throughput",
+	"shards",
 	"snapshot-size",
-	"volume-size",
-	"volume-type",
 	"data-out",
 	"data-in",
 	"nat-data",
@@ -1211,6 +1213,7 @@ func estimateWhatIfResource(resource model.Resource, defaultCatalog *cost.PriceC
 var requiredTargetFlags = map[string]bool{
 	"iops":                 true,
 	"throughput":           true,
+	"shards":               true,
 	"snapshot-size":        true,
 	"nat-data":             true,
 	"multi-az":             true,
@@ -1252,7 +1255,17 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		if err != nil || ref == nil {
 			return false, "", false, err
 		}
-		ref.IOPS = int(op.applyTo(float64(ref.IOPS)))
+		switch {
+		case ref.Type == "opensearch_domain":
+			if !strings.EqualFold(ref.VolumeType, "io1") {
+				return false, "", false, fmt.Errorf("--iops on an OpenSearch domain is only priced for io1 volumes (%q is %s)", ref.Name, volumeTypeLabel(ref.VolumeType))
+			}
+			ref.OpenSearchIOPS = int(op.applyTo(float64(ref.OpenSearchIOPS)))
+		case strings.HasPrefix(ref.Type, "fsx_"):
+			ref.FSxProvisionedIOPS = int(op.applyTo(float64(ref.FSxProvisionedIOPS)))
+		default:
+			ref.IOPS = int(op.applyTo(float64(ref.IOPS)))
+		}
 		return true, targetName(*ref), false, nil
 
 	case "throughput":
@@ -1266,7 +1279,44 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		if err != nil || ref == nil {
 			return false, "", false, err
 		}
-		ref.Throughput = op.applyTo(ref.Throughput)
+		switch {
+		case ref.Type == "msk_cluster":
+			if err := checkMSKStorage(*ref, "throughput"); err != nil {
+				return false, "", false, err
+			}
+			ref.MSKProvisionedThroughputMibps = int(op.applyTo(float64(ref.MSKProvisionedThroughputMibps)))
+		case strings.HasPrefix(ref.Type, "fsx_"):
+			v := int(op.applyTo(float64(ref.FSxThroughputCapacity)))
+			if ref.Type == "fsx_lustre_file_system" {
+				if err := checkLustreThroughput(*ref, v); err != nil {
+					return false, "", false, err
+				}
+			}
+			ref.FSxThroughputCapacity = v
+		default:
+			ref.Throughput = op.applyTo(ref.Throughput)
+		}
+		return true, targetName(*ref), false, nil
+
+	case "shards":
+		op, err := parseNumericOperand(raw, "shards")
+		if err != nil {
+			return false, "", false, err
+		}
+		ref, err := resolveExplicitTarget(infra, "shards", target)
+		if err != nil {
+			return false, "", false, err
+		}
+		if ref.KinesisStreamMode == "ON_DEMAND" {
+			return false, "", false, fmt.Errorf("--shards does not apply to %q: an on-demand stream is billed by traffic, not by shard", ref.Name)
+		}
+		// An undeclared count is priced as 1 shard.
+		shards := int(op.applyTo(float64(max(ref.KinesisStreamShardCount, 1))))
+		if shards < 1 {
+			return false, "", false, fmt.Errorf("--shards must leave the stream with at least 1 shard")
+		}
+		ref.KinesisStreamShardCount = shards
+		setConsumerShards(infra.Resources, *ref)
 		return true, targetName(*ref), false, nil
 
 	case "snapshot-size":
@@ -1436,7 +1486,9 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			if err != nil {
 				return false, "", false, err
 			}
-			ref.InstanceType = instanceType
+			if err := setInstanceType(ref, instanceType); err != nil {
+				return false, "", false, err
+			}
 			return true, targetName(*ref), false, nil
 		}
 
@@ -1468,8 +1520,10 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		// DesiredZero handling exists to prevent (see model.Resource.DesiredZero's
 		// doc comment). Must also clear DesiredZero back to false on a
 		// what-if that scales back up off of an originally-zero declaration.
+		// A +N/-N starts from the count the price uses: an undeclared count
+		// is 1 (or the group's min_size), not 0.
 		return applyIntFlagToEC2(infra, key, raw, target,
-			func(r model.Resource) int { return r.Count },
+			cost.EffectiveCount,
 			func(r *model.Resource, v int) {
 				r.Count = v
 				r.DesiredZero = v == 0
@@ -1524,6 +1578,14 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		if err != nil || ref == nil {
 			return false, "", false, err
 		}
+		if ref.Type == "opensearch_domain" && strings.TrimSpace(ref.VolumeType) == "" {
+			return false, "", false, fmt.Errorf("%q declares no EBS volume type, which sets the price per GB: add --volume-type", ref.Name)
+		}
+		if ref.Type == "msk_cluster" {
+			if err := checkMSKStorage(*ref, "volume-size"); err != nil {
+				return false, "", false, err
+			}
+		}
 		ref.SizeGB = int(op.applyTo(float64(ref.SizeGB)))
 		return true, targetName(*ref), false, nil
 
@@ -1552,13 +1614,13 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		if err != nil || ref == nil {
 			return false, "", false, err
 		}
-		// ElastiCache's model InstanceType is the composed
-		// "cache.<family>.<size>_<engine>" key (see pkg/parser's
-		// aws_elasticache_cluster case). The flag value is the bare node
-		// type ("cache.r6g.large") — carry the current engine suffix over
-		// so pricing still resolves. An explicit "_<engine>" in the flag
-		// value is left as given.
-		if ref.Type == "elasticache_cluster" && !strings.Contains(instanceClass, "_") {
+		// ElastiCache's and MemoryDB's model InstanceType is the composed
+		// "<node type>_<engine>" key (see pkg/parser's
+		// aws_elasticache_cluster and aws_memorydb_cluster cases). The flag
+		// value is the bare node type ("cache.r6g.large") — carry the
+		// current engine suffix over so pricing still resolves. An explicit
+		// "_<engine>" in the flag value is left as given.
+		if (ref.Type == "elasticache_cluster" || ref.Type == "memorydb_cluster") && !strings.Contains(instanceClass, "_") {
 			if _, engine, found := strings.Cut(ref.InstanceType, "_"); found {
 				instanceClass = instanceClass + "_" + engine
 			}
@@ -2062,6 +2124,87 @@ func applyIntFlagToEC2(infra *model.Infrastructure, key, raw, target string, get
 		global = true
 	}
 	return true, resultTarget, global, nil
+}
+
+// setInstanceType applies --instance-type to a targeted resource, whose
+// model doesn't always hold the bare type in InstanceType: a SageMaker app
+// keeps its app_type there, a Dedicated Host its family (what it is billed
+// by), and an M2 environment the composed "<type>_<engine>" key.
+func setInstanceType(r *model.Resource, instanceType string) error {
+	switch r.Type {
+	case "sagemaker_app":
+		if r.InstanceType == "tensorboard" || r.InstanceType == "canvas" {
+			return fmt.Errorf("--instance-type does not apply to a %s app: AWS bills it at one rate, whatever the instance type", r.InstanceType)
+		}
+		r.SageMakerAppInstanceType = instanceType
+		return nil
+	case "ec2_dedicated_host":
+		instanceType, _, _ = strings.Cut(instanceType, ".")
+	case "m2_environment":
+		if _, engine, found := strings.Cut(r.InstanceType, "_"); found && !strings.Contains(instanceType, "_") {
+			instanceType += "_" + engine
+		}
+	}
+	r.InstanceType = instanceType
+	return nil
+}
+
+// checkMSKStorage refuses an EBS storage flag on Express brokers, which
+// have no volumes to size: their storage is billed by the GB stored.
+func checkMSKStorage(r model.Resource, flag string) error {
+	if strings.HasPrefix(strings.ToLower(r.InstanceType), "express.") {
+		return fmt.Errorf("--%s does not apply to %q: Express brokers have no volumes, AWS bills the data stored", flag, r.Name)
+	}
+	return nil
+}
+
+// checkLustreThroughput refuses a per_unit_storage_throughput AWS doesn't
+// sell for r's deployment and storage type: the value picks the storage
+// rate, so an invalid one has no price.
+func checkLustreThroughput(r model.Resource, v int) error {
+	dt := strings.ToUpper(strings.TrimSpace(r.FSxDeploymentType))
+	if dt == "" || strings.HasPrefix(dt, "SCRATCH") {
+		return fmt.Errorf("--throughput does not apply to %q: a Scratch file system has a fixed throughput, included in its storage price", r.Name)
+	}
+	var allowed []int
+	switch storage := strings.ToLower(r.VolumeType); {
+	case strings.HasPrefix(storage, "hdd"):
+		allowed = []int{12, 40}
+	case storage != "" && storage != "ssd":
+		return fmt.Errorf("--throughput has no price per TiB for %q's storage type %s", r.Name, storage)
+	case dt == "PERSISTENT_1":
+		allowed = []int{50, 100, 200}
+	default:
+		allowed = []int{125, 250, 500, 1000}
+	}
+	if slices.Contains(allowed, v) {
+		return nil
+	}
+	return fmt.Errorf("--throughput %d isn't sold for %q (MB/s per TiB; allowed: %s)", v, r.Name, strings.Trim(strings.ReplaceAll(fmt.Sprint(allowed), " ", ", "), "[]"))
+}
+
+// volumeTypeLabel names a volume type in a message.
+func volumeTypeLabel(volumeType string) string {
+	if v := strings.TrimSpace(volumeType); v != "" {
+		return v
+	}
+	return "not declared"
+}
+
+// setConsumerShards gives stream's enhanced fan-out consumers its new shard
+// count: each one is billed per shard of the stream it reads.
+func setConsumerShards(resources []model.Resource, stream model.Resource) {
+	key := stream.Address
+	if key == "" {
+		key = stream.Name
+	}
+	for i := range resources {
+		r := &resources[i]
+		if r.Type == "kinesis_stream_consumer" && r.KinesisConsumerStream == key && r.StackPath == stream.StackPath {
+			r.KinesisConsumerShardCount = stream.KinesisStreamShardCount
+		}
+		setConsumerShards(r.Children, stream)
+	}
 }
 
 func selectResource(resources []model.Resource, deepest bool, match func(model.Resource) bool) *model.Resource {

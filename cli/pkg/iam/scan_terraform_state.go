@@ -57,10 +57,12 @@ func ScanTerraformState(path string) (ScanResult, error) {
 
 type tfStateFile struct {
 	Resources []struct {
+		Module    string `json:"module"`
 		Mode      string `json:"mode"`
 		Type      string `json:"type"`
 		Name      string `json:"name"`
 		Instances []struct {
+			IndexKey   interface{}     `json:"index_key"`
 			Attributes json.RawMessage `json:"attributes"`
 		} `json:"instances"`
 	} `json:"resources"`
@@ -93,7 +95,9 @@ func scanRawTFState(data []byte) (ScanResult, error) {
 				Name:     r.Name,
 				Action:   ActionAll,
 				Attrs:    planChangeAttrs(attrs),
-				Declared: declaredKeys(attrs),
+				Declared: deployedKeys(attrs),
+
+				Addresses: []string{instanceAddress(r.Module, r.Type, r.Name, inst.IndexKey)},
 			})
 		}
 	}
@@ -110,10 +114,11 @@ type tfShowStateFile struct {
 
 type tfShowStateModule struct {
 	Resources []struct {
-		Type   string          `json:"type"`
-		Name   string          `json:"name"`
-		Mode   string          `json:"mode"`
-		Values json.RawMessage `json:"values"`
+		Address string          `json:"address"`
+		Type    string          `json:"type"`
+		Name    string          `json:"name"`
+		Mode    string          `json:"mode"`
+		Values  json.RawMessage `json:"values"`
 	} `json:"resources"`
 	ChildModules []tfShowStateModule `json:"child_modules"`
 }
@@ -147,7 +152,9 @@ func collectShowStateModule(m tfShowStateModule, out *ScanResult) {
 			Name:     r.Name,
 			Action:   ActionAll,
 			Attrs:    planChangeAttrs(values),
-			Declared: declaredKeys(values),
+			Declared: deployedKeys(values),
+
+			Addresses: nonEmpty(r.Address),
 		})
 	}
 	for _, child := range m.ChildModules {

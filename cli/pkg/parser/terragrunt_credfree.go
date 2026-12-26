@@ -46,7 +46,12 @@ func retryTerragruntCredentialFree(rootDir string, units []terragruntUnit, cli t
 	for _, u := range units {
 		dirs = append(dirs, u.Dir)
 	}
-	cleanup, err := writeCredentialFreeOverrides(dirs, credentialFreeOverride(mock))
+	cleanup, err := writeCredentialFreeOverrides(dirs, func(d string) string {
+		// The provider is wherever the unit plans: a `generate "provider"`
+		// writes it only into the .terragrunt-cache working directory,
+		// which the first plan already created.
+		return credentialFreeOverride(mock, awsProviderBlocksIn(append(terragruntUnitWorkDirs(d), d)))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -80,24 +85,10 @@ func retryTerragruntCredentialFree(rootDir string, units []terragruntUnit, cli t
 // action, since that unit's modules can't be read.
 func terragruntMockRoots(units []terragruntUnit, env []string) (roots []mockRoot, complete bool) {
 	for _, u := range units {
-		found := false
-		_ = filepath.WalkDir(filepath.Join(u.Dir, terragruntCacheDir), func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			if !d.IsDir() {
-				return nil
-			}
-			if d.Name() == ".terraform" {
-				return filepath.SkipDir
-			}
-			if fileExists(filepath.Join(p, "terragrunt.hcl")) || dirExists(filepath.Join(p, ".terraform")) {
+		if work := terragruntUnitWorkDirs(u.Dir); len(work) > 0 {
+			for _, p := range work {
 				roots = append(roots, mockRoot{dir: p, dataDir: terraformDataDir(p, env)})
-				found = true
 			}
-			return nil
-		})
-		if found {
 			continue
 		}
 		if !hasTerraformSourceFiles(u.Dir) {
@@ -106,6 +97,27 @@ func terragruntMockRoots(units []terragruntUnit, env []string) (roots []mockRoot
 		roots = append(roots, mockRoot{dir: u.Dir, dataDir: terraformDataDir(u.Dir, env)})
 	}
 	return roots, true
+}
+
+// terragruntUnitWorkDirs is every folder under unitDir's .terragrunt-cache
+// that holds the unit's copied terragrunt.hcl or a .terraform folder: the
+// working directories Terragrunt ran terraform in (see
+// terragruntMockRoots).
+func terragruntUnitWorkDirs(unitDir string) []string {
+	var out []string
+	_ = filepath.WalkDir(filepath.Join(unitDir, terragruntCacheDir), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		if d.Name() == ".terraform" {
+			return filepath.SkipDir
+		}
+		if fileExists(filepath.Join(p, "terragrunt.hcl")) || dirExists(filepath.Join(p, ".terraform")) {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out
 }
 
 // removeTerragruntCacheOverrides deletes the copies of the override

@@ -203,3 +203,32 @@ func TestDeletedModuleMapsToItsFormerCaller(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// A unit with a terraform.source and its own .tf calling "./sub":
+// Terragrunt copies the unit over the module, so the call also reads the
+// module's sub/. That folder is the unit's, not a root of its own, and a
+// change in it prices the unit.
+func TestUnitOwnTFCallReachesTheModuleFolder(t *testing.T) {
+	dir := writeTree(t, map[string]string{
+		"modules/app/main.tf":     "resource \"aws_sqs_queue\" \"q\" {}\n",
+		"modules/app/sub/main.tf": "resource \"aws_sqs_queue\" \"s\" {}\n",
+		"modules/other/main.tf":   "resource \"aws_sqs_queue\" \"o\" {}\n",
+		"live/app/terragrunt.hcl": "terraform {\n  source = \"../../modules/app\"\n}\n",
+		"live/app/own.tf":         "module \"sub\" {\n  source = \"./sub\"\n}\n",
+	})
+	idx, err := Scan(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Root{
+		{KindTerragrunt, "live/app"},
+		{KindTerraform, "modules/other"},
+	}
+	if got := idx.AllRoots(); !reflect.DeepEqual(got, want) {
+		t.Errorf("AllRoots() = %v, want %v", got, want)
+	}
+	got, _ := idx.RootsForFiles([]string{"modules/app/sub/main.tf"}, Options{})
+	if want := []Root{{KindTerragrunt, "live/app"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("RootsForFiles(modules/app/sub/main.tf) = %v, want %v", got, want)
+	}
+}

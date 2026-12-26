@@ -86,6 +86,15 @@ func (p *PriceCatalog) backupVaultMonthly(resource model.Resource) (monthly floa
 		total += resource.BackupApplianceCopyToApplianceGB * rate
 		declared = true
 	}
+	// A usage entry that declares only zeros (usagefile's ZeroTraffic) is a
+	// vault that stores nothing: a real $0, with no backup_resource_type
+	// needed. Here and not in UsageBasedMonthly's zero-traffic shortcut,
+	// which needs a usage_based_per_unit_rates entry backup_vault doesn't
+	// have, and because backup_appliance_nodes isn't a volume field: a
+	// zero-traffic entry may still declare nodes, priced above.
+	if !declared && resource.DeclaredZeroUsage {
+		return 0, true, ""
+	}
 	return total, declared, ""
 }
 
@@ -1829,12 +1838,14 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// — see pkg/pricing.m2InstanceEngineHourlyPrices' doc comment). Count
 	// (high_availability_config.desired_capacity) is deliberately NOT
 	// multiplied in-case — the generic resourceCount multiplication below
-	// handles it, same as msk_cluster's number_of_broker_nodes.
+	// handles it, same as msk_cluster's number_of_broker_nodes. The API's
+	// type names carry an "M2." prefix ("M2.m5.large") the price list's
+	// don't.
 	case "m2_environment":
 		if resource.InstanceType == "" {
 			return 0, fmt.Errorf("m2_environment resource %q missing instance_type/engine_type", resource.Name)
 		}
-		price, ok := p.m2InstanceEngineHourly[strings.ToLower(resource.InstanceType)]
+		price, ok := p.m2InstanceEngineHourly[strings.TrimPrefix(strings.ToLower(resource.InstanceType), "m2.")]
 		if !ok {
 			return 0, unpricedf("unsupported AWS M2 instance_type/engine_type combination %q", resource.InstanceType)
 		}
@@ -3506,6 +3517,10 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	return hourly, nil
 }
+
+// EffectiveCount is the number of units resource is priced at (see
+// resourceCount): what a relative what-if (--count +2) starts from.
+func EffectiveCount(resource model.Resource) int { return resourceCount(resource) }
 
 // resourceCount is the "how many of this resource" multiplier HourlyRate and
 // ReservedSavingsHourly both apply: an explicit count (Terraform count/

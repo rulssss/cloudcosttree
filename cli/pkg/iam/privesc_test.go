@@ -9,7 +9,7 @@ import (
 // a hallucinated / misspelled action name in privescTechniques, and a
 // technique that can never fire because the generator has no mapping that
 // produces its actions. Every required action must appear verbatim in at
-// least one ActionSet in mappings.go.
+// least one ActionSet in mappings.go or rule in attribute_actions.go.
 func TestPrivescActionsAreReachable(t *testing.T) {
 	known := make(map[string]struct{})
 	for _, entry := range Mappings {
@@ -20,6 +20,13 @@ func TestPrivescActionsAreReachable(t *testing.T) {
 		}
 	}
 
+	for _, rules := range attributeActions {
+		for _, r := range rules {
+			for _, a := range r.actions {
+				known[a] = struct{}{}
+			}
+		}
+	}
 	for _, tech := range privescTechniques {
 		if len(tech.required) == 0 {
 			t.Errorf("%s: no required actions", tech.method)

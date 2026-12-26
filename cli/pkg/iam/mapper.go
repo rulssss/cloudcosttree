@@ -1,6 +1,10 @@
 package iam
 
-import "sort"
+import (
+	"regexp"
+	"sort"
+	"strings"
+)
 
 // Action represents a lifecycle action on a resource (what an apply would
 // actually do to it), mirroring iamatic's mapper.Action — see mappings.go's
@@ -17,6 +21,9 @@ const (
 	// model.Infrastructure doesn't currently carry a per-resource change
 	// type the way a `terraform show -json` plan does.
 	ActionAll
+	// ActionRead is a resource the next apply leaves as it is: only the
+	// refresh touches it.
+	ActionRead
 )
 
 // InstanceActions pairs one scanned resource instance with the sorted,
@@ -116,14 +123,19 @@ func LookupInstances(instances []ResourceInstance) Result {
 		switch inst.Action {
 		case ActionCreate:
 			perms = merge(entry.Create, entry.Read)
+			if inst.setsTags() {
+				perms = merge(perms, tagActions(entry.Update))
+			}
 		case ActionUpdate:
 			perms = merge(entry.Update, entry.Read)
+		case ActionRead:
+			perms = merge(entry.Read)
 		case ActionDelete:
 			perms = merge(entry.Delete, entry.Read)
 		case ActionAll:
 			perms = merge(entry.Create, entry.Read, entry.Update, entry.Delete)
 		}
-		perms = dropConditionalActions(inst, perms)
+		perms = merge(perms, actionsForAttributes(inst))
 
 		var forInst []string
 		for _, p := range perms {
@@ -155,6 +167,30 @@ func LookupInstances(instances []ResourceInstance) Result {
 	}
 }
 
+// setsTags reports whether creating inst gives it tags, its own or the
+// provider's default_tags. True when the scan couldn't tell.
+func (inst ResourceInstance) setsTags() bool {
+	declared := inst.next()
+	return declared == nil || declared["tags"] || declared["tagsall"] || declared["tag"] || declared["volumetags"]
+}
+
+var addsTags = regexp.MustCompile(`:[A-Za-z]*Tag`)
+
+// tagActions returns the actions of update that add tags. AWS authorizes
+// them on a create that carries tags too (each operation's
+// AuthorizedActions in its Service Reference), or the provider calls them
+// right after it.
+func tagActions(update []string) []string {
+	var out []string
+	for _, a := range update {
+		_, name, _ := strings.Cut(a, ":")
+		if addsTags.MatchString(a) && name != "PutImageTagMutability" && !strings.HasPrefix(name, "Untag") && !strings.HasPrefix(name, "Remove") && !strings.HasPrefix(name, "Delete") {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 func merge(slices ...[]string) []string {
 	seen := make(map[string]struct{})
 	var out []string
@@ -184,49 +220,4 @@ func mergeSorted(acc, add []string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// conditionalActions lists, per resource type, mapped actions AWS asks for
-// only when the resource declares one of the given attributes or blocks
-// (normalized, see normAttrKey).
-//
-// aws_instance: RunInstances needs iam:PassRole only to launch an instance
-// with an IAM role, i.e. an instance profile set directly or through a
-// launch template ("permission to launch an Amazon EC2 instance with an IAM
-// role", docs.aws.amazon.com/AWSEC2/latest/UserGuide/permission-to-pass-iam-roles.html).
-// Granting it anyway on Resource "*" is the privilege-escalation path
-// privesc.go warns about, flagged by IAM Access Analyzer as
-// PASS_ROLE_WITH_STAR_IN_RESOURCE.
-var conditionalActions = map[string]map[string][]string{
-	"aws_instance": {
-		"iam:PassRole": {"iaminstanceprofile", "launchtemplate"},
-	},
-}
-
-// dropConditionalActions removes the conditionalActions entries an
-// instance provably doesn't need: its scan knew every declared attribute
-// (Declared != nil) and none of the triggers is among them. When the scan
-// couldn't tell, every action stays: a missing permission fails the apply.
-func dropConditionalActions(inst ResourceInstance, perms []string) []string {
-	cond, ok := conditionalActions[inst.Type]
-	if !ok || inst.Declared == nil {
-		return perms
-	}
-	out := perms[:0:0]
-	for _, p := range perms {
-		if triggers, isCond := cond[p]; isCond && !anyDeclared(inst.Declared, triggers) {
-			continue
-		}
-		out = append(out, p)
-	}
-	return out
-}
-
-func anyDeclared(declared map[string]bool, names []string) bool {
-	for _, n := range names {
-		if declared[n] {
-			return true
-		}
-	}
-	return false
 }

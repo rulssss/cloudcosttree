@@ -440,7 +440,7 @@ provider "aws" {
 }
 `})
 	got := offlineOverrideFor(dir, "")
-	if !strings.Contains(got, "assume_role {\n    role_arn = \"\"\n  }") || !strings.Contains(got, "assume_role_with_web_identity {\n  }") {
+	if !strings.Contains(got, "assume_role {\n    role_arn = \"\"\n  }") || !strings.Contains(got, "assume_role_with_web_identity {\n    role_arn           = \"\"\n    web_identity_token = \"cloudcosttree\"\n  }") {
 		t.Errorf("override doesn't replace the assume_role blocks:\n%s", got)
 	}
 	if strings.Contains(got, "default_tags") {
