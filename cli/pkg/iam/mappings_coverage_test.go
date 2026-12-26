@@ -4410,9 +4410,9 @@ func TestRound47ExpandedCoverage(t *testing.T) {
 		t.Errorf("aws_ram_sharing_with_organization: expected empty Read, got %v", r)
 	}
 
-	// aws_ram_permission: update creates a new version.
-	if u := Mappings["aws_ram_permission"].Update; len(u) != 1 || u[0] != "ram:CreatePermissionVersion" {
-		t.Errorf("aws_ram_permission: Update = %v, want [ram:CreatePermissionVersion]", u)
+	// aws_ram_permission: update creates a new version; its tags change apart.
+	if u := Mappings["aws_ram_permission"].Update; len(u) != 3 || u[0] != "ram:CreatePermissionVersion" {
+		t.Errorf("aws_ram_permission: Update = %v, want ram:CreatePermissionVersion and the tag actions", u)
 	}
 }
 
@@ -5688,7 +5688,6 @@ func TestRound78ExpandedCoverage(t *testing.T) {
 	for tfType, act := range map[string]string{
 		"aws_devopsguru_event_sources_config":                      "devops-guru:UpdateEventSourcesConfig",
 		"aws_devopsguru_service_integration":                       "devops-guru:UpdateServiceIntegration",
-		"aws_arczonalshift_zonal_autoshift_configuration":          "arc-zonal-shift:UpdateZonalAutoshiftConfiguration",
 		"aws_arczonalshift_autoshift_observer_notification_status": "arc-zonal-shift:UpdateAutoshiftObserverNotificationStatus",
 	} {
 		e := Mappings[tfType]

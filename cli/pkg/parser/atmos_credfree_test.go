@@ -10,8 +10,9 @@ import (
 
 // TestAtmosCredentialFreeRetryLive: Atmos stacks whose plans can't
 // authenticate get the credential-free retry and plan live against the
-// mock, instead of the static scan. The dev stack sets its profile in the
-// stack's `providers` section, which Atmos writes to
+// mock, instead of the static scan. The dev stack sets its profile, an
+// allowed account and a role to assume in the stack's `providers` section
+// (prod has none, in the same component folder), which Atmos writes to
 // providers_override.tf.json: the retry's override has to win over it.
 // Opt-in (CCT_ATMOS_LIVE_TEST=1): it runs the real atmos binary and
 // downloads the AWS provider.
@@ -57,6 +58,9 @@ components:
       providers:
         aws:
           profile: cloudcosttree-test-missing-profile
+          allowed_account_ids: ["111111111111"]
+          assume_role:
+            role_arn: arn:aws:iam::111111111111:role/deploy
       vars:
         instance_type: t3.medium
 `)

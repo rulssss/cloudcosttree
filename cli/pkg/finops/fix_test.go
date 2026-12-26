@@ -25,7 +25,7 @@ func TestSingleFlagFix(t *testing.T) {
 		t.Errorf("fix = %+v, want Target=data Flags={volume-type:gp3} Remove=false NeedsReview=false", fix)
 	}
 
-	// instance-class only targets rds/rds_cluster — not a valid pairing for
+	// instance-class targets database and cache types — not a valid pairing for
 	// "ebs", so this must stay nil rather than emit a scenario entry the
 	// what-if engine would reject.
 	if got := singleFlagFix(r, "instance-class", "db.t3.large"); got != nil {
@@ -266,4 +266,28 @@ func TestRuleFixNotRepresentableRulesStayNil(t *testing.T) {
 	// singleFlagFix's own type-rejection path (an "instance-class"-shaped
 	// flag that doesn't list a given type) is covered directly by
 	// TestSingleFlagFix above.
+}
+
+// The fix's flag must be one the what-if engine accepts for the type.
+func TestInstanceFlagFor(t *testing.T) {
+	for typ, want := range map[string]string{
+		"ec2":                      "instance-type",
+		"opensearch_domain":        "instance-type",
+		"redshift":                 "instance-type",
+		"dax_cluster":              "instance-type",
+		"rds":                      "instance-class",
+		"elasticache_cluster":      "instance-class",
+		"memorydb_cluster":         "instance-class",
+		"dms_replication_instance": "instance-class",
+	} {
+		if got := instanceFlagFor(typ); got != want {
+			t.Errorf("instanceFlagFor(%s) = %s, want %s", typ, got, want)
+		}
+		if singleFlagFix(model.Resource{Name: "x", Type: typ}, want, "v") == nil {
+			t.Errorf("singleFlagFix(%s, %s) = nil, want a fix the what-if engine accepts", typ, want)
+		}
+	}
+	if fix := singleFlagFix(model.Resource{Name: "x", Type: "lambda_function"}, instanceFlagFor("lambda_function"), "v"); fix != nil {
+		t.Errorf("lambda_function: fix = %+v, want nil", fix)
+	}
 }

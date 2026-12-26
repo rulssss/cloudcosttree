@@ -1076,7 +1076,10 @@ type Resource struct {
 	// property is only ever reachable via Fn::GetAtt in a real template,
 	// which this codebase leaves unresolved project-wide (see
 	// cloudformation.go's loadCloudFormationBytes doc comment).
-	KinesisConsumerShardCount int `yaml:"kinesis_consumer_shard_count,omitempty" json:"kinesis_consumer_shard_count,omitempty"`
+	// KinesisConsumerStream names that stream (its Terraform address, or its
+	// Pulumi name), so a what-if on its shards reprices the consumer too.
+	KinesisConsumerStream     string `yaml:"kinesis_consumer_stream,omitempty" json:"kinesis_consumer_stream,omitempty"`
+	KinesisConsumerShardCount int    `yaml:"kinesis_consumer_shard_count,omitempty" json:"kinesis_consumer_shard_count,omitempty"`
 
 	// ConsumedLCUs is an "alb"/"nlb"/"gwlb" resource's real average
 	// consumed LCUs (Load Balancer Capacity Units) — AWS's own billing

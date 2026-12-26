@@ -61,6 +61,20 @@ func TestTerragruntCLIArgSpellings(t *testing.T) {
 	}
 }
 
+// A parent terragrunt.hcl that isn't a unit is skipped with the flag each
+// spelling knows, before `--` in the redesigned one.
+func TestTerragruntCLIExcludeDirs(t *testing.T) {
+	dirs := []string{"/repo/live", "/repo/live/eu"}
+	joinNew := strings.Join(terragruntCLI{redesigned: true, excludeDirs: dirs}.runAllPlanArgs("-refresh=false"), " ")
+	if want := "run --all plan --non-interactive --queue-exclude-dir /repo/live --queue-exclude-dir /repo/live/eu -- -out=tfplan.binary -input=false -no-color -refresh=false"; joinNew != want {
+		t.Errorf("redesigned plan args = %q, want %q", joinNew, want)
+	}
+	joinOld := strings.Join(terragruntCLI{redesigned: false, excludeDirs: dirs}.runAllPlanArgs(), " ")
+	if want := "run-all plan --terragrunt-non-interactive --terragrunt-exclude-dir /repo/live --terragrunt-exclude-dir /repo/live/eu -out=tfplan.binary -input=false -no-color"; joinOld != want {
+		t.Errorf("legacy plan args = %q, want %q", joinOld, want)
+	}
+}
+
 // TestLoadInfrastructure_TerragruntLivePlan exercises the real live path end
 // to end against whatever `terragrunt` is installed. Opt-in via
 // CCT_TERRAGRUNT_LIVE_TEST=1 — it runs a real `terragrunt run --all plan`,
@@ -121,6 +135,12 @@ inputs = { name = "dev-bkt" }
 include "root" { path = find_in_parent_folders("root.hcl") }
 terraform { source = "../../modules/s3" }
 inputs = { name = "prod-bkt" }
+`)
+	// A parent config with no .tf and no generate block: run --all would
+	// run it as a unit and fail ("Did not find any Terraform files")
+	// unless it's excluded.
+	writeFile(t, filepath.Join(dir, "live/terragrunt.hcl"), `
+inputs = { team = "platform" }
 `)
 	// A unit with no terraform.source: Terragrunt plans its own .tf.
 	writeFile(t, filepath.Join(dir, "live/inplace/terragrunt.hcl"), `

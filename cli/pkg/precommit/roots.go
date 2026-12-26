@@ -106,6 +106,7 @@ func Scan(dir string) (*Index, error) {
 		return nil, err
 	}
 
+	localCalls := map[string][]string{} // dir -> the local module calls' targets
 	for d := range idx.tfDirs {
 		mod, _ := tfsource.LoadModule(filepath.Join(dir, filepath.FromSlash(d)))
 		if mod == nil {
@@ -117,6 +118,7 @@ func Scan(dir string) (*Index, error) {
 			}
 			target := path.Clean(path.Join(d, filepath.ToSlash(call.Source)))
 			idx.usedBy[target] = append(idx.usedBy[target], d)
+			localCalls[d] = append(localCalls[d], target)
 		}
 	}
 
@@ -128,9 +130,51 @@ func Scan(dir string) (*Index, error) {
 			}
 			idx.tgUnits[idx.rel(unit)] = m
 		}
+		idx.addUnitOverlayCalls(localCalls)
 	}
 	sort.Strings(idx.atmosRoots)
 	return idx, nil
+}
+
+// addUnitOverlayCalls records the module folders a unit's own .tf reach.
+// Terragrunt copies a unit's folder over the module its terraform.source
+// names, so a local call "./x" in the unit's own .tf (or below them, still
+// inside the unit) also reads the module's x: that folder is used by the
+// unit, not a root of its own.
+func (idx *Index) addUnitOverlayCalls(localCalls map[string][]string) {
+	for d, targets := range localCalls {
+		unit := idx.unitOf(d)
+		if unit == "" {
+			continue
+		}
+		module := idx.tgUnits[unit]
+		if module == "" || module == unit {
+			continue
+		}
+		for _, target := range targets {
+			r, ok := relWithin(unit, target)
+			if !ok {
+				continue
+			}
+			mirror := path.Clean(path.Join(module, r))
+			idx.usedBy[mirror] = append(idx.usedBy[mirror], d)
+		}
+	}
+}
+
+// relWithin is target relative to dir (slash paths), when target is dir
+// or below it.
+func relWithin(dir, target string) (string, bool) {
+	if target == dir {
+		return ".", true
+	}
+	if dir == "." {
+		return target, !strings.HasPrefix(target, "../") && target != ".."
+	}
+	if strings.HasPrefix(target, dir+"/") {
+		return strings.TrimPrefix(target, dir+"/"), true
+	}
+	return "", false
 }
 
 // isTerraformSource is a configuration file of a Terraform/OpenTofu

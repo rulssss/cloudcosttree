@@ -72,7 +72,7 @@ func ScanPulumi(path string) (ScanResult, error) {
 			Name:     pulumiResourceName(res.URN),
 			Action:   ActionAll,
 			Attrs:    pulumiLiteralAttrs(res.ID, res.Inputs, res.Outputs),
-			Declared: declaredKeys(res.Inputs, res.Outputs),
+			Declared: unionKeys(declaredKeys(res.Inputs), deployedKeys(res.Outputs)),
 		})
 	}
 
@@ -100,6 +100,12 @@ func pulumiLiteralAttrs(id string, inputs, outputs map[string]interface{}) map[s
 		for k, raw := range src {
 			if s, ok := scalarString(raw); ok {
 				putAttr(m, k, s)
+			} else if normAttrKey(k) == roleListAttr {
+				putRoles(m, raw)
+			} else if block, ok := raw.(map[string]interface{}); ok && normAttrKey(k) == "s3import" {
+				if role, ok := block["ingestionRole"].(string); ok {
+					putAttr(m, "ingestionRole", role)
+				}
 			}
 		}
 	}

@@ -1,6 +1,8 @@
 package writeback
 
 import (
+	"strings"
+
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/resourcespec"
 )
@@ -28,6 +30,9 @@ func resolveMapping(flag, tfType string) ([]string, string) {
 func resolvedValue(flag string, r model.Resource) (interface{}, bool) {
 	switch flag {
 	case "instance-type", "instance-class":
+		if r.Type == "sagemaker_app" { // InstanceType holds its app_type
+			return r.SageMakerAppInstanceType, r.SageMakerAppInstanceType != ""
+		}
 		return r.InstanceType, r.InstanceType != ""
 	case "volume-size", "root-volume-size", "allocated-storage":
 		return r.SizeGB, true
@@ -49,9 +54,23 @@ func resolvedValue(flag string, r model.Resource) (interface{}, bool) {
 		return r.AutoScalingMin, true
 	case "auto-scaling-max":
 		return r.AutoScalingMax, true
+	case "shards":
+		return r.KinesisStreamShardCount, r.KinesisStreamShardCount > 0
 	case "iops":
+		switch {
+		case r.Type == "opensearch_domain":
+			return r.OpenSearchIOPS, true
+		case strings.HasPrefix(r.Type, "fsx_"):
+			return r.FSxProvisionedIOPS, true
+		}
 		return r.IOPS, true
 	case "throughput":
+		switch {
+		case r.Type == "msk_cluster":
+			return r.MSKProvisionedThroughputMibps, true
+		case strings.HasPrefix(r.Type, "fsx_"):
+			return r.FSxThroughputCapacity, true
+		}
 		return r.Throughput, true
 	case "retention-days":
 		return r.RetentionDays, true

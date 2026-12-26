@@ -979,6 +979,21 @@ func loadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverrid
 	return estimateLoaded(infra, pricesPath, usagePath, priceOverridesPath, usageOverride)
 }
 
+// loadAndEstimateNoted is loadAndEstimate returning the stand-in `data`
+// notice (takeStandInNoticeForReply) instead of printing it: the MCP tools
+// put it in their reply. The notices are popped even when the load fails:
+// the MCP server outlives a failed call, and a notice left behind would show
+// up in the next tool's reply.
+func loadAndEstimateNoted(configPath, pricesPath string) (model.Infrastructure, cost.Breakdown, string, error) {
+	infra, err := parser.LoadInfrastructure(configPath, "")
+	standIn := takeStandInNoticeForReply()
+	if err != nil {
+		return model.Infrastructure{}, cost.Breakdown{}, "", fmt.Errorf("could not read the configuration: %w", err)
+	}
+	infra, breakdown, err := estimateLoaded(infra, pricesPath, "", "", nil)
+	return infra, breakdown, standIn, err
+}
+
 // estimateLoaded is loadAndEstimate after the load: the --usage file, the
 // pricing region, usageOverride, the price catalogs and the estimate. The
 // pre-commit check loads with its own options (offline) and prices here.

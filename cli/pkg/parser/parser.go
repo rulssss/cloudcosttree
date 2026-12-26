@@ -445,7 +445,13 @@ func isAWSAuthFailure(err error) bool {
 	msg := fullErrorText(err)
 	return strings.Contains(msg, "GetCallerIdentity") ||
 		strings.Contains(msg, "failed to get shared config profile") ||
-		strings.Contains(msg, "No valid credential sources found")
+		strings.Contains(msg, "No valid credential sources found") ||
+		// The provider's assume_role / assume_role_with_web_identity
+		// couldn't be used here: no permission to assume the role, or no
+		// web-identity token (a CI token file absent on this machine).
+		// The credential-free retry neutralizes both blocks
+		// (awsProviderAuthOverride).
+		strings.Contains(msg, "Cannot assume IAM Role")
 }
 
 // retryPlanCredentialFree retries the plan with a Terraform override file
@@ -472,7 +478,9 @@ func retryPlanCredentialFree(dir string, bin TFBinary, planPath string) error {
 	if mock != nil {
 		defer mock.Close()
 	}
-	cleanup, err := writeCredentialFreeOverrides([]string{dir}, credentialFreeOverride(mock))
+	cleanup, err := writeCredentialFreeOverrides([]string{dir}, func(d string) string {
+		return credentialFreeOverride(mock, defaultAWSProviderBlocks(d))
+	})
 	if err != nil {
 		return err
 	}
@@ -1816,11 +1824,12 @@ func apiGatewayLambdaProxyTargets(show terraformShow) map[string]string {
 	return out
 }
 
-// applyAPIGatewayLambdaProxyTargets walks resources (including Children,
-// the same nested-tree shape every other post-build annotation pass in this
-// package uses) and stamps APIGatewayLambdaProxySimpleTarget onto every
-// "api_gateway" node whose real Terraform Address is a key in targets — a
-// no-op when targets is nil/empty (nothing confirmed).
+// kinesisConsumerRef is the stream a consumer reads and its shard count.
+type kinesisConsumerRef struct {
+	stream string
+	shards int
+}
+
 // kinesisConsumerShardCounts resolves every aws_kinesis_stream_consumer's
 // real stream_arn reference to its owning aws_kinesis_stream, returning
 // consumer config address -> that stream's real declared shard_count. Uses
@@ -1829,7 +1838,7 @@ func apiGatewayLambdaProxyTargets(show terraformShow) map[string]string {
 // stream_arn's resolved string value -- a computed ARN is "known after
 // apply" for a stream declared in the same configuration, so matching by
 // value would almost never resolve; the config-time reference does.
-func kinesisConsumerShardCounts(show terraformShow) map[string]int {
+func kinesisConsumerShardCounts(show terraformShow) map[string]kinesisConsumerRef {
 	configIndex := map[string]terraformConfigResource{}
 	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
 	if len(configIndex) == 0 {
@@ -1854,7 +1863,7 @@ func kinesisConsumerShardCounts(show terraformShow) map[string]int {
 
 	// Keyed by the planned consumer address: each consumer instance gets
 	// the shard count of the stream instance it names (plannedRefIndex).
-	out := map[string]int{}
+	out := map[string]kinesisConsumerRef{}
 	for _, r := range flat {
 		if r.Type != "aws_kinesis_stream_consumer" {
 			continue
@@ -1868,7 +1877,7 @@ func kinesisConsumerShardCounts(show terraformShow) map[string]int {
 			continue
 		}
 		if stream, ok := streams.resolve(r.Address, ref); ok {
-			out[r.Address] = shardCountByStream[stream]
+			out[r.Address] = kinesisConsumerRef{stream: stream, shards: shardCountByStream[stream]}
 		}
 	}
 	return out
@@ -2616,16 +2625,17 @@ func applyRDSClusterInstanceStorageType(resources []model.Resource, byAddr map[s
 // applyKinesisConsumerShardCounts mirrors
 // applyAPIGatewayLambdaProxyTargets's tree-walk-and-match-by-Address
 // pattern.
-func applyKinesisConsumerShardCounts(resources []model.Resource, counts map[string]int) {
-	if len(counts) == 0 {
+func applyKinesisConsumerShardCounts(resources []model.Resource, refs map[string]kinesisConsumerRef) {
+	if len(refs) == 0 {
 		return
 	}
 	var walk func([]model.Resource)
 	walk = func(rs []model.Resource) {
 		for i := range rs {
 			if rs[i].Type == "kinesis_stream_consumer" {
-				if count, ok := counts[rs[i].Address]; ok {
-					rs[i].KinesisConsumerShardCount = count
+				if ref, ok := refs[rs[i].Address]; ok {
+					rs[i].KinesisConsumerShardCount = ref.shards
+					rs[i].KinesisConsumerStream = ref.stream
 				}
 			}
 			walk(rs[i].Children)
@@ -2634,6 +2644,11 @@ func applyKinesisConsumerShardCounts(resources []model.Resource, counts map[stri
 	walk(resources)
 }
 
+// applyAPIGatewayLambdaProxyTargets walks resources (including Children,
+// the same nested-tree shape every other post-build annotation pass in this
+// package uses) and stamps APIGatewayLambdaProxySimpleTarget onto every
+// "api_gateway" node whose real Terraform Address is a key in targets — a
+// no-op when targets is nil/empty (nothing confirmed).
 func applyAPIGatewayLambdaProxyTargets(resources []model.Resource, targets map[string]string) {
 	if len(targets) == 0 {
 		return

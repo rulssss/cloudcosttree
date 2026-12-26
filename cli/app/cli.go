@@ -626,6 +626,7 @@ var whatIfValueFlags = map[string]bool{
 	"hours-per-month":      true,
 	"lambda-memory":        true,
 	"lambda-architecture":  true,
+	"shards":               true,
 	"ecs-vcpu":             true,
 	"ecs-memory":           true,
 }

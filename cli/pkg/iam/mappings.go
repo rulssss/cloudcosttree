@@ -176,17 +176,25 @@ var Mappings = map[string]ActionSet{
 	},
 
 	// ── EC2 ─────────────────────────────────────────────────────────────────
+	// Per-setting actions (iam:PassRole, ec2:ModifyVolume, ...) are in
+	// attribute_actions.go.
 	"aws_instance": {
-		Create: []string{"ec2:RunInstances", "iam:PassRole"},
+		Create: []string{"ec2:RunInstances"},
 		Read:   []string{"ec2:DescribeInstances", "ec2:DescribeInstanceAttribute", "ec2:DescribeTags"},
-		Update: []string{"ec2:ModifyInstanceAttribute", "ec2:CreateTags", "ec2:DeleteTags"},
+		// Changing the type, user data, placement or CPU options stops the
+		// instance and starts it again.
+		Update: []string{"ec2:ModifyInstanceAttribute", "ec2:StopInstances", "ec2:StartInstances", "ec2:CreateTags", "ec2:DeleteTags"},
 		Delete: []string{"ec2:TerminateInstances"},
 	},
 	"aws_security_group": {
-		Create: []string{"ec2:CreateSecurityGroup"},
+		// The provider revokes the default allow-all egress rule of every new
+		// group, then adds the ingress and egress blocks.
+		Create: []string{"ec2:CreateSecurityGroup", "ec2:RevokeSecurityGroupEgress", "ec2:AuthorizeSecurityGroupIngress", "ec2:AuthorizeSecurityGroupEgress"},
 		Read:   []string{"ec2:DescribeSecurityGroups"},
 		Update: []string{"ec2:AuthorizeSecurityGroupIngress", "ec2:RevokeSecurityGroupIngress", "ec2:AuthorizeSecurityGroupEgress", "ec2:RevokeSecurityGroupEgress"},
-		Delete: []string{"ec2:DeleteSecurityGroup"},
+		// The provider first looks for network interfaces a deleted service
+		// left behind.
+		Delete: []string{"ec2:DeleteSecurityGroup", "ec2:DescribeNetworkInterfaces"},
 	},
 	"aws_security_group_rule": {
 		Create: []string{"ec2:AuthorizeSecurityGroupIngress", "ec2:AuthorizeSecurityGroupEgress"},
@@ -195,16 +203,21 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"ec2:RevokeSecurityGroupIngress", "ec2:RevokeSecurityGroupEgress"},
 	},
 	"aws_vpc": {
-		Create: []string{"ec2:CreateVpc"},
+		// CreateVpc takes no DNS settings: they are set right after it.
+		Create: []string{"ec2:CreateVpc", "ec2:ModifyVpcAttribute"},
 		Read:   []string{"ec2:DescribeVpcs", "ec2:DescribeVpcAttribute"},
 		Update: []string{"ec2:ModifyVpcAttribute", "ec2:CreateTags"},
 		Delete: []string{"ec2:DeleteVpc"},
 	},
 	"aws_subnet": {
-		Create: []string{"ec2:CreateSubnet"},
+		// CreateSubnet doesn't take map_public_ip_on_launch and the like: they are
+		// set right after it.
+		Create: []string{"ec2:CreateSubnet", "ec2:ModifySubnetAttribute"},
 		Read:   []string{"ec2:DescribeSubnets"},
 		Update: []string{"ec2:ModifySubnetAttribute", "ec2:CreateTags"},
-		Delete: []string{"ec2:DeleteSubnet"},
+		// The provider first looks for network interfaces a deleted service
+		// left behind.
+		Delete: []string{"ec2:DeleteSubnet", "ec2:DescribeNetworkInterfaces"},
 	},
 	"aws_route_table": {
 		Create: []string{"ec2:CreateRouteTable"},
@@ -251,7 +264,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── ELB / ALB ────────────────────────────────────────────────────────────
 	"aws_lb": {
-		Create: []string{"elasticloadbalancing:CreateLoadBalancer"},
+		// CreateLoadBalancer takes no attributes: they are set right after it.
+		Create: []string{"elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:ModifyLoadBalancerAttributes"},
 		Read:   []string{"elasticloadbalancing:DescribeLoadBalancers", "elasticloadbalancing:DescribeLoadBalancerAttributes", "elasticloadbalancing:DescribeTags"},
 		Update: []string{"elasticloadbalancing:ModifyLoadBalancerAttributes", "elasticloadbalancing:AddTags", "elasticloadbalancing:RemoveTags"},
 		Delete: []string{"elasticloadbalancing:DeleteLoadBalancer"},
@@ -263,7 +277,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"elasticloadbalancing:DeleteListener"},
 	},
 	"aws_lb_target_group": {
-		Create: []string{"elasticloadbalancing:CreateTargetGroup"},
+		// CreateTargetGroup takes no attributes: they are set right after it.
+		Create: []string{"elasticloadbalancing:CreateTargetGroup", "elasticloadbalancing:ModifyTargetGroupAttributes"},
 		Read:   []string{"elasticloadbalancing:DescribeTargetGroups", "elasticloadbalancing:DescribeTargetGroupAttributes", "elasticloadbalancing:DescribeTags"},
 		Update: []string{"elasticloadbalancing:ModifyTargetGroup", "elasticloadbalancing:ModifyTargetGroupAttributes"},
 		Delete: []string{"elasticloadbalancing:DeleteTargetGroup"},
@@ -289,7 +304,7 @@ var Mappings = map[string]ActionSet{
 	"aws_db_instance": {
 		Create: []string{"rds:CreateDBInstance"},
 		Read:   []string{"rds:DescribeDBInstances", "rds:ListTagsForResource"},
-		Update: []string{"rds:ModifyDBInstance", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
+		Update: []string{"rds:ModifyDBInstance", "rds:RebootDBInstance", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
 		Delete: []string{"rds:DeleteDBInstance"},
 	},
 	"aws_rds_cluster": {
@@ -321,7 +336,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── SNS / SQS ────────────────────────────────────────────────────────────
 	"aws_sns_topic": {
-		Create: []string{"sns:CreateTopic"},
+		// The attributes are set one by one, the feedback sample rates on every topic.
+		Create: []string{"sns:CreateTopic", "sns:SetTopicAttributes"},
 		Read:   []string{"sns:GetTopicAttributes", "sns:ListTagsForResource"},
 		Update: []string{"sns:SetTopicAttributes", "sns:TagResource", "sns:UntagResource"},
 		Delete: []string{"sns:DeleteTopic"},
@@ -401,7 +417,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── Kinesis ──────────────────────────────────────────────────────────────
 	"aws_kinesis_stream": {
-		Create: []string{"kinesis:CreateStream"},
+		// The provider sets the retention, 24 hours by default, on every new stream.
+		Create: []string{"kinesis:CreateStream", "kinesis:IncreaseStreamRetentionPeriod"},
 		Read:   []string{"kinesis:DescribeStream", "kinesis:DescribeStreamSummary", "kinesis:ListTagsForStream"},
 		Update: []string{"kinesis:UpdateShardCount", "kinesis:AddTagsToStream", "kinesis:RemoveTagsFromStream"},
 		Delete: []string{"kinesis:DeleteStream"},
@@ -633,7 +650,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── MSK ──────────────────────────────────────────────────────────────────
 	"aws_msk_cluster": {
-		Create: []string{"kafka:CreateCluster", "kafka:CreateClusterV2"},
+		// VPC connectivity is set by a second call.
+		Create: []string{"kafka:CreateCluster", "kafka:CreateClusterV2", "kafka:UpdateConnectivity"},
 		Read:   []string{"kafka:DescribeCluster", "kafka:DescribeClusterV2", "kafka:ListTagsForResource"},
 		Update: []string{"kafka:UpdateClusterConfiguration", "kafka:UpdateBrokerCount", "kafka:UpdateBrokerType", "kafka:TagResource"},
 		Delete: []string{"kafka:DeleteCluster"},
@@ -702,7 +720,7 @@ var Mappings = map[string]ActionSet{
 	"aws_docdb_cluster_instance": {
 		Create: []string{"rds:CreateDBInstance"},
 		Read:   []string{"rds:DescribeDBInstances"},
-		Update: []string{"rds:ModifyDBInstance"},
+		Update: []string{"rds:ModifyDBInstance", "rds:RebootDBInstance"},
 		Delete: []string{"rds:DeleteDBInstance"},
 	},
 	"aws_neptune_cluster": {
@@ -714,7 +732,7 @@ var Mappings = map[string]ActionSet{
 	"aws_neptune_cluster_instance": {
 		Create: []string{"rds:CreateDBInstance"},
 		Read:   []string{"rds:DescribeDBInstances"},
-		Update: []string{"rds:ModifyDBInstance"},
+		Update: []string{"rds:ModifyDBInstance", "rds:RebootDBInstance"},
 		Delete: []string{"rds:DeleteDBInstance"},
 	},
 
@@ -765,7 +783,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── CloudTrail ───────────────────────────────────────────────────────────
 	"aws_cloudtrail": {
-		Create: []string{"cloudtrail:CreateTrail"},
+		// A new trail doesn't log until started, and enable_logging defaults to true.
+		Create: []string{"cloudtrail:CreateTrail", "cloudtrail:StartLogging"},
 		Read:   []string{"cloudtrail:GetTrail", "cloudtrail:GetTrailStatus", "cloudtrail:ListTags"},
 		Update: []string{"cloudtrail:UpdateTrail", "cloudtrail:PutEventSelectors", "cloudtrail:AddTags", "cloudtrail:RemoveTags"},
 		Delete: []string{"cloudtrail:DeleteTrail"},
@@ -795,7 +814,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"ec2:DeleteTransitGateway"},
 	},
 	"aws_ec2_transit_gateway_vpc_attachment": {
-		Create: []string{"ec2:CreateTransitGatewayVpcAttachment"},
+		// The default route table's association and propagation are checked and set.
+		Create: []string{"ec2:CreateTransitGatewayVpcAttachment", "ec2:AssociateTransitGatewayRouteTable", "ec2:EnableTransitGatewayRouteTablePropagation"},
 		Read:   []string{"ec2:DescribeTransitGatewayVpcAttachments"},
 		Update: []string{"ec2:ModifyTransitGatewayVpcAttachment"},
 		Delete: []string{"ec2:DeleteTransitGatewayVpcAttachment"},
@@ -898,7 +918,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"glue:DeleteJob"},
 	},
 	"aws_emr_cluster": {
-		Create: []string{"elasticmapreduce:RunJobFlow", "iam:PassRole"},
+		// EMR turns it on for several masters; the provider sets it back.
+		Create: []string{"elasticmapreduce:RunJobFlow", "iam:PassRole", "elasticmapreduce:SetTerminationProtection"},
 		// No ListTags action exists: DescribeCluster returns the cluster's tags.
 		Read:   []string{"elasticmapreduce:DescribeCluster"},
 		Update: []string{"elasticmapreduce:ModifyCluster", "elasticmapreduce:AddTags", "elasticmapreduce:RemoveTags"},
@@ -939,7 +960,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"guardduty:DeleteDetector"},
 	},
 	"aws_securityhub_account": {
-		Create: []string{"securityhub:EnableSecurityHub"},
+		// The settings are always sent again.
+		Create: []string{"securityhub:EnableSecurityHub", "securityhub:UpdateSecurityHubConfiguration"},
 		Read:   []string{"securityhub:DescribeHub"},
 		Update: []string{"securityhub:UpdateSecurityHubConfiguration"},
 		Delete: []string{"securityhub:DisableSecurityHub"},
@@ -1159,7 +1181,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── AppStream ────────────────────────────────────────────────────────────
 	"aws_appstream_fleet": {
-		Create: []string{"appstream:CreateFleet"},
+		// The provider starts every new fleet.
+		Create: []string{"appstream:CreateFleet", "appstream:StartFleet"},
 		Read:   []string{"appstream:DescribeFleets", "appstream:ListTagsForResource"},
 		Update: []string{"appstream:UpdateFleet", "appstream:TagResource", "appstream:UntagResource"},
 		Delete: []string{"appstream:DeleteFleet"},
@@ -1484,7 +1507,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── RDS (Parameter Group / Option Group / Event Subscription) ──────────
 	"aws_db_parameter_group": {
-		Create: []string{"rds:CreateDBParameterGroup"},
+		// The parameters are set by a second call.
+		Create: []string{"rds:CreateDBParameterGroup", "rds:ModifyDBParameterGroup"},
 		Read:   []string{"rds:DescribeDBParameterGroups", "rds:ListTagsForResource"},
 		Update: []string{"rds:ModifyDBParameterGroup", "rds:AddTagsToResource"},
 		Delete: []string{"rds:DeleteDBParameterGroup"},
@@ -1674,7 +1698,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── CloudFront (Function / Origin Access Control) ───────────────────────
 	"aws_cloudfront_function": {
-		Create: []string{"cloudfront:CreateFunction"},
+		// publish defaults to true.
+		Create: []string{"cloudfront:CreateFunction", "cloudfront:PublishFunction"},
 		Read:   []string{"cloudfront:DescribeFunction"},
 		Update: []string{"cloudfront:UpdateFunction"},
 		Delete: []string{"cloudfront:DeleteFunction"},
@@ -2160,7 +2185,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── RDS (Cluster Parameter Group / Global Cluster) ──────────────────────
 	"aws_rds_cluster_parameter_group": {
-		Create: []string{"rds:CreateDBClusterParameterGroup"},
+		// The parameters are set by a second call.
+		Create: []string{"rds:CreateDBClusterParameterGroup", "rds:ModifyDBClusterParameterGroup"},
 		Read:   []string{"rds:DescribeDBClusterParameterGroups", "rds:ListTagsForResource"},
 		Update: []string{"rds:ModifyDBClusterParameterGroup", "rds:AddTagsToResource"},
 		Delete: []string{"rds:DeleteDBClusterParameterGroup"},
@@ -2295,7 +2321,8 @@ var Mappings = map[string]ActionSet{
 	// API (not the newer AttachPolicy/DetachPolicy) -- confirmed against the
 	// provider's actual API calls, not a guess.
 	"aws_iot_policy_attachment": {
-		Create: []string{"iot:AttachPrincipalPolicy"},
+		// The provider calls AttachPolicy.
+		Create: []string{"iot:AttachPrincipalPolicy", "iot:AttachPolicy"},
 		Read:   []string{"iot:ListPrincipalPolicies"},
 		Update: []string{},
 		Delete: []string{"iot:DetachPrincipalPolicy"},
@@ -2517,7 +2544,7 @@ var Mappings = map[string]ActionSet{
 	"aws_ssoadmin_permission_set": {
 		Create: []string{"sso:CreatePermissionSet"},
 		Read:   []string{"sso:DescribePermissionSet"},
-		Update: []string{"sso:UpdatePermissionSet"},
+		Update: []string{"sso:UpdatePermissionSet", "sso:TagResource", "sso:UntagResource"},
 		Delete: []string{"sso:DeletePermissionSet"},
 	},
 
@@ -2556,13 +2583,13 @@ var Mappings = map[string]ActionSet{
 	"aws_cloudformation_stack": {
 		Create: []string{"cloudformation:CreateStack"},
 		Read:   []string{"cloudformation:DescribeStacks"},
-		Update: []string{"cloudformation:UpdateStack"},
+		Update: []string{"cloudformation:UpdateStack", "cloudformation:TagResource", "cloudformation:UntagResource"},
 		Delete: []string{"cloudformation:DeleteStack"},
 	},
 	"aws_cloudformation_stack_set": {
 		Create: []string{"cloudformation:CreateStackSet"},
 		Read:   []string{"cloudformation:DescribeStackSet"},
-		Update: []string{"cloudformation:UpdateStackSet"},
+		Update: []string{"cloudformation:UpdateStackSet", "cloudformation:TagResource", "cloudformation:UntagResource"},
 		Delete: []string{"cloudformation:DeleteStackSet"},
 	},
 
@@ -2628,7 +2655,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── Glue (Trigger) ───────────────────────────────────────────────────────
 	"aws_glue_trigger": {
-		Create: []string{"glue:CreateTrigger"},
+		// An enabled on-demand trigger is started.
+		Create: []string{"glue:CreateTrigger", "glue:StartTrigger"},
 		Read:   []string{"glue:GetTrigger"},
 		Update: []string{"glue:UpdateTrigger"},
 		Delete: []string{"glue:DeleteTrigger"},
@@ -2707,7 +2735,8 @@ var Mappings = map[string]ActionSet{
 	// Terraform manages (inbound/outbound calls, contact flow logs, etc.) are
 	// each toggled through UpdateInstanceAttribute, one call per attribute.
 	"aws_connect_instance": {
-		Create: []string{"connect:CreateInstance"},
+		// The attributes are set one by one.
+		Create: []string{"connect:CreateInstance", "connect:UpdateInstanceAttribute"},
 		Read:   []string{"connect:DescribeInstance", "connect:ListInstanceAttributes"},
 		Update: []string{"connect:UpdateInstanceAttribute"},
 		Delete: []string{"connect:DeleteInstance"},
@@ -2773,7 +2802,7 @@ var Mappings = map[string]ActionSet{
 	"aws_fis_experiment_template": {
 		Create: []string{"fis:CreateExperimentTemplate"},
 		Read:   []string{"fis:GetExperimentTemplate", "fis:ListExperimentTemplates"},
-		Update: []string{"fis:UpdateExperimentTemplate"},
+		Update: []string{"fis:UpdateExperimentTemplate", "fis:TagResource", "fis:UntagResource"},
 		Delete: []string{"fis:DeleteExperimentTemplate"},
 	},
 
@@ -3135,7 +3164,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"bedrock:DeleteAgentAlias"},
 	},
 	"aws_bedrockagent_agent_action_group": {
-		Create: []string{"bedrock:CreateAgentActionGroup"},
+		// prepare_agent defaults to true.
+		Create: []string{"bedrock:CreateAgentActionGroup", "bedrock:PrepareAgent"},
 		Read:   []string{"bedrock:GetAgentActionGroup"},
 		Update: []string{"bedrock:UpdateAgentActionGroup"},
 		Delete: []string{"bedrock:DeleteAgentActionGroup"},
@@ -3846,7 +3876,8 @@ var Mappings = map[string]ActionSet{
 	// the shared transitGatewayRouteTable{Association,Propagation}Update
 	// helpers in transitgateway_vpc_attachment_accepter.go.
 	"aws_ec2_transit_gateway_vpc_attachment_accepter": {
-		Create: []string{"ec2:AcceptTransitGatewayVpcAttachment"},
+		// The default route table's association and propagation are checked and set.
+		Create: []string{"ec2:AcceptTransitGatewayVpcAttachment", "ec2:AssociateTransitGatewayRouteTable", "ec2:EnableTransitGatewayRouteTablePropagation"},
 		Read:   []string{"ec2:DescribeTransitGatewayVpcAttachments"},
 		Update: []string{
 			"ec2:AssociateTransitGatewayRouteTable",
@@ -3889,7 +3920,8 @@ var Mappings = map[string]ActionSet{
 	// optional default-route-table toggles as the VPC attachment accepter
 	// above -- confirmed in transitgateway_connect.go.
 	"aws_ec2_transit_gateway_connect": {
-		Create: []string{"ec2:CreateTransitGatewayConnect"},
+		// The default route table's association and propagation are checked and set.
+		Create: []string{"ec2:CreateTransitGatewayConnect", "ec2:AssociateTransitGatewayRouteTable", "ec2:EnableTransitGatewayRouteTablePropagation"},
 		Read:   []string{"ec2:DescribeTransitGatewayConnects"},
 		Update: []string{
 			"ec2:AssociateTransitGatewayRouteTable",
@@ -3958,7 +3990,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"directconnect:DeleteVirtualInterface"},
 	},
 	"aws_dx_lag": {
-		Create: []string{"directconnect:CreateLag"},
+		// Without a connection_id the provider deletes the connection AWS adds.
+		Create: []string{"directconnect:CreateLag", "directconnect:DeleteConnection"},
 		Read:   []string{"directconnect:DescribeLags"},
 		Update: []string{"directconnect:UpdateLag"},
 		Delete: []string{"directconnect:DeleteLag"},
@@ -3996,9 +4029,9 @@ var Mappings = map[string]ActionSet{
 
 	// ── Round 17: RDS Proxy, RDS/Aurora cluster sub-resources ────────────────
 	"aws_db_proxy": {
-		Create: []string{"rds:CreateDBProxy"},
+		Create: []string{"rds:CreateDBProxy", "iam:PassRole"},
 		Read:   []string{"rds:DescribeDBProxies", "rds:ListTagsForResource"},
-		Update: []string{"rds:ModifyDBProxy", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
+		Update: []string{"rds:ModifyDBProxy", "iam:PassRole", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
 		Delete: []string{"rds:DeleteDBProxy"},
 	},
 	"aws_db_proxy_endpoint": {
@@ -4034,7 +4067,7 @@ var Mappings = map[string]ActionSet{
 	"aws_rds_cluster_instance": {
 		Create: []string{"rds:CreateDBInstance"},
 		Read:   []string{"rds:DescribeDBInstances", "rds:ListTagsForResource"},
-		Update: []string{"rds:ModifyDBInstance", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
+		Update: []string{"rds:ModifyDBInstance", "rds:RebootDBInstance", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
 		Delete: []string{"rds:DeleteDBInstance"},
 	},
 	"aws_rds_cluster_endpoint": {
@@ -4047,19 +4080,19 @@ var Mappings = map[string]ActionSet{
 	// or Lambda invocation from the DB engine). No update action; confirmed
 	// AddRoleToDBCluster/RemoveRoleFromDBCluster in cluster_role_association.go.
 	"aws_rds_cluster_role_association": {
-		Create: []string{"rds:AddRoleToDBCluster"},
+		Create: []string{"rds:AddRoleToDBCluster", "iam:PassRole"},
 		Read:   []string{"rds:DescribeDBClusters"},
 		Update: []string{},
-		Delete: []string{"rds:RemoveRoleFromDBCluster"},
+		Delete: []string{"rds:RemoveRoleFromDBCluster", "iam:PassRole"},
 	},
 	// Same pattern as the cluster variant above, but for a standalone
 	// instance (e.g. Oracle/SQL Server S3 integration). Confirmed
 	// AddRoleToDBInstance/RemoveRoleFromDBInstance in instance_role_association.go.
 	"aws_db_instance_role_association": {
-		Create: []string{"rds:AddRoleToDBInstance"},
+		Create: []string{"rds:AddRoleToDBInstance", "iam:PassRole"},
 		Read:   []string{"rds:DescribeDBInstances"},
 		Update: []string{},
-		Delete: []string{"rds:RemoveRoleFromDBInstance"},
+		Delete: []string{"rds:RemoveRoleFromDBInstance", "iam:PassRole"},
 	},
 	// A reserved-instance purchase. No delete action -- confirmed
 	// DeleteWithoutTimeout: schema.NoopContext in reserved_instance.go, a
@@ -4269,7 +4302,7 @@ var Mappings = map[string]ActionSet{
 	// CancelExportTask, no Modify* call exists in RDS's service-2.json for
 	// export tasks at all).
 	"aws_rds_export_task": {
-		Create: []string{"rds:StartExportTask"},
+		Create: []string{"rds:StartExportTask", "iam:PassRole"},
 		Read:   []string{"rds:DescribeExportTasks"},
 		Delete: []string{"rds:CancelExportTask"},
 	},
@@ -4314,7 +4347,7 @@ var Mappings = map[string]ActionSet{
 		Create: []string{"rds:CreateGlobalCluster"},
 		Read:   []string{"rds:DescribeGlobalClusters"},
 		Update: []string{"rds:ModifyGlobalCluster"},
-		Delete: []string{"rds:DeleteGlobalCluster"},
+		Delete: []string{"rds:DeleteGlobalCluster", "rds:RemoveFromGlobalCluster"},
 	},
 	// aws_docdbelastic_cluster (DocumentDB Elastic Clusters) is a genuinely
 	// separate API/service from classic DocumentDB -- confirmed via its own
@@ -4357,7 +4390,7 @@ var Mappings = map[string]ActionSet{
 		Create: []string{"rds:CreateGlobalCluster"},
 		Read:   []string{"rds:DescribeGlobalClusters"},
 		Update: []string{"rds:ModifyGlobalCluster"},
-		Delete: []string{"rds:DeleteGlobalCluster"},
+		Delete: []string{"rds:DeleteGlobalCluster", "rds:RemoveFromGlobalCluster"},
 	},
 	"aws_neptune_parameter_group": {
 		Create: []string{"rds:CreateDBParameterGroup"},
@@ -5839,7 +5872,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"ec2:DeleteTransitGatewayPolicyTable"},
 	},
 	"aws_ec2_transit_gateway_policy_table_association": {
-		Create: []string{"ec2:AssociateTransitGatewayPolicyTable"},
+		// The attachment leaves its route table first.
+		Create: []string{"ec2:AssociateTransitGatewayPolicyTable", "ec2:DisassociateTransitGatewayRouteTable"},
 		Read:   []string{"ec2:GetTransitGatewayPolicyTableAssociations"},
 		Update: []string{},
 		Delete: []string{"ec2:DisassociateTransitGatewayPolicyTable"},
@@ -6004,7 +6038,8 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_glue_partition_index": {
 		// Immutable -- no update API.
-		Create: []string{"glue:CreatePartitionIndex"},
+		// AWS authorizes CreatePartitionIndex as UpdateTable.
+		Create: []string{"glue:CreatePartitionIndex", "glue:UpdateTable"},
 		Read:   []string{"glue:GetPartitionIndexes"},
 		Update: []string{},
 		Delete: []string{"glue:DeletePartitionIndex"},
@@ -7280,7 +7315,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"servicecatalog:TerminateProvisionedProduct"},
 	},
 	"aws_servicecatalog_provisioning_artifact": {
-		Create: []string{"servicecatalog:CreateProvisioningArtifact"},
+		// active and guidance are only taken by the update.
+		Create: []string{"servicecatalog:CreateProvisioningArtifact", "servicecatalog:UpdateProvisioningArtifact"},
 		Read:   []string{"servicecatalog:DescribeProvisioningArtifact"},
 		Update: []string{"servicecatalog:UpdateProvisioningArtifact"},
 		Delete: []string{"servicecatalog:DeleteProvisioningArtifact"},
@@ -7641,7 +7677,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"ses:DeleteConfigurationSetEventDestination"},
 	},
 	"aws_ses_identity_notification_topic": {
-		Create: []string{"ses:SetIdentityNotificationTopic"},
+		// include_original_headers is always sent.
+		Create: []string{"ses:SetIdentityNotificationTopic", "ses:SetIdentityHeadersInNotificationsEnabled"},
 		Read:   []string{"ses:GetIdentityNotificationAttributes"},
 		Update: []string{"ses:SetIdentityNotificationTopic", "ses:SetIdentityHeadersInNotificationsEnabled"},
 		Delete: []string{"ses:SetIdentityNotificationTopic"},
@@ -8329,7 +8366,7 @@ var Mappings = map[string]ActionSet{
 	"aws_ssoadmin_application": {
 		Create: []string{"sso:CreateApplication"},
 		Read:   []string{"sso:DescribeApplication"},
-		Update: []string{"sso:UpdateApplication"},
+		Update: []string{"sso:UpdateApplication", "sso:TagResource", "sso:UntagResource"},
 		Delete: []string{"sso:DeleteApplication"},
 	},
 	"aws_ssoadmin_application_access_scope": {
@@ -8354,13 +8391,15 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_ssoadmin_customer_managed_policy_attachment": {
 		// Immutable -- attach/detach only.
-		Create: []string{"sso:AttachCustomerManagedPolicyReferenceToPermissionSet"},
+		// The permission set is provisioned again.
+		Create: []string{"sso:AttachCustomerManagedPolicyReferenceToPermissionSet", "sso:ProvisionPermissionSet"},
 		Read:   []string{"sso:ListCustomerManagedPolicyReferencesInPermissionSet"},
 		Update: []string{},
 		Delete: []string{"sso:DetachCustomerManagedPolicyReferenceFromPermissionSet"},
 	},
 	"aws_ssoadmin_customer_managed_policy_attachments_exclusive": {
-		Create: []string{"sso:AttachCustomerManagedPolicyReferenceToPermissionSet"},
+		// Policies not listed are detached, and the permission set provisioned again.
+		Create: []string{"sso:AttachCustomerManagedPolicyReferenceToPermissionSet", "sso:ProvisionPermissionSet", "sso:DetachCustomerManagedPolicyReferenceFromPermissionSet"},
 		Read:   []string{"sso:ListCustomerManagedPolicyReferencesInPermissionSet"},
 		Update: []string{"sso:AttachCustomerManagedPolicyReferenceToPermissionSet", "sso:DetachCustomerManagedPolicyReferenceFromPermissionSet"},
 		Delete: []string{"sso:DetachCustomerManagedPolicyReferenceFromPermissionSet"},
@@ -8373,25 +8412,29 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_ssoadmin_managed_policy_attachment": {
 		// Immutable -- attach/detach only.
-		Create: []string{"sso:AttachManagedPolicyToPermissionSet"},
+		// The permission set is provisioned again.
+		Create: []string{"sso:AttachManagedPolicyToPermissionSet", "sso:ProvisionPermissionSet"},
 		Read:   []string{"sso:ListManagedPoliciesInPermissionSet"},
 		Update: []string{},
 		Delete: []string{"sso:DetachManagedPolicyFromPermissionSet"},
 	},
 	"aws_ssoadmin_managed_policy_attachments_exclusive": {
-		Create: []string{"sso:AttachManagedPolicyToPermissionSet"},
+		// Policies not listed are detached, and the permission set provisioned again.
+		Create: []string{"sso:AttachManagedPolicyToPermissionSet", "sso:ProvisionPermissionSet", "sso:DetachManagedPolicyFromPermissionSet"},
 		Read:   []string{"sso:ListManagedPoliciesInPermissionSet"},
 		Update: []string{"sso:AttachManagedPolicyToPermissionSet", "sso:DetachManagedPolicyFromPermissionSet"},
 		Delete: []string{"sso:DetachManagedPolicyFromPermissionSet"},
 	},
 	"aws_ssoadmin_permission_set_inline_policy": {
-		Create: []string{"sso:PutInlinePolicyToPermissionSet"},
+		// The permission set is provisioned again.
+		Create: []string{"sso:PutInlinePolicyToPermissionSet", "sso:ProvisionPermissionSet"},
 		Read:   []string{"sso:GetInlinePolicyForPermissionSet"},
 		Update: []string{"sso:PutInlinePolicyToPermissionSet"},
 		Delete: []string{"sso:DeleteInlinePolicyFromPermissionSet"},
 	},
 	"aws_ssoadmin_permissions_boundary_attachment": {
-		Create: []string{"sso:PutPermissionsBoundaryToPermissionSet"},
+		// The permission set is provisioned again.
+		Create: []string{"sso:PutPermissionsBoundaryToPermissionSet", "sso:ProvisionPermissionSet"},
 		Read:   []string{"sso:GetPermissionsBoundaryForPermissionSet"},
 		Update: []string{"sso:PutPermissionsBoundaryToPermissionSet"},
 		Delete: []string{"sso:DeletePermissionsBoundaryFromPermissionSet"},
@@ -8406,7 +8449,7 @@ var Mappings = map[string]ActionSet{
 	"aws_ssoadmin_trusted_token_issuer": {
 		Create: []string{"sso:CreateTrustedTokenIssuer"},
 		Read:   []string{"sso:DescribeTrustedTokenIssuer"},
-		Update: []string{"sso:UpdateTrustedTokenIssuer"},
+		Update: []string{"sso:UpdateTrustedTokenIssuer", "sso:TagResource", "sso:UntagResource"},
 		Delete: []string{"sso:DeleteTrustedTokenIssuer"},
 	},
 
@@ -8937,7 +8980,7 @@ var Mappings = map[string]ActionSet{
 		// Update creates a new permission version.
 		Create: []string{"ram:CreatePermission"},
 		Read:   []string{"ram:GetPermission"},
-		Update: []string{"ram:CreatePermissionVersion"},
+		Update: []string{"ram:CreatePermissionVersion", "ram:TagResource", "ram:UntagResource"},
 		Delete: []string{"ram:DeletePermission", "ram:DeletePermissionVersion"},
 	},
 	"aws_ram_principal_association": {
@@ -9079,7 +9122,8 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"shield:DisassociateDRTRole"},
 	},
 	"aws_shield_proactive_engagement": {
-		Create: []string{"shield:EnableProactiveEngagement", "shield:AssociateProactiveEngagementDetails"},
+		// The contacts are always sent again.
+		Create: []string{"shield:EnableProactiveEngagement", "shield:AssociateProactiveEngagementDetails", "shield:UpdateEmergencyContactSettings"},
 		Read:   []string{"shield:DescribeEmergencyContactSettings", "shield:DescribeSubscription"},
 		Update: []string{"shield:UpdateEmergencyContactSettings"},
 		Delete: []string{"shield:DisableProactiveEngagement"},
@@ -9556,7 +9600,8 @@ var Mappings = map[string]ActionSet{
 
 	// ── Round 52: Classic ELB + ELBv2 trust store (IAM prefix "elasticloadbalancing:") ──
 	"aws_elb": {
-		Create: []string{"elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateLoadBalancerListeners", "elasticloadbalancing:ConfigureHealthCheck", "elasticloadbalancing:ApplySecurityGroupsToLoadBalancer", "elasticloadbalancing:AttachLoadBalancerToSubnets", "elasticloadbalancing:AddTags"},
+		// The attributes are set by a second call.
+		Create: []string{"elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateLoadBalancerListeners", "elasticloadbalancing:ConfigureHealthCheck", "elasticloadbalancing:ApplySecurityGroupsToLoadBalancer", "elasticloadbalancing:AttachLoadBalancerToSubnets", "elasticloadbalancing:AddTags", "elasticloadbalancing:ModifyLoadBalancerAttributes"},
 		Read:   []string{"elasticloadbalancing:DescribeLoadBalancers", "elasticloadbalancing:DescribeLoadBalancerAttributes", "elasticloadbalancing:DescribeTags"},
 		Update: []string{"elasticloadbalancing:ModifyLoadBalancerAttributes", "elasticloadbalancing:CreateLoadBalancerListeners", "elasticloadbalancing:DeleteLoadBalancerListeners", "elasticloadbalancing:ConfigureHealthCheck", "elasticloadbalancing:RegisterInstancesWithLoadBalancer", "elasticloadbalancing:DeregisterInstancesFromLoadBalancer", "elasticloadbalancing:EnableAvailabilityZonesForLoadBalancer", "elasticloadbalancing:DisableAvailabilityZonesForLoadBalancer", "elasticloadbalancing:AttachLoadBalancerToSubnets", "elasticloadbalancing:DetachLoadBalancerFromSubnets", "elasticloadbalancing:ApplySecurityGroupsToLoadBalancer", "elasticloadbalancing:AddTags", "elasticloadbalancing:RemoveTags"},
 		Delete: []string{"elasticloadbalancing:DeleteLoadBalancer"},
@@ -10253,7 +10298,8 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_vpc_ipam_preview_next_cidr": {
 		// Read-only projection: previews the next CIDR the pool would hand out.
-		Create: []string{"ec2:GetIpamPoolCidrs"},
+		// The preview is an AllocateIpamPoolCidr call.
+		Create: []string{"ec2:GetIpamPoolCidrs", "ec2:AllocateIpamPoolCidr"},
 		Read:   []string{"ec2:GetIpamPoolCidrs"},
 		Update: []string{},
 		Delete: []string{},
@@ -10265,20 +10311,24 @@ var Mappings = map[string]ActionSet{
 	//    every account and manage it in place; "destroy" only drops it from
 	//    state (except default_subnet/default_vpc which can really be deleted). ──
 	"aws_default_vpc": {
-		Create: []string{"ec2:CreateDefaultVpc", "ec2:DescribeVpcs", "ec2:ModifyVpcAttribute"},
+		// The adopted VPC's IPv6 block is changed to the configured one.
+		Create: []string{"ec2:CreateDefaultVpc", "ec2:DescribeVpcs", "ec2:ModifyVpcAttribute", "ec2:AssociateVpcCidrBlock", "ec2:DisassociateVpcCidrBlock"},
 		Read:   []string{"ec2:DescribeVpcs", "ec2:DescribeVpcAttribute"},
 		Update: []string{"ec2:ModifyVpcAttribute", "ec2:CreateTags", "ec2:DeleteTags"},
 		Delete: []string{"ec2:DeleteVpc"},
 	},
 	"aws_default_subnet": {
-		Create: []string{"ec2:CreateDefaultSubnet", "ec2:DescribeSubnets", "ec2:ModifySubnetAttribute"},
+		// The adopted subnet's IPv6 block is changed to the configured one.
+		Create: []string{"ec2:CreateDefaultSubnet", "ec2:DescribeSubnets", "ec2:ModifySubnetAttribute", "ec2:AssociateSubnetCidrBlock", "ec2:DisassociateSubnetCidrBlock"},
 		Read:   []string{"ec2:DescribeSubnets"},
 		Update: []string{"ec2:ModifySubnetAttribute", "ec2:CreateTags", "ec2:DeleteTags"},
-		Delete: []string{"ec2:DeleteSubnet"},
+		// force_destroy deletes it the way aws_subnet does.
+		Delete: []string{"ec2:DeleteSubnet", "ec2:DescribeNetworkInterfaces"},
 	},
 	"aws_default_route_table": {
 		// Adopts the VPC's main route table; reconciles routes in place.
-		Create: []string{"ec2:DescribeRouteTables", "ec2:CreateRoute", "ec2:DeleteRoute"},
+		// Adopting the table removes the propagation it had.
+		Create: []string{"ec2:DescribeRouteTables", "ec2:CreateRoute", "ec2:DeleteRoute", "ec2:DisableVgwRoutePropagation"},
 		Read:   []string{"ec2:DescribeRouteTables"},
 		Update: []string{"ec2:CreateRoute", "ec2:ReplaceRoute", "ec2:DeleteRoute", "ec2:CreateTags", "ec2:DeleteTags"},
 		Delete: []string{"ec2:DeleteRoute"},
@@ -10761,7 +10811,8 @@ var Mappings = map[string]ActionSet{
 	"aws_mq_configuration": {
 		// A configuration revision is never deleted -- destroy just drops it
 		// from state.
-		Create: []string{"mq:CreateConfiguration", "mq:CreateTags"},
+		// CreateConfiguration doesn't take the data.
+		Create: []string{"mq:CreateConfiguration", "mq:CreateTags", "mq:UpdateConfiguration"},
 		Read:   []string{"mq:DescribeConfiguration", "mq:DescribeConfigurationRevision", "mq:ListTags"},
 		Update: []string{"mq:UpdateConfiguration", "mq:CreateTags", "mq:DeleteTags"},
 		Delete: []string{},
@@ -11058,7 +11109,7 @@ var Mappings = map[string]ActionSet{
 		// Deploys a SAR application as a CloudFormation stack via a change set.
 		Create: []string{"serverlessrepo:CreateCloudFormationChangeSet", "serverlessrepo:GetCloudFormationTemplate", "serverlessrepo:GetApplication", "cloudformation:CreateChangeSet", "cloudformation:ExecuteChangeSet", "cloudformation:DescribeChangeSet", "cloudformation:DescribeStacks", "cloudformation:GetTemplateSummary"},
 		Read:   []string{"cloudformation:DescribeStacks", "serverlessrepo:GetApplication"},
-		Update: []string{"serverlessrepo:CreateCloudFormationChangeSet", "cloudformation:CreateChangeSet", "cloudformation:ExecuteChangeSet", "cloudformation:DescribeChangeSet", "cloudformation:DescribeStacks", "cloudformation:UpdateStack"},
+		Update: []string{"serverlessrepo:CreateCloudFormationChangeSet", "cloudformation:CreateChangeSet", "cloudformation:ExecuteChangeSet", "cloudformation:DescribeChangeSet", "cloudformation:DescribeStacks", "cloudformation:UpdateStack", "cloudformation:TagResource", "cloudformation:UntagResource"},
 		Delete: []string{"cloudformation:DeleteStack", "cloudformation:DescribeStacks"},
 	},
 	"aws_s3tables_table_bucket_policy": {
@@ -11261,7 +11312,8 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_arczonalshift_zonal_autoshift_configuration": {
 		// Per-managed-resource singleton.
-		Create: []string{"arc-zonal-shift:UpdateZonalAutoshiftConfiguration"},
+		// The practice run comes first.
+		Create: []string{"arc-zonal-shift:UpdateZonalAutoshiftConfiguration", "arc-zonal-shift:CreatePracticeRunConfiguration"},
 		Read:   []string{"arc-zonal-shift:GetManagedResource"},
 		Update: []string{"arc-zonal-shift:UpdateZonalAutoshiftConfiguration"},
 		Delete: []string{"arc-zonal-shift:UpdateZonalAutoshiftConfiguration"},
@@ -11277,7 +11329,8 @@ var Mappings = map[string]ActionSet{
 	// ── Round 79: Route 53 Domains (IAM prefix "route53domains:") + Route 53
 	//    Profiles (IAM prefix "route53profiles:"). ──
 	"aws_route53domains_domain": {
-		Create: []string{"route53domains:RegisterDomain", "route53domains:GetOperationDetail"},
+		// transfer_lock defaults to true.
+		Create: []string{"route53domains:RegisterDomain", "route53domains:GetOperationDetail", "route53domains:EnableDomainTransferLock"},
 		Read:   []string{"route53domains:GetDomainDetail", "route53domains:ListTagsForDomain"},
 		Update: []string{"route53domains:UpdateDomainContact", "route53domains:UpdateDomainContactPrivacy", "route53domains:UpdateDomainNameservers", "route53domains:EnableDomainAutoRenew", "route53domains:DisableDomainAutoRenew", "route53domains:EnableDomainTransferLock", "route53domains:DisableDomainTransferLock", "route53domains:UpdateTagsForDomain"},
 		Delete: []string{"route53domains:DeleteDomain"},
@@ -11285,7 +11338,8 @@ var Mappings = map[string]ActionSet{
 	"aws_route53domains_registered_domain": {
 		// Manages an already-registered domain -- no register/delete, only the
 		// same contact/nameserver/renewal updates.
-		Create: []string{"route53domains:GetDomainDetail", "route53domains:UpdateDomainContact", "route53domains:UpdateDomainNameservers"},
+		// The adopted domain's settings are changed to the configured ones.
+		Create: []string{"route53domains:GetDomainDetail", "route53domains:UpdateDomainContact", "route53domains:UpdateDomainNameservers", "route53domains:EnableDomainAutoRenew", "route53domains:DisableDomainAutoRenew", "route53domains:EnableDomainTransferLock", "route53domains:DisableDomainTransferLock", "route53domains:UpdateDomainContactPrivacy"},
 		Read:   []string{"route53domains:GetDomainDetail", "route53domains:ListTagsForDomain"},
 		Update: []string{"route53domains:UpdateDomainContact", "route53domains:UpdateDomainContactPrivacy", "route53domains:UpdateDomainNameservers", "route53domains:EnableDomainAutoRenew", "route53domains:DisableDomainAutoRenew", "route53domains:EnableDomainTransferLock", "route53domains:DisableDomainTransferLock", "route53domains:UpdateTagsForDomain"},
 		Delete: []string{},
@@ -11855,13 +11909,15 @@ var Mappings = map[string]ActionSet{
 	//    Region Switch plans ("arc-region-switch:", hyphenated) and Chime SDK
 	//    media-insights pipeline configurations ("chime:"). ──
 	"aws_bedrockagent_agent_collaborator": {
-		Create: []string{"bedrock:AssociateAgentCollaborator"},
+		// prepare_agent defaults to true.
+		Create: []string{"bedrock:AssociateAgentCollaborator", "bedrock:PrepareAgent"},
 		Read:   []string{"bedrock:GetAgentCollaborator"},
 		Update: []string{"bedrock:UpdateAgentCollaborator"},
 		Delete: []string{"bedrock:DisassociateAgentCollaborator"},
 	},
 	"aws_bedrockagent_agent_knowledge_base_association": {
-		Create: []string{"bedrock:AssociateAgentKnowledgeBase"},
+		// The provider prepares the agent again.
+		Create: []string{"bedrock:AssociateAgentKnowledgeBase", "bedrock:PrepareAgent"},
 		Read:   []string{"bedrock:GetAgentKnowledgeBase"},
 		Update: []string{"bedrock:UpdateAgentKnowledgeBase"},
 		Delete: []string{"bedrock:DisassociateAgentKnowledgeBase"},

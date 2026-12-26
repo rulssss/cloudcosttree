@@ -253,3 +253,41 @@ func TestPrecommitMissingCatalogFailsTheRun(t *testing.T) {
 		t.Errorf("exit %d, want 1", code)
 	}
 }
+
+// A Terragrunt unit with a terraform.source gains a .tf of its own:
+// Terragrunt plans it with the module (it copies the unit's files over
+// it), so the hook prices the new instance. m5.large in us-east-1 is
+// $0.096/hour in data/prices.json: $70.08/month.
+func TestPrecommitPricesATerragruntUnitsOwnTF(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	cfg := precommitTestConfig(t, "live/app/own.tf")
+	repo := t.TempDir()
+	write := func(name, body string) {
+		p := filepath.Join(repo, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("modules/app/main.tf", "provider \"aws\" {\n  region = \"us-east-1\"\n}\nresource \"aws_sqs_queue\" \"q\" {}\n")
+	write("live/app/terragrunt.hcl", "terraform {\n  source = \"../../modules/app\"\n}\n")
+	precommitGit(t, repo, "init", "-q")
+	precommitGit(t, repo, "add", "-A")
+	precommitGit(t, repo, "commit", "-q", "-m", "base")
+	write("live/app/own.tf", "resource \"aws_instance\" \"own\" {\n  ami           = \"ami-12345678\"\n  instance_type = \"m5.large\"\n}\n")
+	precommitGit(t, repo, "add", "-A")
+	t.Chdir(repo)
+
+	var code int
+	out := captureStdout(t, func() { code = precommitRun(cfg) })
+	if code != 0 {
+		t.Fatalf("exit %d, want 0\n%s", code, out)
+	}
+	if !strings.Contains(out, "live/app") || !strings.Contains(out, "+$70.08") {
+		t.Errorf("want the unit priced with the new m5.large (+$70.08/month), got:\n%s", out)
+	}
+}

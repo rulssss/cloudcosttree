@@ -1472,3 +1472,171 @@ func TestTfTypeNameKeyWithDot(t *testing.T) {
 		}
 	}
 }
+
+// --count on a clustered service writes the service's own node-count
+// attribute, never the count meta-argument (which would mean N clusters);
+// a replication group's node count comes from several attributes, so it is
+// skipped with a reason and the file stays as it was.
+func TestGenerateChangedFiles_Terraform_ServiceCount(t *testing.T) {
+	const kafka = `resource "aws_msk_cluster" "kafka" {
+  cluster_name           = "events"
+  number_of_broker_nodes = 3
+  broker_node_group_info {
+    instance_type = "kafka.m5.large"
+  }
+}
+`
+	const cache = `resource "aws_elasticache_replication_group" "cache" {
+  replication_group_id = "sessions"
+  node_type            = "cache.r6g.large"
+  num_cache_clusters   = 2
+}
+`
+	src := t.TempDir()
+	for name, body := range map[string]string{"kafka.tf": kafka, "cache.tf": cache} {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	simulated := model.Infrastructure{Resources: []model.Resource{
+		{Type: "msk_cluster", Name: "events", Address: "aws_msk_cluster.kafka", InstanceType: "kafka.m5.xlarge", Count: 6},
+		{Type: "elasticache_cluster", Name: "sessions", Address: "aws_elasticache_replication_group.cache", InstanceType: "cache.r6g.large_redis", Count: 4},
+	}}
+	changes := []tree.TargetChange{
+		{Target: "aws_msk_cluster.kafka", Flags: map[string]string{"count": "6", "instance-type": "kafka.m5.xlarge"}},
+		{Target: "aws_elasticache_replication_group.cache", Flags: map[string]string{"count": "4"}},
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	result, err := GenerateChangedFiles(src, out, changes, simulated)
+	if err != nil {
+		t.Fatalf("GenerateChangedFiles: %v", err)
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	want := strings.NewReplacer("= 3", "= 6", "m5.large", "m5.xlarge").Replace(kafka)
+	if got := read("kafka.tf"); got != want {
+		t.Errorf("kafka.tf =\n%s\nwant\n%s", got, want)
+	}
+	if got := read("cache.tf"); got != cache {
+		t.Errorf("cache.tf changed:\n%s", got)
+	}
+	if len(result.Written) != 2 {
+		t.Errorf("Written = %+v, want the two MSK changes", result.Written)
+	}
+	if len(result.Skipped) != 1 || result.Skipped[0].Flag != "count" || !strings.Contains(result.Skipped[0].Reason, "aws_elasticache_replication_group") {
+		t.Errorf("Skipped = %+v, want the replication group's count with a reason", result.Skipped)
+	}
+}
+
+// A SageMaker app's instance_type holds its app_type in the own schema:
+// --instance-type goes to sagemaker_app_instance_type.
+func TestGenerateChangedFiles_OwnSchema_SageMakerApp(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "infra.yaml")
+	if err := os.WriteFile(src, []byte("resources:\n  - name: app\n    type: sagemaker_app\n    instance_type: kernelgateway\n    sagemaker_app_instance_type: ml.t3.medium\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	simulated := model.Infrastructure{Resources: []model.Resource{{Name: "app", Type: "sagemaker_app", InstanceType: "kernelgateway", SageMakerAppInstanceType: "ml.m5.large"}}}
+	out := t.TempDir()
+	if _, err := GenerateChangedFiles(src, out, []tree.TargetChange{{Target: "app", Flags: map[string]string{"instance-type": "ml.m5.large"}}}, simulated); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "infra_cct.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(b); !strings.Contains(got, " instance_type: kernelgateway") || !strings.Contains(got, "sagemaker_app_instance_type: ml.m5.large") {
+		t.Errorf("infra_cct.yaml =\n%s", got)
+	}
+}
+
+// The storage flags and --shards write each service's own attribute; one
+// that isn't declared is skipped, never added.
+func TestGenerateChangedFiles_Terraform_ServiceStorage(t *testing.T) {
+	const mainTF = `resource "aws_msk_cluster" "kafka" {
+  broker_node_group_info {
+    storage_info {
+      ebs_storage_info {
+        volume_size = 1000
+        provisioned_throughput {
+          enabled           = true
+          volume_throughput = 250
+        }
+      }
+    }
+  }
+}
+resource "aws_opensearch_domain" "search" {
+  ebs_options {
+    ebs_enabled = true
+    volume_size = 100
+    volume_type = "gp3"
+  }
+}
+resource "aws_fsx_lustre_file_system" "scratch" {
+  storage_capacity            = 1200
+  per_unit_storage_throughput = 125
+}
+resource "aws_fsx_ontap_file_system" "nas" {
+  throughput_capacity_per_ha_pair = 384
+}
+resource "aws_kinesis_stream" "events" {
+  shard_count = 2
+}
+`
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "main.tf"), []byte(mainTF), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	simulated := model.Infrastructure{Resources: []model.Resource{
+		{Type: "msk_cluster", Name: "kafka", Address: "aws_msk_cluster.kafka", SizeGB: 2000, MSKProvisionedThroughputMibps: 500},
+		{Type: "opensearch_domain", Name: "search", Address: "aws_opensearch_domain.search", SizeGB: 300, VolumeType: "io1", OpenSearchIOPS: 3000},
+		{Type: "fsx_lustre_file_system", Name: "scratch", Address: "aws_fsx_lustre_file_system.scratch", SizeGB: 2400, FSxThroughputCapacity: 500},
+		{Type: "fsx_ontap_file_system", Name: "nas", Address: "aws_fsx_ontap_file_system.nas", FSxThroughputCapacity: 768},
+		{Type: "kinesis_stream", Name: "events", Address: "aws_kinesis_stream.events", KinesisStreamShardCount: 5},
+	}}
+	changes := []tree.TargetChange{
+		{Target: "aws_msk_cluster.kafka", Flags: map[string]string{"volume-size": "2000", "throughput": "500"}},
+		{Target: "aws_opensearch_domain.search", Flags: map[string]string{"volume-size": "300", "volume-type": "io1", "iops": "3000"}},
+		{Target: "aws_fsx_lustre_file_system.scratch", Flags: map[string]string{"volume-size": "2400", "throughput": "500"}},
+		{Target: "aws_fsx_ontap_file_system.nas", Flags: map[string]string{"throughput": "768"}},
+		{Target: "aws_kinesis_stream.events", Flags: map[string]string{"shards": "5"}},
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	result, err := GenerateChangedFiles(src, out, changes, simulated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, "main.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.NewReplacer("= 1000", "= 2000", "= 250", "= 500", "= 100\n", "= 300\n", `"gp3"`, `"io1"`,
+		"= 1200", "= 2400", "= 125", "= 500", "shard_count = 2", "shard_count = 5").Replace(mainTF)
+	if string(got) != want {
+		t.Errorf("main.tf =\n%s\nwant\n%s", got, want)
+	}
+	if len(result.Skipped) != 2 {
+		t.Errorf("Skipped = %+v, want OpenSearch's undeclared iops and ONTAP's per-HA-pair throughput", result.Skipped)
+	}
+}
+
+// resolvedValue and ownSchemaField must name the same model field.
+func TestOwnSchemaFieldPerType(t *testing.T) {
+	for _, c := range []struct{ flag, typ, want string }{
+		{"iops", "ebs", "iops"},
+		{"iops", "opensearch_domain", "opensearch_iops"},
+		{"iops", "fsx_ontap_file_system", "fsx_provisioned_iops"},
+		{"throughput", "msk_cluster", "msk_provisioned_throughput_mibps"},
+		{"throughput", "fsx_lustre_file_system", "fsx_throughput_capacity"},
+		{"shards", "kinesis_stream", "kinesis_stream_shard_count"},
+	} {
+		if got, ok := ownSchemaField(c.flag, c.typ); !ok || got != c.want {
+			t.Errorf("ownSchemaField(%s, %s) = %q, %v, want %s", c.flag, c.typ, got, ok, c.want)
+		}
+	}
+}

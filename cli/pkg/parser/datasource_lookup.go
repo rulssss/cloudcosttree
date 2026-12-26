@@ -117,6 +117,10 @@ func authFailureReason(raw string) string {
 		return "the AWS credentials found have expired (refresh them, e.g. aws sso login)"
 	case strings.Contains(raw, "InvalidClientTokenId") || strings.Contains(raw, "security token included in the request is invalid") || strings.Contains(raw, "SignatureDoesNotMatch"):
 		return "the AWS credentials found are invalid"
+	case strings.Contains(raw, "Cannot assume IAM Role with web identity"):
+		return "the provider's assume_role_with_web_identity role couldn't be assumed here (no usable web-identity token on this machine)"
+	case strings.Contains(raw, "Cannot assume IAM Role"):
+		return "the provider's assume_role role couldn't be assumed with the AWS credentials on this machine"
 	default:
 		return "the AWS credentials could not be used (" + raw + ")"
 	}

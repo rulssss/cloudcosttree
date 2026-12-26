@@ -52,6 +52,27 @@ var ownSchemaFieldName = map[string]string{
 	"retention-days":       "retention_days",
 	"hours-per-month":      "hours_per_month",
 	"lambda-memory":        "lambda_memory_mb",
+	"shards":               "kinesis_stream_shard_count",
+}
+
+// ownSchemaField is ownSchemaFieldName for one resource type: a few keep a
+// flag's value in a field of their own (resolvedValue reads the same one).
+func ownSchemaField(flag, resourceType string) (string, bool) {
+	fsx := strings.HasPrefix(resourceType, "fsx_")
+	switch {
+	case flag == "instance-type" && resourceType == "sagemaker_app":
+		return "sagemaker_app_instance_type", true // instance_type holds its app_type
+	case flag == "iops" && resourceType == "opensearch_domain":
+		return "opensearch_iops", true
+	case flag == "iops" && fsx:
+		return "fsx_provisioned_iops", true
+	case flag == "throughput" && resourceType == "msk_cluster":
+		return "msk_provisioned_throughput_mibps", true
+	case flag == "throughput" && fsx:
+		return "fsx_throughput_capacity", true
+	}
+	field, ok := ownSchemaFieldName[flag]
+	return field, ok
 }
 
 // cctSuffixedName turns "infra.json" into "infra_cct.json" — the "_cct"
@@ -150,7 +171,7 @@ func applyOwnSchemaChanges(changes []tree.TargetChange, simulated model.Infrastr
 		resourceExists := findResourceDoc(change.Target)
 
 		for flag := range change.Flags {
-			field, ok := ownSchemaFieldName[flag]
+			field, ok := ownSchemaField(flag, res.Type)
 			if !ok {
 				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: fmt.Sprintf("--%s isn't mapped for --write-changes yet", flag)})
 				continue

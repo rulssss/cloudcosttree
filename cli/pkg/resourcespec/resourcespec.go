@@ -56,12 +56,26 @@ var Registry = map[string][]FlagTarget{
 		{Type: "rds_cluster"},
 		{Type: "ebs", TFType: "aws_ebs_volume", Path: []string{"iops"}},
 		{Type: "ec2"},
+		{Type: "opensearch_domain", TFType: "aws_opensearch_domain", Path: []string{"ebs_options", "iops"}},
+		{Type: "opensearch_domain", TFType: "aws_elasticsearch_domain", Path: []string{"ebs_options", "iops"}},
+		{Type: "fsx_windows_file_system", TFType: "aws_fsx_windows_file_system", Path: []string{"disk_iops_configuration", "iops"}},
+		{Type: "fsx_openzfs_file_system", TFType: "aws_fsx_openzfs_file_system", Path: []string{"disk_iops_configuration", "iops"}},
+		{Type: "fsx_ontap_file_system", TFType: "aws_fsx_ontap_file_system", Path: []string{"disk_iops_configuration", "iops"}},
 	},
 	"throughput": {
 		{Type: "rds"},
 		{Type: "rds_cluster"},
 		{Type: "ebs", TFType: "aws_ebs_volume", Path: []string{"throughput"}},
 		{Type: "ec2"},
+		{Type: "msk_cluster", TFType: "aws_msk_cluster", Path: []string{"broker_node_group_info", "storage_info", "ebs_storage_info", "provisioned_throughput", "volume_throughput"}},
+		{Type: "fsx_windows_file_system", TFType: "aws_fsx_windows_file_system", Path: []string{"throughput_capacity"}},
+		{Type: "fsx_openzfs_file_system", TFType: "aws_fsx_openzfs_file_system", Path: []string{"throughput_capacity"}},
+		{Type: "fsx_ontap_file_system", TFType: "aws_fsx_ontap_file_system", Path: []string{"throughput_capacity"}},
+		// Lustre's is per TiB of storage: it picks the storage rate.
+		{Type: "fsx_lustre_file_system", TFType: "aws_fsx_lustre_file_system", Path: []string{"per_unit_storage_throughput"}},
+	},
+	"shards": {
+		{Type: "kinesis_stream", TFType: "aws_kinesis_stream", Path: []string{"shard_count"}},
 	},
 	"snapshot-size": {
 		{Type: "rds"},
@@ -115,10 +129,55 @@ var Registry = map[string][]FlagTarget{
 	"os": {
 		{Type: "ec2"},
 	},
+	// The services whose price reads the instance (node, broker) type.
+	// OpenSearch's master/warm nodes are synthetic children with no
+	// Terraform address of their own, and a SageMaker endpoint's type lives
+	// on its endpoint configuration: priced, not written. Types whose
+	// InstanceType holds something else (an API Gateway cache size, a
+	// Direct Connect bandwidth) aren't listed.
 	"instance-type": {
 		{Type: "ec2", TFType: "aws_instance", Path: []string{"instance_type"}},
+		{Type: "opensearch_domain", TFType: "aws_opensearch_domain", Path: []string{"cluster_config", "instance_type"}},
+		{Type: "opensearch_domain", TFType: "aws_elasticsearch_domain", Path: []string{"cluster_config", "instance_type"}},
+		{Type: "opensearch_domain_master"},
+		{Type: "opensearch_domain_warm"},
+		{Type: "redshift", TFType: "aws_redshift_cluster", Path: []string{"node_type"}},
+		{Type: "msk_cluster", TFType: "aws_msk_cluster", Path: []string{"broker_node_group_info", "instance_type"}},
+		{Type: "dax_cluster", TFType: "aws_dax_cluster", Path: []string{"node_type"}},
+		{Type: "mq_broker", TFType: "aws_mq_broker", Path: []string{"host_instance_type"}},
+		{Type: "sagemaker_notebook", TFType: "aws_sagemaker_notebook_instance", Path: []string{"instance_type"}},
+		{Type: "sagemaker_endpoint"},
+		{Type: "sagemaker_app"},
+		{Type: "appstream_fleet"},
+		{Type: "appstream_image_builder"},
+		{Type: "cloudsearch_domain"},
+		{Type: "ec2_capacity_reservation"},
+		{Type: "ec2_dedicated_host"},
+		{Type: "emr_task_instance_group"},
+		{Type: "gamelift_fleet"},
+		{Type: "lightsail_instance"},
+		{Type: "lightsail_database"},
+		{Type: "m2_environment"},
+		{Type: "managedblockchain_node"},
+		{Type: "timestream_influxdb_instance"},
 	},
+	// count is a node/broker count on the clustered services. Their
+	// entries come before EC2's "*" (the count meta-argument): PathFor
+	// takes the entry for the target's own Terraform type first, so an
+	// aws_msk_cluster never gets count = N (N clusters). A count built
+	// from several attributes (a replication group's node groups ×
+	// replicas, MemoryDB's shards × replicas) is priced, not written.
 	"count": {
+		{Type: "elasticache_cluster", TFType: "aws_elasticache_cluster", Path: []string{"num_cache_nodes"}},
+		{Type: "elasticache_cluster", TFType: "aws_elasticache_replication_group"},
+		{Type: "opensearch_domain", TFType: "aws_opensearch_domain", Path: []string{"cluster_config", "instance_count"}},
+		{Type: "opensearch_domain", TFType: "aws_elasticsearch_domain", Path: []string{"cluster_config", "instance_count"}},
+		{Type: "opensearch_domain_master"},
+		{Type: "opensearch_domain_warm"},
+		{Type: "msk_cluster", TFType: "aws_msk_cluster", Path: []string{"number_of_broker_nodes"}},
+		{Type: "redshift", TFType: "aws_redshift_cluster", Path: []string{"number_of_nodes"}},
+		{Type: "dax_cluster", TFType: "aws_dax_cluster", Path: []string{"replication_factor"}},
+		{Type: "memorydb_cluster", TFType: "aws_memorydb_cluster"},
 		{Type: "ec2", TFType: "*", Path: []string{"count"}},
 	},
 	"desired-capacity": {
@@ -138,9 +197,21 @@ var Registry = map[string][]FlagTarget{
 	},
 	"volume-size": {
 		{Type: "ebs", TFType: "aws_ebs_volume", Path: []string{"size"}},
+		{Type: "opensearch_domain", TFType: "aws_opensearch_domain", Path: []string{"ebs_options", "volume_size"}},
+		{Type: "opensearch_domain", TFType: "aws_elasticsearch_domain", Path: []string{"ebs_options", "volume_size"}},
+		{Type: "msk_cluster", TFType: "aws_msk_cluster", Path: []string{"broker_node_group_info", "storage_info", "ebs_storage_info", "volume_size"}},
+		{Type: "fsx_windows_file_system", TFType: "aws_fsx_windows_file_system", Path: []string{"storage_capacity"}},
+		{Type: "fsx_openzfs_file_system", TFType: "aws_fsx_openzfs_file_system", Path: []string{"storage_capacity"}},
+		{Type: "fsx_ontap_file_system", TFType: "aws_fsx_ontap_file_system", Path: []string{"storage_capacity"}},
+		{Type: "fsx_lustre_file_system", TFType: "aws_fsx_lustre_file_system", Path: []string{"storage_capacity"}},
+		{Type: "sagemaker_notebook", TFType: "aws_sagemaker_notebook_instance", Path: []string{"volume_size"}},
+		// Its volume lives on the endpoint configuration: priced, not written.
+		{Type: "sagemaker_endpoint"},
 	},
 	"volume-type": {
 		{Type: "ebs", TFType: "aws_ebs_volume", Path: []string{"type"}},
+		{Type: "opensearch_domain", TFType: "aws_opensearch_domain", Path: []string{"ebs_options", "volume_type"}},
+		{Type: "opensearch_domain", TFType: "aws_elasticsearch_domain", Path: []string{"ebs_options", "volume_type"}},
 	},
 	"instance-class": {
 		{Type: "rds", TFType: "aws_db_instance", Path: []string{"instance_class"}},
@@ -153,6 +224,11 @@ var Registry = map[string][]FlagTarget{
 		// splice, pkg/tree/whatif re-adds it when applying the flag.
 		{Type: "elasticache_cluster", TFType: "aws_elasticache_cluster", Path: []string{"node_type"}},
 		{Type: "elasticache_cluster", TFType: "aws_elasticache_replication_group", Path: []string{"node_type"}},
+		// MemoryDB composes its InstanceType the same way ("<node>_<engine>").
+		{Type: "memorydb_cluster", TFType: "aws_memorydb_cluster", Path: []string{"node_type"}},
+		{Type: "docdb_cluster_instance", TFType: "aws_docdb_cluster_instance", Path: []string{"instance_class"}},
+		{Type: "neptune_cluster_instance", TFType: "aws_neptune_cluster_instance", Path: []string{"instance_class"}},
+		{Type: "dms_replication_instance", TFType: "aws_dms_replication_instance", Path: []string{"replication_instance_class"}},
 	},
 	"storage-type": {
 		{Type: "rds"},
@@ -211,9 +287,13 @@ func TypesFor(flag string) []string {
 	if !ok {
 		return nil
 	}
-	types := make([]string, len(targets))
-	for i, t := range targets {
-		types[i] = t.Type
+	types := make([]string, 0, len(targets))
+	seen := map[string]bool{}
+	for _, t := range targets {
+		if !seen[t.Type] {
+			seen[t.Type] = true
+			types = append(types, t.Type)
+		}
 	}
 	return types
 }
@@ -230,12 +310,18 @@ func HasType(flag, resourceType string) bool {
 
 // PathFor returns the HCL attribute path flag resolves to for a target
 // whose real Terraform type is tfType — the flagMappings-shaped view of
-// Registry, used by pkg/writeback/attrmap.go. ok is false when no
-// FlagTarget for flag matches tfType (including a "*" wildcard entry) or
-// carries a Path, mirroring flagMappings' original "no entry" case.
+// Registry, used by pkg/writeback/attrmap.go. An entry naming tfType itself
+// decides (ok is false when it carries no Path: that type is priced, not
+// written); only without one does a "*" wildcard entry apply. ok is false
+// when neither matches, mirroring flagMappings' original "no entry" case.
 func PathFor(flag, tfType string) (path []string, ok bool) {
 	for _, t := range Registry[flag] {
-		if t.Path != nil && (t.TFType == "*" || t.TFType == tfType) {
+		if t.TFType == tfType {
+			return t.Path, t.Path != nil
+		}
+	}
+	for _, t := range Registry[flag] {
+		if t.TFType == "*" && t.Path != nil {
 			return t.Path, true
 		}
 	}

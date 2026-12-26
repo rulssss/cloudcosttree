@@ -248,7 +248,7 @@ type pulumiCrossRefIndex struct {
 	// aws:kinesis/streamConsumer:StreamConsumer's own streamArn input
 	// directly against this index's real values works the same way
 	// rdsClusterServerlessACU/docdbClusterStorageType above already do.
-	kinesisStreamShardCount map[string]int
+	kinesisStreamShardCount map[string]kinesisConsumerRef
 	// taskDefinitionFargateSize maps an aws:ecs/taskDefinition:TaskDefinition's
 	// own real declared "family" input and resolved "arn" output (the same
 	// two join keys parser.go's taskDefinitionFargateIndex indexes by,
@@ -330,7 +330,7 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 		blockDevicesByLaunchTemplateName: map[string][]blockDeviceSpec{},
 		blockDevicesByLaunchConfigName:   map[string][]blockDeviceSpec{},
 		s3BucketLifecycleConfigured:      map[string]bool{},
-		kinesisStreamShardCount:          map[string]int{},
+		kinesisStreamShardCount:          map[string]kinesisConsumerRef{},
 		taskDefinitionFargateSize:        taskDefinitionFargateIndex{},
 		referencedFargateTaskDefinitions: map[string]bool{},
 		eipAssociatedInstanceIDs:         map[string]bool{},
@@ -579,7 +579,7 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 			}
 			for _, ref := range []string{pulumiOutputString(r, "arn"), pulumiOutputString(r, "id"), pulumiOutputString(r, "name")} {
 				if ref != "" {
-					idx.kinesisStreamShardCount[ref] = shardCount
+					idx.kinesisStreamShardCount[ref] = kinesisConsumerRef{stream: pulumiResourceName(r.URN), shards: shardCount}
 				}
 			}
 		// taskDefinitionFargateSize indexed by both "family" (known
@@ -1709,10 +1709,12 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 	// (unpkg.com/@pulumi/aws@7.43.0/kinesis/streamConsumer.d.ts): streamArn
 	// is the resource's one required input.
 	case "aws:kinesis/streamConsumer:StreamConsumer":
+		ref := crossRefs.kinesisStreamShardCount[pulumiString(inputs, "streamArn")]
 		return &model.Resource{
 			Type:                      "kinesis_stream_consumer",
 			Name:                      name,
-			KinesisConsumerShardCount: crossRefs.kinesisStreamShardCount[pulumiString(inputs, "streamArn")],
+			KinesisConsumerStream:     ref.stream,
+			KinesisConsumerShardCount: ref.shards,
 		}
 	// scalingParameters.desiredInstanceType mirrors the Terraform
 	// scaling_parameters.desired_instance_type read (pkg/parser/parser.go).

@@ -127,6 +127,15 @@ func cfnLiteralProps(props map[string]json.RawMessage) map[string]string {
 			putAttr(m, k, s)
 			continue
 		}
+		if list, ok := v.([]interface{}); ok && normAttrKey(k) == "associatedroles" {
+			roles := make([]interface{}, 0, len(list))
+			for _, e := range list {
+				obj, _ := e.(map[string]interface{})
+				roles = append(roles, obj["RoleArn"])
+			}
+			putRoles(m, roles)
+			continue
+		}
 		flattenCfnNestedBlock(m, v)
 	}
 	if len(m) == 0 {

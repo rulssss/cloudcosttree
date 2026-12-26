@@ -1,6 +1,9 @@
 package parser
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 // TestLoadCloudFormationRecognizesKinesisStreamConsumer covers round 29's
 // AWS::Kinesis::StreamConsumer fix. Before this round, cloudformation.go had
@@ -81,9 +84,36 @@ func TestLoadPulumiResolvesKinesisStreamConsumerShardCount(t *testing.T) {
 			if r.KinesisConsumerShardCount != 4 {
 				t.Errorf("c.KinesisConsumerShardCount = %d, want 4 (cross-referenced from owning stream's shardCount)", r.KinesisConsumerShardCount)
 			}
+			if r.KinesisConsumerStream != "s" {
+				t.Errorf("c.KinesisConsumerStream = %q, want s", r.KinesisConsumerStream)
+			}
 		}
 	}
 	if !found {
 		t.Fatalf("no kinesis_stream_consumer resource found in %+v", infra.Resources)
+	}
+}
+
+// A consumer inside a module names its stream by the full address, the one
+// the stream's own resource carries: a what-if on the shards matches on it.
+func TestKinesisConsumerStreamAddress(t *testing.T) {
+	const plan = `{
+  "planned_values": {"root_module": {"child_modules": [{"address": "module.svc", "resources": [
+    {"address": "module.svc.aws_kinesis_stream.s", "mode": "managed", "type": "aws_kinesis_stream", "name": "s", "values": {"shard_count": 4}},
+    {"address": "module.svc.aws_kinesis_stream_consumer.c", "mode": "managed", "type": "aws_kinesis_stream_consumer", "name": "c", "values": {}}
+  ]}]}},
+  "configuration": {"root_module": {"module_calls": {"svc": {"module": {"resources": [
+    {"address": "aws_kinesis_stream.s", "type": "aws_kinesis_stream", "name": "s"},
+    {"address": "aws_kinesis_stream_consumer.c", "type": "aws_kinesis_stream_consumer", "name": "c", "expressions": {
+      "stream_arn": {"references": ["aws_kinesis_stream.s.arn", "aws_kinesis_stream.s"]}}}
+  ]}}}}}
+}`
+	var show terraformShow
+	if err := json.Unmarshal([]byte(plan), &show); err != nil {
+		t.Fatal(err)
+	}
+	got := kinesisConsumerShardCounts(show)["module.svc.aws_kinesis_stream_consumer.c"]
+	if want := (kinesisConsumerRef{stream: "module.svc.aws_kinesis_stream.s", shards: 4}); got != want {
+		t.Errorf("ref = %+v, want %+v", got, want)
 	}
 }

@@ -14,23 +14,18 @@ import (
 // with and the data-source mock it points at.
 
 // credentialFreeOverride is the provider "aws" override of a
-// credential-free retry, pointed at mock when there is one.
-func credentialFreeOverride(mock *awsmock.Server) string {
-	return `provider "aws" {
-  profile                     = ""
-  access_key                  = "cloudcosttree-fallback"
-  secret_key                  = "cloudcosttree-fallback"
-  skip_credentials_validation = true
-  skip_requesting_account_id  = true
-  skip_region_validation      = true
-` + mockEndpoints(mock) + `}
-`
+// credential-free retry, pointed at mock when there is one. nested is the
+// set of nested block types the real provider has (defaultAWSProviderBlocks
+// of the folders it is planned in): see awsProviderAuthOverride.
+func credentialFreeOverride(mock *awsmock.Server, nested map[string]bool) string {
+	return throwawayProviderOverride("cloudcosttree-fallback", nested, mockEndpoints(mock))
 }
 
-// writeCredentialFreeOverrides writes content as credentialFreeOverrideFile
-// into every directory of dirs (each once) and returns the function that
-// removes them all again. On an error it removes what it already wrote.
-func writeCredentialFreeOverrides(dirs []string, content string) (func(), error) {
+// writeCredentialFreeOverrides writes contentFor(dir) as
+// credentialFreeOverrideFile into every directory of dirs (each once) and
+// returns the function that removes them all again. On an error it removes
+// what it already wrote.
+func writeCredentialFreeOverrides(dirs []string, contentFor func(dir string) string) (func(), error) {
 	var written []string
 	cleanup := func() {
 		for _, p := range written {
@@ -44,7 +39,7 @@ func writeCredentialFreeOverrides(dirs []string, content string) (func(), error)
 			continue
 		}
 		seen[p] = true
-		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(p, []byte(contentFor(d)), 0o600); err != nil {
 			cleanup()
 			return func() {}, fmt.Errorf("could not write credential-free override: %w", err)
 		}

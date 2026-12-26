@@ -37,29 +37,65 @@ import (
 // that resolved directory is enough; no separate scanner needed for them.
 func ScanTerraformHCL(dir string) (ScanResult, error) {
 	var out ScanResult
-	visited := make(map[string]bool)
-	if err := scanTerraformHCLRecursive(dir, &out, visited); err != nil {
+	modules := make(map[string]*hclModule)
+	if err := scanTerraformHCLRecursive(dir, &out, modules); err != nil {
 		return ScanResult{}, err
+	}
+	if root, err := filepath.Abs(dir); err == nil {
+		addCodeAddresses(&out, modules, root, "", map[string]bool{})
 	}
 	return out, nil
 }
 
-func scanTerraformHCLRecursive(dir string, out *ScanResult, visited map[string]bool) error {
+// hclModule is one scanned module directory: which instances it declares and
+// which local modules it calls. A directory called twice is scanned once.
+type hclModule struct {
+	first, last int // instances [first, last) of the scan
+	calls       []hclModuleCall
+	moves       []Move // relative to the module
+}
+
+type hclModuleCall struct{ name, dir string }
+
+// addCodeAddresses walks the module calls from dir and gives each resource
+// its address on every path that reaches it.
+func addCodeAddresses(out *ScanResult, modules map[string]*hclModule, dir, prefix string, open map[string]bool) {
+	mod := modules[dir]
+	if mod == nil || open[dir] {
+		return
+	}
+	open[dir] = true
+	for i := mod.first; i < mod.last; i++ {
+		inst := &out.Instances[i]
+		inst.Addresses = append(inst.Addresses, prefix+inst.Type+"."+inst.Name)
+	}
+	for _, m := range mod.moves {
+		out.Moves = append(out.Moves, Move{Module: prefix, From: m.From, To: m.To})
+	}
+	for _, c := range mod.calls {
+		addCodeAddresses(out, modules, c.dir, prefix+"module."+c.name+".", open)
+	}
+	delete(open, dir)
+}
+
+func scanTerraformHCLRecursive(dir string, out *ScanResult, modules map[string]*hclModule) error {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
 		return fmt.Errorf("resolving path %q: %w", dir, err)
 	}
-	if visited[absDir] {
+	if modules[absDir] != nil {
 		return nil
 	}
-	visited[absDir] = true
+	mod := &hclModule{first: len(out.Instances)}
+	modules[absDir] = mod
 
 	module, diags := tfsource.LoadModule(dir)
 	if diags.HasErrors() {
 		return fmt.Errorf("loading terraform module at %q: %s", dir, tfsource.DiagnosticsError(diags))
 	}
 
-	attrs, declared := harvestLiteralAttrs(dir)
+	attrs, declared, moves := harvestLiteralAttrs(dir)
+	mod.moves = moves
 
 	for _, resource := range module.ManagedResources {
 		key := resource.Type + "." + resource.Name
@@ -71,6 +107,7 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, visited map[string]b
 			Declared: declared[key],
 		})
 	}
+	mod.last = len(out.Instances)
 
 	for _, ds := range module.DataResources {
 		out.Instances = append(out.Instances, ResourceInstance{
@@ -86,8 +123,11 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, visited map[string]b
 			continue
 		}
 		childDir := filepath.Join(dir, mc.Source)
-		if err := scanTerraformHCLRecursive(childDir, out, visited); err != nil {
+		if err := scanTerraformHCLRecursive(childDir, out, modules); err != nil {
 			return fmt.Errorf("scanning child module %q: %w", mc.Name, err)
+		}
+		if absChild, err := filepath.Abs(childDir); err == nil {
+			mod.calls = append(mod.calls, hclModuleCall{name: mc.Name, dir: absChild})
 		}
 	}
 
@@ -109,14 +149,15 @@ func isLocalTerraformModuleSource(source string) bool {
 // The second map holds, for the same keys, the normalized name of every
 // attribute and nested block the resource declares, literal or not (see
 // ResourceInstance.Declared). A resource whose file didn't parse has no
-// entry in either map.
-func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]map[string]bool) {
+// entry in either map. The moved blocks come third.
+func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]map[string]bool, []Move) {
+	var moves []Move
 	out := make(map[string]map[string]string)
 	declared := make(map[string]map[string]bool)
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return out, declared
+		return out, declared, nil
 	}
 
 	parser := hclparse.NewParser()
@@ -133,6 +174,11 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 			continue
 		}
 		for _, blk := range body.Blocks {
+			if from, to := blk.Body.Attributes["from"], blk.Body.Attributes["to"]; blk.Type == "moved" && from != nil && to != nil {
+				if m := (Move{From: addressOf(from.Expr), To: addressOf(to.Expr)}); m.From != "" && m.To != "" {
+					moves = append(moves, m)
+				}
+			}
 			if blk.Type != "resource" || len(blk.Labels) != 2 {
 				continue
 			}
@@ -158,7 +204,19 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 				if name == "dynamic" && len(nested.Labels) == 1 {
 					name = nested.Labels[0]
 				}
+				if attr, ok := nested.Body.Attributes["enabled"]; ok {
+					if v, vd := attr.Expr.Value(nil); !vd.HasErrors() && v.RawEquals(cty.False) {
+						continue
+					}
+				}
 				d[normAttrKey(name)] = true
+				// The one nested argument that names another resource
+				// (aws_db_instance's and aws_rds_cluster's s3_import).
+				if attr, ok := nested.Body.Attributes["ingestion_role"]; ok {
+					if role, ok := literalString(attr.Expr).(string); ok {
+						putAttr(m, "ingestion_role", role)
+					}
+				}
 			}
 			// count / for_each mean the block expands to more than one real
 			// resource — record their presence so arn.go can decline to
@@ -169,6 +227,14 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 				}
 			}
 			for name, attr := range blk.Body.Attributes {
+				if tuple, ok := attr.Expr.(*hclsyntax.TupleConsExpr); ok && normAttrKey(name) == roleListAttr {
+					list := make([]interface{}, 0, len(tuple.Exprs))
+					for _, e := range tuple.Exprs {
+						list = append(list, literalString(e))
+					}
+					putRoles(m, list)
+					continue
+				}
 				v, vdiags := attr.Expr.Value(nil)
 				if vdiags.HasErrors() || v.IsNull() || !v.IsKnown() {
 					continue
@@ -179,5 +245,15 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 			}
 		}
 	}
-	return out, declared
+	return out, declared, moves
+}
+
+// literalString returns an expression's value when it's a literal string,
+// nil otherwise.
+func literalString(e hclsyntax.Expression) interface{} {
+	v, diags := e.Value(nil)
+	if diags.HasErrors() || v.IsNull() || !v.IsKnown() || v.Type() != cty.String {
+		return nil
+	}
+	return v.AsString()
 }

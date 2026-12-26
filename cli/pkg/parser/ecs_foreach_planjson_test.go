@@ -65,6 +65,9 @@ func TestECSForEachPlanJSONReadsAgreeingSource(t *testing.T) {
 		{"renamed-keys", `aws_ecs_service.svc["svc-api"]`, `aws_ecs_service.svc["svc-worker"]`},
 		{"conditional", `aws_ecs_service.svc["api"]`, `aws_ecs_service.svc["worker"]`},
 		{"module", `module.svc.aws_ecs_service.svc["api"]`, `module.svc.aws_ecs_service.svc["worker"]`},
+		// The plan doesn't carry locals: a for_each that is one local
+		// referencing only the module's task definitions is read.
+		{"local", `aws_ecs_service.svc["api"]`, `aws_ecs_service.svc["worker"]`},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -143,8 +146,21 @@ func TestECSForEachPlanJSONIgnoresDisagreeingSource(t *testing.T) {
 	}
 	literal := `{ api = aws_ecs_task_definition.api.arn, "worker" = aws_ecs_task_definition.worker.arn }`
 
-	t.Run("through a local", func(t *testing.T) {
-		unresolvedAll(t, copyECSFixture(t, "local"))
+	localMap := `task_definitions = { api = aws_ecs_task_definition.api.arn, worker = aws_ecs_task_definition.worker.arn }`
+	t.Run("a local through another local", func(t *testing.T) {
+		dir := copyECSFixture(t, "local")
+		edit(t, dir, localMap, "inner = { api = aws_ecs_task_definition.api.arn, worker = aws_ecs_task_definition.worker.arn }\n  task_definitions = local.inner")
+		unresolvedAll(t, dir)
+	})
+	t.Run("a local naming a task definition the plan doesn't have", func(t *testing.T) {
+		dir := copyECSFixture(t, "local")
+		edit(t, dir, localMap, "task_definitions = { api = aws_ecs_task_definition.api.arn, worker = aws_ecs_task_definition.web.arn }")
+		unresolvedAll(t, dir)
+	})
+	t.Run("a local inside merge", func(t *testing.T) {
+		dir := copyECSFixture(t, "local")
+		edit(t, dir, "for_each        = local.task_definitions", "for_each        = merge(local.task_definitions, { api = aws_ecs_task_definition.api.arn })")
+		unresolvedAll(t, dir)
 	})
 	t.Run("a key the plan doesn't have", func(t *testing.T) {
 		dir := copyECSFixture(t, "literal")

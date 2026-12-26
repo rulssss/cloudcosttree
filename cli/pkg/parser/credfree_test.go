@@ -30,7 +30,7 @@ func TestCredentialFreeOverrideSortsLast(t *testing.T) {
 
 func TestWriteCredentialFreeOverrides(t *testing.T) {
 	a, b := t.TempDir(), t.TempDir()
-	cleanup, err := writeCredentialFreeOverrides([]string{a, b, a}, "x")
+	cleanup, err := writeCredentialFreeOverrides([]string{a, b, a}, func(string) string { return "x" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestWriteCredentialFreeOverrides(t *testing.T) {
 func TestWriteCredentialFreeOverridesRollsBack(t *testing.T) {
 	a := t.TempDir()
 	missing := filepath.Join(t.TempDir(), "gone")
-	if _, err := writeCredentialFreeOverrides([]string{a, missing}, "x"); err == nil {
+	if _, err := writeCredentialFreeOverrides([]string{a, missing}, func(string) string { return "x" }); err == nil {
 		t.Fatal("expected an error for a missing directory")
 	}
 	if _, err := os.Stat(filepath.Join(a, credentialFreeOverrideFile)); !os.IsNotExist(err) {

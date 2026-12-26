@@ -275,3 +275,148 @@ func TestParseIAMCLISplit(t *testing.T) {
 		}
 	}
 }
+
+// The policy is for the next apply: a setting the code just added counts
+// even though the --state it's overlaid with doesn't have it yet.
+func TestStateOverlayKeepsWhatTheCodeAdds(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(`
+resource "aws_db_instance" "orders" {
+  identifier           = "orders"
+  parameter_group_name = aws_db_parameter_group.new.name
+  blue_green_update {
+    enabled = true
+  }
+}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(dir, "terraform.tfstate")
+	if err := os.WriteFile(statePath, []byte(`{"version": 4, "resources": [
+  {"mode": "managed", "type": "aws_db_instance", "name": "orders", "instances": [
+    {"attributes": {"identifier": "orders", "parameter_group_name": "default.postgres16", "blue_green_update": []}}]}
+]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scan, err := scanIAMTarget(dir, "", statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := mustInstanceCmd(t, scan, "aws_db_instance")
+	if len(in.Sources) != 1 || in.Sources[0].Attrs["parametergroupname"] != "" || !in.Sources[0].Declared["parametergroupname"] {
+		t.Errorf("the code's version is missing: %+v", in.Sources)
+	}
+	if got := strings.Join(iam.LookupInstances(scan.Instances).Actions, " "); !strings.Contains(got, "rds:CreateBlueGreenDeployment") {
+		t.Errorf("the block added in the code brings no action: %s", got)
+	}
+}
+
+// Each count/for_each instance of a plan can change something different.
+func TestPlanOverlayKeepsEveryInstance(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write("main.tf", "resource \"aws_instance\" \"web\" {\n  for_each = toset([\"a\", \"b\"])\n}\n")
+	plan := write("plan.json", `{"format_version":"1.2","resource_changes":[
+  {"address":"aws_instance.web[\"a\"]","type":"aws_instance","name":"web","change":{"actions":["update"],"before":{"metadata_options":[{"http_tokens":"optional"}]},"after":{"metadata_options":[{"http_tokens":"required"}]},"after_unknown":{}}},
+  {"address":"aws_instance.web[\"b\"]","type":"aws_instance","name":"web","change":{"actions":["update"],"before":{"tags":{"a":"1"}},"after":{"tags":{"a":"2"}},"after_unknown":{}}}
+]}`)
+	scan, err := scanIAMTarget(dir, plan, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(iam.LookupInstances(scan.Instances).Actions, " "); len(scan.Instances) != 2 || !strings.Contains(got, "ec2:ModifyInstanceMetadataOptions") {
+		t.Errorf("%d instances, actions %s", len(scan.Instances), got)
+	}
+}
+
+// Two modules can declare the same type and name: neither's settings get lost.
+func TestStateOverlayWithARepeatedName(t *testing.T) {
+	db := func(declared ...string) iam.ResourceInstance {
+		in := iam.ResourceInstance{Type: "aws_db_instance", Name: "this", Action: iam.ActionAll, Declared: map[string]bool{}}
+		for _, d := range declared {
+			in.Declared[d] = true
+		}
+		return in
+	}
+	got := overlayState([]iam.ResourceInstance{db("bluegreenupdate"), db("engine")}, []iam.ResourceInstance{db("identifier"), db("identifier")})
+	for i, in := range got {
+		if len(in.Sources) != 2 || !in.Declared["bluegreenupdate"] || !in.Declared["identifier"] {
+			t.Errorf("instance %d: %d sources, declared %v", i, len(in.Sources), in.Declared)
+		}
+	}
+}
+
+// Code in a .tf.json file can't be read for attributes: the state decides.
+func TestStateOverlayWithUnreadableCode(t *testing.T) {
+	state := iam.ResourceInstance{Type: "aws_instance", Name: "web", Action: iam.ActionAll, Declared: map[string]bool{"ami": true}}
+	code := iam.ResourceInstance{Type: "aws_instance", Name: "web", Action: iam.ActionAll}
+	got := iam.LookupInstances(overlayState([]iam.ResourceInstance{code}, []iam.ResourceInstance{state})).Actions
+	if strings.Contains(strings.Join(got, " "), "iam:PassRole") {
+		t.Errorf("no profile anywhere, yet PassRole is granted: %v", got)
+	}
+}
+
+// --state adds the ARN; what changes still comes from the plan.
+func TestStateOverlayKeepsThePlannedChange(t *testing.T) {
+	set := func(names ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, n := range names {
+			m[n] = true
+		}
+		return m
+	}
+	state := iam.ResourceInstance{Type: "aws_db_instance", Name: "db", Action: iam.ActionAll, Declared: set("bluegreenupdate")}
+	plan := iam.ResourceInstance{Type: "aws_db_instance", Name: "db", Action: iam.ActionUpdate, Declared: set("tags", "bluegreenupdate"), Planned: set("tags", "bluegreenupdate"), Changed: set("tags")}
+	got := strings.Join(iam.LookupInstances(overlayState([]iam.ResourceInstance{plan}, []iam.ResourceInstance{state})).Actions, " ")
+	if strings.Contains(got, "DeleteDBInstance") || !strings.Contains(got, "rds:AddTagsToResource") {
+		t.Errorf("a tag change got %s", got)
+	}
+	// Code of the same name without the setting may be another module's.
+	other := iam.ResourceInstance{Type: "aws_db_instance", Name: "db", Action: iam.ActionAll, Declared: set("engine")}
+	got = strings.Join(iam.LookupInstances(overlayState([]iam.ResourceInstance{other}, []iam.ResourceInstance{state})).Actions, " ")
+	if !strings.Contains(got, "rds:CreateBlueGreenDeployment") {
+		t.Errorf("the deployed blue/green setting was lost: %s", got)
+	}
+}
+
+func TestStateOverlayWithSeveralPlannedInstances(t *testing.T) {
+	set := func(names ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, n := range names {
+			m[n] = true
+		}
+		return m
+	}
+	actions := func(state iam.ResourceInstance, plan ...iam.ResourceInstance) string {
+		return strings.Join(iam.LookupInstances(overlayState(plan, []iam.ResourceInstance{state})).Actions, " ")
+	}
+
+	// One instance's tags change and another is created: no blue/green runs.
+	db := func(on iam.Action, changed map[string]bool) iam.ResourceInstance {
+		return iam.ResourceInstance{Type: "aws_db_instance", Name: "db", Action: on, Declared: set("bluegreenupdate"), Planned: set("bluegreenupdate"), Changed: changed}
+	}
+	state := iam.ResourceInstance{Type: "aws_db_instance", Name: "db", Action: iam.ActionAll, Declared: set("bluegreenupdate")}
+	if got := actions(state, db(iam.ActionUpdate, set("tags")), db(iam.ActionCreate, nil)); strings.Contains(got, "BlueGreen") {
+		t.Errorf("no deployment runs, got %s", got)
+	}
+	if got := actions(state, db(iam.ActionUpdate, set("engineversion")), db(iam.ActionCreate, nil)); !strings.Contains(got, "rds:CreateBlueGreenDeployment") {
+		t.Errorf("an upgrade runs one, got %s", got)
+	}
+
+	// A replacement turns monitoring on; the state still says false.
+	old := iam.ResourceInstance{Type: "aws_instance", Name: "web", Action: iam.ActionAll, Declared: set("monitoring"), Attrs: map[string]string{"monitoring": "false"}}
+	repl := iam.ResourceInstance{Type: "aws_instance", Name: "web", Action: iam.ActionAll, Declared: set("monitoring"), Planned: set("monitoring"), Changed: set(), Attrs: map[string]string{"monitoring": "true"}}
+	if got := actions(old, repl); !strings.Contains(got, "ec2:MonitorInstances") {
+		t.Errorf("monitoring is being turned on, got %s", got)
+	}
+	repl.Attrs = old.Attrs
+	if got := actions(old, repl); strings.Contains(got, "ec2:MonitorInstances") {
+		t.Errorf("monitoring stays off, got %s", got)
+	}
+}

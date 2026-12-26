@@ -131,7 +131,15 @@ var crossRefCases = []crossRefCase{
 				}}
 			]}}
 		}`,
-		run: func(s terraformShow) map[string]string { return stringify(kinesisConsumerShardCounts(s)) },
+		run: func(s terraformShow) map[string]string {
+			// The stream's own address is checked apart (it gets the module
+			// prefix, see TestKinesisConsumerStreamAddress).
+			out := map[string]int{}
+			for consumer, ref := range kinesisConsumerShardCounts(s) {
+				out[consumer] = ref.shards
+			}
+			return stringify(out)
+		},
 	},
 	{
 		name: "ASG -> launch template instance type",
