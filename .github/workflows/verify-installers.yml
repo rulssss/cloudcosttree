@@ -10,7 +10,12 @@
 name: Verify installers
 
 on:
+  # main, plus one run per CLI release (tag v0.x.y) against what it just
+  # published. A release also pushes cli/v0.x.y, v1.x.y and v1 on the same
+  # commit: nothing new to check there. "paths" doesn't apply to tags.
   push:
+    branches: [main]
+    tags: ["v0.*"]
     paths:
       - "install.sh"
       - "install.ps1"
