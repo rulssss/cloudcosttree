@@ -1,0 +1,12 @@
+{
+  "name": "cloudcosttree",
+  "owner": { "name": "CloudCostTree", "url": "https://cloudcosttree.com" },
+  "description": "Price AWS infrastructure-as-code from your AI assistant.",
+  "plugins": [
+    {
+      "name": "cloudcosttree",
+      "source": "./plugins/cloudcosttree",
+      "description": "Writes the least-privilege IAM policy an infrastructure-as-code deploy needs, with the cloudcosttree MCP server."
+    }
+  ]
+}

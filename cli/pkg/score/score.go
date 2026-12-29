@@ -12,6 +12,7 @@ import (
 	"sort"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 )
 
@@ -114,13 +115,13 @@ func Compute(recs []finops.Recommendation, violations []policy.Violation, resour
 	}
 	var buckets []bucket
 	if costCount > 0 {
-		buckets = append(buckets, bucket{"FinOps cost findings", costPenalty / float64(resourceCount) * scale, costCount})
+		buckets = append(buckets, bucket{i18n.N("FinOps cost findings"), costPenalty / float64(resourceCount) * scale, costCount})
 	}
 	if governanceCount > 0 {
-		buckets = append(buckets, bucket{"FinOps governance findings", governancePenalty / float64(resourceCount) * scale, governanceCount})
+		buckets = append(buckets, bucket{i18n.N("FinOps governance findings"), governancePenalty / float64(resourceCount) * scale, governanceCount})
 	}
 	if policyCount > 0 {
-		buckets = append(buckets, bucket{"Policy violations", policyPenaltyTotal / float64(resourceCount) * scale, policyCount})
+		buckets = append(buckets, bucket{i18n.N("Policy violations"), policyPenaltyTotal / float64(resourceCount) * scale, policyCount})
 	}
 
 	// Round each bucket down, then hand out the leftover points (the

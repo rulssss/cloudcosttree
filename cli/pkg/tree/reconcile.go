@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/reconcile"
 )
 
@@ -18,35 +19,36 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 	if !r.HasData {
 		return false
 	}
-	printSectionHeader(w, "RECONCILIATION (estimate vs. actual)")
+	printSectionHeader(w, i18n.T("RECONCILIATION (estimate vs. actual)"))
 
-	fmt.Fprintf(w, "Window: last %d days (%s to %s), scaled to a monthly run-rate\n", r.Days, r.Start, r.End)
+	fmt.Fprintln(w, i18n.T("Window: last %d days (%s to %s), scaled to a monthly run-rate", r.Days, r.Start, r.End))
 	if r.FromCache {
-		fmt.Fprintln(w, "(cached — pass --reconcile-refresh to re-query Cost Explorer)")
+		fmt.Fprintln(w, i18n.T("(cached — pass --reconcile-refresh to re-query Cost Explorer)"))
 	}
 	if r.ResourceLevelSkipped {
-		for _, line := range wrapWords(fmt.Sprintf("Window is longer than %d days — per-instance detail isn't retained that far back, so this reconciliation is at service resolution only.", 14), maxTreeLineWidth) {
+		for _, line := range wrapWords(i18n.T("Window is longer than %d days — per-instance detail isn't retained that far back, so this reconciliation is at service resolution only.", 14), maxTreeLineWidth) {
 			fmt.Fprintln(w, line)
 		}
 	} else if !r.ResourceLevelAvailable {
-		for _, line := range wrapWords("Cost Explorer resource-level data isn't enabled for this account — reconciliation is at service resolution only. Enable it in the Cost Explorer settings page for per-instance detail.", maxTreeLineWidth) {
+		for _, line := range wrapWords(i18n.T("Cost Explorer resource-level data isn't enabled for this account — reconciliation is at service resolution only. Enable it in the Cost Explorer settings page for per-instance detail."), maxTreeLineWidth) {
 			fmt.Fprintln(w, line)
 		}
 	}
 	fmt.Fprintln(w)
 
-	fmt.Fprintf(w, "IaC estimate (list price):  %s/month\n", formatMonthlyUSD(r.TotalEstimateMonthly))
-	fmt.Fprintf(w, "AWS actually billed:        %s/month\n", formatMonthlyUSD(r.TotalActualMonthly))
-	fmt.Fprintf(w, "Delta:                      %s/month\n", formatDeltaUSD(r.TotalActualMonthly-r.TotalEstimateMonthly))
+	printMonthlyAmounts(w, 2,
+		labelAmount{i18n.T("IaC estimate (list price):"), formatMonthlyUSD(r.TotalEstimateMonthly)},
+		labelAmount{i18n.T("AWS actually billed:"), formatMonthlyUSD(r.TotalActualMonthly)},
+		labelAmount{i18n.T("Delta:"), formatDeltaUSD(r.TotalActualMonthly - r.TotalEstimateMonthly)})
 	fmt.Fprintln(w)
 
 	if len(r.PerResource) > 0 {
-		fmt.Fprintln(w, "Per EC2 instance:")
+		fmt.Fprintln(w, i18n.T("Per EC2 instance:"))
 		rows := make([]summaryTreeRow, 0, len(r.PerResource))
 		for _, n := range r.PerResource {
 			rows = append(rows, summaryTreeRow{
 				left:  "  " + n.Label,
-				right: fmt.Sprintf("est %s → actual %s  (Δ %s)", formatMonthlyUSD(n.EstimateMonthly), formatMonthlyUSD(n.ActualMonthly), formatDeltaUSD(n.DeltaMonthly)),
+				right: i18n.T("est %s → actual %s  (Δ %s)", formatMonthlyUSD(n.EstimateMonthly), formatMonthlyUSD(n.ActualMonthly), formatDeltaUSD(n.DeltaMonthly)),
 			})
 		}
 		printSummaryRows(w, rows)
@@ -54,7 +56,7 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 	}
 
 	if len(r.Services) > 0 {
-		fmt.Fprintln(w, "By service:")
+		fmt.Fprintln(w, i18n.T("By service:"))
 		rows := make([]summaryTreeRow, 0, len(r.Services))
 		for _, s := range r.Services {
 			est := formatMonthlyUSD(s.EstimateMonthly)
@@ -63,7 +65,7 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 			}
 			rows = append(rows, summaryTreeRow{
 				left:  "  " + s.Service,
-				right: fmt.Sprintf("est %s → actual %s  (Δ %s)", est, formatMonthlyUSD(s.ActualMonthly), formatDeltaUSD(s.DeltaMonthly)),
+				right: i18n.T("est %s → actual %s  (Δ %s)", est, formatMonthlyUSD(s.ActualMonthly), formatDeltaUSD(s.DeltaMonthly)),
 			})
 		}
 		printSummaryRows(w, rows)
@@ -71,9 +73,9 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 	}
 
 	if len(r.BilledNotInIaC) > 0 {
-		fmt.Fprintln(w, "Billed, but not in your IaC:")
+		fmt.Fprintln(w, i18n.T("Billed, but not in your IaC:"))
 		for _, s := range r.BilledNotInIaC {
-			fmt.Fprintf(w, "  %s — %s/month\n", s.Service, formatMonthlyUSD(s.ActualMonthly))
+			fmt.Fprintln(w, "  "+i18n.T("%s — %s/month", s.Service, formatMonthlyUSD(s.ActualMonthly)))
 		}
 		fmt.Fprintln(w)
 	}
@@ -81,9 +83,9 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 	renderDrift(w, r)
 
 	if r.TagKey != "" {
-		fmt.Fprintf(w, "By cost-allocation tag (%s):\n", r.TagKey)
+		fmt.Fprintln(w, i18n.T("By cost-allocation tag (%s):", r.TagKey))
 		if len(r.ByTag) == 0 {
-			for _, line := range wrapWords(fmt.Sprintf("Cost Explorer returned nothing grouped by %q — activate it as a cost-allocation tag in the AWS billing console (it can take ~24h to backfill).", r.TagKey), maxTreeLineWidth) {
+			for _, line := range wrapWords(i18n.T("Cost Explorer returned nothing grouped by %q — activate it as a cost-allocation tag in the AWS billing console (it can take ~24h to backfill).", r.TagKey), maxTreeLineWidth) {
 				fmt.Fprintln(w, "  "+line)
 			}
 		} else {
@@ -91,7 +93,7 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 			for _, tg := range r.ByTag {
 				label := tg.Value
 				if label == "" {
-					label = "(untagged)"
+					label = i18n.T("(untagged)")
 				}
 				est := formatMonthlyUSD(tg.EstimateMonthly)
 				if !tg.InIaC {
@@ -99,7 +101,7 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 				}
 				rows = append(rows, summaryTreeRow{
 					left:  "  " + label,
-					right: fmt.Sprintf("est %s → actual %s  (Δ %s)", est, formatMonthlyUSD(tg.ActualMonthly), formatDeltaUSD(tg.DeltaMonthly)),
+					right: i18n.T("est %s → actual %s  (Δ %s)", est, formatMonthlyUSD(tg.ActualMonthly), formatDeltaUSD(tg.DeltaMonthly)),
 				})
 			}
 			printSummaryRows(w, rows)
@@ -108,6 +110,21 @@ func RenderReconcile(w io.Writer, r reconcile.ReconcileResult) bool {
 	}
 
 	return true
+}
+
+// labelAmount is one line of a block of monthly amounts.
+type labelAmount struct{ label, amount string }
+
+// printMonthlyAmounts lines the amounts up, gap columns after the longest
+// label in the current language.
+func printMonthlyAmounts(w io.Writer, gap int, rows ...labelAmount) {
+	col := 0
+	for _, r := range rows {
+		col = max(col, displayWidth(r.label)+gap)
+	}
+	for _, r := range rows {
+		fmt.Fprintln(w, padRightDisplay(r.label, col)+i18n.T("%s/month", r.amount))
+	}
 }
 
 // renderDrift prints the "Drift breakdown" block: the headline delta
@@ -119,20 +136,20 @@ func renderDrift(w io.Writer, r reconcile.ReconcileResult) {
 		return
 	}
 
-	fmt.Fprintln(w, "Drift breakdown — where the delta comes from:")
-	line := fmt.Sprintf("  Total drift: %s/month", formatDeltaUSD(d.TotalDriftMonthly))
+	fmt.Fprintln(w, i18n.T("Drift breakdown — where the delta comes from:"))
+	line := "  " + i18n.T("Total drift: %s/month", formatDeltaUSD(d.TotalDriftMonthly))
 	if r.TotalEstimateMonthly > 0 && d.Direction != "on_track" {
-		side := "above"
+		side := i18n.T("(actual is %.0f%% above the estimate)", math.Abs(d.DriftPctOfEstimate))
 		if d.TotalDriftMonthly < 0 {
-			side = "below"
+			side = i18n.T("(actual is %.0f%% below the estimate)", math.Abs(d.DriftPctOfEstimate))
 		}
-		line += fmt.Sprintf("  (actual is %.0f%% %s the estimate)", math.Abs(d.DriftPctOfEstimate), side)
+		line += "  " + side
 	}
 	fmt.Fprintln(w, line)
 	fmt.Fprintln(w)
 
 	if len(d.ByService) > 0 {
-		fmt.Fprintln(w, "  Largest contributors:")
+		fmt.Fprintln(w, "  "+i18n.T("Largest contributors:"))
 		rows := make([]summaryTreeRow, 0, len(d.ByService))
 		for _, s := range d.ByService {
 			est := formatMonthlyUSD(s.EstimateMonthly)
@@ -141,20 +158,20 @@ func renderDrift(w io.Writer, r reconcile.ReconcileResult) {
 			}
 			rows = append(rows, summaryTreeRow{
 				left: "    " + s.Service,
-				right: fmt.Sprintf("est %s → actual %s  (Δ %s)  %s",
+				right: i18n.T("est %s → actual %s  (Δ %s)  %s",
 					est, formatMonthlyUSD(s.ActualMonthly), formatDeltaUSD(s.DeltaMonthly), s.Class),
 			})
 		}
 		printSummaryRows(w, rows)
 		if d.OnTrackCount > 0 {
-			fmt.Fprintf(w, "    %s within ±%.0f%% (net %s)\n",
-				pluralServices(d.OnTrackCount), reconcile.DriftMinPct*100, formatDeltaUSD(d.OnTrackNetMonthly))
+			fmt.Fprintln(w, "    "+i18n.T("%s within ±%.0f%% (net %s)",
+				pluralServices(d.OnTrackCount), reconcile.DriftMinPct*100, formatDeltaUSD(d.OnTrackNetMonthly)))
 		}
 		fmt.Fprintln(w)
 	}
 
 	if len(d.TopResources) > 0 {
-		fmt.Fprintln(w, "  Top resources by drift:")
+		fmt.Fprintln(w, "  "+i18n.T("Top resources by drift:"))
 		rows := make([]summaryTreeRow, 0, len(d.TopResources))
 		for _, n := range d.TopResources {
 			label := n.Label
@@ -163,7 +180,7 @@ func renderDrift(w io.Writer, r reconcile.ReconcileResult) {
 			}
 			rows = append(rows, summaryTreeRow{
 				left: "    " + label,
-				right: fmt.Sprintf("est %s → actual %s  (Δ %s)",
+				right: i18n.T("est %s → actual %s  (Δ %s)",
 					formatMonthlyUSD(n.EstimateMonthly), formatMonthlyUSD(n.ActualMonthly), formatDeltaUSD(n.DeltaMonthly)),
 			})
 		}
@@ -171,7 +188,7 @@ func renderDrift(w io.Writer, r reconcile.ReconcileResult) {
 		fmt.Fprintln(w)
 	}
 
-	for _, ln := range wrapWords("unmodeled-service = real charges your IaC doesn't describe (data transfer, DNS, metrics). under-estimate = usage dimensions list price doesn't cover. over-estimate = usually Savings Plans / RIs / credits, or a resource not running full-time.", maxTreeLineWidth) {
+	for _, ln := range wrapWords(i18n.T("unmodeled-service = real charges your IaC doesn't describe (data transfer, DNS, metrics). under-estimate = usage dimensions list price doesn't cover. over-estimate = usually Savings Plans / RIs / credits, or a resource not running full-time."), maxTreeLineWidth) {
 		fmt.Fprintln(w, ln)
 	}
 	fmt.Fprintln(w)
@@ -179,9 +196,9 @@ func renderDrift(w io.Writer, r reconcile.ReconcileResult) {
 
 func pluralServices(n int) string {
 	if n == 1 {
-		return "1 more service"
+		return i18n.T("1 more service")
 	}
-	return fmt.Sprintf("%d more services", n)
+	return i18n.T("%d more services", n)
 }
 
 // reconcileJSON is the --export json shape when --reconcile is on.

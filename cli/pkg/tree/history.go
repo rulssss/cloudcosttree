@@ -7,27 +7,33 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/history"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // RenderHistoryList prints the "COST HISTORY" console section for a
 // history.List() result — one row per saved snapshot, most recent first
 // (List already returns them in that order).
 func RenderHistoryList(w io.Writer, snapshots []history.Snapshot) {
-	printSectionHeader(w, fmt.Sprintf("COST HISTORY (%d %s)", len(snapshots), pluralWord(len(snapshots), "snapshot", "snapshots")))
+	printSectionHeader(w, i18n.T("COST HISTORY (%s)", snapshotCount(len(snapshots))))
 
 	if len(snapshots) == 0 {
-		fmt.Fprintln(w, "No snapshots saved yet. Save one with: cloudcosttree history save <name> -f <config>")
+		fmt.Fprintln(w, i18n.T("No snapshots saved yet. Save one with: cloudcosttree history save <name> -f <config>"))
 		fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 		return
 	}
 
-	rows := make([]comparisonSummaryRow, 0, len(snapshots))
+	nameWidth := 20
 	for _, s := range snapshots {
-		left := fmt.Sprintf("%-20s %s", s.Name, s.SavedAt.Format("2006-01-02 15:04"))
-		right := fmt.Sprintf("%s/month (%d resources, score %d/%s)", formatMonthlyUSD(s.TotalMonthly), s.ResourceCount, s.ScoreNumeric, s.ScoreGrade)
-		rows = append(rows, comparisonSummaryRow{left: left, right: right})
+		nameWidth = max(nameWidth, displayWidth(s.Name))
 	}
-	printComparisonSummaryRows(w, rows)
+	rows := make([]labeledValue, 0, len(snapshots))
+	for _, s := range snapshots {
+		rows = append(rows, labeledValue{
+			padRightDisplay(s.Name, nameWidth) + " " + s.SavedAt.Format("2006-01-02 15:04") + " ",
+			i18n.T("%s/month (%d resources, score %d/%s)", formatMonthlyUSD(s.TotalMonthly), s.ResourceCount, s.ScoreNumeric, s.ScoreGrade),
+		})
+	}
+	printValuesAt(w, 0, rows)
 	fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 }
 
@@ -35,19 +41,21 @@ func RenderHistoryList(w io.Writer, snapshots []history.Snapshot) {
 // for a history.Compare(a, b) result — a is the "before" snapshot, b the
 // "after" one.
 func RenderHistoryCompare(w io.Writer, a, b history.Snapshot, result history.CompareResult) {
-	printSectionHeader(w, fmt.Sprintf("COST HISTORY COMPARISON: %s -> %s", a.Name, b.Name))
+	printSectionHeader(w, i18n.T("COST HISTORY COMPARISON: %s -> %s", a.Name, b.Name))
 
-	fmt.Fprintf(w, "Before (%s):   %s/month\n", a.SavedAt.Format("2006-01-02"), formatMonthlyUSD(result.TotalBefore))
-	fmt.Fprintf(w, "After (%s):    %s/month\n", b.SavedAt.Format("2006-01-02"), formatMonthlyUSD(result.TotalAfter))
-	fmt.Fprintf(w, "Delta:              %s/month (%s)\n", formatDeltaUSD(result.TotalDelta), formatDeltaPercent(result.TotalBefore, result.TotalDelta))
-	fmt.Fprintf(w, "Cost Score:         %d/%s -> %d/%s (%s)\n", result.ScoreBefore, result.GradeBefore, result.ScoreAfter, result.GradeAfter, formatScoreDelta(result.ScoreDelta))
+	printValuesAt(w, 23, []labeledValue{
+		{i18n.T("Before (%s):", a.SavedAt.Format("2006-01-02")), perMonth(formatMonthlyUSD(result.TotalBefore))},
+		{i18n.T("After (%s):", b.SavedAt.Format("2006-01-02")), perMonth(formatMonthlyUSD(result.TotalAfter))},
+		{i18n.T("Delta:"), perMonth(formatDeltaUSD(result.TotalDelta)) + " (" + formatDeltaPercent(result.TotalBefore, result.TotalDelta) + ")"},
+		{i18n.T("Cost Score:"), fmt.Sprintf("%d/%s -> %d/%s (%s)", result.ScoreBefore, result.GradeBefore, result.ScoreAfter, result.GradeAfter, formatScoreDelta(result.ScoreDelta))},
+	})
 	if result.CatalogChanged {
-		fmt.Fprintln(w, "Note: the AWS price catalog was also refreshed between these snapshots — some \"Changed\" deltas below may be a rate change, not a config change (see each entry's cause).")
+		fmt.Fprintln(w, i18n.T("Note: the AWS price catalog was also refreshed between these snapshots — some \"Changed\" deltas below may be a rate change, not a config change (see each entry's cause)."))
 	}
 	fmt.Fprintln(w)
 
 	if len(result.ByType) > 0 {
-		fmt.Fprintln(w, "By type:")
+		fmt.Fprintln(w, i18n.T("By type:"))
 		byType := append([]history.TypeDelta(nil), result.ByType...)
 		sort.SliceStable(byType, func(i, j int) bool {
 			return byType[i].Delta > byType[j].Delta || (byType[i].Delta == byType[j].Delta && byType[i].Type < byType[j].Type)
@@ -57,19 +65,19 @@ func RenderHistoryCompare(w io.Writer, a, b history.Snapshot, result history.Com
 			if t.Delta == 0 {
 				continue
 			}
-			rows = append(rows, comparisonSummaryRow{left: "  " + t.Type, right: fmt.Sprintf("%s/month", formatDeltaUSD(t.Delta))})
+			rows = append(rows, comparisonSummaryRow{left: "  " + t.Type, right: perMonth(formatDeltaUSD(t.Delta))})
 		}
 		if len(rows) == 0 {
-			fmt.Fprintln(w, "  (no change)")
+			fmt.Fprintln(w, i18n.T("  (no change)"))
 		} else {
 			printComparisonSummaryRows(w, rows)
 		}
 		fmt.Fprintln(w)
 	}
 
-	printResourceDeltaGroup(w, "Added", result.Added, "+")
-	printResourceDeltaGroup(w, "Removed", result.Removed, "-")
-	printResourceDeltaGroup(w, "Changed", result.Changed, "~")
+	printResourceDeltaGroup(w, i18n.T("Added"), result.Added, "+")
+	printResourceDeltaGroup(w, i18n.T("Removed"), result.Removed, "-")
+	printResourceDeltaGroup(w, i18n.T("Changed"), result.Changed, "~")
 
 	fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 }
@@ -82,14 +90,14 @@ func RenderHistoryCompare(w io.Writer, a, b history.Snapshot, result history.Com
 // resource's own cost is tag-independent, so retagging never explains its
 // own delta).
 func RenderHistoryCompareByTag(w io.Writer, a, b history.Snapshot, result history.TagGroupCompareResult) {
-	printSectionHeader(w, fmt.Sprintf("COST ALLOCATION BY TAG: %s", result.TagKey))
+	printSectionHeader(w, i18n.T("COST ALLOCATION BY TAG: %s", result.TagKey))
 
 	if len(result.Groups) > 0 {
 		rows := make([]comparisonSummaryRow, 0, len(result.Groups))
 		for _, g := range result.Groups {
 			rows = append(rows, comparisonSummaryRow{
 				left:  "  " + g.Group,
-				right: fmt.Sprintf("%s/month -> %s/month (%s)", formatMonthlyUSD(g.Before), formatMonthlyUSD(g.After), formatDeltaUSD(g.Delta)),
+				right: fmt.Sprintf("%s -> %s (%s)", perMonth(formatMonthlyUSD(g.Before)), perMonth(formatMonthlyUSD(g.After)), formatDeltaUSD(g.Delta)),
 			})
 		}
 		printComparisonSummaryRows(w, rows)
@@ -97,21 +105,21 @@ func RenderHistoryCompareByTag(w io.Writer, a, b history.Snapshot, result histor
 	}
 
 	if len(result.Moved) > 0 {
-		fmt.Fprintf(w, "Moved (%d):\n", len(result.Moved))
+		fmt.Fprintln(w, i18n.T("Moved (%d):", len(result.Moved)))
 		rows := make([]comparisonSummaryRow, 0, len(result.Moved))
 		for _, m := range result.Moved {
 			rows = append(rows, comparisonSummaryRow{
-				left:  fmt.Sprintf("  ~ %s [%s] moved %s -> %s", m.Path, m.Type, m.FromGroup, m.ToGroup),
-				right: fmt.Sprintf("%s/month -> %s/month", formatMonthlyUSD(m.BeforeMonthly), formatMonthlyUSD(m.AfterMonthly)),
+				left:  i18n.T("  ~ %s [%s] moved %s -> %s", m.Path, m.Type, m.FromGroup, m.ToGroup),
+				right: perMonth(formatMonthlyUSD(m.BeforeMonthly)) + " -> " + perMonth(formatMonthlyUSD(m.AfterMonthly)),
 			})
 		}
 		printComparisonSummaryRows(w, rows)
 		fmt.Fprintln(w)
 	}
 
-	printTagGroupDeltaGroup(w, "Added", result.Added, "+")
-	printTagGroupDeltaGroup(w, "Removed", result.Removed, "-")
-	printTagGroupDeltaGroup(w, "Changed", result.Changed, "~")
+	printTagGroupDeltaGroup(w, i18n.T("Added"), result.Added, "+")
+	printTagGroupDeltaGroup(w, i18n.T("Removed"), result.Removed, "-")
+	printTagGroupDeltaGroup(w, i18n.T("Changed"), result.Changed, "~")
 
 	fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 }
@@ -125,7 +133,7 @@ func printTagGroupDeltaGroup(w io.Writer, title string, deltas []history.TagGrou
 	for _, d := range deltas {
 		rows = append(rows, comparisonSummaryRow{
 			left:  fmt.Sprintf("  %s [%s] %s [%s]%s", kind, d.Group, d.Path, d.Type, causeSuffix(d.Cause)),
-			right: fmt.Sprintf("%s/month", formatDeltaUSD(d.Delta)),
+			right: perMonth(formatDeltaUSD(d.Delta)),
 		})
 	}
 	printComparisonSummaryRows(w, rows)
@@ -141,7 +149,7 @@ func printResourceDeltaGroup(w io.Writer, title string, deltas []history.Resourc
 	for _, d := range deltas {
 		rows = append(rows, comparisonSummaryRow{
 			left:  fmt.Sprintf("  %s %s [%s]%s", kind, d.Path, d.Type, causeSuffix(d.Cause)),
-			right: fmt.Sprintf("%s/month", formatDeltaUSD(d.Delta)),
+			right: perMonth(formatDeltaUSD(d.Delta)),
 		})
 	}
 	printComparisonSummaryRows(w, rows)
@@ -155,11 +163,11 @@ func printResourceDeltaGroup(w io.Writer, title string, deltas []history.Resourc
 func causeSuffix(cause string) string {
 	switch cause {
 	case "config":
-		return " (config change)"
+		return " " + i18n.T("(config change)")
 	case "price":
-		return " (price change)"
+		return " " + i18n.T("(price change)")
 	case "usage":
-		return " (usage change)"
+		return " " + i18n.T("(usage change)")
 	default:
 		return ""
 	}
@@ -172,12 +180,17 @@ func causeSuffix(cause string) string {
 // extension's identical "Save Snapshot" button, which had the same gap in
 // its own success toast).
 func RenderHistorySaved(w io.Writer, snap history.Snapshot, path string) {
-	fmt.Fprintf(w, "✓ Saved snapshot %q to %s\n", snap.Name, path)
-	fmt.Fprintf(w, "  %s/month, %d %s, %s potential savings, %d policy %s, Cost Score %d/%s\n",
-		formatMonthlyUSD(snap.TotalMonthly), snap.ResourceCount, pluralWord(snap.ResourceCount, "resource", "resources"),
-		formatMonthlyUSD(snap.PotentialSavings), snap.PolicyViolations, pluralWord(snap.PolicyViolations, "violation", "violations"),
-		snap.ScoreNumeric, snap.ScoreGrade)
-	fmt.Fprintf(w, "  Track this over time: \"cloudcosttree history list\" to see every snapshot, \"cloudcosttree history compare %s <other-name>\" to diff against one.\n", snap.Name)
+	fmt.Fprintln(w, i18n.T("✓ Saved snapshot %q to %s", snap.Name, path))
+	resources, violations := i18n.T("%d resources", snap.ResourceCount), i18n.T("%d policy violations", snap.PolicyViolations)
+	if snap.ResourceCount == 1 {
+		resources = i18n.T("%d resource", 1)
+	}
+	if snap.PolicyViolations == 1 {
+		violations = i18n.T("%d policy violation", 1)
+	}
+	fmt.Fprintf(w, "  %s, %s, %s, %s, %s\n", perMonth(formatMonthlyUSD(snap.TotalMonthly)), resources,
+		i18n.T("%s potential savings", formatMonthlyUSD(snap.PotentialSavings)), violations, i18n.T("Cost Score %d/%s", snap.ScoreNumeric, snap.ScoreGrade))
+	fmt.Fprintln(w, i18n.T("  Track this over time: \"cloudcosttree history list\" to see every snapshot, \"cloudcosttree history compare %s <other-name>\" to diff against one.", snap.Name))
 }
 
 // formatScoreDelta renders a Cost Score point change with an explicit sign
@@ -194,9 +207,9 @@ func formatScoreDelta(delta int) string {
 	return "0"
 }
 
-func pluralWord(n int, singular, plural string) string {
+func snapshotCount(n int) string {
 	if n == 1 {
-		return singular
+		return i18n.N("%d snapshot", n)
 	}
-	return plural
+	return i18n.N("%d snapshots", n)
 }

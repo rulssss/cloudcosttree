@@ -2,7 +2,7 @@ package parser
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -103,7 +103,7 @@ var keyFunctions = map[string]function.Function{
 		Impl: func(args []cty.Value, retType cty.Type) (cty.Value, error) {
 			sub := args[1].AsString()
 			if len(sub) > 1 && strings.HasPrefix(sub, "/") && strings.HasSuffix(sub, "/") {
-				return cty.NilVal, fmt.Errorf("a regular expression")
+				return cty.NilVal, errors.New("a regular expression")
 			}
 			return stdlib.ReplaceFunc.Call(args)
 		},

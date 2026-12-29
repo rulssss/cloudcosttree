@@ -1,0 +1,121 @@
+{
+  "schema_version": 2,
+  "name": "Acme",
+  "generated_at": "2026-12-28T23:25:28.126728Z",
+  "cli_version": "dev (commit a4a6f5f22cfd)",
+  "org_file": "org.yaml",
+  "totals": {
+    "monthly": 40.4,
+    "potential_savings": 8,
+    "stacks": 2,
+    "stacks_ok": 2,
+    "stacks_failed": 0,
+    "stacks_stale": 0,
+    "stacks_credential_free": 0,
+    "stacks_assumed_volume": 1,
+    "stacks_sam_not_priced": 1,
+    "unpriced_resources": 0,
+    "unpriced_unknown_stacks": 0,
+    "lower_bound": false,
+    "over_budget_teams": 0,
+    "over_budget_stacks": 0,
+    "savings_detail_missing": 0
+  },
+  "by_team": [
+    {
+      "key": "core",
+      "monthly": 40.4,
+      "potential_savings": 8,
+      "stacks": 2,
+      "stacks_failed": 0,
+      "lower_bound": false
+    }
+  ],
+  "by_account": [
+    {
+      "key": "111111111111",
+      "monthly": 40.4,
+      "potential_savings": 8,
+      "stacks": 2,
+      "stacks_failed": 0,
+      "lower_bound": false
+    }
+  ],
+  "by_env": [
+    {
+      "key": "dev",
+      "monthly": 30.4,
+      "potential_savings": 6,
+      "stacks": 1,
+      "stacks_failed": 0,
+      "lower_bound": false
+    },
+    {
+      "key": "prod",
+      "monthly": 10,
+      "potential_savings": 2,
+      "stacks": 1,
+      "stacks_failed": 0,
+      "lower_bound": false
+    }
+  ],
+  "stacks": [
+    {
+      "name": "orders",
+      "team": "core",
+      "account": "111111111111",
+      "env": "prod",
+      "source": "live",
+      "source_path": "sam.json",
+      "sam_not_priced": "this template's SAM resources (AWS::Serverless::*) are not priced, so their cost is missing: Api (Function).",
+      "status": "ok",
+      "monthly": 10,
+      "resource_count": 1,
+      "unpriced_count": 0,
+      "potential_savings": 2,
+      "recommendation_count": 1,
+      "savings_detail": true,
+      "catalog_last_updated": "2026-12-23T21:33:04Z"
+    },
+    {
+      "name": "disks",
+      "team": "core",
+      "account": "111111111111",
+      "env": "dev",
+      "source": "live",
+      "source_path": "../w/v.yaml",
+      "assumed_volume": true,
+      "status": "ok",
+      "monthly": 30.4,
+      "resource_count": 4,
+      "unpriced_count": 0,
+      "potential_savings": 6,
+      "recommendation_count": 1,
+      "savings_detail": true,
+      "region": "us-east-1",
+      "catalog_last_updated": "2026-12-23T21:33:04Z"
+    }
+  ],
+  "top_savings": [
+    {
+      "stack": "disks",
+      "team": "core",
+      "resource": "data [EBS GP2]",
+      "message": "Switch to gp3. It's cheaper per GB than gp2 and already includes 3000 IOPS / 125MB/s throughput at no extra cost.",
+      "monthly_savings": 6,
+      "severity": "low",
+      "resource_count": 3
+    },
+    {
+      "stack": "orders",
+      "team": "core",
+      "resource": "V1 [EBS GP2]",
+      "message": "Switch to gp3. It's cheaper per GB than gp2 and already includes 3000 IOPS / 125MB/s throughput at no extra cost.",
+      "monthly_savings": 2,
+      "severity": "low"
+    }
+  ],
+  "catalog_dates": [
+    "2026-12-23T21:33:04Z"
+  ]
+}

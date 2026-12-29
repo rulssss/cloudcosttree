@@ -1,12 +1,13 @@
 package writeback
 
 import (
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // excludedDirNames are directories copyTree never descends into: build
@@ -44,7 +45,7 @@ func prepareOutDir(outDir string) error {
 		return err
 	}
 	if len(entries) > 0 {
-		return fmt.Errorf("--write-changes output directory %q already exists and is not empty", outDir)
+		return i18n.Errorf("--write-changes output directory %q already exists and is not empty", outDir)
 	}
 	return nil
 }

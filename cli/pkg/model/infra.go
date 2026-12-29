@@ -845,6 +845,18 @@ type Resource struct {
 	// than a separate fetch.
 	PublicIPv4 bool `yaml:"public_ipv4,omitempty" json:"public_ipv4,omitempty"`
 
+	// PublicIPv4Count is how many public IPv4 addresses AWS assigns to each
+	// unit of a load balancer (one per enabled Availability Zone when it is
+	// internet-facing), an ECS task (assign_public_ip) or an RDS instance
+	// (publicly_accessible). They are billed like any other public address and
+	// appear nowhere else in the configuration. Zero when it can't be told.
+	PublicIPv4Count int `yaml:"public_ipv4_count,omitempty" json:"public_ipv4_count,omitempty"`
+
+	// ScheduledHours is true when HoursPerMonth was read from the start/stop
+	// schedule the same configuration declares (pkg/parser/stop_schedule.go),
+	// so the report can say where the figure comes from.
+	ScheduledHours bool `yaml:"scheduled_hours,omitempty" json:"scheduled_hours,omitempty"`
+
 	// EC2Stopped is true when an "ec2" resource's real declared instance_state
 	// is "stopped" or "stopping" (Terraform aws_instance.instance_state /
 	// Pulumi aws:ec2/instance:Instance's instanceState output). A stopped

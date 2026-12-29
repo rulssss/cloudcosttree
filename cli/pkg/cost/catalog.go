@@ -2,11 +2,12 @@ package cost
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // PriceCatalogMetadata is the "metadata" section of the prices.json catalog
@@ -1141,11 +1142,11 @@ type RegionalPrices struct {
 func LoadCatalogFile(path string) (PriceCatalogFile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return PriceCatalogFile{}, fmt.Errorf("read price catalog: %w", err)
+		return PriceCatalogFile{}, i18n.Errorf("read price catalog: %w", err)
 	}
 	var file PriceCatalogFile
 	if err := json.Unmarshal(data, &file); err != nil {
-		return PriceCatalogFile{}, fmt.Errorf("parse price catalog: %w", err)
+		return PriceCatalogFile{}, i18n.Errorf("parse price catalog: %w", err)
 	}
 	return file, nil
 }
@@ -1157,30 +1158,30 @@ func LoadCatalogFile(path string) (PriceCatalogFile, error) {
 func WriteCatalogFile(path string, file PriceCatalogFile) error {
 	data, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode price catalog: %w", err)
+		return i18n.Errorf("encode price catalog: %w", err)
 	}
 	data = append(data, '\n')
 
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create price catalog directory: %w", err)
+		return i18n.Errorf("create price catalog directory: %w", err)
 	}
 	tmp, err := os.CreateTemp(dir, ".prices-*.json.tmp")
 	if err != nil {
-		return fmt.Errorf("create temp file: %w", err)
+		return i18n.Errorf("create temp file: %w", err)
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return fmt.Errorf("write temp file: %w", err)
+		return i18n.Errorf("write temp file: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("close temp file: %w", err)
+		return i18n.Errorf("close temp file: %w", err)
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
-		return fmt.Errorf("replace price catalog: %w", err)
+		return i18n.Errorf("replace price catalog: %w", err)
 	}
 	return nil
 }
@@ -1223,18 +1224,18 @@ func CatalogUpdatedTime(metadata PriceCatalogMetadata) (time.Time, error) {
 	if raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			return time.Time{}, fmt.Errorf("parse last_updated %q: %w", raw, err)
+			return time.Time{}, i18n.Errorf("parse last_updated %q: %w", raw, err)
 		}
 		return t, nil
 	}
 
 	raw = strings.TrimSpace(metadata.Updated)
 	if raw == "" {
-		return time.Time{}, fmt.Errorf("metadata has neither last_updated nor updated")
+		return time.Time{}, i18n.Errorf("metadata has neither last_updated nor updated")
 	}
 	t, err := time.Parse("2006-01-02", raw)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("parse updated %q: %w", raw, err)
+		return time.Time{}, i18n.Errorf("parse updated %q: %w", raw, err)
 	}
 	return t, nil
 }
@@ -1338,7 +1339,7 @@ func catalogUpdatedAt(path string) (time.Time, error) {
 	defer f.Close()
 	dec := json.NewDecoder(f)
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return time.Time{}, fmt.Errorf("price catalog %q: not a JSON object", path)
+		return time.Time{}, i18n.Errorf("price catalog %q: not a JSON object", path)
 	}
 	for dec.More() {
 		tok, err := dec.Token()
@@ -1357,7 +1358,7 @@ func catalogUpdatedAt(path string) (time.Time, error) {
 			return time.Time{}, err
 		}
 	}
-	return time.Time{}, fmt.Errorf("price catalog %q: no metadata", path)
+	return time.Time{}, i18n.Errorf("price catalog %q: no metadata", path)
 }
 
 func fileExists(path string) bool {
@@ -1437,7 +1438,7 @@ func catalogForRegion(path string, file PriceCatalogFile, region string) (*Price
 	if region != "" && len(file.Regions) > 0 {
 		regional, ok := file.Regions[region]
 		if !ok {
-			return nil, fmt.Errorf("price catalog %q: no prices found for region %q", path, region)
+			return nil, i18n.Errorf("price catalog %q: no prices found for region %q", path, region)
 		}
 		return buildCatalog(path, regional)
 	}
@@ -1455,19 +1456,19 @@ func catalogForRegion(path string, file PriceCatalogFile, region string) (*Price
 
 func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {
 	if len(regional.EC2Hourly) == 0 {
-		return nil, fmt.Errorf("price catalog %q: ec2_hourly must not be empty", path)
+		return nil, i18n.Errorf("price catalog %q: ec2_hourly must not be empty", path)
 	}
 	if len(regional.EBSMonthlyPerGB) == 0 {
-		return nil, fmt.Errorf("price catalog %q: ebs_monthly_per_gb must not be empty", path)
+		return nil, i18n.Errorf("price catalog %q: ebs_monthly_per_gb must not be empty", path)
 	}
 	if len(regional.S3MonthlyPerGB) == 0 {
-		return nil, fmt.Errorf("price catalog %q: s3_monthly_per_gb must not be empty", path)
+		return nil, i18n.Errorf("price catalog %q: s3_monthly_per_gb must not be empty", path)
 	}
 	if len(regional.EFSMonthlyPerGB) == 0 {
-		return nil, fmt.Errorf("price catalog %q: efs_monthly_per_gb must not be empty", path)
+		return nil, i18n.Errorf("price catalog %q: efs_monthly_per_gb must not be empty", path)
 	}
 	if len(regional.ResourceHourly) == 0 {
-		return nil, fmt.Errorf("price catalog %q: resource_hourly must not be empty", path)
+		return nil, i18n.Errorf("price catalog %q: resource_hourly must not be empty", path)
 	}
 
 	catalog := &PriceCatalog{

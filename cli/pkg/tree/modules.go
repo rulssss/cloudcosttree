@@ -1,9 +1,10 @@
 package tree
 
 import (
-	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // moduleGroup bundles the top-level nodes belonging to one Terraform module
@@ -135,15 +136,34 @@ func moduleHeading(path string, resourceTypes []string) string {
 
 	if path == "" {
 		if best == "" {
-			return "root"
+			return i18n.N("root")
 		}
-		return fmt.Sprintf("%s (root)", best)
+		return i18n.N("%s (root)", categoryName(best))
 	}
 
 	if best == "" {
-		best = lastModuleSegment(path)
+		return i18n.N("%s (%s)", lastModuleSegment(path), path)
 	}
-	return fmt.Sprintf("%s (%s)", best, path)
+	return i18n.N("%s (%s)", categoryName(best), path)
+}
+
+// categoryName is a moduleCategory as a heading shows it.
+func categoryName(category string) i18n.Word {
+	switch category {
+	case "networking":
+		return i18n.Word(i18n.Mark("networking"))
+	case "load-balancing":
+		return i18n.Word(i18n.Mark("load-balancing"))
+	case "compute":
+		return i18n.Word(i18n.Mark("compute"))
+	case "database":
+		return i18n.Word(i18n.Mark("database"))
+	case "storage":
+		return i18n.Word(i18n.Mark("storage"))
+	case "security":
+		return i18n.Word(i18n.Mark("security"))
+	}
+	return i18n.Word(category)
 }
 
 // categoryOrderIndex returns category's position in categoryPriority, or
@@ -223,7 +243,7 @@ func sortStackGroupsByPath[T any](groups []moduleGroup[T]) {
 // stackHeading renders a Terragrunt stack group's header, e.g.
 // "stack: live/prod/us-east-1/mysql".
 func stackHeading(path string) string {
-	return fmt.Sprintf("stack: %s", path)
+	return i18n.N("stack: %s", path)
 }
 
 // prefixSummaryRow indents an already-built summaryTreeRow one level deeper

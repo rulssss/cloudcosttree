@@ -2,7 +2,6 @@ package writeback
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,6 +9,8 @@ import (
 
 	"github.com/zclconf/go-cty/cty"
 	"gopkg.in/yaml.v3"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // tryPatchAtmosVars is the Atmos analogue of tryPatchTerragruntInputs: a
@@ -29,7 +30,7 @@ import (
 func tryPatchAtmosVars(atmosRoot, stackPath, varName string, newValue cty.Value) (writtenRel string, reason string, err error) {
 	slash := strings.LastIndex(stackPath, "/")
 	if slash <= 0 {
-		return "", fmt.Sprintf("StackPath %q isn't a <stack>/<component> pair", stackPath), nil
+		return "", i18n.N("StackPath %q isn't a <stack>/<component> pair", stackPath), nil
 	}
 	stack, component := stackPath[:slash], stackPath[slash+1:]
 
@@ -43,7 +44,7 @@ func tryPatchAtmosVars(atmosRoot, stackPath, varName string, newValue cty.Value)
 		}
 	}
 	if stackFile == "" {
-		return "", fmt.Sprintf("no %s.yaml/.yml found under %s/", stack, stacksBase), nil
+		return "", i18n.N("no %s.yaml/.yml found under %s/", stack, stacksBase), nil
 	}
 
 	src, err := os.ReadFile(stackFile)
@@ -52,10 +53,10 @@ func tryPatchAtmosVars(atmosRoot, stackPath, varName string, newValue cty.Value)
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(src, &doc); err != nil {
-		return "", "", fmt.Errorf("parse %s: %w", stackFile, err)
+		return "", "", i18n.Errorf("parse %s: %w", stackFile, err)
 	}
 	if len(doc.Content) == 0 {
-		return "", fmt.Sprintf("%s is empty", filepath.Base(stackFile)), nil
+		return "", i18n.N("%s is empty", filepath.Base(stackFile)), nil
 	}
 	root := doc.Content[0]
 
@@ -67,14 +68,14 @@ func tryPatchAtmosVars(atmosRoot, stackPath, varName string, newValue cty.Value)
 			component),
 		"vars")
 	if varsNode == nil || varsNode.Kind != yaml.MappingNode {
-		return "", fmt.Sprintf("no components.terraform.%s.vars block declared directly in %s — the value may come from an import: (a catalog/mixin file); edit that by hand", component, filepath.Base(stackFile)), nil
+		return "", i18n.N("no components.terraform.%s.vars block declared directly in %s — the value may come from an import: (a catalog/mixin file); edit that by hand", component, filepath.Base(stackFile)), nil
 	}
 	valNode := findYAMLMapValue(varsNode, varName)
 	if valNode == nil {
-		return "", fmt.Sprintf("components.terraform.%s.vars in %s has no %q key — it may be set via an import:; edit that by hand", component, filepath.Base(stackFile), varName), nil
+		return "", i18n.N("components.terraform.%s.vars in %s has no %q key — it may be set via an import:; edit that by hand", component, filepath.Base(stackFile), varName), nil
 	}
 	if valNode.Kind != yaml.ScalarNode {
-		return "", fmt.Sprintf("components.terraform.%s.vars.%s in %s isn't a plain scalar — apply this change by hand", component, varName, filepath.Base(stackFile)), nil
+		return "", i18n.N("components.terraform.%s.vars.%s in %s isn't a plain scalar — apply this change by hand", component, varName, filepath.Base(stackFile)), nil
 	}
 
 	patched, spliceReason, err := spliceYAMLScalar(src, valNode, newValue)
@@ -82,7 +83,7 @@ func tryPatchAtmosVars(atmosRoot, stackPath, varName string, newValue cty.Value)
 		return "", "", err
 	}
 	if spliceReason != "" {
-		return "", fmt.Sprintf("components.terraform.%s.vars.%s in %s: %s", component, varName, filepath.Base(stackFile), spliceReason), nil
+		return "", i18n.N("components.terraform.%s.vars.%s in %s: %s", component, varName, filepath.Base(stackFile), spliceReason), nil
 	}
 	if err := os.WriteFile(stackFile, patched, 0o644); err != nil {
 		return "", "", err
@@ -102,17 +103,17 @@ func tryPatchAtmosVars(atmosRoot, stackPath, varName string, newValue cty.Value)
 // (`|` / `>`, multi-line) is refused rather than mangled.
 func spliceYAMLScalar(src []byte, node *yaml.Node, v cty.Value) (out []byte, reason string, err error) {
 	if node.Style == yaml.LiteralStyle || node.Style == yaml.FoldedStyle {
-		return nil, "value is a block scalar (| or >) — apply this change by hand", nil
+		return nil, i18n.N("value is a block scalar (| or >) — apply this change by hand"), nil
 	}
 	lines := bytes.Split(src, []byte("\n"))
 	li := node.Line - 1
 	if li < 0 || li >= len(lines) {
-		return nil, "", fmt.Errorf("value line %d out of range (%d lines)", node.Line, len(lines))
+		return nil, "", i18n.Errorf("value line %d out of range (%d lines)", node.Line, len(lines))
 	}
 	line := lines[li]
 	col := node.Column - 1 // 0-based; points at the value token's first char (opening quote included)
 	if col < 0 || col > len(line) {
-		return nil, "", fmt.Errorf("value column %d out of range on line %d", node.Column, node.Line)
+		return nil, "", i18n.Errorf("value column %d out of range on line %d", node.Column, node.Line)
 	}
 
 	oldLen := len(node.Value)
@@ -122,7 +123,7 @@ func spliceYAMLScalar(src []byte, node *yaml.Node, v cty.Value) (out []byte, rea
 	if col+oldLen > len(line) {
 		// The parsed value doesn't line up with the source (an escape,
 		// a folded plain scalar wrapping to the next line) — don't guess.
-		return nil, "could not locate the value token in the source — apply this change by hand", nil
+		return nil, i18n.N("could not locate the value token in the source — apply this change by hand"), nil
 	}
 
 	newTok := yamlScalarToken(v, node.Style)

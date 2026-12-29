@@ -1,8 +1,11 @@
 package finops
 
 import (
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -280,6 +283,51 @@ func TestRuleGP2ToGP3(t *testing.T) {
 	rm = resourceMonthly{Resource: r, Monthly: monthlyCost(r, catalog)}
 	if got := ruleGP2ToGP3(rm, catalog); got != nil {
 		t.Errorf("expected no recommendation for an already-gp3 volume, got %+v", got)
+	}
+}
+
+// A gp2 volume over 170 GiB is faster than what gp3 includes: the fix keeps
+// that speed and the saving counts paying for it.
+func TestRuleGP2ToGP3KeepsPerformance(t *testing.T) {
+	catalog := testCatalog(t)
+	for _, c := range []struct {
+		size             int
+		iops, throughput string
+		review           bool
+	}{
+		{size: 100},
+		{size: 170},
+		{size: 200, review: true}, // the extra throughput costs more than the switch saves
+		{size: 500, throughput: "250"},
+		{size: 1000, throughput: "250"},
+		{size: 2000, iops: "6000", throughput: "250"},
+		{size: 8000, iops: "16000", throughput: "250"},
+	} {
+		r := model.Resource{Type: "ebs", Name: "data", VolumeType: "gp2", SizeGB: c.size}
+		before := monthlyCost(r, catalog)
+		rec := ruleGP2ToGP3(resourceMonthly{Resource: r, Monthly: before}, catalog)
+		if rec == nil || rec.Fix == nil {
+			t.Fatalf("%d GB: got %+v, want a recommendation with a fix", c.size, rec)
+		}
+		want := map[string]string{"volume-type": "gp3"}
+		r.VolumeType = "gp3"
+		if c.iops != "" {
+			want["iops"] = c.iops
+			r.IOPS, _ = strconv.Atoi(c.iops)
+		}
+		if c.throughput != "" {
+			want["throughput"] = c.throughput
+			r.Throughput = 250
+		}
+		if !maps.Equal(rec.Fix.Flags, want) || rec.Fix.NeedsReview != c.review {
+			t.Errorf("%d GB: fix = %+v, want flags %v, review %v", c.size, rec.Fix, want, c.review)
+		}
+		if after := monthlyCost(r, catalog); rec.EstimatedSavings <= 0 || math.Abs(before-after-rec.EstimatedSavings) > 0.001 {
+			t.Errorf("%d GB: saving %.2f, want %.2f - %.2f", c.size, rec.EstimatedSavings, before, after)
+		}
+		if faster := c.throughput != "" || c.review; faster != strings.Contains(rec.Message, "250 MiB/s") {
+			t.Errorf("%d GB: message %q", c.size, rec.Message)
+		}
 	}
 }
 

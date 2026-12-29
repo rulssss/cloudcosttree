@@ -7,8 +7,8 @@ func TestParseUsageInitFor(t *testing.T) {
 	if !ok || cfg.usageFilePath != "u.yaml" || cfg.usageFileFor != "template.json" || !cfg.usageFileForce {
 		t.Fatalf("cfg = %+v, ok = %v", cfg, ok)
 	}
-	cfg, ok = parseUsageFileCLI([]string{"init", "--for=./infra"})
-	if !ok || cfg.usageFilePath != "usage.yaml" || cfg.usageFileFor != "./infra" {
+	cfg, ok = parseUsageFileCLI([]string{"init", "--for=./infra", "--prices=p.json"})
+	if !ok || cfg.pricesPath != "p.json" || cfg.usageFilePath != "usage.yaml" || cfg.usageFileFor != "./infra" {
 		t.Fatalf("cfg = %+v, ok = %v", cfg, ok)
 	}
 	if _, ok := parseUsageFileCLI([]string{"init", "--for"}); ok {

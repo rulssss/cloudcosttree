@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 )
 
@@ -35,8 +36,8 @@ func buildPolicySection(violations []policy.Violation) (summary export.KV, table
 		return export.KV{}, export.Table{}, nil, nil, false
 	}
 
-	summary = export.KV{Key: "Policy Violations", Value: fmt.Sprintf("%d", len(violations))}
-	table = export.Table{Title: "Policy Violations", Headers: []string{"Severity", "Policy", "Resource", "Detail"}}
+	summary = export.KV{Key: i18n.Mark("Policy Violations"), Value: fmt.Sprintf("%d", len(violations))}
+	table = export.Table{Title: i18n.Mark("Policy Violations"), Headers: []string{i18n.Mark("Severity"), i18n.Mark("Policy"), i18n.Mark("Resource"), i18n.Mark("Detail")}}
 
 	for _, v := range violations {
 		label := v.ResourceName
@@ -44,7 +45,7 @@ func buildPolicySection(violations []policy.Violation) (summary export.KV, table
 			label = fmt.Sprintf("%s (%s)", label, v.ModulePath)
 		}
 
-		table.Rows = append(table.Rows, export.Row{Cells: []string{strings.ToUpper(v.Policy.Severity), v.Policy.Name, label, v.Detail}})
+		table.Rows = append(table.Rows, export.Row{Severity: v.Policy.Severity, Cells: []string{strings.ToUpper(v.Policy.Severity), v.Policy.Name, label, v.Detail}, Names: []int{1, 2}})
 		csvRows = append(csvRows, []string{v.Policy.Name, v.Policy.Severity, v.Policy.Action, label, v.ModulePath, v.Detail})
 		payload = append(payload, policyViolationJSON{
 			Policy:     v.Policy.Name,

@@ -2,7 +2,6 @@ package parser
 
 import (
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -10,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser/awsmock"
 
@@ -120,7 +120,7 @@ func loadAtmosConfig(rootDir string) (atmosConfig, error) {
 		}
 	}
 	if path == "" {
-		return atmosConfig{}, fmt.Errorf("no atmos.yaml/atmos.yml found in %s", rootDir)
+		return atmosConfig{}, i18n.Errorf("no atmos.yaml/atmos.yml found in %s", rootDir)
 	}
 
 	data, err := os.ReadFile(path)
@@ -129,7 +129,7 @@ func loadAtmosConfig(rootDir string) (atmosConfig, error) {
 	}
 	var f atmosYAMLFile
 	if err := yaml.Unmarshal(data, &f); err != nil {
-		return atmosConfig{}, fmt.Errorf("parse %s: %w", path, err)
+		return atmosConfig{}, i18n.Errorf("parse %s: %w", path, err)
 	}
 
 	cfg := atmosConfig{
@@ -161,7 +161,7 @@ func loadAtmosInfrastructure(rootDir string) (model.Infrastructure, error) {
 func loadAtmosInfrastructureMode(rootDir string, offline bool) (model.Infrastructure, error) {
 	cfg, err := loadAtmosConfig(rootDir)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("could not read Atmos config in %s: %w", rootDir, err)
+		return model.Infrastructure{}, i18n.Errorf("could not read Atmos config in %s: %w", rootDir, err)
 	}
 
 	// A CLOUDCOSTTREE_TF_BINARY that names no executable is an error, as
@@ -220,10 +220,10 @@ func loadAtmosInfrastructureMode(rootDir string, offline bool) (model.Infrastruc
 		stacksDir := filepath.Join(rootDir, cfg.StacksBasePath)
 		pairs, err := discoverAtmosStaticStacksMode(stacksDir, true, offline)
 		if err != nil {
-			return model.Infrastructure{}, fmt.Errorf("could not walk the Atmos stacks tree in %s: %w", stacksDir, err)
+			return model.Infrastructure{}, i18n.Errorf("could not walk the Atmos stacks tree in %s: %w", stacksDir, err)
 		}
 		if len(pairs) == 0 {
-			return model.Infrastructure{}, fmt.Errorf("no stack/component declarations found under %s", stacksDir)
+			return model.Infrastructure{}, i18n.Errorf("no stack/component declarations found under %s", stacksDir)
 		}
 		resources, err = collectStaticAtmosResourcesMode(rootDir, cfg, pairs, offline)
 		if err != nil {
@@ -232,7 +232,7 @@ func loadAtmosInfrastructureMode(rootDir string, offline bool) (model.Infrastruc
 	}
 
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("%w found in any Atmos stack under %s", ErrNoSupportedResources, rootDir)
+		return model.Infrastructure{}, i18n.Errorf("%w found in any Atmos stack under %s", ErrNoSupportedResources, rootDir)
 	}
 
 	infra := model.Infrastructure{
@@ -304,7 +304,7 @@ func planAtmosPairs(rootDir string, cfg atmosConfig, pairs []atmosStackComponent
 		workDir := resolveComponentWorkingDir(rootDir, cfg, p.Stack, p.Component)
 		override, bin, err := atmosPairBinary(rootDir, cfg, p, workDir)
 		if err != nil {
-			return nil, fmt.Errorf("stack %s, component %s: %w", p.Stack, p.Component, err)
+			return nil, i18n.Errorf("stack %s, component %s: %w", p.Stack, p.Component, err)
 		}
 		plans = append(plans, atmosPairPlan{p, workDir, override, bin})
 	}
@@ -359,7 +359,7 @@ func atmosShowBinary(rootDir, command string) (TFBinary, error) {
 	}
 	path, err := exec.LookPath(command)
 	if err != nil {
-		return TFBinary{}, fmt.Errorf("%s (the Atmos components.terraform.command) is not installed or not in PATH", command)
+		return TFBinary{}, i18n.Errorf("%s (the Atmos components.terraform.command) is not installed or not in PATH", command)
 	}
 	// Absolute: the show runs with Dir set to the component folder, which
 	// would resolve a relative path against itself.
@@ -403,7 +403,7 @@ func atmosDescribeStacks(rootDir string) (map[string]atmosDescribeStackEntry, er
 	}
 	var out map[string]atmosDescribeStackEntry
 	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, fmt.Errorf("parse 'atmos describe stacks' output: %w", err)
+		return nil, i18n.Errorf("parse 'atmos describe stacks' output: %w", err)
 	}
 	return out, nil
 }
@@ -426,7 +426,7 @@ func atmosDescribeComponent(rootDir, component, stack string) (atmosDescribeComp
 	}
 	var out atmosDescribeComponentInfo
 	if err := json.Unmarshal(data, &out); err != nil {
-		return atmosDescribeComponentInfo{}, fmt.Errorf("parse 'atmos describe component %s -s %s' output: %w", component, stack, err)
+		return atmosDescribeComponentInfo{}, i18n.Errorf("parse 'atmos describe component %s -s %s' output: %w", component, stack, err)
 	}
 	return out, nil
 }
@@ -564,7 +564,7 @@ func collectLiveAtmosResources(rootDir string, plans []atmosPairPlan) []model.Re
 // and extra are runAtmosPlan's.
 func planAtmosPair(rootDir string, p atmosPairPlan, credentialFree bool, extra ...string) ([]model.Resource, error) {
 	if err := runAtmosPlan(rootDir, p.Component, p.Stack, atmosPlanFile, p.override, credentialFree, extra...); err != nil {
-		return nil, fmt.Errorf("could not plan (%w)", err)
+		return nil, i18n.Errorf("could not plan (%w)", err)
 	}
 	// `atmos terraform plan -out=` writes the plan file straight into the
 	// component's own working directory, which is version-controlled
@@ -577,7 +577,7 @@ func planAtmosPair(rootDir string, p atmosPairPlan, credentialFree bool, extra .
 	data, err := runAtmosTerraformShowJSON(p.bin, p.workDir, atmosPlanFile)
 	_ = os.Remove(planPath)
 	if err != nil {
-		return nil, fmt.Errorf("could not read the plan (%w)", err)
+		return nil, i18n.Errorf("could not read the plan (%w)", err)
 	}
 
 	// The component folder is where the plan ran, so its .tf (for_each
@@ -746,7 +746,7 @@ func discoverAtmosStaticStacksMode(stacksDir string, warn, strict bool) ([]atmos
 				if relErr != nil {
 					relPath = path
 				}
-				return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
+				return i18n.Errorf("%s: %w", filepath.ToSlash(relPath), err)
 			}
 			if warn {
 				relPath, relErr := filepath.Rel(stacksDir, path)
@@ -841,7 +841,7 @@ func collectStaticAtmosResourcesMode(rootDir string, cfg atmosConfig, pairs []at
 
 		scanned, err := scanModuleResourcesStaticMode(moduleDir, merged, strict)
 		if err != nil && strict {
-			return nil, fmt.Errorf("stack %s: component %s: %w", p.RelPath, p.Component, err)
+			return nil, i18n.Errorf("stack %s: component %s: %w", p.RelPath, p.Component, err)
 		}
 		if err != nil || len(scanned) == 0 {
 			warnf("stack %s: no supported resources found in component %s, skipping", p.RelPath, moduleDir)

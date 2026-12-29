@@ -128,6 +128,17 @@ var attributeActions = map[string][]attributeRule{
 		{on: ActionUpdate, when: []string{"globalclusteridentifier"}, actions: []string{"rds:RemoveFromGlobalCluster"}},
 		{on: ActionDelete, when: []string{"globalclusteridentifier"}, actions: []string{"rds:RemoveFromGlobalCluster"}},
 	},
+	"aws_iam_instance_profile": {
+		{on: ActionUpdate, when: []string{"role", "roles"}, actions: []string{"iam:RemoveRoleFromInstanceProfile"}},
+		{on: ActionUpdate, when: []string{"role", "roles"}, needsValue: true, actions: []string{"iam:AddRoleToInstanceProfile", "iam:PassRole"}},
+	},
+	"aws_redshift_cluster": {
+		// Lists iam:PassRole for the roles it removes too.
+		{on: ActionUpdate, when: []string{"iamroles", "defaultiamrolearn"}, actions: []string{"redshift:ModifyClusterIamRoles", "iam:PassRole"}},
+	},
+	"aws_s3_bucket": {
+		{on: ActionUpdate, when: []string{"replicationconfiguration"}, needsValue: true, actions: []string{"s3:PutReplicationConfiguration", "iam:PassRole"}},
+	},
 	"aws_docdb_cluster": {
 		{on: ActionUpdate, when: []string{"globalclusteridentifier"}, actions: []string{"rds:RemoveFromGlobalCluster"}},
 		{on: ActionDelete, when: []string{"globalclusteridentifier"}, actions: []string{"rds:RemoveFromGlobalCluster"}},

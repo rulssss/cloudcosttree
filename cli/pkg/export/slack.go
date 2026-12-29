@@ -6,6 +6,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // Slack Block Kit limits this renderer stays under: a header's plain_text
@@ -35,7 +37,7 @@ func renderSlack(doc Document, w io.Writer) error {
 	blocks := make([]map[string]any, 0, len(doc.Tables)*2+4)
 
 	blocks = append(blocks, slackHeaderBlock(truncateSlackRunes(doc.Title, slackHeaderMaxChars)))
-	blocks = append(blocks, slackContextBlock("Generated: "+slackDate(doc.GeneratedAt)))
+	blocks = append(blocks, slackContextBlock(i18n.T("Generated: %s", slackDate(doc.GeneratedAt))))
 
 	if len(doc.Summary) > 0 {
 		blocks = append(blocks, slackSummaryFieldsBlock(doc.Summary))
@@ -55,11 +57,11 @@ func renderSlack(doc Document, w io.Writer) error {
 		text, omittedRows := slackTableText(t)
 		blocks = append(blocks, slackSectionBlock(text))
 		if omittedRows > 0 && len(blocks) < slackBlockCap {
-			blocks = append(blocks, slackContextBlock(fmt.Sprintf("…and %d more row(s)", omittedRows)))
+			blocks = append(blocks, slackContextBlock(i18n.Plural(omittedRows, "…and %d more row", "…and %d more rows", omittedRows)))
 		}
 	}
 	if omittedTables > 0 && len(blocks) < slackBlockCap {
-		blocks = append(blocks, slackContextBlock(fmt.Sprintf("…and %d more section(s)", omittedTables)))
+		blocks = append(blocks, slackContextBlock(i18n.Plural(omittedTables, "…and %d more section", "…and %d more sections", omittedTables)))
 	}
 
 	if len(doc.Notes) > 0 && len(blocks) < slackBlockCap {
@@ -167,7 +169,7 @@ func slackTableRowText(t Table, row Row) string {
 		return fmt.Sprintf("*%s*", row.Cells[0])
 	}
 
-	line := "• " + slackSeverityEmoji(t, row) + row.Cells[0]
+	line := "• " + slackSeverityEmoji(row) + row.Cells[0]
 
 	parts := make([]string, 0, len(row.Cells)-1)
 	for i := 1; i < len(row.Cells) && i < len(t.Headers); i++ {
@@ -198,22 +200,17 @@ func slackDeltaEmoji(cell string) string {
 	}
 }
 
-// slackSeverityEmoji flags a Policy Violations row the same way
-// severityRowClass does for HTML — identified generically by the table's
-// first header being "Severity", so this file still doesn't need to import
-// pkg/policy.
-func slackSeverityEmoji(t Table, row Row) string {
-	if len(t.Headers) == 0 || t.Headers[0] != "Severity" || len(row.Cells) == 0 {
-		return ""
-	}
-	switch strings.ToUpper(strings.TrimSpace(row.Cells[0])) {
-	case "CRITICAL":
+// slackSeverityEmoji flags a policy violation's row the way
+// severityRowClass does for HTML.
+func slackSeverityEmoji(row Row) string {
+	switch strings.ToLower(row.Severity) {
+	case "critical":
 		return "🔴 "
-	case "HIGH":
+	case "high":
 		return "🟠 "
-	case "MEDIUM":
+	case "medium":
 		return "🟡 "
-	case "LOW":
+	case "low":
 		return "⚪ "
 	default:
 		return ""

@@ -41,6 +41,7 @@ import {
   pickAvailableDirName,
   upsertScenarioEntry,
 } from "./jsonUtil";
+import { cliLanguage, tr } from "./l10n";
 import { track } from "./telemetry";
 import {
   analyzeProps,
@@ -148,7 +149,7 @@ export async function generateIAMPolicyFor(filePath: string): Promise<void> {
         hasScopeNotes: !!scopeNotesPath,
       })
     );
-    void vscode.window.showInformationMessage(`CloudCostTree: wrote IAM policy to ${outPath}`);
+    void vscode.window.showInformationMessage(tr("CloudCostTree: wrote IAM policy to {0}", outPath));
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(outPath));
     await vscode.window.showTextDocument(doc, { preview: false });
 
@@ -160,10 +161,10 @@ export async function generateIAMPolicyFor(filePath: string): Promise<void> {
     // / Pulumi export resolves the knowable ones. (Info, not warning: unlike
     // the privesc review this is a precision note, not a security caveat.)
     if (scopeNotesPath) {
-      const open = "Open scope notes";
+      const open = tr("Open scope notes");
       void vscode.window
         .showInformationMessage(
-          "CloudCostTree: some Resource ARNs in this policy are scoped to the resource type only or left \"*\" — see the notes for why, and how deploying first tightens them.",
+          tr('CloudCostTree: some Resource ARNs in this policy are scoped to the resource type only or left "*" — see the notes for why, and how deploying first tightens them.'),
           open
         )
         .then((choice) => {
@@ -181,10 +182,10 @@ export async function generateIAMPolicyFor(filePath: string): Promise<void> {
     // IAM, but the user should attach it knowing that — so warn, and offer
     // to open the review the CLI wrote next to the policy.
     if (reviewPath) {
-      const open = "Open review";
+      const open = tr("Open review");
       void vscode.window
         .showWarningMessage(
-          "CloudCostTree: this IAM policy grants actions that enable privilege escalation — review before attaching it.",
+          tr("CloudCostTree: this IAM policy grants actions that enable privilege escalation — review before attaching it."),
           open
         )
         .then((choice) => {
@@ -206,7 +207,7 @@ export async function generateIAMPolicyFor(filePath: string): Promise<void> {
         regionSet: !!iamConfig.get<string>("iamRegion")?.trim(),
       })
     );
-    void vscode.window.showErrorMessage(`CloudCostTree IAM policy generation failed: ${errorMessage(err)}`);
+    void vscode.window.showErrorMessage(tr("CloudCostTree IAM policy generation failed: {0}", errorMessage(err)));
   }
 }
 
@@ -388,9 +389,9 @@ export class CostTreePanel {
     this.historyCompare = historyCompare;
 
     this.panel.title = historyCompare
-      ? `CloudCostTree: History ${historyCompare.nameA} → ${historyCompare.nameB}`
+      ? tr("CloudCostTree: History {0}", `${historyCompare.nameA} → ${historyCompare.nameB}`)
       : baselinePath
-        ? `CloudCostTree: Compare ${comparisonTitle(baselinePath, filePath)}`
+        ? tr("CloudCostTree: Compare {0}", comparisonTitle(baselinePath, filePath))
         : `CloudCostTree: ${path.basename(filePath)}`;
     this.panel.webview.html = this.buildHtml();
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
@@ -417,7 +418,7 @@ export class CostTreePanel {
     this.baselinePath = baselinePath;
     this.historyCompare = undefined;
     this.orgFile = undefined;
-    this.panel.title = `CloudCostTree: Compare ${comparisonTitle(baselinePath, currentPath)}`;
+    this.panel.title = tr("CloudCostTree: Compare {0}", comparisonTitle(baselinePath, currentPath));
     await this.runOrQueue();
   }
 
@@ -426,7 +427,7 @@ export class CostTreePanel {
     this.baselinePath = undefined;
     this.orgFile = undefined;
     this.historyCompare = historyCompare;
-    this.panel.title = `CloudCostTree: History ${historyCompare.nameA} → ${historyCompare.nameB}`;
+    this.panel.title = tr("CloudCostTree: History {0}", `${historyCompare.nameA} → ${historyCompare.nameB}`);
     await this.runOrQueue();
   }
 
@@ -564,7 +565,7 @@ export class CostTreePanel {
         // mutation, so a busy hit is a clean no-op with a visible message
         // instead of silent state corruption.
         if (this.busy) {
-          this.post({ type: "error", message: "CloudCostTree: still running the previous analysis — try again once it finishes." });
+          this.post({ type: "error", message: tr("CloudCostTree: still running the previous analysis — try again once it finishes.") });
           return;
         }
         this.scenario = mergeOptimizeRound(this.scenario, message.entries);
@@ -865,7 +866,7 @@ export class CostTreePanel {
         })
       );
     } catch (err) {
-      this.post({ type: "error", message: `Could not open ${jsonFile}: ${errorMessage(err)}` });
+      this.post({ type: "error", message: tr("Could not open {0}: {1}", jsonFile, errorMessage(err)) });
       track("orgReport", orgReportProps({ outcome: "error", errorKind: classifyError(err), durationMs: Date.now() - started, action: "file" }));
     } finally {
       this.post({ type: "loading", loading: false });
@@ -881,14 +882,14 @@ export class CostTreePanel {
     const name = orgReportDownloadName(this.lastOrgReport?.name ?? "", this.lastOrgReport?.generated_at);
     const target = await vscode.window.showSaveDialog({
       defaultUri: vscode.Uri.file(path.join(path.dirname(this.orgFile), name)),
-      filters: { "HTML report": ["html"], "JSON data": ["json"], "CSV (one row per stack)": ["csv"], Markdown: ["md"] },
-      saveLabel: "Save report",
-      title: "Save the organization report",
+      filters: { [tr("HTML report")]: ["html"], [tr("JSON data")]: ["json"], [tr("CSV (one row per stack)")]: ["csv"], Markdown: ["md"] },
+      saveLabel: tr("Save report"),
+      title: tr("Save the organization report"),
     });
     if (!target) return;
     const format = orgSaveFormat(target.fsPath);
     if (!format) {
-      void vscode.window.showErrorMessage("CloudCostTree: save the report as .html, .json, .csv or .md.");
+      void vscode.window.showErrorMessage(tr("CloudCostTree: save the report as .html, .json, .csv or .md."));
       return;
     }
     this.busy = true;
@@ -897,16 +898,17 @@ export class CostTreePanel {
     try {
       await saveOrgReport(this.orgFile, target.fsPath, format);
       track("orgReport", orgReportProps({ outcome: "success", durationMs: Date.now() - started, action: "save" }));
-      const openLabel = format === "html" ? "Open in browser" : "Open";
-      const choice = await vscode.window.showInformationMessage(`CloudCostTree: organization report saved to ${target.fsPath}`, openLabel, "Reveal file");
-      if (choice === "Open in browser") await vscode.env.openExternal(target);
-      if (choice === "Open") await vscode.commands.executeCommand("vscode.open", target);
-      if (choice === "Reveal file") await vscode.commands.executeCommand("revealFileInOS", target);
+      const openLabel = format === "html" ? tr("Open in browser") : tr("Open");
+      const revealLabel = tr("Reveal file");
+      const choice = await vscode.window.showInformationMessage(tr("CloudCostTree: organization report saved to {0}", target.fsPath), openLabel, revealLabel);
+      if (choice === openLabel && format === "html") await vscode.env.openExternal(target);
+      if (choice === openLabel && format !== "html") await vscode.commands.executeCommand("vscode.open", target);
+      if (choice === revealLabel) await vscode.commands.executeCommand("revealFileInOS", target);
     } catch (err) {
       if (err instanceof RequiresProError) {
         void showRootsRequired(err.message);
       } else {
-        void vscode.window.showErrorMessage(`CloudCostTree: could not save the organization report: ${errorMessage(err)}`);
+        void vscode.window.showErrorMessage(tr("CloudCostTree: could not save the organization report: {0}", errorMessage(err)));
       }
       track("orgReport", orgReportProps({ outcome: "error", errorKind: classifyError(err), durationMs: Date.now() - started, action: "save" }));
     } finally {
@@ -928,7 +930,7 @@ export class CostTreePanel {
         await vscode.env.openExternal(vscode.Uri.file(indexPath));
       } else {
         void vscode.window.showInformationMessage(
-          `CloudCostTree: "Open HTML report" opens the index.html written together with org-report.json in the same folder; there is none for ${this.orgJsonFile}.`
+          tr('CloudCostTree: "Open HTML report" opens the index.html written together with org-report.json in the same folder; there is none for {0}.', this.orgJsonFile)
         );
       }
       return;
@@ -941,13 +943,13 @@ export class CostTreePanel {
     try {
       const indexPath = await writeOrgReportSite(this.orgFile, outDir);
       await vscode.env.openExternal(vscode.Uri.file(indexPath));
-      void vscode.window.showInformationMessage(`CloudCostTree: organization report written to ${outDir}`);
+      void vscode.window.showInformationMessage(tr("CloudCostTree: organization report written to {0}", outDir));
       track("orgReport", orgReportProps({ outcome: "success", durationMs: Date.now() - started, action: "html" }));
     } catch (err) {
       if (err instanceof RequiresProError) {
         void showRootsRequired(err.message);
       } else {
-        void vscode.window.showErrorMessage(`CloudCostTree: could not write the organization report: ${errorMessage(err)}`);
+        void vscode.window.showErrorMessage(tr("CloudCostTree: could not write the organization report: {0}", errorMessage(err)));
       }
       track("orgReport", orgReportProps({ outcome: "error", errorKind: classifyError(err), durationMs: Date.now() - started, action: "html" }));
     } finally {
@@ -967,7 +969,7 @@ export class CostTreePanel {
       try {
         this.instanceTypesCache = await listInstanceTypes();
       } catch (err) {
-        void vscode.window.showErrorMessage(`CloudCostTree: could not load instance types: ${errorMessage(err)}`);
+        void vscode.window.showErrorMessage(tr("CloudCostTree: could not load instance types: {0}", errorMessage(err)));
         this.post({ type: "instanceTypePicked", field, value: undefined });
         return;
       }
@@ -975,7 +977,7 @@ export class CostTreePanel {
 
     const items = catalog === "ec2" ? this.instanceTypesCache.ec2_instance_types : this.instanceTypesCache.rds_instance_classes;
     const picked = await vscode.window.showQuickPick(items, {
-      placeHolder: catalog === "ec2" ? "Type to filter EC2 instance types…" : "Type to filter RDS instance classes…",
+      placeHolder: catalog === "ec2" ? tr("Type to filter EC2 instance types…") : tr("Type to filter RDS instance classes…"),
       matchOnDescription: false,
     });
     this.post({ type: "instanceTypePicked", field, value: picked });
@@ -1004,9 +1006,9 @@ export class CostTreePanel {
       } else {
         await cliExportReport(this.filePath, format, uri.fsPath, [], undefined, this.baselinePath);
       }
-      void vscode.window.showInformationMessage(`CloudCostTree: exported ${format.toUpperCase()} to ${uri.fsPath}`);
+      void vscode.window.showInformationMessage(tr("CloudCostTree: exported {0} to {1}", format.toUpperCase(), uri.fsPath));
     } catch (err) {
-      void vscode.window.showErrorMessage(`CloudCostTree export failed: ${errorMessage(err)}`);
+      void vscode.window.showErrorMessage(tr("CloudCostTree export failed: {0}", errorMessage(err)));
     }
   }
 
@@ -1042,7 +1044,7 @@ export class CostTreePanel {
         void vscode.window.showWarningMessage(`CloudCostTree: ${err.message}`);
         return;
       }
-      void vscode.window.showErrorMessage(`CloudCostTree Generate File failed: ${errorMessage(err)}`);
+      void vscode.window.showErrorMessage(tr("CloudCostTree Generate File failed: {0}", errorMessage(err)));
     }
   }
 
@@ -1068,9 +1070,9 @@ export class CostTreePanel {
     const base64 = dataUrl.replace(/^data:image\/png;base64,/, "");
     try {
       fs.writeFileSync(uri.fsPath, Buffer.from(base64, "base64"));
-      void vscode.window.showInformationMessage(`CloudCostTree: exported PNG to ${uri.fsPath}`);
+      void vscode.window.showInformationMessage(tr("CloudCostTree: exported PNG to {0}", uri.fsPath));
     } catch (err) {
-      void vscode.window.showErrorMessage(`CloudCostTree PNG export failed: ${errorMessage(err)}`);
+      void vscode.window.showErrorMessage(tr("CloudCostTree PNG export failed: {0}", errorMessage(err)));
     }
   }
 
@@ -1082,7 +1084,7 @@ export class CostTreePanel {
   // native toast" action like handleExportReport/handleGenerateFile above.
   private async handleSaveSnapshot(): Promise<void> {
     if (this.busy) {
-      void vscode.window.showErrorMessage("CloudCostTree: still running the previous analysis — try again once it finishes.");
+      void vscode.window.showErrorMessage(tr("CloudCostTree: still running the previous analysis — try again once it finishes."));
       return;
     }
 
@@ -1092,23 +1094,24 @@ export class CostTreePanel {
     // instead of only meeting it after the fact via the overwrite/copy
     // prompt in trySaveSnapshot's catch block below.
     const name = await vscode.window.showInputBox({
-      title: "Save Snapshot",
-      prompt: "Snapshot name",
+      title: tr("Save Snapshot"),
+      prompt: tr("Snapshot name"),
       value: historySnapshotName(this.filePath),
     });
     if (!name || !name.trim()) return; // dismissed or cleared: cancel, nothing saved
 
+    const yes = tr("Yes");
     const choice = await vscode.window.showInformationMessage(
-      "Include real usage data from AWS (--with-usage)? This requires CloudCostTree Roots; on Free, the snapshot still saves without it.",
+      tr("Include real usage data from AWS (--with-usage)? This requires CloudCostTree Roots; on Free, the snapshot still saves without it."),
       { modal: true },
-      "Yes",
-      "No"
+      yes,
+      tr("No")
     );
     if (choice === undefined) return; // dismissed: cancel, nothing saved
 
     this.busy = true;
     try {
-      await this.trySaveSnapshot(name.trim(), choice === "Yes", false);
+      await this.trySaveSnapshot(name.trim(), choice === yes, false);
     } finally {
       this.release();
     }
@@ -1124,7 +1127,7 @@ export class CostTreePanel {
     // extension.ts) — clicking it doesn't need to know this snapshot's own
     // name, the flow re-lists everything saved and lets the user pick both
     // sides fresh.
-    const compareAction = "Compare with another snapshot…";
+    const compareAction = tr("Compare with another snapshot…");
     const runCompare = (choice: string | undefined) => {
       if (choice === compareAction) void vscode.commands.executeCommand("cloudcosttree.compareSnapshots");
     };
@@ -1139,23 +1142,24 @@ export class CostTreePanel {
         // it, saved anyway). Either way the snapshot itself is fine; only
         // the usage enrichment was incomplete, so this is a warning, not
         // an error.
-        void vscode.window.showWarningMessage(`CloudCostTree: snapshot "${name}" saved — ${notices.join(" ")}`, compareAction).then(runCompare);
+        void vscode.window.showWarningMessage(tr('CloudCostTree: snapshot "{0}" saved — {1}', name, notices.join(" ")), compareAction).then(runCompare);
       } else if (withUsage) {
-        void vscode.window.showInformationMessage(`CloudCostTree: snapshot "${name}" saved with real usage data.`, compareAction).then(runCompare);
+        void vscode.window.showInformationMessage(tr('CloudCostTree: snapshot "{0}" saved with real usage data.', name), compareAction).then(runCompare);
       } else {
-        void vscode.window.showInformationMessage(`CloudCostTree: snapshot "${name}" saved.`, compareAction).then(runCompare);
+        void vscode.window.showInformationMessage(tr('CloudCostTree: snapshot "{0}" saved.', name), compareAction).then(runCompare);
       }
     } catch (err) {
       const message = errorMessage(err);
       if (isSnapshotCollisionError(message)) {
-        const saveCopyAction = "Save as Copy";
+        const saveCopyAction = tr("Save as Copy");
+        const overwriteAction = tr("Overwrite");
         const pick = await vscode.window.showWarningMessage(
-          `CloudCostTree: a snapshot named "${name}" already exists.`,
+          tr('CloudCostTree: a snapshot named "{0}" already exists.', name),
           { modal: true },
-          "Overwrite",
+          overwriteAction,
           saveCopyAction
         );
-        if (pick === "Overwrite") {
+        if (pick === overwriteAction) {
           await this.trySaveSnapshot(name, withUsage, true);
         } else if (pick === saveCopyAction) {
           // listSnapshots() rather than a blind "(1)" guess: a third save
@@ -1166,7 +1170,7 @@ export class CostTreePanel {
         }
         return;
       }
-      void vscode.window.showErrorMessage(`CloudCostTree save snapshot failed: ${message}`);
+      void vscode.window.showErrorMessage(tr("CloudCostTree save snapshot failed: {0}", message));
     }
   }
 
@@ -1175,9 +1179,13 @@ export class CostTreePanel {
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "media", "main.js"));
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "media", "main.css"));
     const nonce = getNonce();
+    // The panel's script can't reach vscode.l10n: it gets the texts here.
+    // "<" is escaped so that no text can close the script element.
+    const language = vscode.l10n.bundle ? cliLanguage(vscode.env.language) : "en";
+    const texts = JSON.stringify(vscode.l10n.bundle ?? {}).replace(/</g, "\\u003c");
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${language}">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data: blob:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';" />
@@ -1186,6 +1194,7 @@ export class CostTreePanel {
 </head>
 <body>
   <div id="root"></div>
+  <script nonce="${nonce}">window.cctTexts = ${texts};</script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
@@ -1201,18 +1210,19 @@ export class CostTreePanel {
 }
 
 function orgReportTitle(orgFile: string): string {
-  return `CloudCostTree: Org report (${path.basename(path.dirname(orgFile))})`;
+  return tr("CloudCostTree: Org report ({0})", path.basename(path.dirname(orgFile)));
 }
 
 function orgReportFileTitle(jsonFile: string): string {
-  return `CloudCostTree: Org report (${path.basename(path.dirname(jsonFile))}/${path.basename(jsonFile)})`;
+  return tr("CloudCostTree: Org report ({0})", `${path.basename(path.dirname(jsonFile))}/${path.basename(jsonFile)}`);
 }
 
 // A Roots-only result on Free: the CLI's own explanation, plus a way to
 // read about Roots.
 async function showRootsRequired(message: string): Promise<void> {
-  const choice = await vscode.window.showWarningMessage(`CloudCostTree: ${message}`, "Get Roots");
-  if (choice === "Get Roots") {
+  const getRoots = tr("Get Roots");
+  const choice = await vscode.window.showWarningMessage(`CloudCostTree: ${message}`, getRoots);
+  if (choice === getRoots) {
     await vscode.env.openExternal(vscode.Uri.parse(ROOTS_URL));
   }
 }

@@ -1,12 +1,12 @@
 package parser
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 )
 
@@ -35,7 +35,7 @@ func ExplicitTFBinary() (bin TFBinary, ok bool, err error) {
 	}
 	path, err := exec.LookPath(v)
 	if err != nil {
-		return TFBinary{}, true, fmt.Errorf("%s=%s: no such executable (set it to terraform, tofu, or the path to one of them)", TFBinaryEnv, v)
+		return TFBinary{}, true, i18n.Errorf("%s=%s: no such executable (set it to terraform, tofu, or the path to one of them)", TFBinaryEnv, v)
 	}
 	// Absolute: a relative value ("./bin/tofu") means relative to where
 	// the user ran cloudcosttree, but every caller runs the binary with
@@ -71,7 +71,7 @@ func TFBinaryNamed(name string) (TFBinary, error) {
 	}
 	path, err := exec.LookPath(name)
 	if err != nil {
-		return TFBinary{}, fmt.Errorf("%s is not installed or not in PATH", name)
+		return TFBinary{}, i18n.Errorf("%s is not installed or not in PATH", name)
 	}
 	return TFBinary{Path: path, Name: name}, nil
 }
@@ -116,9 +116,9 @@ func resolveTFBinary(h tofuHints) (TFBinary, error) {
 	switch {
 	case tfErr != nil && tofuErr != nil:
 		if h.files {
-			return TFBinary{}, fmt.Errorf("this configuration (or a local module it calls) has .tofu files, so it needs OpenTofu: install tofu, or set %s to its path", TFBinaryEnv)
+			return TFBinary{}, i18n.Errorf("this configuration (or a local module it calls) has .tofu files, so it needs OpenTofu: install tofu, or set %s to its path", TFBinaryEnv)
 		}
-		return TFBinary{}, fmt.Errorf("neither terraform nor tofu is installed or in PATH: install one, or set %s to its path", TFBinaryEnv)
+		return TFBinary{}, i18n.Errorf("neither terraform nor tofu is installed or in PATH: install one, or set %s to its path", TFBinaryEnv)
 	case tofuErr != nil:
 		if h.files {
 			return TFBinary{}, NeedsOpenTofuError()
@@ -136,7 +136,7 @@ func resolveTFBinary(h tofuHints) (TFBinary, error) {
 // NeedsOpenTofuError is the error for planning a configuration with .tofu
 // files with Terraform, which would leave those files out.
 func NeedsOpenTofuError() error {
-	return fmt.Errorf("this configuration (or a local module it calls) has .tofu files, which Terraform ignores, so it needs OpenTofu: install tofu (or set %s=terraform to plan it with Terraform anyway)", TFBinaryEnv)
+	return i18n.Errorf("this configuration (or a local module it calls) has .tofu files, which Terraform ignores, so it needs OpenTofu: install tofu (or set %s=terraform to plan it with Terraform anyway)", TFBinaryEnv)
 }
 
 // lockPinsOpenTofu reports whether dir's dependency lock file pins

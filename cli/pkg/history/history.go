@@ -161,8 +161,11 @@ type SavedRecommendation struct {
 	Resource         string  `json:"resource"`
 	Message          string  `json:"message"`
 	EstimatedSavings float64 `json:"estimated_savings"`
-	Severity         string  `json:"severity,omitempty"`
-	Category         string  `json:"category,omitempty"`
+	// ResourceCount is how many resources EstimatedSavings is the sum of,
+	// when more than one (see finops.Recommendation.Parts).
+	ResourceCount int    `json:"resource_count,omitempty"`
+	Severity      string `json:"severity,omitempty"`
+	Category      string `json:"category,omitempty"`
 }
 
 // BuildSnapshot assembles a Snapshot from one analysis run's results. recs
@@ -193,10 +196,15 @@ func BuildSnapshot(name, sourcePath string, infra model.Infrastructure, breakdow
 	disambiguateDuplicatePaths(snap.Resources)
 
 	for _, r := range recs {
+		count := 0
+		if n := r.ResourceCount(); n > 1 {
+			count = n
+		}
 		snap.Recommendations = append(snap.Recommendations, SavedRecommendation{
 			Resource:         r.Resource,
 			Message:          r.Message,
 			EstimatedSavings: r.EstimatedSavings,
+			ResourceCount:    count,
 			Severity:         r.Severity,
 			Category:         r.Category,
 		})

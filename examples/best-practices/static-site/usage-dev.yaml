@@ -1,0 +1,7 @@
+# The volume a dev environment gets. Change it to yours.
+version: "1.0"
+resources:
+  aws_cloudfront_distribution.site:
+    monthly_gb: 1
+  aws_s3_bucket.site:
+    monthly_stored_gb: 1

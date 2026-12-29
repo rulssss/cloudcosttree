@@ -1,0 +1,90 @@
+{
+  "title": "Infrastructure Cost Tree — /tmp/claude-501/t/w/v.yaml",
+  "generated_at": "2026-12-28T20:25:28.724681-03:00",
+  "provider": "aws",
+  "environment": "t",
+  "source_file": "/tmp/claude-501/t/w/v.yaml",
+  "total_resources": 2,
+  "billable_resources": 2,
+  "monthly_usd": 30.4,
+  "daily_usd": 1,
+  "hourly_usd": 0.04,
+  "pricing_basis": "list_on_demand",
+  "resources": [
+    {
+      "type": "ebs",
+      "name": "data",
+      "size_gb": 100,
+      "volume_type": "gp2",
+      "region": "us-east-1",
+      "hourly_usd": 0.04,
+      "weekly_usd": 6.9,
+      "monthly_usd": 30,
+      "free": false,
+      "merged_count": 3
+    },
+    {
+      "type": "sqs",
+      "name": "jobs",
+      "region": "us-east-1",
+      "hourly_usd": 0,
+      "weekly_usd": 0.09,
+      "monthly_usd": 0.4,
+      "free": false,
+      "assumed_volume": true,
+      "assumed_volume_reason": "1M requests/month"
+    }
+  ],
+  "cost_distribution": [
+    {
+      "rank": 1,
+      "resource": "data",
+      "type": "ebs",
+      "pct_of_total": 98.68,
+      "monthly_usd": 30
+    },
+    {
+      "rank": 2,
+      "resource": "jobs",
+      "type": "sqs",
+      "pct_of_total": 1.32,
+      "monthly_usd": 0.4
+    }
+  ],
+  "score": {
+    "numeric": 88,
+    "grade": "B",
+    "breakdown": [
+      {
+        "label": "FinOps cost findings",
+        "points": 12,
+        "count": 1
+      }
+    ]
+  },
+  "tier": "pro",
+  "with_usage": false,
+  "finops": {
+    "potential_savings_usd": 6,
+    "monthly_total_usd": 30.4,
+    "addressable_share_percent": 19.74,
+    "recommendations": [
+      {
+        "resource": "data [EBS GP2]",
+        "recommendation": "Switch to gp3. It's cheaper per GB than gp2 and already includes 3000 IOPS / 125MB/s throughput at no extra cost.",
+        "estimated_savings_usd": 6,
+        "resource_count": 3,
+        "more_targets": [
+          "data",
+          "data"
+        ],
+        "category": "cost",
+        "severity": "low",
+        "target": "data",
+        "flags": {
+          "volume-type": "gp3"
+        }
+      }
+    ]
+  }
+}

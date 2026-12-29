@@ -5,6 +5,7 @@
 // without the VS Code API.
 import * as crypto from "crypto";
 import * as fs from "fs";
+import { tr } from "./l10n";
 
 // parseChecksums reads the `sha256sum` output format build-release.sh
 // writes ("<64 hex>  <name>", optionally "<64 hex> *<name>" for binary
@@ -38,10 +39,10 @@ export function sha256OfFile(filePath: string): Promise<string> {
 export async function verifyAssetChecksum(filePath: string, assetName: string, checksumsText: string): Promise<void> {
   const expected = parseChecksums(checksumsText).get(assetName);
   if (!expected) {
-    throw new Error(`checksums.txt has no entry for ${assetName}`);
+    throw new Error(tr("checksums.txt has no entry for {0}", assetName));
   }
   const actual = await sha256OfFile(filePath);
   if (actual !== expected) {
-    throw new Error(`checksum mismatch for ${assetName}: expected ${expected}, got ${actual}`);
+    throw new Error(tr("checksum mismatch for {0}: expected {1}, got {2}", assetName, expected, actual));
   }
 }

@@ -112,3 +112,20 @@ func rdsGP3Baseline(engine string, allocatedStorageGB int) (iops int, throughput
 		return 3000, 125
 	}
 }
+
+// RDSGP3Limits returns what gp3 storage includes on an RDS database, and the
+// most IOPS it can be provisioned to, from AWS's RDS storage docs. Below 400
+// GiB (Oracle: 200) every engine but SQL Server gets the included IOPS and no
+// more. An engine it doesn't know is taken as one of those.
+func RDSGP3Limits(engine string, allocatedStorageGB int) (includedIOPS int, includedThroughputMBps float64, maxIOPS int) {
+	includedIOPS, includedThroughputMBps = rdsGP3Baseline(engine, allocatedStorageGB)
+	switch {
+	case strings.HasPrefix(strings.ToLower(strings.TrimSpace(engine)), "sqlserver"):
+		maxIOPS = 80000
+	case includedIOPS > 3000 || allocatedStorageGB >= 400:
+		maxIOPS = 64000
+	default:
+		maxIOPS = includedIOPS
+	}
+	return includedIOPS, includedThroughputMBps, maxIOPS
+}

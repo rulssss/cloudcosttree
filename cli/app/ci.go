@@ -13,6 +13,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
 
@@ -33,7 +34,7 @@ import (
 // violations, since nothing evaluates policies.yaml.
 
 func printCIUsage() {
-	fmt.Fprintf(os.Stdout, `%sCI/CD%s - purpose-built commands for pipelines.
+	writeHelp(os.Stdout, `{B}CI/CD{R} - purpose-built commands for pipelines.
 
 Stdout is JSON by default (pipe/parse-friendly); a rich Markdown summary is
 appended to $GITHUB_STEP_SUMMARY whenever that's set (GitHub Actions sets it
@@ -41,7 +42,7 @@ automatically, nothing to configure); "check"/"diff" also print GitHub
 Actions annotations for policy violations. See CI.md for GitHub Actions,
 GitLab CI, and Azure Pipelines examples.
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree ci report <infrastructure_file> [options]
 	cloudcosttree ci check <infrastructure_file> [options]
 	cloudcosttree ci diff <baseline_file> <current_file> [options]
@@ -49,7 +50,7 @@ GitLab CI, and Azure Pipelines examples.
 	cloudcosttree ci diff <plan.json> [options]
 	cloudcosttree ci comment <github|gitlab|azure|bitbucket> <infrastructure_file> [options]
 
-%sCommands:%s
+{B}Commands:{R}
 	report   Cost report only. Never fails the build over content — exit 0 unless the input itself
 	         is invalid (bad file, unparseable config, etc).
 	check    Cost report + policy checks against a single file. Fails the build on violations.
@@ -65,7 +66,7 @@ GitLab CI, and Azure Pipelines examples.
 	         posted directly as a PR/MR comment on GitHub, GitLab, Azure Repos, or Bitbucket — updated
 	         in place on later runs by default. Run "cloudcosttree ci comment -h" for its own flags.
 
-%sOptions:%s
+{B}Options:{R}
 	-prices <path>         AWS price catalog in JSON (default: ./data/prices.json,
 	                       else the newer of data/prices.json next to the
 	                       binary and ~/.cloudcosttree/prices.json)
@@ -77,9 +78,9 @@ GitLab CI, and Azure Pipelines examples.
 	-max-monthly-cost <n>  Fail the run if total monthly cost exceeds <n>: a blocking budget cap,
 	                       reported like a policy violation. Enforced on every plan by
 	                       check/diff/comment; "report" only shows it and never fails.
-	-max-monthly-increase <n|n%%>
+	-max-monthly-increase <n|n%>
 	                       ("diff" only) Fail the run if the change adds more than $<n>/month, or
-	                       <n>%% of the baseline's monthly cost. CloudCostTree Roots; on Free the
+	                       <n>% of the baseline's monthly cost. CloudCostTree Roots; on Free the
 	                       increase is shown but not enforced, with a note.
 	-format json|md|text   Stdout format (default: json). "md" prints a human-readable report instead —
 	                       useful when running the command locally rather than in a pipeline.
@@ -94,17 +95,23 @@ GitLab CI, and Azure Pipelines examples.
 	                       Always pass a <path>: stdout is already used for the primary result, so a
 	                       path-less "-export <format>" (which the plain tree/diff commands treat as
 	                       "print instead of the console report") has no effect here.
+	-suggest               GitHub pull requests: also leave each saving that is safe to apply (what
+	                       "analyze --optimize" applies) as a suggested change on its line of the
+	                       diff, to accept with one click. Needs Terraform, Terragrunt or Atmos
+	                       source, a checkout of the pull request, and a token that can write to
+	                       pull requests ($CLOUDCOSTTREE_GITHUB_TOKEN, else $GITHUB_TOKEN). Never
+	                       changes the exit code.
 
-%sExit Codes (check, diff):%s
+{B}Exit Codes (check, diff):{R}
 	0   No policy violations.
 	1   Only non-blocking ("warn" action) violations, or the run itself failed
 	    (bad input file, plan or estimate error, unloadable -policies file).
 	2   At least one blocking ("error"/"deny" action) violation.
 
-%sFree plan:%s every ci command is unlimited; policy evaluation itself requires Roots
+{B}Free plan:{R} every ci command is unlimited; policy evaluation itself requires Roots
 	(see "check" above).
 
-%sExamples:%s
+{B}Examples:{R}
 	cloudcosttree ci report ./main.tf
 	cloudcosttree ci report ./main.tf -format md
 	cloudcosttree ci check ./my-infra.json -policies policies.yaml
@@ -113,7 +120,7 @@ GitLab CI, and Azure Pipelines examples.
 	cloudcosttree ci diff base.tfstate current.tfstate
 	cloudcosttree ci diff current.tfstate -baseline base.tfstate
 	cloudcosttree ci diff plan.json -format text -max-monthly-cost 5000
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 // ---- CLI parsing ----
@@ -125,7 +132,14 @@ func parseCICLI(args []string) (cfg cliConfig, ok bool) {
 	}
 
 	sub := args[0]
-	rest := normalizeLongFlags(args[1:])
+	rest, suggest := cutSuggestFlag(normalizeLongFlags(args[1:]))
+	if suggest {
+		defer func() {
+			if ok && cfg.mode == modeCI {
+				ok = resolveSuggestTarget(&cfg)
+			}
+		}()
+	}
 
 	switch sub {
 	case "report":
@@ -151,7 +165,7 @@ func validateCIFormat(format string) error {
 	case "json", "md", "markdown", "text":
 		return nil
 	default:
-		return fmt.Errorf("unknown -format %q for ci commands (use: json, md, text)", format)
+		return i18n.Errorf("unknown -format %q for ci commands (use: json, md, text)", format)
 	}
 }
 
@@ -650,12 +664,14 @@ func runCIReport(cfg cliConfig) {
 
 	finopsSel, finopsRecs := computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
 	violations, _ := reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
+	printInputNotes(cfg, infra)
 
 	doc := tree.BuildTreeDocument(infra, breakdown, false, cfg.configPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage)
 
 	writeCIStepSummary(doc)
 	printCIReportStdout(cfg.ciFormat, doc)
 	writeCIExport(cfg, doc)
+	postCISuggestions(cfg, cfg.configPath, infra, finopsSel)
 }
 
 func runCICheck(cfg cliConfig) {
@@ -673,6 +689,7 @@ func runCICheck(cfg cliConfig) {
 	}
 
 	violations, _ := reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
+	printInputNotes(cfg, infra)
 	exitCode := ci.ExitCode(violations)
 
 	// FinOps is computed here too (not just in `ci report`): the Cost Score
@@ -691,6 +708,7 @@ func runCICheck(cfg cliConfig) {
 	}
 	printCIResultStdout(cfg.ciFormat, doc, exitCode)
 	writeCIExport(cfg, doc)
+	postCISuggestions(cfg, cfg.configPath, infra, finopsSel)
 
 	os.Exit(exitCode)
 }
@@ -720,6 +738,7 @@ func runCIDiff(cfg cliConfig) {
 	// Policies are evaluated against currentInfra only — same rule runDiff
 	// follows: it's the state the pipeline is proposing to move to.
 	violations, _ := reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, true)
+	printInputNotes(cfg, baselineInfra, currentInfra)
 	exitCode := ci.ExitCode(violations)
 
 	finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
@@ -731,6 +750,7 @@ func runCIDiff(cfg cliConfig) {
 	}
 	printCIResultStdout(cfg.ciFormat, doc, exitCode)
 	writeCIExport(cfg, doc)
+	postCISuggestions(cfg, cfg.currentPath, currentInfra, finopsSel)
 
 	os.Exit(exitCode)
 }
@@ -778,7 +798,7 @@ func writeCIExport(cfg cliConfig, doc export.Document) {
 			printNotice(os.Stderr, "warning", "could not post to Slack: %v", err)
 			return
 		}
-		fmt.Fprintln(os.Stderr, "✓ Posted to Slack webhook")
+		fmt.Fprintln(os.Stderr, i18n.T("✓ Posted to Slack webhook"))
 		return
 	}
 
@@ -800,7 +820,7 @@ func writeCIExport(cfg cliConfig, doc export.Document) {
 		printNotice(os.Stderr, "warning", "could not generate the export: %v", err)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "✓ Exported (%s) to %s\n", cfg.exportFormat, path)
+	fmt.Fprintln(os.Stderr, i18n.T("✓ Exported (%s) to %s", cfg.exportFormat, path))
 }
 
 // writeCIStepSummary appends doc, rendered PR-comment style (collapsible

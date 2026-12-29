@@ -48,6 +48,18 @@ type OrgReporter interface {
 	OrgReport(orgFile, pricesPath string) (summary string, doc any, err error)
 }
 
+// RoleComparer is an optional Edition capability, found like OrgReporter:
+// "iam --used-by", which compares what the scanned infrastructure needs with
+// what a role of the user's AWS account has and has used.
+type RoleComparer interface {
+	CompareRole(needed iam.Result, roleARN string) (RoleComparison, error)
+}
+
+// RoleComparison is RoleComparer's report. It also encodes as JSON.
+type RoleComparison interface {
+	RenderText(w io.Writer)
+}
+
 // PreEstimateFunc rewrites an infrastructure before it is priced. region
 // is the inferred pricing region (may be "").
 type PreEstimateFunc func(infra model.Infrastructure, region string) (model.Infrastructure, error)
@@ -99,11 +111,30 @@ type Governance interface {
 	// Evaluate resolves, loads and evaluates the policies for a report and
 	// returns the violations and whether any blocks. baseline is the
 	// infrastructure a diff compares against (nil outside a diff), for the
-	// policies that judge a change rather than a state.
-	Evaluate(infra model.Infrastructure, pricesPath, policiesPath string, baseline *model.Infrastructure, quiet bool) ([]policy.Violation, bool)
+	// policies that judge a change rather than a state. The costs the
+	// policies read have priceOverridesPath's discounts ("" for none), like
+	// the report's.
+	Evaluate(infra model.Infrastructure, pricesPath, priceOverridesPath, policiesPath string, baseline *model.Infrastructure, quiet bool) ([]policy.Violation, bool)
+	// Check is Evaluate for a caller that has to know what happened (the
+	// MCP server, whose reader never sees stderr): policiesPath is
+	// required, nothing is looked up, nothing is printed, and a file that
+	// can't be loaded or evaluated is an error rather than "no violations".
+	Check(infra model.Infrastructure, pricesPath, priceOverridesPath, policiesPath string, baseline *model.Infrastructure) (PolicyCheck, error)
 	// CheckLoadable reports an error when an explicitly named policies
 	// file can't be loaded (ci check / ci diff are the build gate).
 	CheckLoadable(path string) error
+}
+
+// PolicyCheck is what Governance.Check found.
+type PolicyCheck struct {
+	// Enforced is false when this edition or plan doesn't evaluate
+	// policies: the rest is then empty, which is not a pass.
+	Enforced bool
+	// Policies is how many the file declares.
+	Policies   int
+	Violations []policy.Violation
+	// Skipped has one line per policy that couldn't apply to this run.
+	Skipped []string
 }
 
 // IAMScoper narrows an IAM policy's Resource to the deployment's ARNs.
@@ -148,6 +179,11 @@ type Host interface {
 	AutoRefreshPriceCatalog(pricesPath string) string
 	ValidateConfigPath(path string) error
 	LoadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverridesPath string, override PreEstimateFunc) (model.Infrastructure, cost.Breakdown, error)
+	// LoadAndEstimateNoted is LoadAndEstimate returning the notice about
+	// the data lookups answered with stand-in values, or the SAM resources
+	// left out (parser.IsSAMNotice), "" when there were none, instead of
+	// printing it.
+	LoadAndEstimateNoted(configPath, pricesPath, paramsPath, usagePath, priceOverridesPath string) (model.Infrastructure, cost.Breakdown, string, error)
 	InferRegion(infra model.Infrastructure) string
 	CollectRegions(infra model.Infrastructure) []string
 	// Version is this binary's release ("v0.2.32", or "dev" for an

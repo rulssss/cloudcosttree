@@ -1,9 +1,10 @@
 package parser
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // TerraformConfigError is returned by runTerraformPlan when the AWS
@@ -23,13 +24,13 @@ type TerraformConfigError struct {
 	Binary string
 }
 
-// toolWords are the product name, command and config-file wording for
+// toolWords are the product name, command and config-file extensions for
 // e.Binary.
 func (e *TerraformConfigError) toolWords() (product, command, files string) {
 	if e.Binary == "tofu" {
-		return "OpenTofu", "tofu", ".tf/.tofu files"
+		return "OpenTofu", "tofu", ".tf/.tofu"
 	}
-	return "Terraform", "terraform", ".tf files"
+	return "Terraform", "terraform", ".tf"
 }
 
 func (e *TerraformConfigError) Unwrap() error { return e.Err }
@@ -38,16 +39,19 @@ func (e *TerraformConfigError) Unwrap() error { return e.Err }
 // Error(), so a config with dozens of errors doesn't print a wall.
 const maxConfigDiagnosticLines = 30
 
-func (e *TerraformConfigError) Error() string {
+func (e *TerraformConfigError) Error() string     { return e.text(i18n.Source) }
+func (e *TerraformConfigError) Localized() string { return e.text(i18n.Here) }
+
+func (e *TerraformConfigError) text(p i18n.Printer) string {
 	product, command, files := e.toolWords()
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s can't plan this configuration: it has an error in its %s. This is not an AWS credentials problem; %s plan fails the same way with valid credentials.\n\n", product, files, command)
-	fmt.Fprintf(&b, "%s reports:\n\n", product)
+	b.WriteString(p.Say("%s can't plan this configuration: it has an error in its %s files. This is not an AWS credentials problem; %s plan fails the same way with valid credentials.", product, files, command) + "\n\n")
+	b.WriteString(p.Say("%s reports:", product) + "\n\n")
 	diag := terraformDiagnostics(e.Err.Error())
 	lines := strings.Split(diag, "\n")
 	if len(lines) > maxConfigDiagnosticLines {
 		hidden := len(lines) - maxConfigDiagnosticLines
-		lines = append(lines[:maxConfigDiagnosticLines], fmt.Sprintf("... (%d more lines)", hidden))
+		lines = append(lines[:maxConfigDiagnosticLines], p.Say("... (%d more lines)", hidden))
 	}
 	for _, l := range lines {
 		if strings.TrimSpace(l) == "" {
@@ -56,17 +60,18 @@ func (e *TerraformConfigError) Error() string {
 		}
 		b.WriteString("  " + l + "\n")
 	}
-	fmt.Fprintf(&b, "\nFix that in your %s and run again", files)
+	b.WriteString("\n")
 	if e.Dir != "" {
 		dir := e.Dir
 		if abs, err := filepath.Abs(dir); err == nil {
 			dir = abs
 		}
-		fmt.Fprintf(&b, " (%s validate in %s shows the same error)", command, dir)
+		b.WriteString(p.Say("Fix that in your %s files and run again (%s validate in %s shows the same error).", files, command, dir))
+	} else {
+		b.WriteString(p.Say("Fix that in your %s files and run again.", files))
 	}
-	b.WriteString(".")
 	if e.AuthFailure != "" {
-		fmt.Fprintf(&b, "\n\nSeparately, %s. CloudCostTree works around that with a credential-free preview, so it is not what blocks this file.", authFailureReason(e.AuthFailure))
+		b.WriteString("\n\n" + p.Say("Separately, %s. CloudCostTree works around that with a credential-free preview, so it is not what blocks this file.", authFailureText(e.AuthFailure, p)))
 	}
 	return b.String()
 }

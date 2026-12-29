@@ -420,3 +420,14 @@ func TestStateOverlayWithSeveralPlannedInstances(t *testing.T) {
 		t.Errorf("monitoring stays off, got %s", got)
 	}
 }
+
+func TestIAMReadsCloudFormationYAML(t *testing.T) {
+	const path = "../pkg/cfnyaml/testdata/shop.yaml"
+	scan, err := scanIAMTarget(path, "", "")
+	if err != nil || len(scan.Instances) != 9 {
+		t.Errorf("%d instances, err %v", len(scan.Instances), err)
+	}
+	if policies, _ := declaredIAMPolicies(path, "", ""); len(policies) != 1 {
+		t.Errorf("declared policies = %+v", policies)
+	}
+}

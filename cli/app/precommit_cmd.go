@@ -12,15 +12,17 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 	"github.com/rulssss/cloudcosttree/cli/pkg/precommit"
 	"github.com/rulssss/cloudcosttree/cli/pkg/priceoverrides"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 	"github.com/rulssss/cloudcosttree/cli/pkg/usagefile"
 )
 
 func printPrecommitUsage() {
-	fmt.Fprintf(os.Stdout, `%sprecommit%s - price what a commit changes, for a pre-commit hook.
+	writeHelp(os.Stdout, `{B}precommit{R} - price what a commit changes, for a pre-commit hook.
 
 Run by the "cloudcosttree" hook of pre-commit (https://pre-commit.com) with
 the staged files it matched. Finds the Terraform/OpenTofu root modules,
@@ -37,7 +39,7 @@ Providers are cached in ~/.cloudcosttree/tf-plugin-cache (or your own
 TF_PLUGIN_CACHE_DIR): the first run downloads them, later runs take a few
 seconds per root.
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree precommit [options] [files...]
 
 	With no files (or with --all-files), every root in the repository is
@@ -46,12 +48,12 @@ seconds per root.
 	branched from the remote branch (their merge base), instead of the
 	staged files against the last commit.
 
-%sOptions:%s
+{B}Options:{R}
 	-h, --help             Show this help and exit
 	--max-monthly-cost <n> Fail if a changed root costs more than $<n>/month
-	--max-monthly-increase <n|n%%>
+	--max-monthly-increase <n|n%>
 	                       Fail if the commit adds more than $<n>/month (or
-	                       <n>%% of the previous cost) to a root (CloudCostTree
+	                       <n>% of the previous cost) to a root (CloudCostTree
 	                       Roots; on Free the increase is shown, not enforced)
 	--all-files            Price every root, not only those the files touch
 	--any-format           Also price changed files that aren't Terraform,
@@ -68,29 +70,29 @@ seconds per root.
 	                       them), and no files means nothing to price
 	--usage <path>         Real per-resource traffic overlay (see "usage --help")
 	--price-overrides <path>
-	                       Flat %% negotiated/EDP discount per resource type
+	                       Flat % negotiated/EDP discount per resource type
 	-prices <path>         AWS price catalog in JSON (default: data/prices.json)
 
-%sExit codes:%s
+{B}Exit codes:{R}
 	0   Priced, or nothing to price, and no cap exceeded
 	1   A cap was exceeded, a root couldn't be priced with --strict, or
 	    the run itself failed (not a Git repository, no price catalog,
 	    a bad --usage/--price-overrides file, ...)
 
-%s.pre-commit-config.yaml:%s
-	repos:
-	  - repo: https://github.com/rulssss/cloudcosttree
-	    rev: vX.Y.Z
-	    hooks:
-	      - id: cloudcosttree          # builds from source (Free)
-	        args: [--max-monthly-cost=5000]
-	      # or: - id: cloudcosttree-system   # uses the installed binary
+{=}{B}.pre-commit-config.yaml:{R}
+{=}	repos:
+{=}	  - repo: https://github.com/rulssss/cloudcosttree
+{=}	    rev: vX.Y.Z
+{=}	    hooks:
+{=}	      - id: cloudcosttree          # builds from source (Free)
+{=}	        args: [--max-monthly-cost=5000]
+{=}	      # or: - id: cloudcosttree-system   # uses the installed binary
 
-%sExamples:%s
+{B}Examples:{R}
 	cloudcosttree precommit stacks/app/main.tf
 	cloudcosttree precommit --all-files --max-monthly-cost 5000
 	cloudcosttree precommit --max-monthly-increase 200 modules/vpc/main.tf
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 func parsePrecommitCLI(args []string) (cfg cliConfig, ok bool) {
@@ -209,6 +211,7 @@ type precommitResult struct {
 	// standInAZRegions: regions whose Availability Zone list was the
 	// offline plan's stand-in (parser.StandInData).
 	standInAZRegions []string
+	samNotice        string // parser.TakeSAMNotice
 }
 
 // precommitRefreshPrices is autoRefreshPriceCatalogIfStale; tests replace
@@ -346,7 +349,7 @@ func precommitRun(cfg cliConfig) int {
 		}
 	}
 	if len(roots) == 0 {
-		fmt.Println("cloudcosttree: no infrastructure in these changes to price.")
+		fmt.Println(i18n.T("cloudcosttree: no infrastructure in these changes to price."))
 		return 0
 	}
 
@@ -377,7 +380,7 @@ func precommitRun(cfg cliConfig) int {
 	)
 	for _, root := range roots {
 		if interrupted() {
-			fmt.Println("cloudcosttree: interrupted.")
+			fmt.Println(i18n.T("cloudcosttree: interrupted."))
 			return 130
 		}
 		opts := parser.LoadOptions{Offline: !cfg.precommitLive, Kind: loadKind(root.Kind), RepoRoot: current}
@@ -392,7 +395,7 @@ func precommitRun(cfg cliConfig) int {
 		cur := pricePrecommitRoot(cfg, root, curPath, opts)
 
 		if interrupted() {
-			fmt.Println("cloudcosttree: interrupted.")
+			fmt.Println(i18n.T("cloudcosttree: interrupted."))
 			return 130
 		}
 		var base precommitResult
@@ -405,6 +408,9 @@ func precommitRun(cfg cliConfig) int {
 		}
 
 		printPrecommitLine(root, cur, base, compared)
+		if cur.samNotice != "" {
+			printNotice(os.Stderr, "note", "%s: %s", root.Path, cur.samNotice)
+		}
 		if len(cur.standInAZRegions) > 0 {
 			standInAZRoots = append(standInAZRoots, root.Path)
 		}
@@ -433,7 +439,7 @@ func precommitRun(cfg cliConfig) int {
 		if increaseEnforced && base.err != nil {
 			printNotice(os.Stderr, "note", "%s: --max-monthly-increase can't be checked, the last commit couldn't be priced (%s).", root.Path, firstLine(base.err))
 			if cfg.precommitStrict {
-				failed = append(failed, root.Path+" (last commit)")
+				failed = append(failed, i18n.T("%s (last commit)", root.Path))
 			}
 		}
 		if increaseEnforced && base.err == nil {
@@ -450,26 +456,26 @@ func precommitRun(cfg cliConfig) int {
 
 	if interrupted() {
 		// The last root's plan was stopped: its result means nothing.
-		fmt.Println("cloudcosttree: interrupted.")
+		fmt.Println(i18n.T("cloudcosttree: interrupted."))
 		return 130
 	}
 
 	if len(roots) > 1 {
-		line := fmt.Sprintf("  %-40s %s", "total", monthlyUSD(sumCur))
+		line := "  " + textwidth.PadRight(i18n.T("total"), 40) + " " + fmt.Sprint(monthlyUSD(sumCur))
 		if deltaKnown {
 			line += "   " + deltaUSD(sumCur-sumBase)
 		}
 		fmt.Println(line)
 	}
 	if unpriced > 0 {
-		fmt.Println("  Some resources couldn't be priced and aren't in these totals: run cloudcosttree on the root for details.")
+		fmt.Println(i18n.T("  Some resources couldn't be priced and aren't in these totals: run cloudcosttree on the root for details."))
 	}
 	if len(standInAZRoots) > 0 {
 		// Planned without credentials (offline, or --live falling back),
 		// an Availability Zone list is the region's default one, not
 		// necessarily the account's: say so wherever a count may rest on
 		// it.
-		fmt.Printf("  Availability Zones in %s: the region's default list (planned without AWS credentials); your account may list a different set (--live with credentials uses yours).\n", strings.Join(standInAZRoots, ", "))
+		fmt.Println(i18n.T("  Availability Zones in %s: the region's default list (planned without AWS credentials); your account may list a different set (--live with credentials uses yours).", strings.Join(standInAZRoots, ", ")))
 	}
 	if cfg.maxMonthlyIncreaseSet && cfg.precommitNoDiff {
 		printNotice(os.Stderr, "note", "--max-monthly-increase judges the change against the last commit, so --no-diff leaves nothing to check.")
@@ -477,15 +483,15 @@ func precommitRun(cfg cliConfig) int {
 
 	code := 0
 	for _, v := range violations {
-		fmt.Printf("✗ %s: %s\n", v.ResourceName, v.Detail)
+		fmt.Printf("✗ %s: %s\n", v.ResourceName, i18n.Tr(v.Detail))
 		code = 1
 	}
 	if len(failed) > 0 {
 		if cfg.precommitStrict {
-			fmt.Printf("✗ %d root(s) couldn't be priced (--strict): %s\n", len(failed), strings.Join(failed, ", "))
+			fmt.Println(i18n.T("✗ %d root(s) couldn't be priced (--strict): %s", len(failed), strings.Join(failed, ", ")))
 			code = 1
 		} else {
-			fmt.Printf("  %d root(s) couldn't be priced; the commit goes on (use --strict to block).\n", len(failed))
+			fmt.Println(i18n.T("  %d root(s) couldn't be priced; the commit goes on (use --strict to block).", len(failed)))
 		}
 	}
 	return code
@@ -494,11 +500,17 @@ func precommitRun(cfg cliConfig) int {
 // precommitPreflight reads the inputs every root is priced with.
 func precommitPreflight(cfg cliConfig) error {
 	if _, err := cost.LoadPriceCatalogsForRegions(cfg.pricesPath, nil, "us-east-1"); err != nil {
-		return fmt.Errorf("could not load the price catalog: %w", err)
+		return i18n.Errorf("could not load the price catalog: %w", err)
 	}
 	if cfg.usagePath != "" {
-		if _, err := usagefile.Load(cfg.usagePath); err != nil {
-			return fmt.Errorf("could not load usage file: %w", err)
+		file, err := usagefile.Load(cfg.usagePath)
+		if err != nil {
+			return i18n.Errorf("could not load usage file: %w", err)
+		}
+		// Only the misspelled fields: an entry may well belong to a root
+		// this commit doesn't touch, which isn't priced here.
+		for _, n := range unknownUsageFieldsNote(file) {
+			printNotice(os.Stderr, "note", "%s", n)
 		}
 	}
 	if cfg.priceOverridesPath != "" {
@@ -516,9 +528,10 @@ func pricePrecommitRoot(cfg cliConfig, root precommit.Root, path string, opts pa
 	}
 	infra, err := parser.LoadInfrastructureWith(path, "", opts)
 	standIns := parser.TakeStandInData()
+	sam := parser.TakeSAMNotice()
 	if errors.Is(err, parser.ErrNoSupportedResources) {
 		// Nothing priceable left (or only free resources): $0.
-		return precommitResult{standInAZRegions: standIns.AvailabilityZoneRegions}
+		return precommitResult{standInAZRegions: standIns.AvailabilityZoneRegions, samNotice: sam}
 	}
 	if err != nil {
 		return precommitResult{err: inRepoTerms(err, opts.RepoRoot)}
@@ -527,7 +540,7 @@ func pricePrecommitRoot(cfg cliConfig, root precommit.Root, path string, opts pa
 	if err != nil {
 		return precommitResult{err: err}
 	}
-	return precommitResult{totals: budgetTotals(breakdown), standInAZRegions: standIns.AvailabilityZoneRegions}
+	return precommitResult{totals: budgetTotals(breakdown), standInAZRegions: standIns.AvailabilityZoneRegions, samNotice: sam}
 }
 
 // precommitRootExists reports whether root still holds infrastructure at
@@ -558,7 +571,7 @@ func printPrecommitLine(root precommit.Root, cur, base precommitResult, compared
 		name += " (" + root.Kind.String() + ")"
 	}
 	if cur.err != nil {
-		fmt.Printf("  %-40s ⚠ couldn't be priced: %s\n", name, firstLine(cur.err))
+		fmt.Printf("  %-40s %s\n", name, i18n.T("⚠ couldn't be priced: %s", firstLine(cur.err)))
 		return
 	}
 
@@ -567,30 +580,30 @@ func printPrecommitLine(root precommit.Root, cur, base precommitResult, compared
 	case !compared:
 	case cur.missing && base.missing:
 	case cur.missing:
-		line += fmt.Sprintf("   removed (was %s)", monthlyUSD(base.totals.Monthly))
+		line += "   " + i18n.T("removed (was %s)", monthlyUSD(base.totals.Monthly))
 	case base.missing:
-		line += "   new"
+		line += "   " + i18n.T("new")
 	case base.err != nil:
-		line += "   (last commit couldn't be priced)"
+		line += "   " + i18n.T("(last commit couldn't be priced)")
 	default:
 		line += "   " + deltaUSD(cur.totals.Monthly-base.totals.Monthly)
 	}
 	if cur.totals.SomeUnpriced {
-		line += "   (some resources unpriced)"
+		line += "   " + i18n.T("(some resources unpriced)")
 	}
 	fmt.Println(line)
 }
 
-func monthlyUSD(v float64) string { return fmt.Sprintf("$%.2f/month", v) }
+func monthlyUSD(v float64) string { return i18n.T("%s/month", fmt.Sprintf("$%.2f", v)) }
 
 func deltaUSD(d float64) string {
 	switch {
 	case d > 0.005:
-		return fmt.Sprintf("+$%.2f vs last commit", d)
+		return i18n.T("%s vs last commit", fmt.Sprintf("+$%.2f", d))
 	case d < -0.005:
-		return fmt.Sprintf("-$%.2f vs last commit", -d)
+		return i18n.T("%s vs last commit", fmt.Sprintf("-$%.2f", -d))
 	default:
-		return "no change vs last commit"
+		return i18n.T("no change vs last commit")
 	}
 }
 
@@ -605,15 +618,19 @@ func inRepoTerms(err error, tree string) error {
 	if msg == err.Error() {
 		return err
 	}
-	return &rewrittenError{msg: msg, err: err}
+	return &rewrittenError{msg: msg, tree: tree + string(filepath.Separator), err: err}
 }
 
 type rewrittenError struct {
-	msg string
-	err error
+	msg  string
+	tree string // what was taken out of err's message
+	err  error
 }
 
 func (e *rewrittenError) Error() string { return e.msg }
+func (e *rewrittenError) Localized() string {
+	return strings.ReplaceAll(i18n.Err(e.err), e.tree, "")
+}
 func (e *rewrittenError) Unwrap() error { return e.err }
 
 // firstLine is err's message up to its first line break: a full Terraform
@@ -625,19 +642,19 @@ func firstLine(err error) string {
 		for _, s := range ds.Sources {
 			names = append(names, "data."+s.Type)
 		}
-		return "needs AWS credentials for " + strings.Join(uniqueStrings(names), ", ") + " (try --live)"
+		return i18n.T("needs AWS credentials for %s (try --live)", strings.Join(uniqueStrings(names), ", "))
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "No value for required variable") {
-		return "it has required variables with no value: a module whose caller the hook can't trace, or a root that gets them from -var-file or CI"
+		return i18n.T("it has required variables with no value: a module whose caller the hook can't trace, or a root that gets them from -var-file or CI")
 	}
-	if i := strings.IndexByte(msg, '\n'); i >= 0 {
-		msg = msg[:i]
-	}
+	first, _, _ := strings.Cut(msg, "\n")
+	remote := strings.Contains(first, "is remote (git::, a registry)")
+	msg, _, _ = strings.Cut(i18n.Err(err), "\n")
 	// A Terragrunt root is one unit: "unit .:" says nothing.
-	msg = strings.TrimPrefix(msg, "unit .: ")
-	if strings.Contains(msg, "is remote (git::, a registry)") {
-		msg += " (try --live)"
+	msg = strings.TrimPrefix(msg, i18n.T("unit %s: ", "."))
+	if remote {
+		msg = i18n.T("%s (try --live)", msg)
 	}
 	return strings.TrimSpace(msg)
 }

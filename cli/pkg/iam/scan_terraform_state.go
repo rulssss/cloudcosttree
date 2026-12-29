@@ -2,8 +2,9 @@ package iam
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // ScanTerraformState reads an already-applied Terraform state and returns
@@ -32,7 +33,7 @@ import (
 func ScanTerraformState(path string) (ScanResult, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return ScanResult{}, fmt.Errorf("reading terraform state: %w", err)
+		return ScanResult{}, i18n.Errorf("reading terraform state: %w", err)
 	}
 
 	var rawProbe struct {
@@ -40,7 +41,7 @@ func ScanTerraformState(path string) (ScanResult, error) {
 		Values    json.RawMessage `json:"values"`
 	}
 	if err := json.Unmarshal(data, &rawProbe); err != nil {
-		return ScanResult{}, fmt.Errorf("parsing terraform state JSON: %w", err)
+		return ScanResult{}, i18n.Errorf("parsing terraform state JSON: %w", err)
 	}
 
 	switch {
@@ -49,7 +50,7 @@ func ScanTerraformState(path string) (ScanResult, error) {
 	case rawProbe.Resources != nil:
 		return scanRawTFState(data)
 	default:
-		return ScanResult{}, fmt.Errorf("doesn't look like a terraform.tfstate file or a `terraform show -json` state (no plan argument)")
+		return ScanResult{}, i18n.Errorf("doesn't look like a terraform.tfstate file or a `terraform show -json` state (no plan argument)")
 	}
 }
 
@@ -71,7 +72,7 @@ type tfStateFile struct {
 func scanRawTFState(data []byte) (ScanResult, error) {
 	var state tfStateFile
 	if err := json.Unmarshal(data, &state); err != nil {
-		return ScanResult{}, fmt.Errorf("parsing terraform.tfstate: %w", err)
+		return ScanResult{}, i18n.Errorf("parsing terraform.tfstate: %w", err)
 	}
 
 	var out ScanResult
@@ -96,6 +97,7 @@ func scanRawTFState(data []byte) (ScanResult, error) {
 				Action:   ActionAll,
 				Attrs:    planChangeAttrs(attrs),
 				Declared: deployedKeys(attrs),
+				Roles:    roleFinder{filledIn: true}.find(roleArguments[r.Type], attrs, nil),
 
 				Addresses: []string{instanceAddress(r.Module, r.Type, r.Name, inst.IndexKey)},
 			})
@@ -126,7 +128,7 @@ type tfShowStateModule struct {
 func scanTerraformShowState(data []byte) (ScanResult, error) {
 	var state tfShowStateFile
 	if err := json.Unmarshal(data, &state); err != nil {
-		return ScanResult{}, fmt.Errorf("parsing terraform show -json state: %w", err)
+		return ScanResult{}, i18n.Errorf("parsing terraform show -json state: %w", err)
 	}
 
 	var out ScanResult
@@ -153,6 +155,7 @@ func collectShowStateModule(m tfShowStateModule, out *ScanResult) {
 			Action:   ActionAll,
 			Attrs:    planChangeAttrs(values),
 			Declared: deployedKeys(values),
+			Roles:    roleFinder{filledIn: true}.find(roleArguments[r.Type], values, nil),
 
 			Addresses: nonEmpty(r.Address),
 		})

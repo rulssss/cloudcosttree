@@ -1,0 +1,794 @@
+{
+  "%d resources have this key: the entry applies to each of them.": {
+    "es": "%d recursos tienen esta clave: la entrada se aplica a cada uno.",
+    "pt": "%d recursos têm esta chave: a entrada vale para cada um deles.",
+    "de": "%d Ressourcen haben diesen Schlüssel: Der Eintrag gilt für jede davon.",
+    "ja": "%d 個のリソースがこのキーを持ち、エントリーはそれぞれに適用されます。"
+  },
+  "%d resources of different types have this key and the entry would apply to all: rename one before using it.": {
+    "es": "%d recursos de tipos distintos tienen esta clave y la entrada se aplicaría a todos: cambia el nombre de uno antes de usarla.",
+    "pt": "%d recursos de tipos diferentes têm esta chave e a entrada valeria para todos: renomeie um antes de usá-la.",
+    "de": "%d Ressourcen verschiedener Typen haben diesen Schlüssel, und der Eintrag würde für alle gelten: Benenne eine um, bevor du ihn nutzt.",
+    "ja": "種類の異なる %d 個のリソースがこのキーを持ち、エントリーはそのすべてに適用されます。使う前にどれかの名前を変更してください。"
+  },
+  "%s (also checked %s's Atmos stack vars.%s: %s)": {
+    "es": "%s (también se revisó, en %s, el valor vars.%s del stack de Atmos: %s)",
+    "pt": "%s (também foi verificado, em %s, o valor vars.%s do stack do Atmos: %s)",
+    "de": "%s (auch geprüft, bei %s, der Wert vars.%s des Atmos-Stacks: %s)",
+    "ja": "%s（%s の Atmos スタックの vars.%s も確認しました: %s）"
+  },
+  "%s (also checked %s's terragrunt.hcl inputs.%s: %s)": {
+    "es": "%s (también se revisó, en %s, el valor inputs.%s de terragrunt.hcl: %s)",
+    "pt": "%s (também foi verificado, em %s, o valor inputs.%s do terragrunt.hcl: %s)",
+    "de": "%s (auch geprüft, bei %s, der Wert inputs.%s in terragrunt.hcl: %s)",
+    "ja": "%s（%s の terragrunt.hcl の inputs.%s も確認しました: %s）"
+  },
+  "%s block disappeared while patching %s": {
+    "es": "el bloque %s desapareció al modificar %s",
+    "pt": "o bloco %s desapareceu ao modificar %s",
+    "de": "der %s-Block ist beim Ändern von %s verschwunden",
+    "ja": "%s ブロックが %s の変更中に見つからなくなりました"
+  },
+  "%s has no %q attribute declared — add it by hand": {
+    "es": "%s no tiene declarado el atributo %q: agrégalo a mano",
+    "pt": "%s não tem o atributo %q declarado: adicione-o à mão",
+    "de": "%s hat kein Attribut %q: Füge es von Hand hinzu",
+    "ja": "%s に %q 属性が宣言されていません。手動で追加してください"
+  },
+  "%s has no %q block declared — add it by hand": {
+    "es": "%s no tiene declarado un bloque %q: agrégalo a mano",
+    "pt": "%s não tem um bloco %q declarado: adicione-o à mão",
+    "de": "%s hat keinen %q-Block: Füge ihn von Hand hinzu",
+    "ja": "%s に %q ブロックが宣言されていません。手動で追加してください"
+  },
+  "%s is a plain literal in %s, a module/component shared across units — patching it there would change every unit that uses it, not just %q; edit that file by hand, or override the value in this unit's own terragrunt.hcl inputs / Atmos stack vars": {
+    "es": "%s es un literal simple en %s, un módulo/componente compartido entre unidades: modificarlo ahí cambiaría todas las unidades que lo usan, no solo %q; edita ese archivo a mano, o define el valor en los inputs de terragrunt.hcl de esta unidad o en las vars de su stack de Atmos",
+    "pt": "%s é um literal simples em %s, um módulo/componente compartilhado entre unidades: modificá-lo ali mudaria todas as unidades que o usam, não só %q; edite esse arquivo à mão, ou defina o valor nos inputs do terragrunt.hcl desta unidade ou nas vars do stack do Atmos",
+    "de": "%s ist ein einfaches Literal in %s, einem von mehreren Units genutzten Modul/einer Komponente: Eine Änderung dort würde jede Unit ändern, die es nutzt, nicht nur %q; bearbeite die Datei von Hand oder überschreibe den Wert in den inputs der terragrunt.hcl dieser Unit bzw. in den vars des Atmos-Stacks",
+    "ja": "%s は %s 内の単純なリテラルです。これはユニット間で共有されるモジュール/コンポーネントなので、そこで変更すると %q だけでなく、使用するすべてのユニットが変わります。ファイルを手動で編集するか、このユニットの terragrunt.hcl の inputs または Atmos スタックの vars で値を上書きしてください"
+  },
+  "%s is empty": {
+    "es": "%s está vacío",
+    "pt": "%s está vazio",
+    "de": "%s ist leer",
+    "ja": "%s は空です"
+  },
+  "%s is not a plain literal (references a variable, resource, or uses an expression) — edit it by hand": {
+    "es": "%s no es un literal simple (usa una variable, un recurso o una expresión): edítalo a mano",
+    "pt": "%s não é um literal simples (usa uma variável, um recurso ou uma expressão): edite-o à mão",
+    "de": "%s ist kein einfaches Literal (verweist auf eine Variable oder Ressource oder nutzt einen Ausdruck): Bearbeite es von Hand",
+    "ja": "%s は単純なリテラルではありません（変数やリソースの参照、または式を使用）。手動で編集してください"
+  },
+  "%s, assumed today: %s": {
+    "es": "%s, hoy se supone: %s",
+    "pt": "%s, presumido hoje: %s",
+    "de": "%s, heute angenommen: %s",
+    "ja": "%s、現在の仮定: %s"
+  },
+  "%s, not priced until this is declared. Uncomment and fill in:": {
+    "es": "%s, sin precio hasta que se declare esto. Quita el comentario y completa:",
+    "pt": "%s, sem preço até isto ser declarado. Tire o comentário e preencha:",
+    "de": "%s, ohne Preis, bis dies angegeben ist. Kommentarzeichen entfernen und ausfüllen:",
+    "ja": "%s、これを指定するまで料金なし。コメントを外して記入してください:"
+  },
+  "%s.%s is declared in %s, a local module instantiated more than once (by multiple `module` blocks, or one using count/for_each) — patching it there would change every instance, not just %q; edit that module by hand, or move the value into a per-instance variable": {
+    "es": "%s.%s está declarado en %s, un módulo local que se usa más de una vez (en varios bloques `module`, o en uno con count/for_each): modificarlo ahí cambiaría todas las instancias, no solo %q; edita ese módulo a mano o lleva el valor a una variable por instancia",
+    "pt": "%s.%s está declarado em %s, um módulo local usado mais de uma vez (em vários blocos `module`, ou em um com count/for_each): modificá-lo ali mudaria todas as instâncias, não só %q; edite esse módulo à mão ou leve o valor para uma variável por instância",
+    "de": "%s.%s steht in %s, einem lokalen Modul, das mehrfach verwendet wird (durch mehrere `module`-Blöcke oder einen mit count/for_each): Eine Änderung dort würde alle Instanzen ändern, nicht nur %q; bearbeite das Modul von Hand oder verlege den Wert in eine Variable pro Instanz",
+    "ja": "%s.%s は %s で宣言されています。これは複数回使われるローカルモジュール（複数の `module` ブロック、または count/for_each を使うブロック）なので、そこで変更すると %q だけでなく全インスタンスが変わります。モジュールを手動で編集するか、値をインスタンスごとの変数に移してください"
+  },
+  "%s.%s is declared in %s, a local module instantiated more than once (by multiple `module` blocks, or one using count/for_each) — removing it there would remove it from every instance, not just %q; do this by hand": {
+    "es": "%s.%s está declarado en %s, un módulo local que se usa más de una vez (en varios bloques `module`, o en uno con count/for_each): quitarlo ahí lo quitaría de todas las instancias, no solo de %q; hazlo a mano",
+    "pt": "%s.%s está declarado em %s, um módulo local usado mais de uma vez (em vários blocos `module`, ou em um com count/for_each): removê-lo ali o removeria de todas as instâncias, não só de %q; faça isso à mão",
+    "de": "%s.%s steht in %s, einem lokalen Modul, das mehrfach verwendet wird (durch mehrere `module`-Blöcke oder einen mit count/for_each): Dort entfernt wäre es in allen Instanzen weg, nicht nur in %q; erledige das von Hand",
+    "ja": "%s.%s は %s で宣言されています。これは複数回使われるローカルモジュール（複数の `module` ブロック、または count/for_each を使うブロック）なので、そこで削除すると %q だけでなく全インスタンスから削除されます。手動で行ってください"
+  },
+  "%s.%s is declared in %s, a module/component shared across units — removing it there would remove it from every unit that uses it, not just %q; do this by hand": {
+    "es": "%s.%s está declarado en %s, un módulo/componente compartido entre unidades: quitarlo ahí lo quitaría de todas las unidades que lo usan, no solo de %q; hazlo a mano",
+    "pt": "%s.%s está declarado em %s, um módulo/componente compartilhado entre unidades: removê-lo ali o removeria de todas as unidades que o usam, não só de %q; faça isso à mão",
+    "de": "%s.%s steht in %s, einem von mehreren Units genutzten Modul/einer Komponente: Dort entfernt wäre es in jeder Unit weg, die es nutzt, nicht nur in %q; erledige das von Hand",
+    "ja": "%s.%s は %s で宣言されています。これはユニット間で共有されるモジュール/コンポーネントなので、そこで削除すると %q だけでなく、使用するすべてのユニットから削除されます。手動で行ってください"
+  },
+  "%s.%s uses count — deleting the whole block would remove every instance, not just this one; remove it by hand": {
+    "es": "%s.%s usa count: borrar el bloque entero quitaría todas las instancias, no solo esta; quítala a mano",
+    "pt": "%s.%s usa count: apagar o bloco inteiro removeria todas as instâncias, não só esta; remova-a à mão",
+    "de": "%s.%s nutzt count: Den ganzen Block zu löschen würde alle Instanzen entfernen, nicht nur diese; entferne sie von Hand",
+    "ja": "%s.%s は count を使っています。ブロック全体を削除すると、この 1 つだけでなく全インスタンスが削除されます。手動で削除してください"
+  },
+  "%s.%s uses count — this attribute is shared by every instance, changing it here would silently change all of them, not just this target; edit it by hand": {
+    "es": "%s.%s usa count: todas las instancias comparten este atributo y cambiarlo aquí las cambiaría a todas sin avisar, no solo a este objetivo; edítalo a mano",
+    "pt": "%s.%s usa count: todas as instâncias compartilham este atributo e mudá-lo aqui mudaria todas sem avisar, não só este alvo; edite-o à mão",
+    "de": "%s.%s nutzt count: Alle Instanzen teilen sich dieses Attribut, eine Änderung hier würde stillschweigend alle ändern, nicht nur dieses Ziel; bearbeite es von Hand",
+    "ja": "%s.%s は count を使っています。この属性は全インスタンスで共有されるため、ここで変更すると対象だけでなくすべてが変わります。手動で編集してください"
+  },
+  "%s.%s uses for_each — deleting the whole block would remove every instance, not just this one; remove it by hand": {
+    "es": "%s.%s usa for_each: borrar el bloque entero quitaría todas las instancias, no solo esta; quítala a mano",
+    "pt": "%s.%s usa for_each: apagar o bloco inteiro removeria todas as instâncias, não só esta; remova-a à mão",
+    "de": "%s.%s nutzt for_each: Den ganzen Block zu löschen würde alle Instanzen entfernen, nicht nur diese; entferne sie von Hand",
+    "ja": "%s.%s は for_each を使っています。ブロック全体を削除すると、この 1 つだけでなく全インスタンスが削除されます。手動で削除してください"
+  },
+  "%s.%s uses for_each — this attribute is shared by every instance, changing it here would silently change all of them, not just this target; edit it by hand": {
+    "es": "%s.%s usa for_each: todas las instancias comparten este atributo y cambiarlo aquí las cambiaría a todas sin avisar, no solo a este objetivo; edítalo a mano",
+    "pt": "%s.%s usa for_each: todas as instâncias compartilham este atributo e mudá-lo aqui mudaria todas sem avisar, não só este alvo; edite-o à mão",
+    "de": "%s.%s nutzt for_each: Alle Instanzen teilen sich dieses Attribut, eine Änderung hier würde stillschweigend alle ändern, nicht nur dieses Ziel; bearbeite es von Hand",
+    "ja": "%s.%s は for_each を使っています。この属性は全インスタンスで共有されるため、ここで変更すると対象だけでなくすべてが変わります。手動で編集してください"
+  },
+  "(count/for_each instance)": {
+    "es": "(instancia de count/for_each)",
+    "pt": "(instância de count/for_each)",
+    "de": "(count/for_each-Instanz)",
+    "ja": "（count/for_each のインスタンス）"
+  },
+  "(inside a module)": {
+    "es": "(dentro de un módulo)",
+    "pt": "(dentro de um módulo)",
+    "de": "(in einem Modul)",
+    "ja": "（モジュール内）"
+  },
+  "(root module)": {
+    "es": "(módulo raíz)",
+    "pt": "(módulo raiz)",
+    "de": "(Root-Modul)",
+    "ja": "（ルートモジュール）"
+  },
+  "- `--%s` on %q -> `%s`": {
+    "es": "- `--%s` en %q -> `%s`",
+    "pt": "- `--%s` em %q -> `%s`",
+    "de": "- `--%s` bei %q -> `%s`",
+    "ja": "- `--%s`（%q）-> `%s`"
+  },
+  "- `--%s` on %q: %s": {
+    "es": "- `--%s` en %q: %s",
+    "pt": "- `--%s` em %q: %s",
+    "de": "- `--%s` bei %q: %s",
+    "ja": "- `--%s`（%q）: %s"
+  },
+  "--%s has no known Terraform attribute for resource type %s — apply it by hand": {
+    "es": "--%s no tiene un atributo de Terraform conocido para el tipo de recurso %s: aplícalo a mano",
+    "pt": "--%s não tem um atributo do Terraform conhecido para o tipo de recurso %s: aplique à mão",
+    "de": "Für --%s ist beim Ressourcentyp %s kein Terraform-Attribut bekannt: Nimm die Änderung von Hand vor",
+    "ja": "--%s に対応する Terraform 属性が、リソースタイプ %s では不明です。手動で適用してください"
+  },
+  "--%s isn't mapped for --write-changes yet": {
+    "es": "--write-changes todavía no puede escribir --%s",
+    "pt": "--write-changes ainda não consegue escrever --%s",
+    "de": "--write-changes kann --%s noch nicht schreiben",
+    "ja": "--%s はまだ --write-changes に対応していません"
+  },
+  "--%s isn't mapped for --write-changes yet — apply it by hand": {
+    "es": "--write-changes todavía no puede escribir --%s: aplícalo a mano",
+    "pt": "--write-changes ainda não consegue escrever --%s: aplique à mão",
+    "de": "--write-changes kann --%s noch nicht schreiben: Nimm die Änderung von Hand vor",
+    "ja": "--%s はまだ --write-changes に対応していません。手動で適用してください"
+  },
+  "-> avg_lcus (on top of the flat attachment fee)": {
+    "es": "-> avg_lcus (además de la tarifa fija por conexión)",
+    "pt": "-> avg_lcus (além da tarifa fixa por conexão)",
+    "de": "-> avg_lcus (zusätzlich zur festen Anbindungsgebühr)",
+    "ja": "-> avg_lcus（固定のアタッチメント料金に加算）"
+  },
+  "-> endpoint: non_aws for a check of an endpoint outside AWS (higher rates); aws otherwise": {
+    "es": "-> endpoint: non_aws para el control de un endpoint fuera de AWS (tarifas más altas); aws en los demás casos",
+    "pt": "-> endpoint: non_aws para a verificação de um endpoint fora da AWS (tarifas mais altas); aws nos demais casos",
+    "de": "-> endpoint: non_aws für die Prüfung eines Endpunkts außerhalb von AWS (höhere Tarife); sonst aws",
+    "ja": "-> endpoint: AWS 外のエンドポイントのチェックには non_aws（単価が高い）、それ以外は aws"
+  },
+  "-> monthly_build_minutes, monthly_stored_gb, monthly_served_gb, monthly_requests (SSR), monthly_compute_gb_hours (SSR compute)": {
+    "es": "-> monthly_build_minutes, monthly_stored_gb, monthly_served_gb, monthly_requests (SSR), monthly_compute_gb_hours (cómputo de SSR)",
+    "pt": "-> monthly_build_minutes, monthly_stored_gb, monthly_served_gb, monthly_requests (SSR), monthly_compute_gb_hours (computação do SSR)",
+    "de": "-> monthly_build_minutes, monthly_stored_gb, monthly_served_gb, monthly_requests (SSR), monthly_compute_gb_hours (SSR-Rechenleistung)",
+    "ja": "-> monthly_build_minutes、monthly_stored_gb、monthly_served_gb、monthly_requests（SSR）、monthly_compute_gb_hours（SSR のコンピューティング）"
+  },
+  "-> monthly_efo_read_gb (GB read by enhanced fan-out consumers)": {
+    "es": "-> monthly_efo_read_gb (GB leídos por consumidores con enhanced fan-out)",
+    "pt": "-> monthly_efo_read_gb (GB lidos por consumidores com enhanced fan-out)",
+    "de": "-> monthly_efo_read_gb (GB, die Enhanced-Fan-out-Consumer lesen)",
+    "ja": "-> monthly_efo_read_gb（拡張ファンアウトのコンシューマーが読み取る GB）"
+  },
+  "-> monthly_gb (GB ingested)": {
+    "es": "-> monthly_gb (GB ingeridos)",
+    "pt": "-> monthly_gb (GB ingeridos)",
+    "de": "-> monthly_gb (aufgenommene GB)",
+    "ja": "-> monthly_gb（取り込み GB）"
+  },
+  "-> monthly_invocations (+ avg_duration_ms)": {
+    "es": "-> monthly_invocations (+ avg_duration_ms)",
+    "pt": "-> monthly_invocations (+ avg_duration_ms)",
+    "de": "-> monthly_invocations (+ avg_duration_ms)",
+    "ja": "-> monthly_invocations（+ avg_duration_ms）"
+  },
+  "-> monthly_managed_storage_gb (UltraWarm, cold and OR1 remote store data, for the domain)": {
+    "es": "-> monthly_managed_storage_gb (datos de UltraWarm, cold y del almacén remoto de OR1, para el dominio)",
+    "pt": "-> monthly_managed_storage_gb (dados de UltraWarm, cold e do armazenamento remoto do OR1, para o domínio)",
+    "de": "-> monthly_managed_storage_gb (Daten in UltraWarm, Cold und im OR1-Remote-Speicher, für die Domain)",
+    "ja": "-> monthly_managed_storage_gb（ドメイン全体の UltraWarm、コールド、OR1 リモートストアのデータ）"
+  },
+  "-> monthly_replicated_gb (only bills when the replication rule's RTC is enabled)": {
+    "es": "-> monthly_replicated_gb (solo se cobra cuando la regla de replicación tiene RTC activado)",
+    "pt": "-> monthly_replicated_gb (só é cobrado quando a regra de replicação tem RTC ativado)",
+    "de": "-> monthly_replicated_gb (kostet nur, wenn RTC in der Replikationsregel aktiviert ist)",
+    "ja": "-> monthly_replicated_gb（レプリケーションルールで RTC が有効な場合のみ課金）"
+  },
+  "-> monthly_requests (executions) + avg_duration_ms, optional memory_mb (billed in 64 MB chunks; default 64, AWS's minimum)": {
+    "es": "-> monthly_requests (ejecuciones) + avg_duration_ms, opcional memory_mb (se cobra en bloques de 64 MB; por defecto 64, el mínimo de AWS)",
+    "pt": "-> monthly_requests (execuções) + avg_duration_ms, opcional memory_mb (cobrado em blocos de 64 MB; padrão 64, o mínimo da AWS)",
+    "de": "-> monthly_requests (Ausführungen) + avg_duration_ms, optional memory_mb (in Blöcken von 64 MB berechnet; Standard 64, das Minimum von AWS)",
+    "ja": "-> monthly_requests（実行回数）+ avg_duration_ms、任意で memory_mb（64 MB 単位で課金。既定は AWS の最小値の 64）"
+  },
+  "-> monthly_stored_gb (priced at S3 Standard)": {
+    "es": "-> monthly_stored_gb (con el precio de S3 Standard)",
+    "pt": "-> monthly_stored_gb (com o preço do S3 Standard)",
+    "de": "-> monthly_stored_gb (zum Preis von S3 Standard)",
+    "ja": "-> monthly_stored_gb（S3 Standard の料金で計算）"
+  },
+  "-> monthly_stored_gb (table storage, priced by its table_class: Standard or Standard-IA)": {
+    "es": "-> monthly_stored_gb (almacenamiento de la tabla, con el precio de su table_class: Standard o Standard-IA)",
+    "pt": "-> monthly_stored_gb (armazenamento da tabela, com o preço da sua table_class: Standard ou Standard-IA)",
+    "de": "-> monthly_stored_gb (Tabellenspeicher, Preis nach table_class: Standard oder Standard-IA)",
+    "ja": "-> monthly_stored_gb（テーブルのストレージ。料金は table_class の Standard または Standard-IA に従う）"
+  },
+  "-> monthly_stream_read_request_units (only with stream_enabled)": {
+    "es": "-> monthly_stream_read_request_units (solo con stream_enabled)",
+    "pt": "-> monthly_stream_read_request_units (só com stream_enabled)",
+    "de": "-> monthly_stream_read_request_units (nur mit stream_enabled)",
+    "ja": "-> monthly_stream_read_request_units（stream_enabled の場合のみ）"
+  },
+  "-> partitions, monthly_gb (data in), monthly_read_gb (data out), monthly_stored_gb, on top of the cluster-hour": {
+    "es": "-> partitions, monthly_gb (datos que entran), monthly_read_gb (datos que salen), monthly_stored_gb, además de la hora de clúster",
+    "pt": "-> partitions, monthly_gb (dados que entram), monthly_read_gb (dados que saem), monthly_stored_gb, além da hora de cluster",
+    "de": "-> partitions, monthly_gb (eingehende Daten), monthly_read_gb (ausgehende Daten), monthly_stored_gb, zusätzlich zur Cluster-Stunde",
+    "ja": "-> partitions、monthly_gb（受信データ）、monthly_read_gb（送信データ）、monthly_stored_gb（クラスターの時間料金に加算）"
+  },
+  "<this file>": {
+    "es": "<este archivo>",
+    "pt": "<este arquivo>",
+    "de": "<diese Datei>",
+    "ja": "<このファイル>"
+  },
+  "A field set to 0 means no traffic: the usage part costs $0. A field that is missing keeps the assumed default.": {
+    "es": "Un campo en 0 significa sin tráfico: la parte de uso cuesta $0. Un campo que falta mantiene el valor supuesto.",
+    "pt": "Um campo em 0 significa sem tráfego: a parte de uso custa $0. Um campo ausente mantém o valor presumido.",
+    "de": "Ein Feld mit 0 bedeutet kein Traffic: Der Nutzungsteil kostet $0. Fehlt ein Feld, gilt weiter der angenommene Wert.",
+    "ja": "0 を指定したフィールドはトラフィックなしを意味し、使用量部分は $0 になります。省略したフィールドには仮定の値が使われます。"
+  },
+  "After editing this file, run any tree/analyze/diff command with --usage <this file> to see it applied.": {
+    "es": "Después de editar este archivo, ejecuta cualquier comando tree/analyze/diff con --usage <este archivo> para verlo aplicado.",
+    "pt": "Depois de editar este arquivo, rode qualquer comando tree/analyze/diff com --usage <este arquivo> para vê-lo aplicado.",
+    "de": "Führe nach dem Bearbeiten dieser Datei einen beliebigen tree/analyze/diff-Befehl mit --usage <diese Datei> aus, um die Wirkung zu sehen.",
+    "ja": "このファイルを編集したら、tree/analyze/diff のいずれかのコマンドを --usage <このファイル> を付けて実行すると反映されます。"
+  },
+  "Also assumed; a usage file can't change these (see the report's note):": {
+    "es": "También supuestos; un archivo de uso no puede cambiarlos (mira la nota del reporte):",
+    "pt": "Também presumidos; um arquivo de uso não pode mudá-los (veja a nota do relatório):",
+    "de": "Ebenfalls angenommen; eine Nutzungsdatei kann sie nicht ändern (siehe den Hinweis im Bericht):",
+    "ja": "これらも仮定の値ですが、使用量ファイルでは変更できません（レポートの注記を参照）:"
+  },
+  "CloudCostTree usage file for %s": {
+    "es": "Archivo de uso de CloudCostTree para %s",
+    "pt": "Arquivo de uso do CloudCostTree para %s",
+    "de": "CloudCostTree-Nutzungsdatei für %s",
+    "ja": "CloudCostTree の使用量ファイル: %s"
+  },
+  "CloudCostTree usage file.": {
+    "es": "Archivo de uso de CloudCostTree.",
+    "pt": "Arquivo de uso do CloudCostTree.",
+    "de": "CloudCostTree-Nutzungsdatei.",
+    "ja": "CloudCostTree の使用量ファイル。"
+  },
+  "CloudCostTree — what-if changes written": {
+    "es": "CloudCostTree: cambios what-if escritos",
+    "pt": "CloudCostTree: mudanças what-if escritas",
+    "de": "CloudCostTree: geschriebene What-if-Änderungen",
+    "ja": "CloudCostTree: 書き込んだ what-if の変更"
+  },
+  "Every file this produced is either a copy of the original input with the simulated what-if changes applied, or (for this tool's own YAML/JSON schema) a new file with the suffix \"_cct\" next to it. The original input was never modified.": {
+    "es": "Cada archivo generado es una copia del original con los cambios what-if simulados ya aplicados o (en el esquema YAML/JSON propio de esta herramienta) un archivo nuevo al lado con el sufijo \"_cct\". El original nunca se modificó.",
+    "pt": "Cada arquivo gerado é uma cópia do original com as mudanças what-if simuladas já aplicadas ou (no esquema YAML/JSON próprio desta ferramenta) um arquivo novo ao lado com o sufixo \"_cct\". O original nunca foi modificado.",
+    "de": "Jede erzeugte Datei ist entweder eine Kopie der Originaldatei mit den simulierten What-if-Änderungen oder (beim eigenen YAML/JSON-Schema dieses Werkzeugs) eine neue Datei daneben mit der Endung \"_cct\". Das Original wurde nie verändert.",
+    "ja": "作成したファイルは、what-if の変更を適用した元のファイルのコピーか、（このツール独自の YAML/JSON スキーマの場合は）同じ場所に置いた \"_cct\" 付きの新しいファイルです。元のファイルは一切変更していません。"
+  },
+  "Every resource below is priced from an assumed volume today. Each value is that assumption, so this file changes nothing until you edit it: replace a number with the traffic you expect. 0 means no traffic (a real $0 for the usage part). Deleting an entry, or a field, goes back to the assumption.": {
+    "es": "Hoy el precio de cada recurso de abajo sale de un volumen supuesto. Cada valor es esa suposición, así que este archivo no cambia nada hasta que lo edites: reemplaza un número por el tráfico que esperas. 0 significa sin tráfico (un $0 real en la parte de uso). Si borras una entrada, o un campo, se vuelve a la suposición.",
+    "pt": "Hoje o preço de cada recurso abaixo parte de um volume presumido. Cada valor é essa suposição, então este arquivo não muda nada até você editá-lo: troque um número pelo tráfego que você espera. 0 significa sem tráfego (um $0 real na parte de uso). Apagar uma entrada, ou um campo, volta à suposição.",
+    "de": "Der Preis jeder Ressource unten beruht heute auf einer angenommenen Menge. Jeder Wert ist diese Annahme, daher ändert diese Datei nichts, bis du sie bearbeitest: Ersetze eine Zahl durch den Traffic, den du erwartest. 0 bedeutet kein Traffic (echte $0 für den Nutzungsteil). Löschst du einen Eintrag oder ein Feld, gilt wieder die Annahme.",
+    "ja": "以下の各リソースの料金は、現在は仮定の使用量で計算されています。各値はその仮定と同じなので、編集するまでこのファイルは何も変えません。数値を実際に見込むトラフィックに置き換えてください。0 はトラフィックなしを意味します（使用量部分は実際に $0）。エントリーやフィールドを削除すると、仮定の値に戻ります。"
+  },
+  "For a CloudFormation or CDK template, use the resource's logical ID (the key under \"Resources\", e.g. ApiF70053CD).": {
+    "es": "En una plantilla de CloudFormation o CDK, usa el ID lógico del recurso (la clave dentro de \"Resources\", p. ej. ApiF70053CD).",
+    "pt": "Em um template do CloudFormation ou CDK, use o ID lógico do recurso (a chave dentro de \"Resources\", p. ex. ApiF70053CD).",
+    "de": "Nimm bei einer CloudFormation- oder CDK-Vorlage die logische ID der Ressource (den Schlüssel unter \"Resources\", z. B. ApiF70053CD).",
+    "ja": "CloudFormation や CDK のテンプレートでは、リソースの論理 ID（\"Resources\" の下のキー。例: ApiF70053CD）を使います。"
+  },
+  "GB ingested per month": {
+    "es": "GB ingeridos por mes",
+    "pt": "GB ingeridos por mês",
+    "de": "Aufgenommene GB pro Monat",
+    "ja": "月間取り込み GB"
+  },
+  "GB of images stored": {
+    "es": "GB de imágenes guardadas",
+    "pt": "GB de imagens armazenadas",
+    "de": "GB an gespeicherten Images",
+    "ja": "保存イメージの GB"
+  },
+  "GB per month": {
+    "es": "GB por mes",
+    "pt": "GB por mês",
+    "de": "GB pro Monat",
+    "ja": "月間 GB"
+  },
+  "GB stored": {
+    "es": "GB guardados",
+    "pt": "GB armazenados",
+    "de": "Gespeicherte GB",
+    "ja": "保存 GB"
+  },
+  "GB stored (S3 Standard)": {
+    "es": "GB guardados (S3 Standard)",
+    "pt": "GB armazenados (S3 Standard)",
+    "de": "Gespeicherte GB (S3 Standard)",
+    "ja": "保存 GB（S3 Standard）"
+  },
+  "GB transferred per month": {
+    "es": "GB transferidos por mes",
+    "pt": "GB transferidos por mês",
+    "de": "Übertragene GB pro Monat",
+    "ja": "月間転送 GB"
+  },
+  "Key each entry by the resource's full Terraform address (the same one \"terraform state list\" or a plan's JSON output uses):": {
+    "es": "La clave de cada entrada es la dirección completa del recurso en Terraform (la misma que usa \"terraform state list\" o la salida JSON de un plan):",
+    "pt": "A chave de cada entrada é o endereço completo do recurso no Terraform (o mesmo que \"terraform state list\" ou a saída JSON de um plano usa):",
+    "de": "Der Schlüssel jedes Eintrags ist die vollständige Terraform-Adresse der Ressource (dieselbe wie bei \"terraform state list\" oder in der JSON-Ausgabe eines Plans):",
+    "ja": "各エントリーのキーは、リソースの完全な Terraform アドレス（\"terraform state list\" やプランの JSON 出力と同じもの）です:"
+  },
+  "No change could be safely written back to source this run — see below.": {
+    "es": "En esta ejecución no se pudo escribir ningún cambio en el código de forma segura: mira abajo.",
+    "pt": "Nesta execução nenhuma mudança pôde ser escrita no código com segurança: veja abaixo.",
+    "de": "In diesem Lauf konnte keine Änderung sicher in den Quellcode geschrieben werden: siehe unten.",
+    "ja": "今回の実行では、ソースに安全に書き戻せる変更がありませんでした。以下を参照してください。"
+  },
+  "No resource in this infrastructure reads a usage-file field.": {
+    "es": "Ningún recurso de esta infraestructura usa campos del archivo de uso.",
+    "pt": "Nenhum recurso desta infraestrutura usa campos do arquivo de uso.",
+    "de": "Keine Ressource dieser Infrastruktur liest ein Feld aus der Nutzungsdatei.",
+    "ja": "このインフラには、使用量ファイルのフィールドを使うリソースがありません。"
+  },
+  "Only the field matching that resource's actual type is meaningful:": {
+    "es": "Solo cuenta el campo que corresponde al tipo real de ese recurso:",
+    "pt": "Só vale o campo que corresponde ao tipo real do recurso:",
+    "de": "Es zählt nur das Feld, das zum tatsächlichen Typ der Ressource passt:",
+    "ja": "有効なのは、そのリソースの実際の種類に対応するフィールドだけです:"
+  },
+  "Skipped — apply these by hand": {
+    "es": "Omitidos: aplícalos a mano",
+    "pt": "Ignoradas: aplique à mão",
+    "de": "Übersprungen: von Hand vornehmen",
+    "ja": "スキップ: 手動で適用してください"
+  },
+  "Some AWS services are billed purely by request/GB/event, with no fixed capacity charge at all — there's nothing in a Terraform declaration that says how much traffic they'll actually get, so CloudCostTree's cost tree otherwise assumes a modest fixed volume (1,000,000 requests/month, etc.) for all of them. This file lets you replace that guess with what you actually expect, resource by resource. No entry for a resource (or no file at all) means it keeps using the assumed default — this file only ever makes an estimate more accurate, never less.": {
+    "es": "Algunos servicios de AWS se cobran solo por solicitud/GB/evento, sin ningún cargo fijo por capacidad. Nada en una declaración de Terraform dice cuánto tráfico van a recibir, así que el árbol de costos de CloudCostTree supone un volumen fijo modesto (1,000,000 de solicitudes/mes, etc.) para todos. Con este archivo reemplazas esa suposición por lo que esperas de verdad, recurso por recurso. Si un recurso no tiene entrada (o no hay archivo), sigue con el valor supuesto: este archivo solo puede hacer más precisa una estimación, nunca menos.",
+    "pt": "Alguns serviços da AWS são cobrados só por requisição/GB/evento, sem nenhuma cobrança fixa por capacidade. Nada em uma declaração do Terraform diz quanto tráfego eles vão receber, então a árvore de custos do CloudCostTree presume um volume fixo modesto (1,000,000 de requisições/mês, etc.) para todos. Com este arquivo você troca essa suposição pelo que espera de verdade, recurso por recurso. Um recurso sem entrada (ou sem arquivo) continua com o valor presumido: este arquivo só pode tornar uma estimativa mais precisa, nunca menos.",
+    "de": "Manche AWS-Dienste werden rein nach Anfragen/GB/Ereignissen berechnet, ganz ohne feste Kapazitätsgebühr. Eine Terraform-Deklaration sagt nichts darüber, wie viel Traffic sie bekommen, daher nimmt der Kostenbaum von CloudCostTree für alle eine bescheidene feste Menge an (1,000,000 Anfragen/Monat usw.). Mit dieser Datei ersetzt du diese Annahme Ressource für Ressource durch das, was du wirklich erwartest. Ohne Eintrag für eine Ressource (oder ohne Datei) bleibt es beim angenommenen Wert: Diese Datei macht eine Schätzung immer nur genauer, nie ungenauer.",
+    "ja": "AWS のサービスには、固定のキャパシティ料金がなく、リクエスト/GB/イベントだけで課金されるものがあります。実際のトラフィック量は Terraform の宣言からは分からないため、CloudCostTree のコストツリーは、そのすべてに控えめな固定量（1,000,000 リクエスト/月など）を仮定します。このファイルを使うと、その仮定をリソースごとに実際の見込みに置き換えられます。エントリーのないリソース（またはファイルがない場合）には仮定の値が使われます。このファイルで見積もりが正確になることはあっても、不正確になることはありません。"
+  },
+  "StackPath %q isn't a <stack>/<component> pair": {
+    "es": "StackPath %q no es un par <stack>/<component>",
+    "pt": "StackPath %q não é um par <stack>/<component>",
+    "de": "StackPath %q ist kein Paar <stack>/<component>",
+    "ja": "StackPath %q は <stack>/<component> の組ではありません"
+  },
+  "Then run: %s": {
+    "es": "Después ejecuta: %s",
+    "pt": "Depois rode: %s",
+    "de": "Danach ausführen: %s",
+    "ja": "次に実行: %s"
+  },
+  "To get entries for your own infrastructure instead of this sample, run:": {
+    "es": "Para obtener las entradas de tu propia infraestructura en lugar de este ejemplo, ejecuta:",
+    "pt": "Para obter as entradas da sua própria infraestrutura em vez deste exemplo, rode:",
+    "de": "Um statt dieses Beispiels Einträge für deine eigene Infrastruktur zu erhalten, führe aus:",
+    "ja": "このサンプルではなく自分のインフラのエントリーを得るには、次を実行します:"
+  },
+  "Written": {
+    "es": "Escritos",
+    "pt": "Escritas",
+    "de": "Geschrieben",
+    "ja": "書き込み済み"
+  },
+  "ambiguous: %d resource blocks named %s.%s found across the source tree — apply this change by hand": {
+    "es": "ambiguo: se encontraron %d bloques de recurso llamados %s.%s en el código: aplica este cambio a mano",
+    "pt": "ambíguo: foram encontrados %d blocos de recurso chamados %s.%s no código: aplique esta mudança à mão",
+    "de": "mehrdeutig: %d Ressourcenblöcke namens %s.%s im Quellcode gefunden: Nimm diese Änderung von Hand vor",
+    "ja": "特定できません: ソース内に %d 個の同名リソースブロック %s.%s があります。この変更は手動で適用してください"
+  },
+  "ambiguous: %d resource blocks named %s.%s found across the source tree — remove it by hand": {
+    "es": "ambiguo: se encontraron %d bloques de recurso llamados %s.%s en el código: quítalo a mano",
+    "pt": "ambíguo: foram encontrados %d blocos de recurso chamados %s.%s no código: remova-o à mão",
+    "de": "mehrdeutig: %d Ressourcenblöcke namens %s.%s im Quellcode gefunden: Entferne ihn von Hand",
+    "ja": "特定できません: ソース内に %d 個の同名リソースブロック %s.%s があります。手動で削除してください"
+  },
+  "average GB stored": {
+    "es": "promedio de GB guardados",
+    "pt": "média de GB armazenados",
+    "de": "durchschnittlich gespeicherte GB",
+    "ja": "平均保存 GB"
+  },
+  "average GB stored; the configuration declares %s, write it here too": {
+    "es": "promedio de GB guardados; la configuración declara %s, escríbelo aquí también",
+    "pt": "média de GB armazenados; a configuração declara %s, escreva aqui também",
+    "de": "durchschnittlich gespeicherte GB; die Konfiguration gibt %s an, trage es auch hier ein",
+    "ja": "平均保存 GB。構成では %s と宣言されているため、ここにも記入してください"
+  },
+  "average duration in milliseconds": {
+    "es": "duración promedio en milisegundos",
+    "pt": "duração média em milissegundos",
+    "de": "durchschnittliche Dauer in Millisekunden",
+    "ja": "平均実行時間（ミリ秒）"
+  },
+  "backup appliance fees, each optional, on top of storage:": {
+    "es": "cargos del appliance de respaldo, cada uno opcional, además del almacenamiento:",
+    "pt": "cobranças do appliance de backup, cada uma opcional, além do armazenamento:",
+    "de": "Gebühren der Backup-Appliance, jeweils optional, zusätzlich zum Speicher:",
+    "ja": "バックアップアプライアンスの料金（それぞれ任意。ストレージに加算）:"
+  },
+  "backup_appliance_nodes (appliance nodes, a fee per node per month; it's billed per appliance, not per vault: when several vaults share one appliance, declare it on one of them only, or it's counted once per vault)": {
+    "es": "backup_appliance_nodes (nodos del appliance, un cargo por nodo por mes; se cobra por appliance, no por vault: si varios vaults comparten un appliance, decláralo en uno solo, o se cuenta una vez por vault)",
+    "pt": "backup_appliance_nodes (nós do appliance, uma cobrança por nó por mês; é cobrado por appliance, não por vault: se vários vaults dividem um appliance, declare em um só, ou será contado uma vez por vault)",
+    "de": "backup_appliance_nodes (Knoten der Appliance, eine Gebühr pro Knoten und Monat; berechnet wird pro Appliance, nicht pro Vault: Teilen sich mehrere Vaults eine Appliance, gib es nur bei einem an, sonst zählt es einmal pro Vault)",
+    "ja": "backup_appliance_nodes（アプライアンスのノード数。ノードごとの月額料金。課金はボールトではなくアプライアンス単位なので、複数のボールトが 1 台を共有する場合は 1 つにだけ指定してください。そうしないとボールトごとに 1 回ずつ計上されます）"
+  },
+  "backup_resource_type (one of: aurora_dsql, dynamodb, efs, eks, s3, sap_hana, timestream, vmware (VMware through the Backup gateway), or, for the backup appliance (on-premises and self-managed workloads): vmware_vm, mssql_database, oracledb_database, nas_filesystem, server_filesystem -- the only types AWS Backup bills through this per-GB path; e.g. EBS/RDS are billed through their own native snapshot pricing instead, not here)": {
+    "es": "backup_resource_type (uno de: aurora_dsql, dynamodb, efs, eks, s3, sap_hana, timestream, vmware (VMware mediante Backup gateway) o, para el appliance de respaldo (cargas locales y autogestionadas): vmware_vm, mssql_database, oracledb_database, nas_filesystem, server_filesystem; son los únicos tipos que AWS Backup cobra por GB de esta forma: p. ej., EBS/RDS se cobran con el precio de sus propios snapshots nativos, no aquí)",
+    "pt": "backup_resource_type (um de: aurora_dsql, dynamodb, efs, eks, s3, sap_hana, timestream, vmware (VMware pelo Backup gateway) ou, para o appliance de backup (cargas locais e autogerenciadas): vmware_vm, mssql_database, oracledb_database, nas_filesystem, server_filesystem; são os únicos tipos que o AWS Backup cobra por GB desta forma: p. ex., EBS/RDS são cobrados pelo preço dos próprios snapshots nativos, não aqui)",
+    "de": "backup_resource_type (einer von: aurora_dsql, dynamodb, efs, eks, s3, sap_hana, timestream, vmware (VMware über das Backup gateway) oder, für die Backup-Appliance (lokale und selbst verwaltete Workloads): vmware_vm, mssql_database, oracledb_database, nas_filesystem, server_filesystem; nur diese Typen berechnet AWS Backup auf diese Weise pro GB: EBS/RDS z. B. werden über ihre eigenen nativen Snapshots berechnet, nicht hier)",
+    "ja": "backup_resource_type（次のいずれか: aurora_dsql、dynamodb、efs、eks、s3、sap_hana、timestream、vmware（Backup gateway 経由の VMware）。バックアップアプライアンス（オンプレミスおよびセルフマネージドのワークロード）では: vmware_vm、mssql_database、oracledb_database、nas_filesystem、server_filesystem。AWS Backup がこの GB 単価で課金するのはこれらの種類だけです。たとえば EBS/RDS は、ここではなくそれぞれのネイティブスナップショットの料金で課金されます）"
+  },
+  "backup_storage_tier (warm, the real AWS default, or cold -- optional, defaults to warm)": {
+    "es": "backup_storage_tier (warm, el valor por defecto real de AWS, o cold; opcional, por defecto warm)",
+    "pt": "backup_storage_tier (warm, o padrão real da AWS, ou cold; opcional, padrão warm)",
+    "de": "backup_storage_tier (warm, der echte AWS-Standard, oder cold; optional, Standard ist warm)",
+    "ja": "backup_storage_tier（AWS の実際の既定である warm、または cold。任意、既定は warm）"
+  },
+  "backup_vault -> monthly_gb (real average stored GB)": {
+    "es": "backup_vault -> monthly_gb (promedio real de GB guardados)",
+    "pt": "backup_vault -> monthly_gb (média real de GB armazenados)",
+    "de": "backup_vault -> monthly_gb (tatsächlich durchschnittlich gespeicherte GB)",
+    "ja": "backup_vault -> monthly_gb（実際の平均保存 GB）"
+  },
+  "backup_vault is different from everything above: without an entry here it has NO price at all (not even an assumed default) -- AWS's real per-GB rate genuinely depends on what kind of resource the vault protects and there's no single number to guess. Requires THREE fields together:": {
+    "es": "backup_vault es distinto de todo lo anterior: sin una entrada aquí NO tiene ningún precio (ni siquiera uno supuesto). La tarifa real de AWS por GB depende del tipo de recurso que protege el vault, y no hay un número único que suponer. Necesita TRES campos juntos:",
+    "pt": "backup_vault é diferente de tudo acima: sem uma entrada aqui ele NÃO tem preço nenhum (nem mesmo um presumido). A tarifa real da AWS por GB depende do tipo de recurso que o vault protege, e não há um número único para presumir. Precisa de TRÊS campos juntos:",
+    "de": "backup_vault ist anders als alles oben: Ohne Eintrag hier hat er GAR KEINEN Preis (nicht einmal einen angenommenen). Der echte AWS-Tarif pro GB hängt davon ab, welche Art von Ressource der Vault schützt, und es gibt keine einzelne Zahl, die man annehmen könnte. Nötig sind DREI Felder zusammen:",
+    "ja": "backup_vault は上のどれとも異なります。ここにエントリーがないと料金は一切付きません（仮定の値もありません）。AWS の実際の GB 単価は、ボールトが保護するリソースの種類によって変わり、仮定できる 1 つの数値がないためです。次の 3 つのフィールドがすべて必要です:"
+  },
+  "cloudfront(_distribution) -> monthly_origin_shield_requests (only with origin_shield enabled -- on top of monthly_gb)": {
+    "es": "cloudfront(_distribution) -> monthly_origin_shield_requests (solo con origin_shield activado, además de monthly_gb)",
+    "pt": "cloudfront(_distribution) -> monthly_origin_shield_requests (só com origin_shield ativado, além de monthly_gb)",
+    "de": "cloudfront(_distribution) -> monthly_origin_shield_requests (nur mit aktiviertem origin_shield, zusätzlich zu monthly_gb)",
+    "ja": "cloudfront(_distribution) -> monthly_origin_shield_requests（origin_shield が有効な場合のみ。monthly_gb に加算）"
+  },
+  "compliance checks per month": {
+    "es": "comprobaciones de cumplimiento por mes",
+    "pt": "verificações de conformidade por mês",
+    "de": "Compliance-Prüfungen pro Monat",
+    "ja": "月間コンプライアンスチェック数"
+  },
+  "components.terraform.%s.vars in %s has no %q key — it may be set via an import:; edit that by hand": {
+    "es": "components.terraform.%s.vars en %s no tiene la clave %q: puede venir de un import:; edítalo a mano",
+    "pt": "components.terraform.%s.vars em %s não tem a chave %q: ela pode vir de um import:; edite-a à mão",
+    "de": "components.terraform.%s.vars in %s hat keinen Schlüssel %q: Er kommt vielleicht aus einem import:; bearbeite ihn von Hand",
+    "ja": "components.terraform.%s.vars（%s）にキー %q がありません。import: で設定されている可能性があります。手動で編集してください"
+  },
+  "components.terraform.%s.vars.%s in %s isn't a plain scalar — apply this change by hand": {
+    "es": "components.terraform.%s.vars.%s en %s no es un escalar simple: aplica este cambio a mano",
+    "pt": "components.terraform.%s.vars.%s em %s não é um escalar simples: aplique esta mudança à mão",
+    "de": "components.terraform.%s.vars.%s in %s ist kein einfacher Skalar: Nimm diese Änderung von Hand vor",
+    "ja": "components.terraform.%s.vars.%s（%s）は単純なスカラーではありません。この変更は手動で適用してください"
+  },
+  "components.terraform.%s.vars.%s in %s: %s": {
+    "es": "components.terraform.%s.vars.%s en %s: %s",
+    "pt": "components.terraform.%s.vars.%s em %s: %s",
+    "de": "components.terraform.%s.vars.%s in %s: %s",
+    "ja": "components.terraform.%s.vars.%s（%s）: %s"
+  },
+  "configuration items per month": {
+    "es": "elementos de configuración por mes",
+    "pt": "itens de configuração por mês",
+    "de": "Konfigurationselemente pro Monat",
+    "ja": "月間の設定項目数"
+  },
+  "could not locate the value token in the source — apply this change by hand": {
+    "es": "no se pudo encontrar el valor en el archivo de origen: aplica este cambio a mano",
+    "pt": "não foi possível encontrar o valor no arquivo de origem: aplique esta mudança à mão",
+    "de": "der Wert wurde in der Quelldatei nicht gefunden: Nimm diese Änderung von Hand vor",
+    "ja": "ソース内で値の位置を特定できませんでした。この変更は手動で適用してください"
+  },
+  "could not remove resource %q %q from %s": {
+    "es": "no se pudo quitar el recurso %q %q de %s",
+    "pt": "não foi possível remover o recurso %q %q de %s",
+    "de": "Ressource %q %q konnte nicht aus %s entfernt werden",
+    "ja": "リソース %q %q を %s から削除できませんでした"
+  },
+  "docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests for I/Os on standard storage)": {
+    "es": "docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests para las I/O con almacenamiento estándar)",
+    "pt": "docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests para as I/O com armazenamento padrão)",
+    "de": "docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests für I/Os bei Standardspeicher)",
+    "ja": "docdb_cluster / neptune_cluster -> monthly_stored_gb（標準ストレージの I/O には + monthly_requests）"
+  },
+  "dynamodb_table (on-demand) -> monthly_dynamo_read_request_units + monthly_dynamo_write_request_units": {
+    "es": "dynamodb_table (on-demand) -> monthly_dynamo_read_request_units + monthly_dynamo_write_request_units",
+    "pt": "dynamodb_table (on-demand) -> monthly_dynamo_read_request_units + monthly_dynamo_write_request_units",
+    "de": "dynamodb_table (On-Demand) -> monthly_dynamo_read_request_units + monthly_dynamo_write_request_units",
+    "ja": "dynamodb_table（オンデマンド）-> monthly_dynamo_read_request_units + monthly_dynamo_write_request_units"
+  },
+  "dynamodb_table or an IAM policy (its address) -> scan_intended: true (Roots iam cost review: a DynamoDB Scan you want stops being flagged)": {
+    "es": "dynamodb_table o una política de IAM (su dirección) -> scan_intended: true (revisión de costos de iam en Roots: deja de marcarse un Scan de DynamoDB que quieres hacer)",
+    "pt": "dynamodb_table ou uma política do IAM (o endereço dela) -> scan_intended: true (revisão de custos do iam no Roots: um Scan do DynamoDB que você quer deixa de ser sinalizado)",
+    "de": "dynamodb_table oder eine IAM-Richtlinie (ihre Adresse) -> scan_intended: true (Kostenprüfung von iam in Roots: Ein gewollter DynamoDB-Scan wird nicht mehr gemeldet)",
+    "ja": "dynamodb_table または IAM ポリシー（そのアドレス）-> scan_intended: true（Roots の iam コストレビュー: 意図した DynamoDB の Scan を指摘しなくなります）"
+  },
+  "error patching %s: %v": {
+    "es": "error al modificar %s: %v",
+    "pt": "erro ao modificar %s: %v",
+    "de": "Fehler beim Ändern von %s: %v",
+    "ja": "%s の変更中にエラー: %v"
+  },
+  "error patching Atmos stack vars: %v": {
+    "es": "error al modificar las vars del stack de Atmos: %v",
+    "pt": "erro ao modificar as vars do stack do Atmos: %v",
+    "de": "Fehler beim Ändern der vars des Atmos-Stacks: %v",
+    "ja": "Atmos スタックの vars の変更中にエラー: %v"
+  },
+  "error patching terragrunt.hcl inputs: %v": {
+    "es": "error al modificar los inputs de terragrunt.hcl: %v",
+    "pt": "erro ao modificar os inputs do terragrunt.hcl: %v",
+    "de": "Fehler beim Ändern der inputs in terragrunt.hcl: %v",
+    "ja": "terragrunt.hcl の inputs の変更中にエラー: %v"
+  },
+  "error removing %s: %v": {
+    "es": "error al quitar %s: %v",
+    "pt": "erro ao remover %s: %v",
+    "de": "Fehler beim Entfernen von %s: %v",
+    "ja": "%s の削除中にエラー: %v"
+  },
+  "error scanning source for %s.%s: %v": {
+    "es": "error al buscar %s.%s en el código: %v",
+    "pt": "erro ao procurar %s.%s no código: %v",
+    "de": "Fehler bei der Suche nach %s.%s im Quellcode: %v",
+    "ja": "ソース内の %s.%s の検索中にエラー: %v"
+  },
+  "events per month": {
+    "es": "eventos por mes",
+    "pt": "eventos por mês",
+    "de": "Ereignisse pro Monat",
+    "ja": "月間イベント数"
+  },
+  "executions per month": {
+    "es": "ejecuciones por mes",
+    "pt": "execuções por mês",
+    "de": "Ausführungen pro Monat",
+    "ja": "月間実行回数"
+  },
+  "invocations per month": {
+    "es": "invocaciones por mes",
+    "pt": "invocações por mês",
+    "de": "Aufrufe pro Monat",
+    "ja": "月間呼び出し数"
+  },
+  "kinesis_stream (ON_DEMAND) -> monthly_gb (GB written) + monthly_read_gb (GB read with GetRecords), on top of the stream-hour fee": {
+    "es": "kinesis_stream (ON_DEMAND) -> monthly_gb (GB escritos) + monthly_read_gb (GB leídos con GetRecords), además del cargo por hora del stream",
+    "pt": "kinesis_stream (ON_DEMAND) -> monthly_gb (GB gravados) + monthly_read_gb (GB lidos com GetRecords), além da cobrança por hora do stream",
+    "de": "kinesis_stream (ON_DEMAND) -> monthly_gb (geschriebene GB) + monthly_read_gb (mit GetRecords gelesene GB), zusätzlich zur Stream-Stunde",
+    "ja": "kinesis_stream (ON_DEMAND) -> monthly_gb（書き込み GB）+ monthly_read_gb（GetRecords で読み取る GB）（ストリームの時間料金に加算）"
+  },
+  "kinesis_stream (PROVISIONED) -> monthly_put_payload_units (one unit per started 25 KB of each record), on top of the shard-hours": {
+    "es": "kinesis_stream (PROVISIONED) -> monthly_put_payload_units (una unidad por cada 25 KB empezados de cada registro), además de las horas de shard",
+    "pt": "kinesis_stream (PROVISIONED) -> monthly_put_payload_units (uma unidade por cada 25 KB iniciados de cada registro), além das horas de shard",
+    "de": "kinesis_stream (PROVISIONED) -> monthly_put_payload_units (eine Einheit je angefangene 25 KB jedes Datensatzes), zusätzlich zu den Shard-Stunden",
+    "ja": "kinesis_stream (PROVISIONED) -> monthly_put_payload_units（各レコードの 25 KB ごとに 1 ユニット、端数切り上げ）（シャードの時間料金に加算）"
+  },
+  "kinesis_stream (retention_period over 24h) -> monthly_retained_gb (average GB kept past 24 hours; without it, derived from monthly_gb assuming a steady write rate) + monthly_long_term_read_gb (PROVISIONED: GB read from data older than 7 days)": {
+    "es": "kinesis_stream (retention_period de más de 24h) -> monthly_retained_gb (promedio de GB guardados después de 24 horas; si falta, se deduce de monthly_gb suponiendo un ritmo de escritura constante) + monthly_long_term_read_gb (PROVISIONED: GB leídos de datos con más de 7 días)",
+    "pt": "kinesis_stream (retention_period acima de 24h) -> monthly_retained_gb (média de GB guardados depois de 24 horas; se faltar, é deduzido de monthly_gb presumindo um ritmo de gravação constante) + monthly_long_term_read_gb (PROVISIONED: GB lidos de dados com mais de 7 dias)",
+    "de": "kinesis_stream (retention_period über 24h) -> monthly_retained_gb (durchschnittliche GB, die länger als 24 Stunden bleiben; fehlt es, wird es aus monthly_gb bei gleichmäßiger Schreibrate abgeleitet) + monthly_long_term_read_gb (PROVISIONED: gelesene GB aus Daten, die älter als 7 Tage sind)",
+    "ja": "kinesis_stream（retention_period が 24h を超える場合）-> monthly_retained_gb（24 時間を超えて保持する平均 GB。省略時は、書き込みが一定と仮定して monthly_gb から算出）+ monthly_long_term_read_gb（PROVISIONED: 7 日より古いデータの読み取り GB）"
+  },
+  "monthly_copy_to_appliance_gb (GB copied from a vault back to the appliance per month; incremental, only what differs is transferred; copying to a vault is free)": {
+    "es": "monthly_copy_to_appliance_gb (GB copiados de un vault de vuelta al appliance por mes; incremental, solo se transfiere lo que cambia; copiar a un vault es gratis)",
+    "pt": "monthly_copy_to_appliance_gb (GB copiados de um vault de volta para o appliance por mês; incremental, só o que muda é transferido; copiar para um vault é grátis)",
+    "de": "monthly_copy_to_appliance_gb (GB, die pro Monat von einem Vault zurück auf die Appliance kopiert werden; inkrementell, nur Unterschiede werden übertragen; Kopieren in einen Vault ist kostenlos)",
+    "ja": "monthly_copy_to_appliance_gb（ボールトからアプライアンスに戻す月間コピー GB。増分のため差分だけを転送。ボールトへのコピーは無料）"
+  },
+  "monthly_log_backup_recovery_point_hours (log-backup recovery-point-hours per month; mssql_database and oracledb_database only)": {
+    "es": "monthly_log_backup_recovery_point_hours (horas de punto de recuperación de respaldos de logs por mes; solo mssql_database y oracledb_database)",
+    "pt": "monthly_log_backup_recovery_point_hours (horas de ponto de recuperação de backups de logs por mês; só mssql_database e oracledb_database)",
+    "de": "monthly_log_backup_recovery_point_hours (Wiederherstellungspunkt-Stunden der Log-Backups pro Monat; nur mssql_database und oracledb_database)",
+    "ja": "monthly_log_backup_recovery_point_hours（ログバックアップの月間リカバリポイント時間。mssql_database と oracledb_database のみ）"
+  },
+  "monthly_snapshots (local snapshots per month, a fixed fee each)": {
+    "es": "monthly_snapshots (snapshots locales por mes, un cargo fijo por cada uno)",
+    "pt": "monthly_snapshots (snapshots locais por mês, uma cobrança fixa por cada um)",
+    "de": "monthly_snapshots (lokale Snapshots pro Monat, je eine feste Gebühr)",
+    "ja": "monthly_snapshots（月間のローカルスナップショット数。1 件ごとに固定料金）"
+  },
+  "msk_cluster (express.* brokers) -> monthly_gb (GB written) + monthly_stored_gb (GB stored), for the whole cluster": {
+    "es": "msk_cluster (brokers express.*) -> monthly_gb (GB escritos) + monthly_stored_gb (GB guardados), para todo el clúster",
+    "pt": "msk_cluster (brokers express.*) -> monthly_gb (GB gravados) + monthly_stored_gb (GB armazenados), para o cluster inteiro",
+    "de": "msk_cluster (express.*-Broker) -> monthly_gb (geschriebene GB) + monthly_stored_gb (gespeicherte GB), für den ganzen Cluster",
+    "ja": "msk_cluster（express.* ブローカー）-> monthly_gb（書き込み GB）+ monthly_stored_gb（保存 GB）。クラスター全体の値"
+  },
+  "msk_cluster (storage_mode TIERED) -> monthly_tiered_stored_gb (average GB in the low-cost tier) + monthly_tiered_read_gb (GB read back from it), for the whole cluster": {
+    "es": "msk_cluster (storage_mode TIERED) -> monthly_tiered_stored_gb (promedio de GB en el nivel de bajo costo) + monthly_tiered_read_gb (GB leídos de ese nivel), para todo el clúster",
+    "pt": "msk_cluster (storage_mode TIERED) -> monthly_tiered_stored_gb (média de GB na camada de baixo custo) + monthly_tiered_read_gb (GB lidos dessa camada), para o cluster inteiro",
+    "de": "msk_cluster (storage_mode TIERED) -> monthly_tiered_stored_gb (durchschnittliche GB in der günstigen Stufe) + monthly_tiered_read_gb (daraus zurückgelesene GB), für den ganzen Cluster",
+    "ja": "msk_cluster（storage_mode TIERED）-> monthly_tiered_stored_gb（低コスト階層の平均 GB）+ monthly_tiered_read_gb（そこから読み戻す GB）。クラスター全体の値"
+  },
+  "no %s.yaml/.yml found under %s/": {
+    "es": "no se encontró %s.yaml/.yml en %s/",
+    "pt": "%s.yaml/.yml não encontrado em %s/",
+    "de": "keine %s.yaml/.yml unter %s/ gefunden",
+    "ja": "%s.yaml/.yml が %s/ 以下に見つかりません"
+  },
+  "no Terraform resource address recorded for this target": {
+    "es": "este objetivo no tiene registrada una dirección de recurso de Terraform",
+    "pt": "este alvo não tem um endereço de recurso do Terraform registrado",
+    "de": "für dieses Ziel ist keine Terraform-Ressourcenadresse erfasst",
+    "ja": "この対象には Terraform のリソースアドレスが記録されていません"
+  },
+  "no attribute path configured for this flag": {
+    "es": "esta opción no tiene una ruta de atributo configurada",
+    "pt": "esta opção não tem um caminho de atributo configurado",
+    "de": "für diese Option ist kein Attributpfad hinterlegt",
+    "ja": "このオプションには属性パスが設定されていません"
+  },
+  "no components.terraform.%s.vars block declared directly in %s — the value may come from an import: (a catalog/mixin file); edit that by hand": {
+    "es": "no hay un bloque components.terraform.%s.vars declarado directamente en %s: el valor puede venir de un import: (un archivo de catalog/mixin); edítalo a mano",
+    "pt": "não há um bloco components.terraform.%s.vars declarado diretamente em %s: o valor pode vir de um import: (um arquivo de catalog/mixin); edite-o à mão",
+    "de": "kein components.terraform.%s.vars-Block direkt in %s angegeben: Der Wert kommt vielleicht aus einem import: (eine Catalog-/Mixin-Datei); bearbeite ihn von Hand",
+    "ja": "components.terraform.%s.vars ブロックが %s に直接宣言されていません。値は import:（catalog/mixin ファイル）から来ている可能性があります。手動で編集してください"
+  },
+  "no resolved value to write for this flag": {
+    "es": "no hay un valor resuelto que escribir para esta opción",
+    "pt": "não há um valor resolvido para escrever para esta opção",
+    "de": "für diese Option gibt es keinen aufgelösten Wert zum Schreiben",
+    "ja": "このオプションに書き込む確定した値がありません"
+  },
+  "no resource %q %q block found in any local .tf file": {
+    "es": "no se encontró un bloque resource %q %q en ningún archivo .tf local",
+    "pt": "nenhum bloco resource %q %q encontrado nos arquivos .tf locais",
+    "de": "kein resource-Block %q %q in einer lokalen .tf-Datei gefunden",
+    "ja": "ローカルの .tf ファイルに resource %q %q ブロックが見つかりません"
+  },
+  "no terragrunt.hcl found for this unit": {
+    "es": "no se encontró terragrunt.hcl para esta unidad",
+    "pt": "terragrunt.hcl não encontrado para esta unidade",
+    "de": "keine terragrunt.hcl für diese Unit gefunden",
+    "ja": "このユニットの terragrunt.hcl が見つかりません"
+  },
+  "read request units per month": {
+    "es": "unidades de solicitud de lectura por mes",
+    "pt": "unidades de requisição de leitura por mês",
+    "de": "Leseanfrageeinheiten pro Monat",
+    "ja": "月間の読み取りリクエストユニット"
+  },
+  "redshiftserverless_namespace -> monthly_stored_gb (managed storage)": {
+    "es": "redshiftserverless_namespace -> monthly_stored_gb (almacenamiento administrado)",
+    "pt": "redshiftserverless_namespace -> monthly_stored_gb (armazenamento gerenciado)",
+    "de": "redshiftserverless_namespace -> monthly_stored_gb (verwalteter Speicher)",
+    "ja": "redshiftserverless_namespace -> monthly_stored_gb（マネージドストレージ）"
+  },
+  "requests per month": {
+    "es": "solicitudes por mes",
+    "pt": "requisições por mês",
+    "de": "Anfragen pro Monat",
+    "ja": "月間リクエスト数"
+  },
+  "resource %q %q disappeared while patching %s": {
+    "es": "el recurso %q %q desapareció al modificar %s",
+    "pt": "o recurso %q %q desapareceu ao modificar %s",
+    "de": "Ressource %q %q ist beim Ändern von %s verschwunden",
+    "ja": "リソース %q %q が %s の変更中に見つからなくなりました"
+  },
+  "resource %q %q disappeared while removing it from %s": {
+    "es": "el recurso %q %q desapareció al quitarlo de %s",
+    "pt": "o recurso %q %q desapareceu ao removê-lo de %s",
+    "de": "Ressource %q %q ist beim Entfernen aus %s verschwunden",
+    "ja": "リソース %q %q が %s からの削除中に見つからなくなりました"
+  },
+  "resource %q %q not found in %s": {
+    "es": "no se encontró el recurso %q %q en %s",
+    "pt": "recurso %q %q não encontrado em %s",
+    "de": "Ressource %q %q nicht in %s gefunden",
+    "ja": "リソース %q %q が %s に見つかりません"
+  },
+  "resource not found in the simulated infrastructure": {
+    "es": "no se encontró el recurso en la infraestructura simulada",
+    "pt": "recurso não encontrado na infraestrutura simulada",
+    "de": "Ressource nicht in der simulierten Infrastruktur gefunden",
+    "ja": "シミュレーションしたインフラにリソースが見つかりません"
+  },
+  "resource not found in the source file": {
+    "es": "no se encontró el recurso en el archivo de origen",
+    "pt": "recurso não encontrado no arquivo de origem",
+    "de": "Ressource nicht in der Quelldatei gefunden",
+    "ja": "ソースファイルにリソースが見つかりません"
+  },
+  "service_discovery_service -> monthly_requests (Cloud Map API calls)": {
+    "es": "service_discovery_service -> monthly_requests (llamadas a la API de Cloud Map)",
+    "pt": "service_discovery_service -> monthly_requests (chamadas à API do Cloud Map)",
+    "de": "service_discovery_service -> monthly_requests (Cloud-Map-API-Aufrufe)",
+    "ja": "service_discovery_service -> monthly_requests（Cloud Map の API 呼び出し）"
+  },
+  "state transitions per month": {
+    "es": "transiciones de estado por mes",
+    "pt": "transições de estado por mês",
+    "de": "Zustandsübergänge pro Monat",
+    "ja": "月間の状態遷移数"
+  },
+  "structural what-if changes (add:) aren't supported by --write-changes yet": {
+    "es": "--write-changes todavía no admite cambios what-if estructurales (add:)",
+    "pt": "--write-changes ainda não aceita mudanças what-if estruturais (add:)",
+    "de": "--write-changes unterstützt strukturelle What-if-Änderungen (add:) noch nicht",
+    "ja": "構造を変える what-if の変更（add:）は、まだ --write-changes に対応していません"
+  },
+  "terragrunt.hcl has no inputs block to set %q in": {
+    "es": "terragrunt.hcl no tiene un bloque inputs donde poner %q",
+    "pt": "terragrunt.hcl não tem um bloco inputs onde definir %q",
+    "de": "terragrunt.hcl hat keinen inputs-Block, in dem %q gesetzt werden könnte",
+    "ja": "terragrunt.hcl に %q を設定する inputs ブロックがありません"
+  },
+  "terragrunt.hcl's inputs has a non-literal key — apply this change by hand": {
+    "es": "el inputs de terragrunt.hcl tiene una clave que no es literal: aplica este cambio a mano",
+    "pt": "o inputs do terragrunt.hcl tem uma chave que não é literal: aplique esta mudança à mão",
+    "de": "inputs in terragrunt.hcl hat einen nicht literalen Schlüssel: Nimm diese Änderung von Hand vor",
+    "ja": "terragrunt.hcl の inputs にリテラルでないキーがあります。この変更は手動で適用してください"
+  },
+  "terragrunt.hcl's inputs has no %q key declared": {
+    "es": "el inputs de terragrunt.hcl no tiene declarada la clave %q",
+    "pt": "o inputs do terragrunt.hcl não tem a chave %q declarada",
+    "de": "inputs in terragrunt.hcl hat keinen Schlüssel %q",
+    "ja": "terragrunt.hcl の inputs にキー %q が宣言されていません"
+  },
+  "terragrunt.hcl's inputs isn't a plain object literal": {
+    "es": "el inputs de terragrunt.hcl no es un objeto literal simple",
+    "pt": "o inputs do terragrunt.hcl não é um objeto literal simples",
+    "de": "inputs in terragrunt.hcl ist kein einfaches Objektliteral",
+    "ja": "terragrunt.hcl の inputs は単純なオブジェクトリテラルではありません"
+  },
+  "terragrunt.hcl's inputs.%s is not a plain literal — apply this change by hand": {
+    "es": "inputs.%s de terragrunt.hcl no es un literal simple: aplica este cambio a mano",
+    "pt": "inputs.%s do terragrunt.hcl não é um literal simples: aplique esta mudança à mão",
+    "de": "inputs.%s in terragrunt.hcl ist kein einfaches Literal: Nimm diese Änderung von Hand vor",
+    "ja": "terragrunt.hcl の inputs.%s は単純なリテラルではありません。この変更は手動で適用してください"
+  },
+  "value is a block scalar (| or >) — apply this change by hand": {
+    "es": "el valor es un escalar de bloque (| o >): aplica este cambio a mano",
+    "pt": "o valor é um escalar de bloco (| ou >): aplique esta mudança à mão",
+    "de": "der Wert ist ein Block-Skalar (| oder >): Nimm diese Änderung von Hand vor",
+    "ja": "値がブロックスカラー（| または >）です。この変更は手動で適用してください"
+  },
+  "vpc_endpoint (Interface / Resource / GatewayLoadBalancer) -> monthly_data_processed_gb (on top of the hourly fee; Gateway endpoints are free)": {
+    "es": "vpc_endpoint (Interface / Resource / GatewayLoadBalancer) -> monthly_data_processed_gb (además del cargo por hora; los endpoints Gateway son gratis)",
+    "pt": "vpc_endpoint (Interface / Resource / GatewayLoadBalancer) -> monthly_data_processed_gb (além da cobrança por hora; os endpoints Gateway são grátis)",
+    "de": "vpc_endpoint (Interface / Resource / GatewayLoadBalancer) -> monthly_data_processed_gb (zusätzlich zur Stundengebühr; Gateway-Endpunkte sind kostenlos)",
+    "ja": "vpc_endpoint（Interface / Resource / GatewayLoadBalancer）-> monthly_data_processed_gb（時間料金に加算。Gateway エンドポイントは無料）"
+  },
+  "warm or cold": {
+    "es": "warm o cold",
+    "pt": "warm ou cold",
+    "de": "warm oder cold",
+    "ja": "warm または cold"
+  },
+  "what it protects: s3, efs, dynamodb... (cloudcosttree usage init lists them)": {
+    "es": "qué protege: s3, efs, dynamodb... (cloudcosttree usage init los lista)",
+    "pt": "o que ele protege: s3, efs, dynamodb... (cloudcosttree usage init lista todos)",
+    "de": "was er schützt: s3, efs, dynamodb... (cloudcosttree usage init listet sie auf)",
+    "ja": "保護対象: s3、efs、dynamodb...（cloudcosttree usage init で一覧を確認）"
+  },
+  "write request units per month": {
+    "es": "unidades de solicitud de escritura por mes",
+    "pt": "unidades de requisição de gravação por mês",
+    "de": "Schreibanfrageeinheiten pro Monat",
+    "ja": "月間の書き込みリクエストユニット"
+  }
+}

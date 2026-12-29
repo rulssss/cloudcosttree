@@ -9,6 +9,12 @@
 // extension never re-implements pricing/parsing, it just shells out to
 // `cloudcosttree analyze --export json:-` and parses this shape.
 
+// What a CLI from v0.2.51 on adds to its JSON when asked to: the document's
+// own texts, English -> the language it runs in. See l10n.ts's cliText.
+export interface WithTranslations {
+  translations?: Record<string, string>;
+}
+
 export interface ResourceCostNode {
   type: string;
   name: string;
@@ -91,6 +97,8 @@ export interface FinOpsRecommendation {
   resource?: string;
   recommendation: string;
   estimated_savings_usd: number;
+  /** How many resources estimated_savings_usd is the sum of, when more than one. Absent from older CLI builds. */
+  resource_count?: number;
   category: FinOpsCategory;
   severity: FinOpsSeverity;
   // target/flags/remove/needs_review mirror pkg/finops.Fix (pkg/tree/
@@ -107,6 +115,8 @@ export interface FinOpsRecommendation {
   // "Optimize" checklist (main.ts) offers these unchecked rather than
   // pre-checked.
   target?: string;
+  /** The fix's target on each of the line's resources after the first. */
+  more_targets?: string[];
   flags?: Record<string, string>;
   remove?: boolean;
   needs_review?: boolean;
@@ -146,7 +156,7 @@ export interface CostScore {
 
 // AnalysisResult is the FormatJSON shape for `cloudcosttree analyze`/the
 // default tree command (pkg/tree/export_json.go's treeJSON).
-export interface AnalysisResult {
+export interface AnalysisResult extends WithTranslations {
   title: string;
   generated_at: string;
   provider: string;
@@ -228,7 +238,7 @@ export interface WhatIfChange {
 
 // WhatIfResult is the FormatJSON shape for `cloudcosttree analyze --whatif
 // ...` (pkg/tree/export_json.go's whatIfJSON).
-export interface WhatIfResult {
+export interface WhatIfResult extends WithTranslations {
   title: string;
   generated_at: string;
   provider: string;
@@ -285,7 +295,7 @@ export interface ResourceDiffNode {
   children?: ResourceDiffNode[];
 }
 
-export interface ComparisonResult {
+export interface ComparisonResult extends WithTranslations {
   title: string;
   generated_at: string;
   provider: string;
@@ -455,7 +465,7 @@ export interface TagGroupCompareResultData {
 // by_tag is only present (json:"by_tag,omitempty") when --group-by-tag was
 // passed, so its absence and "grouped but nothing to report" are
 // distinguishable.
-export interface HistoryCompareResult {
+export interface HistoryCompareResult extends WithTranslations {
   before: HistorySnapshot;
   after: HistorySnapshot;
   result: HistoryCompareResultData;
@@ -622,6 +632,9 @@ export interface OrgReportTotals {
   stacks_stale: number;
   stacks_credential_free: number;
   stacks_assumed_volume: number;
+  // Absent when 0, and from older CLI builds.
+  stacks_stand_in_data?: number;
+  stacks_sam_not_priced?: number;
   unpriced_resources: number;
   unpriced_unknown_stacks: number;
   lower_bound: boolean;
@@ -656,6 +669,10 @@ export interface OrgReportStack {
   stale?: boolean;
   credential_free?: boolean;
   assumed_volume?: boolean;
+  /** The note naming the data lookups answered with stand-in values. */
+  stand_in_data?: string;
+  /** The note naming the template's SAM resources, left out of the total. */
+  sam_not_priced?: string;
   status: "ok" | "error";
   error?: string;
   error_summary?: string;
@@ -679,9 +696,11 @@ export interface OrgReportSaving {
   message: string;
   monthly_savings: number;
   severity?: string;
+  /** How many resources monthly_savings is the sum of, when more than one. */
+  resource_count?: number;
 }
 
-export interface OrgReport {
+export interface OrgReport extends WithTranslations {
   schema_version: number;
   name: string;
   generated_at: string;
@@ -781,7 +800,7 @@ export interface OrgDrift {
 }
 
 // What a Free plan gets on stdout instead of a report (exit status 3).
-export interface OrgReportRootsRequired {
+export interface OrgReportRootsRequired extends WithTranslations {
   error: "roots_required";
   message: string;
 }

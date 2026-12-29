@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -174,9 +175,9 @@ func (p *PriceCatalog) dbExtendedSupportHourly(resource model.Resource, multiAZD
 	if phase != esYear12 && phase != esYear3 {
 		return 0, nil
 	}
-	label := "year 1-2"
+	label := i18n.N("year 1-2")
 	if phase == esYear3 {
-		label = "year 3"
+		label = i18n.N("year 3")
 	}
 
 	if resource.Type == "elasticache_cluster" {
@@ -240,11 +241,11 @@ func dbExtendedSupportNote(resource model.Resource) string {
 	phase := dbExtendedSupportPhase(family, nowFunc())
 	switch {
 	case phase == esEnded:
-		return fmt.Sprintf("no Extended Support charge for %s: its Extended Support ended on %s and AWS upgrades it to a supported version", family, dbExtendedSupportCalendar[family].end.Format("2006-01-02"))
+		return i18n.N("no Extended Support charge for %s: its Extended Support ended on %s and AWS upgrades it to a supported version", family, dbExtendedSupportCalendar[family].end.Format("2006-01-02"))
 	case resource.DBExtendedSupportDisabled && phase != esNone:
-		return fmt.Sprintf("no Extended Support charge: it is disabled, so AWS upgrades this %s database to a supported major version", family)
+		return i18n.N("no Extended Support charge: it is disabled, so AWS upgrades this %s database to a supported major version", family)
 	case family == "AuroraMySQL2" && phase == esYear3 && !resource.DBExtendedSupportDisabled:
-		return "the Extended Support year-3 rate AWS's Price List API publishes for Aurora MySQL 2, the same as its years 1-2 rate (every other engine doubles in year 3)"
+		return i18n.N("the Extended Support year-3 rate AWS's Price List API publishes for Aurora MySQL 2, the same as its years 1-2 rate (every other engine doubles in year 3)")
 	}
 	return ""
 }

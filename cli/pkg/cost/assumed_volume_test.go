@@ -179,3 +179,28 @@ func TestAssumedVolumeNotSetForTypesOutsideTheEligibleSet(t *testing.T) {
 		t.Errorf("ec2 is priced from real declared config, never an assumed volume -- got AssumedVolume=true, reason %q", node.AssumedVolumeReason)
 	}
 }
+
+// A Terraform Lambda always declares its memory, which is enough to price it
+// from its own size; the invocations are still assumed and must be said so.
+func TestAssumedInfoLambdaNamesOnlyWhatIsAssumed(t *testing.T) {
+	catalog, err := LoadPriceCatalogForRegion("../../../data/prices.json", "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		r    model.Resource
+		want string
+	}{
+		{"nothing declared", model.Resource{}, "1M invocations/month, 256 MB memory, 300 ms avg duration"},
+		{"memory declared", model.Resource{LambdaMemoryMB: 128}, "1M invocations/month, 300 ms avg duration"},
+		{"memory and duration", model.Resource{LambdaMemoryMB: 128, LambdaAvgDurationMs: 50}, "1M invocations/month"},
+		{"invocations declared", model.Resource{LambdaMemoryMB: 128, MonthlyUsageQuantity: 5}, ""},
+		{"no traffic declared", model.Resource{LambdaMemoryMB: 128, DeclaredZeroUsage: true}, ""},
+	} {
+		tc.r.Type, tc.r.Name = "lambda_function", "f"
+		if got, assumed, _ := catalog.AssumedInfo(tc.r); got != tc.want || assumed != (tc.want != "") {
+			t.Errorf("%s: got %q assumed=%v, want %q", tc.name, got, assumed, tc.want)
+		}
+	}
+}

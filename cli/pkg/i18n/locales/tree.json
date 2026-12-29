@@ -1,0 +1,620 @@
+{
+  "   → Resource: ": {
+    "es": "   → Recurso: ",
+    "pt": "   → Recurso: ",
+    "de": "   → Ressource: ",
+    "ja": "   → リソース: "
+  },
+  "  (no change)": {
+    "es": "  (sin cambios)",
+    "pt": "  (sem mudanças)",
+    "de": "  (keine Änderung)",
+    "ja": "  （変更なし）"
+  },
+  "  Track this over time: \"cloudcosttree history list\" to see every snapshot, \"cloudcosttree history compare %s <other-name>\" to diff against one.": {
+    "es": "  Para seguirlo en el tiempo: \"cloudcosttree history list\" muestra todos los snapshots, \"cloudcosttree history compare %s <other-name>\" lo compara con otro.",
+    "pt": "  Para acompanhar ao longo do tempo: \"cloudcosttree history list\" mostra todos os snapshots, \"cloudcosttree history compare %s <other-name>\" compara com outro.",
+    "de": "  Im Zeitverlauf verfolgen: \"cloudcosttree history list\" zeigt alle Snapshots, \"cloudcosttree history compare %s <other-name>\" vergleicht mit einem anderen.",
+    "ja": "  推移を確認するには、\"cloudcosttree history list\" で全スナップショットを表示し、\"cloudcosttree history compare %s <other-name>\" で別のものと比較します。"
+  },
+  "  ~ %s [%s] moved %s -> %s": {
+    "es": "  ~ %s [%s] pasó de %s -> %s",
+    "pt": "  ~ %s [%s] passou de %s -> %s",
+    "de": "  ~ %s [%s] verschoben %s -> %s",
+    "ja": "  ~ %s [%s] が移動 %s -> %s"
+  },
+  "%d policy violation": {
+    "es": "%d violación de políticas",
+    "pt": "%d violação de políticas",
+    "de": "%d Richtlinienverstoß",
+    "ja": "ポリシー違反 %d 件"
+  },
+  "%d policy violations": {
+    "es": "%d violaciones de políticas",
+    "pt": "%d violações de políticas",
+    "de": "%d Richtlinienverstöße",
+    "ja": "ポリシー違反 %d 件"
+  },
+  "%d resource": {
+    "es": "%d recurso",
+    "pt": "%d recurso",
+    "de": "%d Ressource",
+    "ja": "リソース %d 件"
+  },
+  "%d resources": {
+    "es": "%d recursos",
+    "pt": "%d recursos",
+    "de": "%d Ressourcen",
+    "ja": "リソース %d 件"
+  },
+  "%d snapshot": {
+    "es": "%d snapshot",
+    "pt": "%d snapshot",
+    "de": "%d Snapshot",
+    "ja": "スナップショット %d 件"
+  },
+  "%d snapshots": {
+    "es": "%d snapshots",
+    "pt": "%d snapshots",
+    "de": "%d Snapshots",
+    "ja": "スナップショット %d 件"
+  },
+  "%q declares no EBS volume type, which sets the price per GB: add --volume-type": {
+    "es": "%q no declara un tipo de volumen EBS, que define el precio por GB: agrega --volume-type",
+    "pt": "%q não declara um tipo de volume EBS, que define o preço por GB: adicione --volume-type",
+    "de": "%q deklariert keinen EBS-Volume-Typ, der den Preis pro GB bestimmt: Ergänze --volume-type",
+    "ja": "%q には GB 単価を決める EBS ボリュームタイプの宣言がありません。--volume-type を追加してください"
+  },
+  "%s /month": {
+    "es": "%s /mes",
+    "pt": "%s /mês",
+    "de": "%s /Monat",
+    "ja": "%s /月"
+  },
+  "%s [EC2 %s → %s]": {
+    "es": "%s [EC2 %s → %s]",
+    "pt": "%s [EC2 %s → %s]",
+    "de": "%s [EC2 %s → %s]",
+    "ja": "%s [EC2 %s → %s]"
+  },
+  "%s potential savings": {
+    "es": "%s de ahorro posible",
+    "pt": "%s de economia possível",
+    "de": "%s mögliche Einsparung",
+    "ja": "%s の削減見込み"
+  },
+  "%s/month (%d resources, score %d/%s)": {
+    "es": "%s/mes (%d recursos, score %d/%s)",
+    "pt": "%s/mês (%d recursos, score %d/%s)",
+    "de": "%s/Monat (%d Ressourcen, Score %d/%s)",
+    "ja": "%s/月（リソース %d 件、スコア %d/%s）"
+  },
+  "(config change)": {
+    "es": "(cambio de configuración)",
+    "pt": "(mudança de configuração)",
+    "de": "(Konfigurationsänderung)",
+    "ja": "（設定の変更）"
+  },
+  "(price change)": {
+    "es": "(cambio de precio)",
+    "pt": "(mudança de preço)",
+    "de": "(Preisänderung)",
+    "ja": "（料金の変更）"
+  },
+  "(usage change)": {
+    "es": "(cambio de uso)",
+    "pt": "(mudança de uso)",
+    "de": "(Nutzungsänderung)",
+    "ja": "（使用量の変更）"
+  },
+  "--%s does not apply to %q: Express brokers have no volumes, AWS bills the data stored": {
+    "es": "--%s no se aplica a %q: los brokers Express no tienen volúmenes, AWS cobra los datos almacenados",
+    "pt": "--%s não se aplica a %q: os brokers Express não têm volumes, a AWS cobra os dados armazenados",
+    "de": "--%s gilt nicht für %q: Express-Broker haben keine Volumes, AWS berechnet die gespeicherten Daten",
+    "ja": "--%s は %q に適用できません。Express ブローカーにはボリュームがなく、AWS は保存データに課金します"
+  },
+  "--%s does not apply to resource type %q; supported types: %s": {
+    "es": "--%s no se aplica al tipo de recurso %q; tipos admitidos: %s",
+    "pt": "--%s não se aplica ao tipo de recurso %q; tipos compatíveis: %s",
+    "de": "--%s gilt nicht für den Ressourcentyp %q; unterstützte Typen: %s",
+    "ja": "--%s はリソースタイプ %q に適用できません。対応するタイプ: %s"
+  },
+  "--%s requires --target/-t: this flag applies to a specific resource": {
+    "es": "--%s necesita --target/-t: esta opción se aplica a un recurso específico",
+    "pt": "--%s precisa de --target/-t: esta opção se aplica a um recurso específico",
+    "de": "--%s braucht --target/-t: Diese Option gilt für eine bestimmte Ressource",
+    "ja": "--%s には --target/-t が必要です。このオプションは特定のリソースに適用されます"
+  },
+  "--%s requires a numeric value (e.g. 3000, +3000, -3000)": {
+    "es": "--%s necesita un valor numérico (p. ej. 3000, +3000, -3000)",
+    "pt": "--%s precisa de um valor numérico (p. ex. 3000, +3000, -3000)",
+    "de": "--%s braucht einen Zahlenwert (z. B. 3000, +3000, -3000)",
+    "ja": "--%s には数値が必要です（例: 3000, +3000, -3000）"
+  },
+  "--%s requires a size in GB or TB (e.g. 500, 2TB, +100, -100)": {
+    "es": "--%s necesita un tamaño en GB o TB (p. ej. 500, 2TB, +100, -100)",
+    "pt": "--%s precisa de um tamanho em GB ou TB (p. ex. 500, 2TB, +100, -100)",
+    "de": "--%s braucht eine Größe in GB oder TB (z. B. 500, 2TB, +100, -100)",
+    "ja": "--%s には GB または TB のサイズが必要です（例: 500, 2TB, +100, -100）"
+  },
+  "--%s requires a value": {
+    "es": "--%s necesita un valor",
+    "pt": "--%s precisa de um valor",
+    "de": "--%s braucht einen Wert",
+    "ja": "--%s には値が必要です"
+  },
+  "--%s: %s %s; its cost is the EC2 instances', not a Fargate task size": {
+    "es": "--%s: %s %s; su costo es el de las instancias EC2, no un tamaño de tarea de Fargate",
+    "pt": "--%s: %s %s; o custo é o das instâncias EC2, não um tamanho de tarefa do Fargate",
+    "de": "--%s: %s %s; die Kosten sind die der EC2-Instanzen, keine Fargate-Task-Größe",
+    "ja": "--%s: %s %s。コストは Fargate のタスクサイズではなく EC2 インスタンスのものです"
+  },
+  "--%s: a Fargate task needs more than 0 vCPU and 0 GB (got %g vCPU / %g GB)": {
+    "es": "--%s: una tarea de Fargate necesita más de 0 vCPU y 0 GB (se recibió %g vCPU / %g GB)",
+    "pt": "--%s: uma tarefa do Fargate precisa de mais de 0 vCPU e 0 GB (recebido %g vCPU / %g GB)",
+    "de": "--%s: Ein Fargate-Task braucht mehr als 0 vCPU und 0 GB (angegeben %g vCPU / %g GB)",
+    "ja": "--%s: Fargate タスクには 0 vCPU、0 GB より大きい値が必要です（指定値 %g vCPU / %g GB）"
+  },
+  "--hours-per-month: %s from %g is more than the %d hours of a month": {
+    "es": "--hours-per-month: %s a partir de %g supera las %d horas de un mes",
+    "pt": "--hours-per-month: %s a partir de %g passa das %d horas de um mês",
+    "de": "--hours-per-month: %s ausgehend von %g ist mehr als die %d Stunden eines Monats",
+    "ja": "--hours-per-month: %s（現在 %g）は 1 か月の %d 時間を超えています"
+  },
+  "--hours-per-month: needs more than 0 hours (got %s from %g); remove the resource to price it off": {
+    "es": "--hours-per-month: hacen falta más de 0 horas (se recibió %s a partir de %g); quita el recurso para calcularlo apagado",
+    "pt": "--hours-per-month: são necessárias mais de 0 horas (recebido %s a partir de %g); remova o recurso para calculá-lo desligado",
+    "de": "--hours-per-month: braucht mehr als 0 Stunden (angegeben %s ausgehend von %g); entferne die Ressource, um sie abgeschaltet zu berechnen",
+    "ja": "--hours-per-month: 0 より大きい時間が必要です（指定値 %s、現在 %g）。停止した状態で計算するにはリソースを削除してください"
+  },
+  "--instance-class requires a value": {
+    "es": "--instance-class necesita un valor",
+    "pt": "--instance-class precisa de um valor",
+    "de": "--instance-class braucht einen Wert",
+    "ja": "--instance-class には値が必要です"
+  },
+  "--instance-type does not apply to a %s app: AWS bills it at one rate, whatever the instance type": {
+    "es": "--instance-type no se aplica a una app %s: AWS la cobra a una sola tarifa, sea cual sea el tipo de instancia",
+    "pt": "--instance-type não se aplica a um app %s: a AWS cobra uma única tarifa, seja qual for o tipo de instância",
+    "de": "--instance-type gilt nicht für eine %s-App: AWS berechnet sie unabhängig vom Instanztyp zu einem Preis",
+    "ja": "--instance-type は %s アプリに適用できません。AWS はインスタンスタイプに関係なく一律の料金で課金します"
+  },
+  "--instance-type requires a value": {
+    "es": "--instance-type necesita un valor",
+    "pt": "--instance-type precisa de um valor",
+    "de": "--instance-type braucht einen Wert",
+    "ja": "--instance-type には値が必要です"
+  },
+  "--iops on an OpenSearch domain is only priced for io1 volumes (%q is %s)": {
+    "es": "--iops en un dominio de OpenSearch solo tiene precio con volúmenes io1 (%q es %s)",
+    "pt": "--iops em um domínio do OpenSearch só tem preço com volumes io1 (%q é %s)",
+    "de": "--iops hat bei einer OpenSearch-Domain nur für io1-Volumes einen Preis (%q ist %s)",
+    "ja": "OpenSearch ドメインの --iops に料金があるのは io1 ボリュームだけです（%q は %s）"
+  },
+  "--multi-az and --no-multi-az are opposites and can't both be set — pick one": {
+    "es": "--multi-az y --no-multi-az son opuestos y no se pueden usar juntos: elige uno",
+    "pt": "--multi-az e --no-multi-az são opostos e não podem ser usados juntos: escolha um",
+    "de": "--multi-az und --no-multi-az sind Gegensätze und lassen sich nicht zusammen setzen: Wähle eines",
+    "ja": "--multi-az と --no-multi-az は逆の意味のため同時に指定できません。どちらか一方を選んでください"
+  },
+  "--region is a global flag and does not accept --target": {
+    "es": "--region es una opción global y no acepta --target",
+    "pt": "--region é uma opção global e não aceita --target",
+    "de": "--region ist eine globale Option und akzeptiert kein --target",
+    "ja": "--region は全体に適用されるオプションで、--target は指定できません"
+  },
+  "--region requires a valid region code": {
+    "es": "--region necesita un código de región válido",
+    "pt": "--region precisa de um código de região válido",
+    "de": "--region braucht einen gültigen Regionscode",
+    "ja": "--region には有効なリージョンコードが必要です"
+  },
+  "--shards does not apply to %q: an on-demand stream is billed by traffic, not by shard": {
+    "es": "--shards no se aplica a %q: un stream on-demand se cobra por tráfico, no por shard",
+    "pt": "--shards não se aplica a %q: um stream on-demand é cobrado por tráfego, não por shard",
+    "de": "--shards gilt nicht für %q: Ein On-Demand-Stream wird nach Traffic abgerechnet, nicht je Shard",
+    "ja": "--shards は %q に適用できません。オンデマンドのストリームはシャードではなくトラフィックで課金されます"
+  },
+  "--shards must leave the stream with at least 1 shard": {
+    "es": "--shards tiene que dejar el stream con al menos 1 shard",
+    "pt": "--shards precisa deixar o stream com pelo menos 1 shard",
+    "de": "--shards muss dem Stream mindestens 1 Shard lassen",
+    "ja": "--shards の結果、ストリームには 1 個以上のシャードが必要です"
+  },
+  "--throughput %d isn't sold for %q (MB/s per TiB; allowed: %s)": {
+    "es": "--throughput %d no se vende para %q (MB/s por TiB; permitidos: %s)",
+    "pt": "--throughput %d não é vendido para %q (MB/s por TiB; permitidos: %s)",
+    "de": "--throughput %d wird für %q nicht angeboten (MB/s je TiB; erlaubt: %s)",
+    "ja": "--throughput %d は %q では提供されていません（TiB あたり MB/s、使用できる値: %s）"
+  },
+  "--throughput does not apply to %q: a Scratch file system has a fixed throughput, included in its storage price": {
+    "es": "--throughput no se aplica a %q: un sistema de archivos Scratch tiene un throughput fijo, incluido en el precio de su almacenamiento",
+    "pt": "--throughput não se aplica a %q: um sistema de arquivos Scratch tem um throughput fixo, incluído no preço do armazenamento",
+    "de": "--throughput gilt nicht für %q: Ein Scratch-Dateisystem hat einen festen Durchsatz, der im Speicherpreis enthalten ist",
+    "ja": "--throughput は %q に適用できません。Scratch ファイルシステムのスループットは固定で、ストレージ料金に含まれています"
+  },
+  "--throughput has no price per TiB for %q's storage type %s": {
+    "es": "--throughput no tiene precio por TiB para el tipo de almacenamiento de %q, %s",
+    "pt": "--throughput não tem preço por TiB para o tipo de armazenamento de %q, %s",
+    "de": "--throughput hat keinen Preis pro TiB für den Speichertyp von %q, %s",
+    "ja": "--throughput には、%q のストレージタイプ %s の TiB 単価がありません"
+  },
+  "Added": {
+    "es": "Agregados",
+    "pt": "Adicionados",
+    "de": "Hinzugefügt",
+    "ja": "追加"
+  },
+  "After (%s):": {
+    "es": "Después (%s):",
+    "pt": "Depois (%s):",
+    "de": "Nachher (%s):",
+    "ja": "変更後 (%s):"
+  },
+  "Before (%s):": {
+    "es": "Antes (%s):",
+    "pt": "Antes (%s):",
+    "de": "Vorher (%s):",
+    "ja": "変更前 (%s):"
+  },
+  "By type:": {
+    "es": "Por tipo:",
+    "pt": "Por tipo:",
+    "de": "Nach Typ:",
+    "ja": "タイプ別:"
+  },
+  "CHANGES SUMMARY": {
+    "es": "RESUMEN DE CAMBIOS",
+    "pt": "RESUMO DAS MUDANÇAS",
+    "de": "ÜBERSICHT DER ÄNDERUNGEN",
+    "ja": "変更の概要"
+  },
+  "COST ALLOCATION BY TAG: %s": {
+    "es": "ASIGNACIÓN DE COSTOS POR TAG: %s",
+    "pt": "ALOCAÇÃO DE CUSTOS POR TAG: %s",
+    "de": "KOSTENZUORDNUNG NACH TAG: %s",
+    "ja": "タグ別のコスト配分: %s"
+  },
+  "COST DISTRIBUTION (Current)": {
+    "es": "DISTRIBUCIÓN DE COSTOS (actual)",
+    "pt": "DISTRIBUIÇÃO DE CUSTOS (atual)",
+    "de": "KOSTENVERTEILUNG (aktuell)",
+    "ja": "コスト内訳（現在）"
+  },
+  "COST HISTORY (%s)": {
+    "es": "HISTORIAL DE COSTOS (%s)",
+    "pt": "HISTÓRICO DE CUSTOS (%s)",
+    "de": "KOSTENVERLAUF (%s)",
+    "ja": "コスト履歴（%s）"
+  },
+  "COST HISTORY COMPARISON: %s -> %s": {
+    "es": "COMPARACIÓN DEL HISTORIAL DE COSTOS: %s -> %s",
+    "pt": "COMPARAÇÃO DO HISTÓRICO DE CUSTOS: %s -> %s",
+    "de": "VERGLEICH DES KOSTENVERLAUFS: %s -> %s",
+    "ja": "コスト履歴の比較: %s -> %s"
+  },
+  "COST TREND (%s)": {
+    "es": "TENDENCIA DE COSTOS (%s)",
+    "pt": "TENDÊNCIA DE CUSTOS (%s)",
+    "de": "KOSTENTREND (%s)",
+    "ja": "コストの推移（%s）"
+  },
+  "COST TREND (last %d of %d snapshots)": {
+    "es": "TENDENCIA DE COSTOS (últimos %d de %d snapshots)",
+    "pt": "TENDÊNCIA DE CUSTOS (últimos %d de %d snapshots)",
+    "de": "KOSTENTREND (letzte %d von %d Snapshots)",
+    "ja": "コストの推移（最新 %d 件 / 全 %d 件）"
+  },
+  "Changed": {
+    "es": "Modificados",
+    "pt": "Modificados",
+    "de": "Geändert",
+    "ja": "変更"
+  },
+  "Changes Applied:": {
+    "es": "Cambios aplicados:",
+    "pt": "Mudanças aplicadas:",
+    "de": "Angewendete Änderungen:",
+    "ja": "適用した変更:"
+  },
+  "Cost Score %d/%s": {
+    "es": "Cost Score %d/%s",
+    "pt": "Cost Score %d/%s",
+    "de": "Cost Score %d/%s",
+    "ja": "Cost Score %d/%s"
+  },
+  "Cost Score:": {
+    "es": "Cost Score:",
+    "pt": "Cost Score:",
+    "de": "Cost Score:",
+    "ja": "Cost Score:"
+  },
+  "Cost difference vs. the baseline": {
+    "es": "Diferencia de costo respecto a la línea base",
+    "pt": "Diferença de custo em relação à linha de base",
+    "de": "Kostendifferenz gegenüber dem Ausgangsstand",
+    "ja": "ベースラインとのコスト差"
+  },
+  "Current range:": {
+    "es": "Rango actual:",
+    "pt": "Faixa atual:",
+    "de": "Aktueller Bereich:",
+    "ja": "現在の範囲:"
+  },
+  "Delta:": {
+    "es": "Diferencia:",
+    "pt": "Diferença:",
+    "de": "Differenz:",
+    "ja": "差分:"
+  },
+  "INFRASTRUCTURE COST COMPARISON": {
+    "es": "COMPARACIÓN DE COSTOS DE INFRAESTRUCTURA",
+    "pt": "COMPARAÇÃO DE CUSTOS DA INFRAESTRUTURA",
+    "de": "KOSTENVERGLEICH DER INFRASTRUKTUR",
+    "ja": "インフラコストの比較"
+  },
+  "INFRASTRUCTURE TREE (Current)": {
+    "es": "ÁRBOL DE INFRAESTRUCTURA (actual)",
+    "pt": "ÁRVORE DA INFRAESTRUTURA (atual)",
+    "de": "INFRASTRUKTURBAUM (aktuell)",
+    "ja": "インフラツリー（現在）"
+  },
+  "INFRASTRUCTURE TREE (What-If)": {
+    "es": "ÁRBOL DE INFRAESTRUCTURA (what-if)",
+    "pt": "ÁRVORE DA INFRAESTRUTURA (what-if)",
+    "de": "INFRASTRUKTURBAUM (What-if)",
+    "ja": "インフラツリー（what-if）"
+  },
+  "Moved (%d):": {
+    "es": "Movidos (%d):",
+    "pt": "Movidos (%d):",
+    "de": "Verschoben (%d):",
+    "ja": "移動 (%d):"
+  },
+  "New Total/Δ Cost don't include their real cost, don't assume they're now free.": {
+    "es": "El total nuevo y el Δ de costo no incluyen su costo real; no des por hecho que ahora son gratis.",
+    "pt": "O total novo e o Δ de custo não incluem o custo real deles; não presuma que agora são grátis.",
+    "de": "Die neue Summe und Δ Kosten enthalten ihre echten Kosten nicht; geh nicht davon aus, dass sie jetzt kostenlos sind.",
+    "ja": "新しい合計と Δ コストには実際のコストが含まれていません。無料になったとは考えないでください。"
+  },
+  "New Total:": {
+    "es": "Total nuevo:",
+    "pt": "Total novo:",
+    "de": "Neue Summe:",
+    "ja": "新しい合計:"
+  },
+  "No changes detected.": {
+    "es": "No se detectaron cambios.",
+    "pt": "Nenhuma mudança detectada.",
+    "de": "Keine Änderungen erkannt.",
+    "ja": "変更は検出されませんでした。"
+  },
+  "No snapshots saved yet. Save one with: cloudcosttree history save <name> -f <config>": {
+    "es": "Todavía no hay snapshots guardados. Guarda uno con: cloudcosttree history save <name> -f <config>",
+    "pt": "Ainda não há snapshots salvos. Salve um com: cloudcosttree history save <name> -f <config>",
+    "de": "Noch keine Snapshots gespeichert. Einen speichern mit: cloudcosttree history save <name> -f <config>",
+    "ja": "保存済みのスナップショットはまだありません。保存するには: cloudcosttree history save <name> -f <config>"
+  },
+  "Note: the AWS price catalog was also refreshed between these snapshots — some \"Changed\" deltas below may be a rate change, not a config change (see each entry's cause).": {
+    "es": "Nota: entre estos dos snapshots también se actualizó el catálogo de precios de AWS: algunas diferencias de \"Modificados\" pueden ser un cambio de tarifa, no de configuración (mira la causa de cada una).",
+    "pt": "Nota: entre estes dois snapshots o catálogo de preços da AWS também foi atualizado: algumas diferenças em \"Modificados\" podem ser uma mudança de tarifa, não de configuração (veja a causa de cada uma).",
+    "de": "Hinweis: Zwischen diesen Snapshots wurde auch der AWS-Preiskatalog aktualisiert: Einige Differenzen unter \"Geändert\" können eine Preisänderung sein, keine Konfigurationsänderung (siehe Ursache je Eintrag).",
+    "ja": "注: この 2 つのスナップショットの間に AWS 料金カタログも更新されています。下の「変更」の差分には、設定ではなく料金の変更によるものがあります（各項目の原因を参照）。"
+  },
+  "Only one snapshot saved (%s, %s) -- need at least 2 for a trend.": {
+    "es": "Hay un solo snapshot guardado (%s, %s): hacen falta al menos 2 para una tendencia.",
+    "pt": "Há só um snapshot salvo (%s, %s): são necessários pelo menos 2 para uma tendência.",
+    "de": "Nur ein Snapshot gespeichert (%s, %s): Für einen Trend sind mindestens 2 nötig.",
+    "ja": "保存済みのスナップショットは 1 件だけです（%s、%s）。推移の表示には 2 件以上必要です。"
+  },
+  "Original Total:": {
+    "es": "Total original:",
+    "pt": "Total original:",
+    "de": "Ursprüngliche Summe:",
+    "ja": "元の合計:"
+  },
+  "Price increased / decreased in this What-If": {
+    "es": "El precio sube / baja en este what-if",
+    "pt": "O preço sobe / desce neste what-if",
+    "de": "Preis steigt / sinkt in diesem What-if",
+    "ja": "この what-if で料金が上昇 / 低下"
+  },
+  "Removed": {
+    "es": "Quitados",
+    "pt": "Removidos",
+    "de": "Entfernt",
+    "ja": "削除"
+  },
+  "Resource added, modified, or removed vs. the baseline": {
+    "es": "Recurso agregado, modificado o quitado respecto a la línea base",
+    "pt": "Recurso adicionado, modificado ou removido em relação à linha de base",
+    "de": "Ressource gegenüber dem Ausgangsstand hinzugefügt, geändert oder entfernt",
+    "ja": "ベースラインに対して追加、変更、削除されたリソース"
+  },
+  "Resources added:": {
+    "es": "Recursos agregados:",
+    "pt": "Recursos adicionados:",
+    "de": "Hinzugefügte Ressourcen:",
+    "ja": "追加されたリソース:"
+  },
+  "Resources modified:": {
+    "es": "Recursos modificados:",
+    "pt": "Recursos modificados:",
+    "de": "Geänderte Ressourcen:",
+    "ja": "変更されたリソース:"
+  },
+  "Resources removed:": {
+    "es": "Recursos quitados:",
+    "pt": "Recursos removidos:",
+    "de": "Entfernte Ressourcen:",
+    "ja": "削除されたリソース:"
+  },
+  "Total Current:": {
+    "es": "Total actual:",
+    "pt": "Total atual:",
+    "de": "Summe aktuell:",
+    "ja": "現在の合計:"
+  },
+  "Total Previous:": {
+    "es": "Total anterior:",
+    "pt": "Total anterior:",
+    "de": "Summe vorher:",
+    "ja": "以前の合計:"
+  },
+  "WHAT-IF ANALYSIS - Simulated Changes": {
+    "es": "ANÁLISIS WHAT-IF - Cambios simulados",
+    "pt": "ANÁLISE WHAT-IF - Mudanças simuladas",
+    "de": "WHAT-IF-ANALYSE - Simulierte Änderungen",
+    "ja": "WHAT-IF 分析 - シミュレーションした変更"
+  },
+  "add %q: %w": {
+    "es": "add %q: %w",
+    "pt": "add %q: %w",
+    "de": "add %q: %w",
+    "ja": "add %q: %w"
+  },
+  "global": {
+    "es": "global",
+    "pt": "global",
+    "de": "global",
+    "ja": "全体"
+  },
+  "invalid value for --%s: %q (allowed: %s)": {
+    "es": "valor no válido para --%s: %q (permitidos: %s)",
+    "pt": "valor inválido para --%s: %q (permitidos: %s)",
+    "de": "ungültiger Wert für --%s: %q (erlaubt: %s)",
+    "ja": "--%s の値が無効です: %q（使用できる値: %s）"
+  },
+  "invalid value for --os: %q (allowed: linux|windows|rhel|sles)": {
+    "es": "valor no válido para --os: %q (permitidos: linux|windows|rhel|sles)",
+    "pt": "valor inválido para --os: %q (permitidos: linux|windows|rhel|sles)",
+    "de": "ungültiger Wert für --os: %q (erlaubt: linux|windows|rhel|sles)",
+    "ja": "--os の値が無効です: %q（使用できる値: linux|windows|rhel|sles）"
+  },
+  "is declared only for EC2/EXTERNAL": {
+    "es": "está declarado solo para EC2/EXTERNAL",
+    "pt": "está declarado só para EC2/EXTERNAL",
+    "de": "ist nur für EC2/EXTERNAL deklariert",
+    "ja": "は EC2/EXTERNAL 専用として宣言されています"
+  },
+  "load price catalog: %w": {
+    "es": "al cargar el catálogo de precios: %w",
+    "pt": "ao carregar o catálogo de preços: %w",
+    "de": "beim Laden des Preiskatalogs: %w",
+    "ja": "料金カタログの読み込み中: %w"
+  },
+  "no what-if flags provided": {
+    "es": "no se pasó ninguna opción what-if",
+    "pt": "nenhuma opção what-if foi passada",
+    "de": "keine What-if-Optionen angegeben",
+    "ja": "what-if オプションが指定されていません"
+  },
+  "no what-if scenario changes provided": {
+    "es": "no se pasó ningún cambio de escenario what-if",
+    "pt": "nenhuma mudança de cenário what-if foi passada",
+    "de": "keine Änderungen für das What-if-Szenario angegeben",
+    "ja": "what-if シナリオの変更が指定されていません"
+  },
+  "none of the provided what-if flags could be applied to this infrastructure": {
+    "es": "ninguna de las opciones what-if indicadas se pudo aplicar a esta infraestructura",
+    "pt": "nenhuma das opções what-if informadas pôde ser aplicada a esta infraestrutura",
+    "de": "keine der angegebenen What-if-Optionen ließ sich auf diese Infrastruktur anwenden",
+    "ja": "指定された what-if オプションは、いずれもこのインフラに適用できませんでした"
+  },
+  "none of the provided what-if scenario changes could be applied to this infrastructure": {
+    "es": "ninguno de los cambios del escenario what-if se pudo aplicar a esta infraestructura",
+    "pt": "nenhuma das mudanças do cenário what-if pôde ser aplicada a esta infraestrutura",
+    "de": "keine der Änderungen des What-if-Szenarios ließ sich auf diese Infrastruktur anwenden",
+    "ja": "what-if シナリオの変更は、いずれもこのインフラに適用できませんでした"
+  },
+  "not declared": {
+    "es": "sin declarar",
+    "pt": "não declarado",
+    "de": "nicht deklariert",
+    "ja": "未宣言"
+  },
+  "remove %q: %w": {
+    "es": "remove %q: %w",
+    "pt": "remove %q: %w",
+    "de": "remove %q: %w",
+    "ja": "remove %q: %w"
+  },
+  "runs on the EC2 launch type": {
+    "es": "usa el launch type EC2",
+    "pt": "usa o launch type EC2",
+    "de": "läuft mit dem Launch-Typ EC2",
+    "ja": "は EC2 起動タイプで動作しています"
+  },
+  "scenario add: requires a resource name": {
+    "es": "add del escenario: hace falta el nombre del recurso",
+    "pt": "add do cenário: é preciso o nome do recurso",
+    "de": "add im Szenario: Ein Ressourcenname ist erforderlich",
+    "ja": "シナリオの add: リソース名が必要です"
+  },
+  "scenario add: requires a resource type": {
+    "es": "add del escenario: hace falta el tipo del recurso",
+    "pt": "add do cenário: é preciso o tipo do recurso",
+    "de": "add im Szenario: Ein Ressourcentyp ist erforderlich",
+    "ja": "シナリオの add: リソースタイプが必要です"
+  },
+  "scenario remove: requires a target": {
+    "es": "remove del escenario: hace falta un target",
+    "pt": "remove do cenário: é preciso um target",
+    "de": "remove im Szenario: Ein target ist erforderlich",
+    "ja": "シナリオの remove: target が必要です"
+  },
+  "target %q is ambiguous: %d resources share this name; disambiguate with %s#1 through %s#%d (in tree order), or rename resources to make it unique": {
+    "es": "el target %q es ambiguo: %d recursos comparten este nombre; distínguelos con %s#1 a %s#%d (en el orden del árbol), o cambia los nombres para que sean únicos",
+    "pt": "o target %q é ambíguo: %d recursos têm este nome; diferencie com %s#1 a %s#%d (na ordem da árvore), ou renomeie os recursos para que sejam únicos",
+    "de": "Ziel %q ist mehrdeutig: %d Ressourcen tragen diesen Namen; unterscheide sie mit %s#1 bis %s#%d (in Baumreihenfolge) oder benenne sie eindeutig um",
+    "ja": "対象 %q はあいまいです。%d 件のリソースが同じ名前です。%s#1 から %s#%d（ツリーの順）で区別するか、名前を一意に変更してください"
+  },
+  "target %q not found in infrastructure": {
+    "es": "no se encontró el target %q en la infraestructura",
+    "pt": "target %q não encontrado na infraestrutura",
+    "de": "Ziel %q nicht in der Infrastruktur gefunden",
+    "ja": "対象 %q がインフラに見つかりません"
+  },
+  "target %q: %w": {
+    "es": "target %q: %w",
+    "pt": "target %q: %w",
+    "de": "Ziel %q: %w",
+    "ja": "対象 %q: %w"
+  },
+  "target %q: index %d out of range (%d resources named %q, valid range 1-%d)": {
+    "es": "target %q: el índice %d está fuera de rango (%d recursos llamados %q, rango válido 1-%d)",
+    "pt": "target %q: o índice %d está fora da faixa (%d recursos chamados %q, faixa válida 1-%d)",
+    "de": "Ziel %q: Index %d liegt außerhalb des Bereichs (%d Ressourcen namens %q, gültig 1-%d)",
+    "ja": "対象 %q: 番号 %d は範囲外です（%d 件のリソースの名前が %q、有効範囲 1-%d）"
+  },
+  "target %q: resource could not be removed": {
+    "es": "target %q: no se pudo quitar el recurso",
+    "pt": "target %q: não foi possível remover o recurso",
+    "de": "Ziel %q: Die Ressource konnte nicht entfernt werden",
+    "ja": "対象 %q: リソースを削除できませんでした"
+  },
+  "text format: unsupported report": {
+    "es": "formato text: reporte no admitido",
+    "pt": "formato text: relatório não compatível",
+    "de": "text-Format: nicht unterstützter Bericht",
+    "ja": "text 形式: 未対応のレポートです"
+  },
+  "Δ Cost:": {
+    "es": "Δ Costo:",
+    "pt": "Δ Custo:",
+    "de": "Δ Kosten:",
+    "ja": "Δ コスト:"
+  },
+  "✓ Saved snapshot %q to %s": {
+    "es": "✓ Snapshot %q guardado en %s",
+    "pt": "✓ Snapshot %q salvo em %s",
+    "de": "✓ Snapshot %q unter %s gespeichert",
+    "ja": "✓ スナップショット %q を %s に保存しました"
+  },
+  "🚨 POLICY VIOLATIONS (%d)": {
+    "es": "🚨 VIOLACIONES DE POLÍTICAS (%d)",
+    "pt": "🚨 VIOLAÇÕES DE POLÍTICAS (%d)",
+    "de": "🚨 RICHTLINIENVERSTÖSSE (%d)",
+    "ja": "🚨 ポリシー違反 (%d)"
+  }
+}

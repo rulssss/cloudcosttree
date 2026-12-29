@@ -6,6 +6,7 @@ import (
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // WithCommitmentCoverage attaches a --with-usage run's Savings Plan / RI
@@ -66,29 +67,30 @@ func RenderCommitmentCoverage(w io.Writer, result finops.CoverageResult) bool {
 		return false
 	}
 
-	printSectionHeader(w, "COMMITMENT COVERAGE")
+	printSectionHeader(w, i18n.T("COMMITMENT COVERAGE"))
 
 	if result.HasCoverage {
 		save := result.CommitmentSavingsMonthly()
-		fmt.Fprintf(w, "Steady-state EC2/RDS, list price:   %s/month\n", formatMonthlyUSD(result.SteadyStateListMonthly))
-		fmt.Fprintf(w, "With your commitments applied:      %s/month\n", formatMonthlyUSD(result.SteadyStateEffectiveMonthly))
-		fmt.Fprintf(w, "Your Savings Plans / RIs save:      %s/month\n", formatMonthlyUSD(save))
+		printMonthlyAmounts(w, 3,
+			labelAmount{i18n.T("Steady-state EC2/RDS, list price:"), formatMonthlyUSD(result.SteadyStateListMonthly)},
+			labelAmount{i18n.T("With your commitments applied:"), formatMonthlyUSD(result.SteadyStateEffectiveMonthly)},
+			labelAmount{i18n.T("Your Savings Plans / RIs save:"), formatMonthlyUSD(save)})
 		if result.WholeStackListMonthly > 0 {
 			fmt.Fprintln(w)
-			fmt.Fprintf(w, "Whole-stack effective total:       %s/month   (list %s − %s commitments)\n",
+			fmt.Fprintln(w, i18n.T("Whole-stack effective total:       %s/month   (list %s − %s commitments)",
 				formatMonthlyUSD(result.WholeStackEffectiveMonthly()),
-				formatMonthlyUSD(result.WholeStackListMonthly), formatMonthlyUSD(save))
-			for _, line := range wrapWords("Everything outside the covered EC2/RDS units (Lambda, S3, data transfer, autoscaled or uncovered capacity) stays at list price — this figure is the list total minus only the real commitment savings, not a full effective bill.", maxTreeLineWidth) {
+				formatMonthlyUSD(result.WholeStackListMonthly), formatMonthlyUSD(save)))
+			for _, line := range wrapWords(i18n.T("Everything outside the covered EC2/RDS units (Lambda, S3, data transfer, autoscaled or uncovered capacity) stays at list price — this figure is the list total minus only the real commitment savings, not a full effective bill."), maxTreeLineWidth) {
 				fmt.Fprintln(w, "  "+line)
 			}
 		}
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, "Covered:")
+		fmt.Fprintln(w, i18n.T("Covered:"))
 		rows := make([]summaryTreeRow, 0, len(result.Covered))
 		for _, c := range result.Covered {
-			left := fmt.Sprintf("  %s  ×%d of %d", c.Label, c.Units, c.Declared)
-			right := fmt.Sprintf("list %s → you pay %s  (%s)",
-				formatMonthlyUSD(c.ListMonthly), formatMonthlyUSD(c.EffectiveMonthly), c.Source)
+			left := "  " + i18n.T("%s  ×%d of %d", c.Label, c.Units, c.Declared)
+			right := i18n.T("list %s → you pay %s  (%s)",
+				formatMonthlyUSD(c.ListMonthly), formatMonthlyUSD(c.EffectiveMonthly), i18n.Text(c.Source))
 			rows = append(rows, summaryTreeRow{left: left, right: right})
 		}
 		printSummaryRows(w, rows)
@@ -96,14 +98,14 @@ func RenderCommitmentCoverage(w io.Writer, result finops.CoverageResult) bool {
 	}
 
 	if len(result.SavingsPlans) > 0 {
-		fmt.Fprintln(w, "Active Savings Plans:")
+		fmt.Fprintln(w, i18n.T("Active Savings Plans:"))
 		for _, sp := range result.SavingsPlans {
-			line := fmt.Sprintf("  %s Savings Plan — %s/month committed", sp.Type, formatMonthlyUSD(sp.CommitmentMonthly))
+			line := "  " + i18n.T("%s Savings Plan — %s/month committed", sp.Type, formatMonthlyUSD(sp.CommitmentMonthly))
 			if sp.EC2InstanceFamily != "" {
-				line += fmt.Sprintf(", %s family", sp.EC2InstanceFamily)
+				line += i18n.T(", %s family", sp.EC2InstanceFamily)
 			}
 			if sp.Expires != "" {
-				line += fmt.Sprintf(", expires %s", sp.Expires)
+				line += i18n.T(", expires %s", sp.Expires)
 			}
 			fmt.Fprintln(w, line)
 		}
@@ -111,7 +113,7 @@ func RenderCommitmentCoverage(w io.Writer, result finops.CoverageResult) bool {
 	}
 
 	if !result.HasCoverage {
-		for _, line := range wrapWords("The list prices in this report don't reflect the Savings Plan commitment above — no declared resource matched a Savings Plan rate AWS returned, so nothing could be repriced with confidence.", maxTreeLineWidth) {
+		for _, line := range wrapWords(i18n.T("The list prices in this report don't reflect the Savings Plan commitment above — no declared resource matched a Savings Plan rate AWS returned, so nothing could be repriced with confidence."), maxTreeLineWidth) {
 			fmt.Fprintln(w, line)
 		}
 		fmt.Fprintln(w)

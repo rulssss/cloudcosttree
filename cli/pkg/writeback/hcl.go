@@ -1,7 +1,6 @@
 package writeback
 
 import (
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/hashicorp/hcl/v2/hclwrite"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
 )
@@ -148,7 +148,7 @@ func parseSyntaxBody(path string) (*hclsyntax.Body, error) {
 	}
 	body, ok := f.Body.(*hclsyntax.Body)
 	if !ok {
-		return nil, fmt.Errorf("%s: unexpected body type", path)
+		return nil, i18n.Errorf("%s: unexpected body type", path)
 	}
 	return body, nil
 }
@@ -201,28 +201,29 @@ type attrPatchResult struct {
 // succeeds" test (pkg/parser/terragrunt.go), applied here to decide whether
 // it's SAFE TO OVERWRITE rather than just safe to read. Returns a non-empty
 // skip reason (and no error) for every case this refuses to guess at:
-// missing block/attribute/nested block, or a non-literal expression.
-func patchAttribute(file, tfType, tfName string, path []string, newValue cty.Value, classifyOnly bool) (attrPatchResult, error) {
+// missing block/attribute/nested block, or a non-literal expression. With
+// insertMissing, an attribute missing from the block is added instead.
+func patchAttribute(file, tfType, tfName string, path []string, newValue cty.Value, classifyOnly, insertMissing bool) (attrPatchResult, error) {
 	if len(path) == 0 {
-		return attrPatchResult{SkipReason: "no attribute path configured for this flag"}, nil
+		return attrPatchResult{SkipReason: i18n.N("no attribute path configured for this flag")}, nil
 	}
 
 	src, err := os.ReadFile(file)
 	if err != nil {
-		return attrPatchResult{}, fmt.Errorf("read %s: %w", file, err)
+		return attrPatchResult{}, i18n.Errorf("read %s: %w", file, err)
 	}
 
 	synFile, diags := hclsyntax.ParseConfig(src, file, hcl.InitialPos)
 	if diags.HasErrors() {
-		return attrPatchResult{}, fmt.Errorf("parse %s: %w", file, diags)
+		return attrPatchResult{}, i18n.Errorf("parse %s: %w", file, diags)
 	}
 	synBody, ok := synFile.Body.(*hclsyntax.Body)
 	if !ok {
-		return attrPatchResult{}, fmt.Errorf("%s: unexpected body type", file)
+		return attrPatchResult{}, i18n.Errorf("%s: unexpected body type", file)
 	}
 	synBlock := findSyntaxBlock(synBody, "resource", tfType, tfName)
 	if synBlock == nil {
-		return attrPatchResult{SkipReason: fmt.Sprintf("resource %q %q not found in %s", tfType, tfName, file)}, nil
+		return attrPatchResult{SkipReason: i18n.N("resource %q %q not found in %s", tfType, tfName, file)}, nil
 	}
 
 	// count/for_each: one `resource` block backs every instance
@@ -234,10 +235,10 @@ func patchAttribute(file, tfType, tfName string, path []string, newValue cty.Val
 	// #2 — confirmed empirically: a 3-instance `count` block patched via
 	// `#3` also bumped instances #1 and #2 to the same new value on disk.
 	if _, ok := synBlock.Body.Attributes["count"]; ok {
-		return attrPatchResult{SkipReason: fmt.Sprintf("%s.%s uses count — this attribute is shared by every instance, changing it here would silently change all of them, not just this target; edit it by hand", tfType, tfName)}, nil
+		return attrPatchResult{SkipReason: i18n.N("%s.%s uses count — this attribute is shared by every instance, changing it here would silently change all of them, not just this target; edit it by hand", tfType, tfName)}, nil
 	}
 	if _, ok := synBlock.Body.Attributes["for_each"]; ok {
-		return attrPatchResult{SkipReason: fmt.Sprintf("%s.%s uses for_each — this attribute is shared by every instance, changing it here would silently change all of them, not just this target; edit it by hand", tfType, tfName)}, nil
+		return attrPatchResult{SkipReason: i18n.N("%s.%s uses for_each — this attribute is shared by every instance, changing it here would silently change all of them, not just this target; edit it by hand", tfType, tfName)}, nil
 	}
 
 	body := synBlock.Body
@@ -245,19 +246,22 @@ func patchAttribute(file, tfType, tfName string, path []string, newValue cty.Val
 		if i < len(path)-1 {
 			nested := findSyntaxBlock(body, seg)
 			if nested == nil {
-				return attrPatchResult{SkipReason: fmt.Sprintf("%s has no %q block declared — add it by hand", tfName, seg)}, nil
+				return attrPatchResult{SkipReason: i18n.N("%s has no %q block declared — add it by hand", tfName, seg)}, nil
 			}
 			body = nested.Body
 			continue
 		}
 
 		attr, ok := body.Attributes[seg]
+		if !ok && insertMissing {
+			continue
+		}
 		if !ok {
-			return attrPatchResult{SkipReason: fmt.Sprintf("%s has no %q attribute declared — add it by hand", strings.Join(append([]string{tfName}, path[:len(path)-1]...), "."), seg)}, nil
+			return attrPatchResult{SkipReason: i18n.N("%s has no %q attribute declared — add it by hand", strings.Join(append([]string{tfName}, path[:len(path)-1]...), "."), seg)}, nil
 		}
 		v, diags := attr.Expr.Value(nil)
 		if diags.HasErrors() || v.IsNull() || !v.IsKnown() {
-			reason := fmt.Sprintf("%s is not a plain literal (references a variable, resource, or uses an expression) — edit it by hand", strings.Join(path, "."))
+			reason := i18n.N("%s is not a plain literal (references a variable, resource, or uses an expression) — edit it by hand", strings.Join(path, "."))
 			if varName, ok := scopeTraversalVarName(attr.Expr); ok {
 				return attrPatchResult{SkipReason: reason, VarRef: varName}, nil
 			}
@@ -275,11 +279,11 @@ func patchAttribute(file, tfType, tfName string, path []string, newValue cty.Val
 	// token-for-token (hclsyntax, used above, is read-only).
 	wf, diags := hclwrite.ParseConfig(src, file, hcl.InitialPos)
 	if diags.HasErrors() {
-		return attrPatchResult{}, fmt.Errorf("parse %s: %w", file, diags)
+		return attrPatchResult{}, i18n.Errorf("parse %s: %w", file, diags)
 	}
 	wBlock := wf.Body().FirstMatchingBlock("resource", []string{tfType, tfName})
 	if wBlock == nil {
-		return attrPatchResult{SkipReason: fmt.Sprintf("resource %q %q disappeared while patching %s", tfType, tfName, file)}, nil
+		return attrPatchResult{SkipReason: i18n.N("resource %q %q disappeared while patching %s", tfType, tfName, file)}, nil
 	}
 
 	wBody := wBlock.Body()
@@ -287,7 +291,7 @@ func patchAttribute(file, tfType, tfName string, path []string, newValue cty.Val
 		if i < len(path)-1 {
 			nested := wBody.FirstMatchingBlock(seg, nil)
 			if nested == nil {
-				return attrPatchResult{SkipReason: fmt.Sprintf("%s block disappeared while patching %s", seg, file)}, nil
+				return attrPatchResult{SkipReason: i18n.N("%s block disappeared while patching %s", seg, file)}, nil
 			}
 			wBody = nested.Body()
 			continue
@@ -339,38 +343,38 @@ type removeAttrResult struct {
 func removeResourceBlock(file, tfType, tfName string) (removeAttrResult, error) {
 	src, err := os.ReadFile(file)
 	if err != nil {
-		return removeAttrResult{}, fmt.Errorf("read %s: %w", file, err)
+		return removeAttrResult{}, i18n.Errorf("read %s: %w", file, err)
 	}
 
 	synFile, diags := hclsyntax.ParseConfig(src, file, hcl.InitialPos)
 	if diags.HasErrors() {
-		return removeAttrResult{}, fmt.Errorf("parse %s: %w", file, diags)
+		return removeAttrResult{}, i18n.Errorf("parse %s: %w", file, diags)
 	}
 	synBody, ok := synFile.Body.(*hclsyntax.Body)
 	if !ok {
-		return removeAttrResult{}, fmt.Errorf("%s: unexpected body type", file)
+		return removeAttrResult{}, i18n.Errorf("%s: unexpected body type", file)
 	}
 	synBlock := findSyntaxBlock(synBody, "resource", tfType, tfName)
 	if synBlock == nil {
-		return removeAttrResult{SkipReason: fmt.Sprintf("resource %q %q not found in %s", tfType, tfName, file)}, nil
+		return removeAttrResult{SkipReason: i18n.N("resource %q %q not found in %s", tfType, tfName, file)}, nil
 	}
 	if _, ok := synBlock.Body.Attributes["count"]; ok {
-		return removeAttrResult{SkipReason: fmt.Sprintf("%s.%s uses count — deleting the whole block would remove every instance, not just this one; remove it by hand", tfType, tfName)}, nil
+		return removeAttrResult{SkipReason: i18n.N("%s.%s uses count — deleting the whole block would remove every instance, not just this one; remove it by hand", tfType, tfName)}, nil
 	}
 	if _, ok := synBlock.Body.Attributes["for_each"]; ok {
-		return removeAttrResult{SkipReason: fmt.Sprintf("%s.%s uses for_each — deleting the whole block would remove every instance, not just this one; remove it by hand", tfType, tfName)}, nil
+		return removeAttrResult{SkipReason: i18n.N("%s.%s uses for_each — deleting the whole block would remove every instance, not just this one; remove it by hand", tfType, tfName)}, nil
 	}
 
 	wf, diags := hclwrite.ParseConfig(src, file, hcl.InitialPos)
 	if diags.HasErrors() {
-		return removeAttrResult{}, fmt.Errorf("parse %s: %w", file, diags)
+		return removeAttrResult{}, i18n.Errorf("parse %s: %w", file, diags)
 	}
 	wBlock := wf.Body().FirstMatchingBlock("resource", []string{tfType, tfName})
 	if wBlock == nil {
-		return removeAttrResult{SkipReason: fmt.Sprintf("resource %q %q disappeared while removing it from %s", tfType, tfName, file)}, nil
+		return removeAttrResult{SkipReason: i18n.N("resource %q %q disappeared while removing it from %s", tfType, tfName, file)}, nil
 	}
 	if !wf.Body().RemoveBlock(wBlock) {
-		return removeAttrResult{SkipReason: fmt.Sprintf("could not remove resource %q %q from %s", tfType, tfName, file)}, nil
+		return removeAttrResult{SkipReason: i18n.N("could not remove resource %q %q from %s", tfType, tfName, file)}, nil
 	}
 
 	if err := os.WriteFile(file, wf.Bytes(), 0o644); err != nil {
@@ -419,26 +423,26 @@ func tryPatchTerragruntInputs(outDir, stackPath, varName string, newValue cty.Va
 	src, err := os.ReadFile(tgPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return false, "no terragrunt.hcl found for this unit", nil
+			return false, i18n.N("no terragrunt.hcl found for this unit"), nil
 		}
 		return false, "", err
 	}
 
 	synFile, diags := hclsyntax.ParseConfig(src, tgPath, hcl.InitialPos)
 	if diags.HasErrors() {
-		return false, "", fmt.Errorf("parse %s: %w", tgPath, diags)
+		return false, "", i18n.Errorf("parse %s: %w", tgPath, diags)
 	}
 	synBody, ok2 := synFile.Body.(*hclsyntax.Body)
 	if !ok2 {
-		return false, "", fmt.Errorf("%s: unexpected body type", tgPath)
+		return false, "", i18n.Errorf("%s: unexpected body type", tgPath)
 	}
 	inputsAttr, ok2 := synBody.Attributes["inputs"]
 	if !ok2 {
-		return false, fmt.Sprintf("terragrunt.hcl has no inputs block to set %q in", varName), nil
+		return false, i18n.N("terragrunt.hcl has no inputs block to set %q in", varName), nil
 	}
 	obj, ok2 := inputsAttr.Expr.(*hclsyntax.ObjectConsExpr)
 	if !ok2 {
-		return false, "terragrunt.hcl's inputs isn't a plain object literal", nil
+		return false, i18n.N("terragrunt.hcl's inputs isn't a plain object literal"), nil
 	}
 
 	var target *hclsyntax.ObjectConsItem
@@ -446,19 +450,19 @@ func tryPatchTerragruntInputs(outDir, stackPath, varName string, newValue cty.Va
 		item := &obj.Items[i]
 		keyVal, diags := item.KeyExpr.Value(nil)
 		if diags.HasErrors() || keyVal.Type() != cty.String {
-			return false, "terragrunt.hcl's inputs has a non-literal key — apply this change by hand", nil
+			return false, i18n.N("terragrunt.hcl's inputs has a non-literal key — apply this change by hand"), nil
 		}
 		key := keyVal.AsString()
 		v, diags := item.ValueExpr.Value(nil)
 		if diags.HasErrors() || v.IsNull() || !v.IsKnown() {
-			return false, fmt.Sprintf("terragrunt.hcl's inputs.%s is not a plain literal — apply this change by hand", key), nil
+			return false, i18n.N("terragrunt.hcl's inputs.%s is not a plain literal — apply this change by hand", key), nil
 		}
 		if key == varName {
 			target = item
 		}
 	}
 	if target == nil {
-		return false, fmt.Sprintf("terragrunt.hcl's inputs has no %q key declared", varName), nil
+		return false, i18n.N("terragrunt.hcl's inputs has no %q key declared", varName), nil
 	}
 
 	patched, err := spliceExprValue(src, target.ValueExpr.Range(), newValue)
@@ -479,7 +483,7 @@ func tryPatchTerragruntInputs(outDir, stackPath, varName string, newValue cty.Va
 func spliceExprValue(src []byte, rng hcl.Range, v cty.Value) ([]byte, error) {
 	start, end := rng.Start.Byte, rng.End.Byte
 	if start < 0 || end > len(src) || start > end {
-		return nil, fmt.Errorf("value range %d-%d out of bounds for a %d-byte file", start, end, len(src))
+		return nil, i18n.Errorf("value range %d-%d out of bounds for a %d-byte file", start, end, len(src))
 	}
 	lit := hclwrite.TokensForValue(v).Bytes()
 	out := make([]byte, 0, len(src)-(end-start)+len(lit))
@@ -505,6 +509,6 @@ func toCtyValue(v interface{}) (cty.Value, error) {
 	case float64:
 		return cty.NumberFloatVal(x), nil
 	default:
-		return cty.NilVal, fmt.Errorf("unsupported value type %T for --write-changes", v)
+		return cty.NilVal, i18n.Errorf("unsupported value type %T for --write-changes", v)
 	}
 }

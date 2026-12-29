@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -45,17 +46,17 @@ func parseTFCWorkspaceRef(path string) (hostname, org, workspace string, err err
 	case "tfc":
 		parts := strings.SplitN(rest, "/", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return "", "", "", fmt.Errorf("invalid %q — expected tfc://<org>/<workspace>", path)
+			return "", "", "", i18n.Errorf("invalid %q — expected tfc://<org>/<workspace>", path)
 		}
 		return defaultTFCHostname, parts[0], parts[1], nil
 	case "tfe":
 		parts := strings.SplitN(rest, "/", 3)
 		if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
-			return "", "", "", fmt.Errorf("invalid %q — expected tfe://<hostname>/<org>/<workspace>", path)
+			return "", "", "", i18n.Errorf("invalid %q — expected tfe://<hostname>/<org>/<workspace>", path)
 		}
 		return parts[0], parts[1], parts[2], nil
 	default:
-		return "", "", "", fmt.Errorf("unrecognized scheme in %q", path)
+		return "", "", "", i18n.Errorf("unrecognized scheme in %q", path)
 	}
 }
 
@@ -70,24 +71,24 @@ func LoadTFCWorkspace(path string) (model.Infrastructure, error) {
 
 	token := os.Getenv("TFE_TOKEN")
 	if token == "" {
-		return model.Infrastructure{}, fmt.Errorf("%s needs a Terraform Cloud/Enterprise API token in the TFE_TOKEN environment variable", path)
+		return model.Infrastructure{}, i18n.Errorf("%s needs a Terraform Cloud/Enterprise API token in the TFE_TOKEN environment variable", path)
 	}
 
 	client := &tfcClient{baseURL: "https://" + hostname, token: token}
 
 	workspaceID, err := client.workspaceID(org, workspace)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("resolve workspace %s/%s on %s: %w", org, workspace, hostname, err)
+		return model.Infrastructure{}, i18n.Errorf("resolve workspace %s/%s on %s: %w", org, workspace, hostname, err)
 	}
 
 	stateURL, err := client.currentStateDownloadURL(workspaceID)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("find current state version for workspace %s/%s: %w", org, workspace, err)
+		return model.Infrastructure{}, i18n.Errorf("find current state version for workspace %s/%s: %w", org, workspace, err)
 	}
 
 	data, err := client.download(stateURL)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("download state for workspace %s/%s: %w", org, workspace, err)
+		return model.Infrastructure{}, i18n.Errorf("download state for workspace %s/%s: %w", org, workspace, err)
 	}
 
 	return loadTerraformStateBytes(data)
@@ -113,7 +114,7 @@ func (c *tfcClient) do(url string) (*http.Response, error) {
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("%s: %s: %s", resp.Status, url, strings.TrimSpace(string(body)))
+		return nil, i18n.Errorf("%s: %s: %s", resp.Status, url, strings.TrimSpace(string(body)))
 	}
 	return resp, nil
 }
@@ -131,10 +132,10 @@ func (c *tfcClient) workspaceID(org, workspace string) (string, error) {
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("decode workspace response: %w", err)
+		return "", i18n.Errorf("decode workspace response: %w", err)
 	}
 	if body.Data.ID == "" {
-		return "", fmt.Errorf("workspace not found")
+		return "", i18n.Errorf("workspace not found")
 	}
 	return body.Data.ID, nil
 }
@@ -154,10 +155,10 @@ func (c *tfcClient) currentStateDownloadURL(workspaceID string) (string, error) 
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("decode state version response: %w", err)
+		return "", i18n.Errorf("decode state version response: %w", err)
 	}
 	if body.Data.Attributes.HostedStateDownloadURL == "" {
-		return "", fmt.Errorf("workspace has no current state version yet — has it ever been applied?")
+		return "", i18n.Errorf("workspace has no current state version yet — has it ever been applied?")
 	}
 	return body.Data.Attributes.HostedStateDownloadURL, nil
 }

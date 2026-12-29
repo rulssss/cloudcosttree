@@ -119,6 +119,12 @@ extension's telemetry.
   either snapshot. See the main project README's [Cost delta
   attribution](https://github.com/rulssss/cloudcosttree#cost-delta-attribution)
   section for what a saved usage snapshot unlocks in `compare`.
+- **In your language**: commands, settings, notices and the panel follow VS
+  Code's display language in English, Spanish, Portuguese (Brazil), German
+  and Japanese; any other language gets English. Nothing to set here: use
+  VS Code's own "Preferences: Configure Display Language". The
+  recommendations and messages that come from the CLI follow it too, from
+  CloudCostTree v0.2.51 on; an older CLI gives them in English.
 - Follows the VS Code color theme automatically (styled with `--vscode-*`
   CSS variables, no separate dark/light code path).
 - **Generate IAM Policy**: right-click a `.tf`/CloudFormation/Pulumi file or

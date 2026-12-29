@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 )
 
@@ -41,7 +42,7 @@ func RenderPolicyViolations(w io.Writer, violations []policy.Violation) bool {
 
 	line := strings.Repeat("─", sectionWidth)
 	fmt.Fprintln(w, line)
-	fmt.Fprintln(w, centerText(fmt.Sprintf("🚨 POLICY VIOLATIONS (%d)", len(violations)), sectionWidth))
+	fmt.Fprintln(w, centerText(i18n.T("🚨 POLICY VIOLATIONS (%d)", len(violations)), sectionWidth))
 	fmt.Fprintln(w, line)
 	fmt.Fprintln(w)
 
@@ -52,8 +53,8 @@ func RenderPolicyViolations(w io.Writer, violations []policy.Violation) bool {
 		if v.ModulePath != "" {
 			label = fmt.Sprintf("%s (%s)", label, v.ModulePath)
 		}
-		printWrappedBullet(w, "   → Resource: ", "     ", label)
-		printWrappedBullet(w, "   → ", "     ", v.Detail)
+		printWrappedBullet(w, i18n.T("   → Resource: "), "     ", label)
+		printWrappedBullet(w, "   → ", "     ", i18n.Tr(v.Detail))
 
 		if i < len(violations)-1 {
 			fmt.Fprintln(w)

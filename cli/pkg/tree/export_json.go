@@ -289,8 +289,9 @@ type resourceDiffNode struct {
 	Changed         bool    `json:"changed"`
 	DeltaMonthlyUSD float64 `json:"delta_monthly_usd,omitempty"`
 	// NotAvailable: the catalog has no rate for this resource (see
-	// resourceCostNode's own field): MonthlyUSD 0 is a placeholder.
-	NotAvailable bool `json:"not_available,omitempty"`
+	// resourceCostNode's own fields): MonthlyUSD 0 is a placeholder.
+	NotAvailable       bool   `json:"not_available,omitempty"`
+	NotAvailableReason string `json:"not_available_reason,omitempty"`
 	// AssumedVolume/AssumedVolumeReason/AssumedNotMeasurable: see
 	// resourceCostNode's own fields.
 	AssumedVolume        bool   `json:"assumed_volume,omitempty"`
@@ -328,6 +329,9 @@ func buildResourceDiffNodes(nodes []cost.Breakdown, path []string, currentChange
 			Free:         !node.Unavailable && monthly <= 0,
 			NotAvailable: node.Unavailable,
 			Children:     buildResourceDiffNodes(node.Children, currentPath, currentChangeBy),
+		}
+		if node.Unavailable {
+			diffNode.NotAvailableReason = trimUnpricedSentinel(node.UnavailableReason)
 		}
 		if node.AssumedVolume {
 			diffNode.AssumedVolume = true
@@ -397,11 +401,13 @@ func buildWhatIfChangeJSON(changes []WhatIfChange) []whatIfChangeJSON {
 // change didn't affect this particular resource).
 type resourceWhatIfNode struct {
 	model.Resource
-	MonthlyUSD      float64 `json:"monthly_usd"`
-	Free            bool    `json:"free"`
-	NotAvailable    bool    `json:"not_available,omitempty"`
-	DeltaMonthlyUSD float64 `json:"delta_monthly_usd,omitempty"`
-	Merged          int     `json:"merged_count,omitempty"`
+	MonthlyUSD   float64 `json:"monthly_usd"`
+	Free         bool    `json:"free"`
+	NotAvailable bool    `json:"not_available,omitempty"`
+	// NotAvailableReason: see resourceCostNode's own field.
+	NotAvailableReason string  `json:"not_available_reason,omitempty"`
+	DeltaMonthlyUSD    float64 `json:"delta_monthly_usd,omitempty"`
+	Merged             int     `json:"merged_count,omitempty"`
 	// AssumedVolume/AssumedVolumeReason/AssumedNotMeasurable: see
 	// resourceCostNode's own fields.
 	AssumedVolume        bool                 `json:"assumed_volume,omitempty"`
@@ -442,8 +448,9 @@ func buildResourceWhatIfNodes(nodes []whatIfDisplayNode) []resourceWhatIfNode {
 			Merged:          mergedCount(node.Merged),
 			Children:        buildResourceWhatIfNodes(node.Children),
 
+			NotAvailableReason:   reasonIf(node.NotAvailable, trimUnpricedSentinel(node.NotAvailableReason)),
 			AssumedVolume:        node.AssumedVolume && !node.NotAvailable,
-			AssumedVolumeReason:  assumedField(node.AssumedVolume && !node.NotAvailable, node.AssumedVolumeReason),
+			AssumedVolumeReason:  reasonIf(node.AssumedVolume && !node.NotAvailable, node.AssumedVolumeReason),
 			AssumedNotMeasurable: node.AssumedVolume && !node.NotAvailable && node.AssumedNotMeasurable,
 		})
 	}
@@ -525,9 +532,9 @@ func deltaPercent(base, delta float64) float64 {
 	return round2(delta / base * 100)
 }
 
-// assumedField is reason when assumed, "" otherwise (so omitempty drops it).
-func assumedField(assumed bool, reason string) string {
-	if !assumed {
+// reasonIf is reason when set, "" otherwise (so omitempty drops it).
+func reasonIf(set bool, reason string) string {
+	if !set {
 		return ""
 	}
 	return reason

@@ -10,6 +10,7 @@ import * as path from "path";
 import { execFile } from "child_process";
 import * as vscode from "vscode";
 import { verifyAssetChecksum } from "./checksum";
+import { tr } from "./l10n";
 
 const RELEASES_REPO = "rulssss/cloudcosttree";
 const MAX_REDIRECTS = 5;
@@ -66,7 +67,7 @@ function download(url: string, destPath: string, redirectsLeft = MAX_REDIRECTS):
         if (statusCode && statusCode >= 300 && statusCode < 400 && headers.location) {
           await cleanup();
           if (redirectsLeft <= 0) {
-            reject(new Error("too many redirects downloading the CLI binary"));
+            reject(new Error(tr("too many redirects downloading the CLI binary")));
             return;
           }
           download(headers.location, destPath, redirectsLeft - 1).then(resolve, reject);
@@ -74,7 +75,7 @@ function download(url: string, destPath: string, redirectsLeft = MAX_REDIRECTS):
         }
         if (statusCode !== 200) {
           await cleanup();
-          reject(new Error(`download failed: HTTP ${statusCode}`));
+          reject(new Error(tr("download failed: HTTP {0}", statusCode ?? "?")));
           return;
         }
         res.pipe(file);
@@ -189,9 +190,7 @@ async function downloadBinary(localPath: string): Promise<string> {
   const asset = releaseAssetName();
   if (!asset) {
     throw new Error(
-      `CloudCostTree has no prebuilt CLI binary for ${process.platform}/${process.arch}. ` +
-        `Install it manually (see https://github.com/${RELEASES_REPO}#readme) and set the ` +
-        "cloudcosttree.binaryPath setting to its location."
+      tr("CloudCostTree has no prebuilt CLI binary for {0}/{1}. Install it manually (see https://github.com/{2}#readme) and set the cloudcosttree.binaryPath setting to its location.", process.platform, process.arch, RELEASES_REPO)
     );
   }
 
@@ -199,7 +198,7 @@ async function downloadBinary(localPath: string): Promise<string> {
   await vscode.window.withProgress(
     {
       location: vscode.ProgressLocation.Notification,
-      title: "CloudCostTree: downloading the cloudcosttree CLI (first run only)…",
+      title: tr("CloudCostTree: downloading the cloudcosttree CLI (first run only)…"),
     },
     async () => {
       // Looked up before the download (not after, as a best-effort
@@ -212,9 +211,7 @@ async function downloadBinary(localPath: string): Promise<string> {
         await downloadVerifiedAsset(tag, asset, tmpPath);
       } catch (err) {
         throw new Error(
-          `Could not download the cloudcosttree CLI (${(err as Error).message}). ` +
-            `Install it manually from https://github.com/${RELEASES_REPO}/releases and set ` +
-            "cloudcosttree.binaryPath, or try again once you have a network connection."
+          tr("Could not download the cloudcosttree CLI ({0}). Install it manually from https://github.com/{1}/releases and set cloudcosttree.binaryPath, or try again once you have a network connection.", (err as Error).message, RELEASES_REPO)
         );
       }
       if (process.platform !== "win32") {
@@ -275,7 +272,7 @@ function fetchLatestReleaseTag(): Promise<string> {
       (res) => {
         if (res.statusCode !== 200) {
           res.resume();
-          reject(new Error(`GitHub API returned HTTP ${res.statusCode}`));
+          reject(new Error(tr("GitHub API returned HTTP {0}", res.statusCode ?? "?")));
           return;
         }
         let body = "";
@@ -286,7 +283,7 @@ function fetchLatestReleaseTag(): Promise<string> {
             if (typeof parsed.tag_name === "string" && parsed.tag_name) {
               resolve(parsed.tag_name);
             } else {
-              reject(new Error("GitHub API response had no tag_name"));
+              reject(new Error(tr("GitHub API response had no tag_name")));
             }
           } catch (err) {
             reject(err);
@@ -295,7 +292,7 @@ function fetchLatestReleaseTag(): Promise<string> {
       }
     );
     req.on("error", reject);
-    req.setTimeout(8000, () => req.destroy(new Error("timed out")));
+    req.setTimeout(8000, () => req.destroy(new Error(tr("timed out"))));
   });
 }
 
@@ -359,7 +356,7 @@ async function runCheckForUpdate(localPath: string): Promise<void> {
     await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
-        title: "CloudCostTree: updating the cloudcosttree CLI…",
+        title: tr("CloudCostTree: updating the cloudcosttree CLI…"),
       },
       async () => {
         const tmpPath = `${localPath}.download`;

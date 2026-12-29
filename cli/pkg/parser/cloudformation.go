@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -95,9 +97,10 @@ func cfnToModelResource(n *cfnNode) model.Resource {
 func loadCloudFormationBytes(data []byte, paramOverrides map[string]interface{}) (model.Infrastructure, error) {
 	var tmpl cfnTemplate
 	if err := json.Unmarshal(data, &tmpl); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("parse cloudformation template: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("parse cloudformation template: %w", err)
 	}
 
+	setSAMNotice(tmpl.Resources)
 	params := resolveCFNParams(tmpl.Parameters, paramOverrides)
 	crossRefs := buildCFNCrossRefIndex(tmpl.Resources, params)
 
@@ -115,6 +118,9 @@ func loadCloudFormationBytes(data []byte, paramOverrides map[string]interface{})
 	nodes := make(map[string]*cfnNode, len(logicalIDs))
 	flat := make([]model.Resource, 0, len(logicalIDs))
 	for _, logicalID := range logicalIDs {
+		if isSAM(tmpl.Resources[logicalID]) {
+			continue // in the notice instead: as a resource it would show "(free)"
+		}
 		converted := convertCFNResource(logicalID, tmpl.Resources[logicalID], params, crossRefs)
 		if converted == nil {
 			continue
@@ -123,7 +129,10 @@ func loadCloudFormationBytes(data []byte, paramOverrides map[string]interface{})
 		flat = append(flat, *converted)
 	}
 	if len(flat) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("cloudformation template contains %w", ErrNoSupportedResources)
+		if samNotice != "" {
+			return model.Infrastructure{}, i18n.Errorf("cloudformation template contains %w: %s", ErrNoSupportedResources, samNotice)
+		}
+		return model.Infrastructure{}, i18n.Errorf("cloudformation template contains %w", ErrNoSupportedResources)
 	}
 	applyAPIGatewayLambdaProxyTargetsCFN(flat, cfnAPIGatewayLambdaProxyTargets(tmpl.Resources, params))
 
@@ -197,26 +206,66 @@ func loadCloudFormationBytes(data []byte, paramOverrides map[string]interface{})
 	return finalizeInfrastructure(infra)
 }
 
-// loadCFNParamsFile reads an optional --params JSON file ({"ParamName":
-// value, ...}) supplying values for template Parameters that have no
-// Default (and can't be resolved any other way, since this tool doesn't
-// evaluate a live stack). Returns nil, nil when path is empty, so callers
-// don't need to special-case "no --params given".
+// loadCFNParamsFile reads an optional --params JSON file, supplying values
+// for template Parameters that have no Default (and can't be resolved any
+// other way, since this tool doesn't evaluate a live stack). It is either an
+// object ({"ParamName": value, ...}) or the list the AWS CLI takes in
+// --parameters ([{"ParameterKey": ..., "ParameterValue": ...}, ...]).
+// Returns nil, nil when path is empty, so callers don't need to special-case
+// "no --params given".
 func loadCFNParamsFile(path string) (map[string]interface{}, error) {
+	values, _, err := readCFNParamsFile(path)
+	return values, err
+}
+
+// PreviousValueParams names, sorted, the parameters the --params file at
+// path sets to UsePreviousValue: the value the stack already has, which the
+// file doesn't say. loadCFNParamsFile leaves them out.
+func PreviousValueParams(path string) ([]string, error) {
+	_, previous, err := readCFNParamsFile(path)
+	return previous, err
+}
+
+func readCFNParamsFile(path string) (values map[string]interface{}, previous []string, err error) {
 	if strings.TrimSpace(path) == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("could not read parameters file %s: %w", path, err)
+		return nil, nil, i18n.Errorf("could not read parameters file %s: %w", path, err)
 	}
 
-	var overrides map[string]interface{}
-	if err := json.Unmarshal(data, &overrides); err != nil {
-		return nil, fmt.Errorf("could not parse parameters file %s: %w", path, err)
+	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
+		if err := json.Unmarshal(data, &values); err != nil {
+			return nil, nil, i18n.Errorf("could not parse parameters file %s: %w", path, err)
+		}
+		return values, nil, nil
 	}
-	return overrides, nil
+
+	var list []struct {
+		ParameterKey     string
+		ParameterValue   interface{}
+		UsePreviousValue bool
+	}
+	if err := json.Unmarshal(data, &list); err != nil {
+		return nil, nil, i18n.Errorf("could not parse parameters file %s: %w", path, err)
+	}
+	values = make(map[string]interface{}, len(list))
+	for i, p := range list {
+		switch {
+		case p.ParameterKey == "":
+			return nil, nil, i18n.Errorf("parameters file %s: entry %d has no ParameterKey", path, i+1)
+		case p.UsePreviousValue:
+			previous = append(previous, p.ParameterKey)
+		case p.ParameterValue == nil:
+			return nil, nil, i18n.Errorf("parameters file %s: %s has no ParameterValue", path, p.ParameterKey)
+		default:
+			values[p.ParameterKey] = p.ParameterValue
+		}
+	}
+	sort.Strings(previous)
+	return values, previous, nil
 }
 
 // resolveCFNParams merges each template Parameter's Default with an
@@ -670,6 +719,29 @@ func cfnAPIGatewayLambdaProxyTargets(all map[string]cfnResource, params map[stri
 			if apiID, ok := cfnRefLogicalID(r.Properties["RestApiId"]); ok {
 				disqualified[apiID] = true
 			}
+		// A declared request limit: a Function URL has none.
+		case "AWS::ApiGatewayV2::Stage":
+			limited := cfnThrottles(cfnNestedMap(r.Properties, "DefaultRouteSettings"), params)
+			// RouteSettings is an object keyed by route.
+			for _, route := range cfnNestedMap(r.Properties, "RouteSettings") {
+				settings, _ := route.(map[string]interface{})
+				limited = limited || cfnThrottles(settings, params)
+			}
+			if apiID, ok := cfnRefLogicalID(r.Properties["ApiId"]); ok && limited {
+				disqualified[apiID] = true
+			}
+		case "AWS::ApiGateway::Stage", "AWS::ApiGateway::Deployment":
+			stage := r.Properties
+			if r.Type == "AWS::ApiGateway::Deployment" {
+				stage = cfnNestedMap(r.Properties, "StageDescription")
+			}
+			limited := cfnThrottles(stage, params)
+			for _, settings := range cfnMapList(stage, params, "MethodSettings") {
+				limited = limited || cfnThrottles(settings, params)
+			}
+			if apiID, ok := cfnRefLogicalID(r.Properties["RestApiId"]); ok && limited {
+				disqualified[apiID] = true
+			}
 		case "AWS::ApiGatewayV2::Route":
 			apiID, ok := cfnRefLogicalID(r.Properties["ApiId"])
 			if !ok {
@@ -764,6 +836,10 @@ func cfnAPIGatewayLambdaProxyTargets(all map[string]cfnResource, params map[stri
 	return out
 }
 
+func cfnThrottles(settings, params map[string]interface{}) bool {
+	return cfnFloat(settings, params, "ThrottlingRateLimit") > 0 || cfnFloat(settings, params, "ThrottlingBurstLimit") > 0
+}
+
 // applyAPIGatewayLambdaProxyTargetsCFN stamps
 // APIGatewayLambdaProxySimpleTarget onto every "api_gateway" resource whose
 // original CloudFormation logical ID (carried as model.Resource.Name — see
@@ -792,6 +868,7 @@ func convertCFNResource(logicalID string, res cfnResource, params map[string]int
 	if converted != nil {
 		converted.Tags = cfnTags(res.Properties, params)
 		converted.Untaggable = untaggableCloudFormationTypes[res.Type]
+		converted.PublicIPv4Count = cfnPublicIPv4Count(res.Type, converted.Type, res.Properties, params)
 	}
 	return converted
 }
@@ -3061,8 +3138,13 @@ func cfnString(props, params map[string]interface{}, key string) string {
 	if !ok {
 		return ""
 	}
-	if s, ok := resolveCFNValue(raw, params).(string); ok {
-		return s
+	switch v := resolveCFNValue(raw, params).(type) {
+	case string:
+		return v
+	case float64:
+		// CloudFormation takes a number where it wants text, and a YAML
+		// template rarely quotes a version (EngineVersion: 15.4).
+		return strconv.FormatFloat(v, 'f', -1, 64)
 	}
 	return ""
 }

@@ -2,12 +2,13 @@ package iam
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 
 	"regexp"
 
 	tfjson "github.com/hashicorp/terraform-json"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // ScanTerraformPlan reads a `terraform show -json <planfile>` output file
@@ -25,12 +26,12 @@ import (
 func ScanTerraformPlan(planPath string) (ScanResult, error) {
 	data, err := os.ReadFile(planPath)
 	if err != nil {
-		return ScanResult{}, fmt.Errorf("reading terraform plan: %w", err)
+		return ScanResult{}, i18n.Errorf("reading terraform plan: %w", err)
 	}
 
 	var plan tfjson.Plan
 	if err := json.Unmarshal(data, &plan); err != nil {
-		return ScanResult{}, fmt.Errorf("parsing terraform plan JSON: %w", err)
+		return ScanResult{}, i18n.Errorf("parsing terraform plan JSON: %w", err)
 	}
 
 	byAddr := make(map[string]int) // address -> index into out.Instances
@@ -56,7 +57,8 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 		if len(attrs) == 0 {
 			attrs = planChangeAttrs(rc.Change.Before)
 		}
-		unknown := unknownFromCode(rc.Change.AfterUnknown, configuredResource(plan.Config, rc), defaultTags)
+		code := configuredResource(plan.Config, rc)
+		unknown := unknownFromCode(rc.Change.AfterUnknown, code, defaultTags)
 		if action == ActionUpdate {
 			attrs = withRemovedRoles(attrs, rc.Change.Before, unknown)
 		}
@@ -90,6 +92,9 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 			Planned:  planned,
 			Prior:    declaredKeys(rc.Change.Before),
 
+			Roles:      plannedRoles(rc, code),
+			PriorRoles: roleFinder{filledIn: true}.find(roleArguments[rc.Type], rc.Change.Before, nil),
+
 			Addresses: nonEmpty(rc.Address, rc.PreviousAddress),
 		})
 	}
@@ -99,6 +104,18 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 	}
 
 	return out, nil
+}
+
+// plannedRoles returns the roles a planned resource will have.
+func plannedRoles(rc *tfjson.ResourceChange, code *tfjson.ConfigResource) []string {
+	f := roleFinder{}
+	if code != nil {
+		f.config = map[string]*tfjson.Expression{}
+		if code.Expressions != nil {
+			f.config = code.Expressions
+		}
+	}
+	return f.find(roleArguments[rc.Type], rc.Change.After, rc.Change.AfterUnknown)
 }
 
 // providerFilled are optional attributes the provider fills in when the code

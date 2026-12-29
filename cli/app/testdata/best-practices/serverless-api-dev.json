@@ -1,0 +1,116 @@
+{
+ "main_tf_sha256": "513ea9b3c95819ff9ed58ce129149b4e65c144b6a6e57ec6beecf985581a8167",
+ "infrastructure": {
+  "name": "serverless-api",
+  "provider": "aws",
+  "region": "us-east-1",
+  "resources": [
+   {
+    "type": "api_gateway",
+    "name": "api",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "orders-api"
+    },
+    "address": "aws_apigatewayv2_api.api",
+    "api_gateway_type": "HTTP"
+   },
+   {
+    "type": "apigatewayv2_integration",
+    "name": "api",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_apigatewayv2_integration.api"
+   },
+   {
+    "type": "apigatewayv2_route",
+    "name": "api",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_apigatewayv2_route.api[\"GET /orders/{id}\"]"
+   },
+   {
+    "type": "apigatewayv2_route",
+    "name": "api",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_apigatewayv2_route.api[\"POST /orders\"]"
+   },
+   {
+    "type": "apigatewayv2_stage",
+    "name": "api",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "orders-api"
+    },
+    "address": "aws_apigatewayv2_stage.api"
+   },
+   {
+    "type": "cloudwatch_log_group",
+    "name": "api",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "orders-api"
+    },
+    "address": "aws_cloudwatch_log_group.api",
+    "cloudwatch_log_group_retention_days": 7
+   },
+   {
+    "type": "dynamodb_table",
+    "name": "orders",
+    "dynamo_mode": "on-demand",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "orders-api"
+    },
+    "address": "aws_dynamodb_table.orders"
+   },
+   {
+    "type": "iam_role",
+    "name": "api",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "orders-api"
+    },
+    "address": "aws_iam_role.api"
+   },
+   {
+    "type": "iam_role_policy",
+    "name": "api",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_iam_role_policy.api"
+   },
+   {
+    "type": "lambda_function",
+    "name": "api",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "orders-api"
+    },
+    "address": "aws_lambda_function.api",
+    "lambda_memory_mb": 256,
+    "lambda_architecture": "arm64"
+   },
+   {
+    "type": "lambda_permission",
+    "name": "api",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_lambda_permission.api"
+   }
+  ]
+ }
+}

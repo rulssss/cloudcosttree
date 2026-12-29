@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/usagefile"
 )
 
@@ -15,27 +16,28 @@ import (
 // "General Options" section for the shared -usage flag on tree/analyze/diff.
 
 func printUsageFileHelp() {
-	fmt.Fprintf(os.Stdout, `%sUsage file%s - declare real expected monthly traffic for resources AWS bills
+	writeHelp(os.Stdout, `{B}Usage file{R} - declare real expected monthly traffic for resources AWS bills
 purely by request/GB/event (lambda_function, sqs, sns, api_gateway,
 cloudfront, guardduty, securityhub, config, cloudtrail, kinesis_firehose),
 replacing this tool's documented assumed-volume guess with what you
 actually expect. Available on every plan — no AWS credentials needed.
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree usage init [path] [--for <infra>] [--force] [--prices <path>]
 
-%sOptions:%s
+{B}Options:{R}
 	--for <infra>  Write entries for this infrastructure's own resources
 	               (Terraform addresses or CloudFormation logical IDs),
 	               only those priced from an assumed volume today, each
-	               pre-filled with that assumption
+	               pre-filled with that assumption, plus commented ones for
+	               resources with no price until a volume is declared
 	--force        Overwrite an existing usage file
 	--prices <path>
 	               AWS price catalog in JSON, used with --for (default:
 	               ./data/prices.json, else data/prices.json next to the
 	               binary, else ~/.cloudcosttree/prices.json)
 
-%sExamples:%s
+{B}Examples:{R}
 	cloudcosttree usage init
 	cloudcosttree usage init --for ./my-infra
 	cloudcosttree usage init usage.yaml --for template.json --force
@@ -46,7 +48,7 @@ No file (or no matching entry for a resource) means it keeps using the
 assumed default — this file only ever makes an estimate more accurate,
 never less. See "cloudcosttree usage init"'s generated comments for the
 full field reference per resource type.
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 func parseUsageFileCLI(args []string) (cfg cliConfig, ok bool) {
@@ -95,8 +97,10 @@ func parseUsageFileInitCLI(args []string) (cfg cliConfig, ok bool) {
 			} else {
 				pricesPath = args[i]
 			}
-		case strings.HasPrefix(strings.TrimPrefix(arg, "-"), "-for="):
-			forInfra = strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-for=")
+		case strings.HasPrefix(arg, "-for="):
+			forInfra = strings.TrimPrefix(arg, "-for=")
+		case strings.HasPrefix(arg, "-prices="):
+			pricesPath = strings.TrimPrefix(arg, "-prices=")
 		case strings.HasPrefix(strings.TrimPrefix(arg, "-"), "-prices="):
 			pricesPath = strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-prices=")
 		case arg == "-h" || arg == "--help" || arg == "-help":
@@ -132,8 +136,8 @@ func runUsageFile(cfg cliConfig) {
 			printError("%v", err)
 			os.Exit(1)
 		}
-		fmt.Printf("✓ Usage file scaffolded at %s\n", cfg.usageFilePath)
-		fmt.Println("  Edit it, then run: cloudcosttree <infra_file> --usage " + cfg.usageFilePath)
+		fmt.Println(i18n.T("✓ Usage file scaffolded at %s", cfg.usageFilePath))
+		fmt.Println(i18n.T("  Edit it, then run: cloudcosttree %s --usage %s", "<infra_file>", cfg.usageFilePath))
 	default:
 		printError("unknown usage subcommand: %s", cfg.usageFileSubcommand)
 		os.Exit(1)
@@ -157,6 +161,6 @@ func runUsageFileInitFor(cfg cliConfig) {
 		printError("%v", err)
 		os.Exit(1)
 	}
-	fmt.Printf("✓ Usage file for %s written to %s\n", cfg.usageFileFor, cfg.usageFilePath)
-	fmt.Printf("  Edit it, then run: cloudcosttree %s --usage %s\n", cfg.usageFileFor, cfg.usageFilePath)
+	fmt.Println(i18n.T("✓ Usage file for %s written to %s", cfg.usageFileFor, cfg.usageFilePath))
+	fmt.Println(i18n.T("  Edit it, then run: cloudcosttree %s --usage %s", cfg.usageFileFor, cfg.usageFilePath))
 }

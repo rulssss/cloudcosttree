@@ -8,6 +8,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import { resolveBinaryPath } from "./binaryInstaller";
+import { cliLanguage, tr } from "./l10n";
 import { buildScenarioPayload, decideWritebackOutcome, extractNotices, looksLikeJSON, ORG_EXIT_ROOTS_REQUIRED, OrgSaveFormat, outdatedBinaryMessage, parseOrgReportOutput, rootsNoticeText } from "./jsonUtil";
 import {
   AnalysisResult,
@@ -48,9 +49,9 @@ function assertHasScore<T extends { score?: CostScore }>(parsed: T, args: string
   if (!parsed || typeof parsed.score?.grade !== "string" || typeof parsed.score?.numeric !== "number") {
     throw new CliError(
       `cloudcosttree ${args.join(" ")}\n` +
-        "Unexpected response: missing the \"score\" field. " +
-        "This usually means the cloudcosttree CLI binary is outdated (built before Cost Score shipped) or otherwise mismatched with this extension version. " +
-        "Check the cloudcosttree.binaryPath setting, or update/rebuild that binary."
+        tr(
+          'Unexpected response: missing the "score" field. This usually means the cloudcosttree CLI binary is outdated (built before Cost Score shipped) or otherwise mismatched with this extension version. Check the cloudcosttree.binaryPath setting, or update/rebuild that binary.',
+        ),
     );
   }
   return parsed;
@@ -144,6 +145,14 @@ async function binaryPath(): Promise<string> {
   return resolveBinaryPath(extensionContext, configured);
 }
 
+// The CLI speaks VS Code's language, like the extension. Environment
+// variables rather than --lang: a CLI from before v0.2.51 ignores them, but
+// would reject the flag. The second one asks for the translations of the
+// JSON's texts, which are always in English (see l10n.ts's cliText).
+function cliEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, CLOUDCOSTTREE_LANG: cliLanguage(vscode.env.language), CLOUDCOSTTREE_JSON_TRANSLATIONS: "1" };
+}
+
 // commonArgs are the settings-driven flags shared by every invocation.
 // Single-dash form here is deliberate: the CLI's normalizeLongFlags accepts
 // either "-prices"/"--prices" for these particular flags, but only the
@@ -167,7 +176,7 @@ function commonArgs(): string[] {
 async function run(args: string[], cwd: string): Promise<{ stdout: string; stderr: string }> {
   const bin = await binaryPath();
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { cwd, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(bin, args, { cwd, env: cliEnv(), maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         // A blocking policy violation (Roots's --policies, action: error)
         // makes the CLI exit non-zero *after* already writing a complete,
@@ -439,14 +448,14 @@ export async function generateWritebackScenario(filePath: string, scenario: Scen
 async function execWriteback(args: string[], cwd: string, outDir: string): Promise<string> {
   const bin = await binaryPath();
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { cwd, maxBuffer: 32 * 1024 * 1024 }, (err, _stdout, stderr) => {
+    execFile(bin, args, { cwd, env: cliEnv(), maxBuffer: 32 * 1024 * 1024 }, (err, _stdout, stderr) => {
       const outcome = decideWritebackOutcome(!!err, err?.message ?? "", stderr ?? "");
       if (!outcome.ok) {
         const message = outcome.message || `cloudcosttree ${args.join(" ")}`;
         reject(outcome.requiresPro ? new RequiresProError(message) : new CliError(message));
         return;
       }
-      resolve(outcome.message || `wrote simulated changes to ${outDir}`);
+      resolve(outcome.message || tr("wrote simulated changes to {0}", outDir));
     });
   });
 }

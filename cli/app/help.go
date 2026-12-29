@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/helptext"
 )
 
 // This file holds the per-command help pages for the four "core" commands
@@ -26,6 +28,12 @@ import (
 // colorReset are already "" under NO_COLOR / a detected CI (see init in
 // cli.go).
 func writeHelp(w io.Writer, template string) {
+	fmt.Fprint(w, helptext.Render(template, colorBold, colorReset))
+}
+
+// writeInternalHelp is writeHelp for a command only this project uses, in
+// English in every language.
+func writeInternalHelp(w io.Writer, template string) {
 	fmt.Fprint(w, strings.NewReplacer("{B}", colorBold, "{R}", colorReset).Replace(template))
 }
 
@@ -187,7 +195,9 @@ func printAnalyzeUsage() {
 	                       (Terraform count/for_each): pick the Nth match.
 
 	Numeric what-if values accept an optional sign:
-	  --iops 3000   set to 3000    --iops +3000   add    --iops -3000   subtract
+	  --iops 3000    set to 3000
+	  --iops +3000   add 3000
+	  --iops -3000   subtract 3000
 
 {B}What-If Scenario:{R}
 	--scenario <path>      Simulate changes to SEVERAL resources in one run,
@@ -197,15 +207,15 @@ func printAnalyzeUsage() {
 	                       resource) and "remove: true" entries. Example
 	                       scenario.yaml:
 
-	                         version: "1.0"
-	                         changes:
-	                           - target: aws_instance.web
-	                             flags: { instance-type: m5.large }
-	                           - target: aws_ebs_volume.data
-	                             flags: { volume-type: gp3, volume-size: 200 }
-	                           - add: { type: rds, name: replica-1, instance_type: db.r6g.large, size_gb: 100 }
-	                           - target: legacy-worker
-	                             remove: true
+{=}	                         version: "1.0"
+{=}	                         changes:
+{=}	                           - target: aws_instance.web
+{=}	                             flags: { instance-type: m5.large }
+{=}	                           - target: aws_ebs_volume.data
+{=}	                             flags: { volume-type: gp3, volume-size: 200 }
+{=}	                           - add: { type: rds, name: replica-1, instance_type: db.r6g.large, size_gb: 100 }
+{=}	                           - target: legacy-worker
+{=}	                             remove: true
 
 {B}Optimize:{R}
 	--optimize             Auto-build a what-if scenario from the FinOps
@@ -238,7 +248,7 @@ func printAnalyzeUsage() {
 	  --iops <number>                 root volume provisioned IOPS
 	  --throughput <MB/s>             root volume provisioned throughput
 
-	rds, rds_cluster:
+{=}	rds, rds_cluster:
 	  --instance-class <type>         e.g. db.t3.medium
 	  --multi-az / --no-multi-az      enable/disable Multi-AZ
 	  --storage-type <gp2|gp3|io1|io2>
@@ -249,19 +259,19 @@ func printAnalyzeUsage() {
 	  --rds-backup-retention <days>
 	  --backup-storage <GB>
 
-	elasticache_cluster, memorydb_cluster, docdb_cluster_instance,
-	neptune_cluster_instance, dms_replication_instance:
+{=}	elasticache_cluster, memorydb_cluster, docdb_cluster_instance,
+{=}	neptune_cluster_instance, dms_replication_instance:
 	  --instance-class <type>         node type or class, e.g. cache.r6g.large
 	  --count <number>                total nodes (ElastiCache and MemoryDB only)
 
-	opensearch_domain, redshift, msk_cluster, dax_cluster:
+{=}	opensearch_domain, redshift, msk_cluster, dax_cluster:
 	  --instance-type <type>          node or broker type, e.g. r6g.large.search
 	  --count <number>                nodes or brokers (OpenSearch: data nodes;
 	                                  target <domain>-master / <domain>-warm for
 	                                  the dedicated master / UltraWarm nodes)
 
-	opensearch_domain, msk_cluster, fsx_*_file_system, sagemaker_notebook,
-	sagemaker_endpoint:
+{=}	opensearch_domain, msk_cluster, fsx_*_file_system, sagemaker_notebook,
+{=}	sagemaker_endpoint:
 	  --volume-size <GB>              storage per node, or of the file system
 	  --volume-type <gp2|gp3|io1>     OpenSearch only
 	  --iops <number>                 OpenSearch io1 volumes, FSx (not Lustre)
@@ -277,20 +287,20 @@ func printAnalyzeUsage() {
 	  --instance-type <type>          a type the flag doesn't apply to is refused
 	                                  with the full list
 
-	ebs:
+{=}	ebs:
 	  --volume-size <GB>
 	  --volume-type <gp2|gp3|io1|io2|st1|sc1>
 	  --iops <number>
 	  --throughput <MB/s>
 	  --snapshot-size <GB>
 
-	dynamodb_table:
+{=}	dynamodb_table:
 	  --dynamo-rcu <number>           provisioned RCU
 	  --dynamo-wcu <number>           provisioned WCU
 	  --dynamo-mode <provisioned|on-demand>
 	  --table-class <standard|standard-infrequent-access>
 
-	nat_gateway:
+{=}	nat_gateway:
 	  --nat-data <GB>                 NAT data processing
 	  --nat-type <public|private>     (informational)
 
@@ -301,14 +311,14 @@ func printAnalyzeUsage() {
 	vpc, eip (no target needed):
 	  --elastic-ips <count>           allocated Elastic IPs
 
-	elb, alb, nlb, gwlb:
+{=}	elb, alb, nlb, gwlb:
 	  --lb-type <application|network|gateway>
 	  --lb-scheme <internet-facing|internal>   (informational)
 
-	cloudwatch_log_group, s3_bucket, ebs, dynamodb_table:
+{=}	cloudwatch_log_group, s3_bucket, ebs, dynamodb_table:
 	  --retention-days <days>         data/log retention period
 
-	lambda_function:
+{=}	lambda_function:
 	  --lambda-memory <MB>            memory_size (also scales allocated CPU)
 	  --lambda-architecture <x86_64|arm64>
 	                                  CPU architecture (arm64 = Graviton pricing)
@@ -435,7 +445,7 @@ project's own automation, on a ~15-day cadence.
 // printGeneratePricesUsage documents the maintainer-only "generate-prices"
 // command (left out of printUsage on purpose, see parseGeneratePricesCLI).
 func printGeneratePricesUsage() {
-	writeHelp(os.Stdout, `{B}generate-prices{R} - rebuild the price catalog from the AWS Price List API (maintainers).
+	writeInternalHelp(os.Stdout, `{B}generate-prices{R} - rebuild the price catalog from the AWS Price List API (maintainers).
 
 Not needed by users: "update-prices" downloads the published catalog this
 command builds. It calls the AWS Price List API with your active AWS
@@ -456,7 +466,7 @@ credentials.
 // printListInstanceTypesUsage documents the internal "list-instance-types"
 // command the VS Code extension's What-If picker calls.
 func printListInstanceTypesUsage() {
-	writeHelp(os.Stdout, `{B}list-instance-types{R} - list the EC2 instance types and RDS instance classes in the catalog, as JSON.
+	writeInternalHelp(os.Stdout, `{B}list-instance-types{R} - list the EC2 instance types and RDS instance classes in the catalog, as JSON.
 
 Used by the VS Code extension's What-If picker.
 

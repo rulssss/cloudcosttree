@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/history"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // sparklineBlocks are the 8 unicode block levels used to render a
@@ -83,23 +84,23 @@ func scoreValues(series []history.Snapshot) []float64 {
 // `limit` most recently saved ones are shown.
 func RenderHistoryTrend(w io.Writer, snapshots []history.Snapshot, limit int) {
 	if len(snapshots) == 0 {
-		printSectionHeader(w, "COST TREND (0 snapshots)")
-		fmt.Fprintln(w, "No snapshots saved yet. Save one with: cloudcosttree history save <name> -f <config>")
+		printSectionHeader(w, i18n.T("COST TREND (%s)", snapshotCount(0)))
+		fmt.Fprintln(w, i18n.T("No snapshots saved yet. Save one with: cloudcosttree history save <name> -f <config>"))
 		fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 		return
 	}
 
 	series := chronological(snapshots, limit)
 
-	title := fmt.Sprintf("COST TREND (%d %s)", len(series), pluralWord(len(series), "snapshot", "snapshots"))
+	title := i18n.T("COST TREND (%s)", snapshotCount(len(series)))
 	if limit > 0 && limit < len(snapshots) {
-		title = fmt.Sprintf("COST TREND (last %d of %d snapshots)", len(series), len(snapshots))
+		title = i18n.T("COST TREND (last %d of %d snapshots)", len(series), len(snapshots))
 	}
 	printSectionHeader(w, title)
 
 	if len(series) == 1 {
 		s := series[0]
-		fmt.Fprintf(w, "Only one snapshot saved (%s, %s) -- need at least 2 for a trend.\n", s.Name, s.SavedAt.Format("2006-01-02"))
+		fmt.Fprintln(w, i18n.T("Only one snapshot saved (%s, %s) -- need at least 2 for a trend.", s.Name, s.SavedAt.Format("2006-01-02")))
 		fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 		return
 	}
@@ -117,13 +118,15 @@ func RenderHistoryTrend(w io.Writer, snapshots []history.Snapshot, limit int) {
 		}
 	}
 
-	fmt.Fprintf(w, "%s  %s/month -> %s/month  (%s -> %s)\n",
-		sparkline(monthlyValues(series)), formatMonthlyUSD(first.TotalMonthly), formatMonthlyUSD(last.TotalMonthly),
+	fmt.Fprintf(w, "%s  %s -> %s  (%s -> %s)\n",
+		sparkline(monthlyValues(series)), perMonth(formatMonthlyUSD(first.TotalMonthly)), perMonth(formatMonthlyUSD(last.TotalMonthly)),
 		first.SavedAt.Format("2006-01-02"), last.SavedAt.Format("2006-01-02"))
-	fmt.Fprintf(w, "Delta:       %s/month (%s)   Range: %s - %s/month\n",
-		formatDeltaUSD(delta), formatDeltaPercent(first.TotalMonthly, delta), formatMonthlyUSD(minMonthly), formatMonthlyUSD(maxMonthly))
-	fmt.Fprintf(w, "Cost Score:  %s  %d/%s -> %d/%s\n",
-		sparkline(scoreValues(series)), first.ScoreNumeric, first.ScoreGrade, last.ScoreNumeric, last.ScoreGrade)
+	printValuesAt(w, 13, []labeledValue{
+		{i18n.T("Delta:"), perMonth(formatDeltaUSD(delta)) + " (" + formatDeltaPercent(first.TotalMonthly, delta) + ")   " +
+			i18n.T("Range:") + " " + formatMonthlyUSD(minMonthly) + " - " + perMonth(formatMonthlyUSD(maxMonthly))},
+		{i18n.T("Cost Score:"), fmt.Sprintf("%s  %d/%s -> %d/%s",
+			sparkline(scoreValues(series)), first.ScoreNumeric, first.ScoreGrade, last.ScoreNumeric, last.ScoreGrade)},
+	})
 
 	fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 }

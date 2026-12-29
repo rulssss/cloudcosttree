@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,11 +19,13 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/priceoverrides"
 	"github.com/rulssss/cloudcosttree/cli/pkg/pricing"
 	"github.com/rulssss/cloudcosttree/cli/pkg/reconcile"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 	"github.com/rulssss/cloudcosttree/cli/pkg/usagefile"
 )
@@ -35,6 +38,10 @@ const priceCatalogStaleAfter = 15 * 24 * time.Hour
 var publishedCatalogUpdater = pricing.UpdatePublished
 
 func Main() {
+	if err := chooseLanguage(); err != nil {
+		printError("%v", err)
+		os.Exit(1)
+	}
 	cfg, ok := parseCLI()
 	if !ok {
 		os.Exit(1)
@@ -103,7 +110,7 @@ func Main() {
 	quiet := cfg.exportFormat != "" && exportsToStdout(cfg.exportPath)
 
 	if !quiet {
-		fmt.Println("Please wait...")
+		fmt.Println(i18n.T("Please wait..."))
 		fmt.Println()
 	}
 
@@ -169,12 +176,12 @@ func autoRefreshPriceCatalogIfStale(pricesPath string) string {
 	}
 	switch {
 	case firstDownload:
-		fmt.Fprintf(os.Stderr, "✓ Downloaded the AWS price catalog to %s (first run, no AWS account needed).\n", usePath)
+		fmt.Fprintln(os.Stderr, i18n.T("✓ Downloaded the AWS price catalog to %s (first run, no AWS account needed).", usePath))
 	default:
-		fmt.Fprintf(os.Stderr, "✓ Prices refreshed automatically (it had been more than 15 days since the last update).\n")
+		fmt.Fprintln(os.Stderr, i18n.T("✓ Prices refreshed automatically (it had been more than 15 days since the last update)."))
 	}
 	if usePath != pricesPath {
-		fmt.Fprintf(os.Stderr, "  Saved to %s: %s can't be written by this user.\n", usePath, pricesPath)
+		fmt.Fprintln(os.Stderr, i18n.T("  Saved to %s: %s can't be written by this user.", usePath, pricesPath))
 	}
 	fmt.Fprintln(os.Stderr)
 	return usePath
@@ -202,7 +209,7 @@ func fileExistsForCatalog(path string) bool {
 // the catalog this project's own automation keeps current (see
 // runGeneratePrices) from a plain public URL.
 func runUpdatePrices(cfg cliConfig) {
-	fmt.Println("Updating price catalog (no AWS account required)...")
+	fmt.Println(i18n.T("Updating price catalog (no AWS account required)..."))
 	fmt.Println()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -211,12 +218,12 @@ func runUpdatePrices(cfg cliConfig) {
 	metadata, err := pricing.UpdatePublished(ctx, cfg.catalogURL, cfg.pricesPath)
 	if err != nil {
 		printError("could not update the price catalog: %v", err)
-		fmt.Fprintln(os.Stderr, "The existing price file was not modified (offline-first mode).")
+		fmt.Fprintln(os.Stderr, i18n.T("The existing price file was not modified (offline-first mode)."))
 		os.Exit(1)
 	}
 
-	fmt.Printf("✓ Prices updated successfully in %s\n", cfg.pricesPath)
-	fmt.Printf("  Last updated (source): %s\n", metadata.LastUpdated)
+	fmt.Println(i18n.T("✓ Prices updated successfully in %s", cfg.pricesPath))
+	fmt.Println(i18n.T("  Last updated (source): %s", metadata.LastUpdated))
 }
 
 // runGeneratePrices is the internal command that (re)builds the price
@@ -419,6 +426,7 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 			})
 		}
 		violations, blocking := reportGates(cfg, infra, budgetTotals(breakdown), nil, quiet)
+		printInputNotes(cfg, infra)
 		printUsageAssumptionNote(infra)
 		printUsageOnlyUnpricedNote(infra, cfg.withUsage)
 		printSpotPriceNote(infra)
@@ -487,7 +495,11 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 	// attaching "5% CPU" to a simulated instance type it was never actually
 	// measured at would be misleading, not enriching.
 	finopsSel, finopsRecs := computeFinOpsSelection(report.SimulatedInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, false, cfg.accountsPath)
-	violations, blocking := reportGates(cfg, report.SimulatedInfra, budget.Totals{Monthly: report.NewTotal, SomeUnpriced: report.SomeNotAvailable}, nil, quiet)
+	// The infrastructure before the change is the baseline of the policies
+	// that judge one (monthly_cost_increase), as in the MCP's what_if.
+	base := &diffBase{infra: report.OriginalInfra, totals: budget.Totals{Monthly: report.OriginalTotal, SomeUnpriced: report.OriginalHasUnpriced()}}
+	violations, blocking := reportGates(cfg, report.SimulatedInfra, budget.Totals{Monthly: report.NewTotal, SomeUnpriced: report.SomeNotAvailable}, base, quiet)
+	printInputNotes(cfg, report.OriginalInfra, report.SimulatedInfra)
 	printUsageAssumptionNote(report.SimulatedInfra)
 	if !quiet {
 		tree.RenderWhatIf(os.Stdout, report, isPro())
@@ -527,6 +539,7 @@ func runTree(cfg cliConfig, quiet bool) {
 
 	finopsSel, finopsRecs := computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
 	violations, blocking := reportGates(cfg, infra, budgetTotals(breakdown), nil, quiet)
+	printInputNotes(cfg, infra)
 	printUsageAssumptionNote(infra)
 	printSpotPriceNote(infra)
 	if !quiet {
@@ -578,14 +591,16 @@ func runDryParse(cfg cliConfig) {
 	}
 	sort.Strings(types)
 
-	fmt.Printf("✓ Parsed %s\n", cfg.configPath)
+	fmt.Println(i18n.T("✓ Parsed %s", cfg.configPath))
+	provider, region := i18n.T("Provider:"), i18n.T("Region:")
+	col := max(textwidth.Of(provider), textwidth.Of(region))
 	if infra.Provider != "" {
-		fmt.Printf("  Provider: %s\n", infra.Provider)
+		fmt.Println("  " + textwidth.PadRight(provider, col) + " " + infra.Provider)
 	}
 	if infra.Region != "" {
-		fmt.Printf("  Region:   %s\n", infra.Region)
+		fmt.Println("  " + textwidth.PadRight(region, col) + " " + infra.Region)
 	}
-	fmt.Printf("  Resources: %d\n", count)
+	fmt.Println("  " + i18n.T("Resources: %d", count))
 	for _, t := range types {
 		fmt.Printf("    %-30s %d\n", t, byType[t])
 	}
@@ -628,6 +643,7 @@ func runDiff(cfg cliConfig, quiet bool) {
 	// diff is moving *to*, so that's what's actionable going forward.
 	finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
 	violations, blocking := reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, quiet)
+	printInputNotes(cfg, baselineInfra, currentInfra)
 	printUsageAssumptionNote(currentInfra)
 	printSpotPriceNote(currentInfra)
 	printUsageRangeNote(currentBreakdown)
@@ -679,7 +695,19 @@ func runDiff(cfg cliConfig, quiet bool) {
 //
 // It is a separate copy because --with-usage's coverage data suppresses
 // redundant reserved-capacity findings in both lists independently.
+//
+// A price file that doesn't load is printed and leaves the selection empty:
+// the recommendations are an addition to a report. selectFinOps returns the
+// error, for a caller whose answer is the recommendations themselves.
 func computeFinOpsSelection(infra model.Infrastructure, pricesPath, priceOverridesPath string, includeGovernance, withUsage bool, accountsPath string) (finops.Selection, []finops.Recommendation) {
+	sel, recs, err := selectFinOps(infra, pricesPath, priceOverridesPath, includeGovernance, withUsage, accountsPath)
+	if err != nil {
+		printError("could not compute FinOps recommendations: %v", err)
+	}
+	return sel, recs
+}
+
+func selectFinOps(infra model.Infrastructure, pricesPath, priceOverridesPath string, includeGovernance, withUsage bool, accountsPath string) (finops.Selection, []finops.Recommendation, error) {
 	// Built here (rather than calling finops.GenerateFinOpsRecommendations,
 	// which would load its own undiscounted catalog) so --price-overrides
 	// keeps applying to FinOps savings figures too — otherwise a discounted
@@ -695,14 +723,12 @@ func computeFinOpsSelection(infra model.Infrastructure, pricesPath, priceOverrid
 	pricingRegion := inferInfrastructureRegion(infra)
 	regionalCatalogs, err := cost.LoadPriceCatalogsForRegions(pricesPath, collectDistinctResourceRegions(infra), pricingRegion)
 	if err != nil {
-		printError("could not compute FinOps recommendations: %v", err)
-		return finops.Selection{}, nil
+		return finops.Selection{}, nil, err
 	}
 	if priceOverridesPath != "" {
 		overrides, err := priceoverrides.Load(priceOverridesPath)
 		if err != nil {
-			printError("could not compute FinOps recommendations: %v", err)
-			return finops.Selection{}, nil
+			return finops.Selection{}, nil, err
 		}
 		for region, regionalCatalog := range regionalCatalogs {
 			regionalCatalog.ApplyPriceOverrides(overrides.ResolveForRegion(region))
@@ -739,7 +765,7 @@ func computeFinOpsSelection(infra model.Infrastructure, pricesPath, priceOverrid
 	if est, err := calc.Estimate(infra); err == nil {
 		sel.MonthlyTotal = est.Monthly
 	}
-	return sel, scoringRecs
+	return sel, scoringRecs, nil
 }
 
 // suppressRedundantReservedCandidates drops every ruleReservedCapacityCandidate
@@ -764,9 +790,9 @@ func suppressRedundantReservedCandidates(recs []finops.Recommendation, queried m
 }
 
 // resolveOptimizeScenario builds --optimize's what-if scenario from exactly
-// the same tier-capped FinOps selection the report itself would show
-// (computeFinOpsSelection — top finops.MaxDisplayed on every plan, --with-usage folded in
-// when cfg.withUsage is set) against infra as it exists today, before any
+// the same FinOps recommendations the report itself would show
+// (computeFinOpsSelection, --with-usage folded in when cfg.withUsage is
+// set), without its finops.MaxDisplayed cap, against infra as it exists today, before any
 // what-if change. tree.BuildOptimizeChanges then keeps only the
 // recommendations whose Fix is safe to apply mechanically. ok is false (and
 // the caller should exit 1, mirroring RunWhatIfScenario's own "nothing could
@@ -775,26 +801,48 @@ func suppressRedundantReservedCandidates(recs []finops.Recommendation, queried m
 // recommendations need manual review) is never mistaken for a full one.
 func resolveOptimizeScenario(cfg cliConfig, infra model.Infrastructure) (changes []tree.TargetChange, ok bool) {
 	sel, _ := computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
-	applied, skipped := tree.BuildOptimizeChanges(sel.Entries)
+	recs := sel.Uncapped()
+	applied, skipped, unresolved := tree.BuildOptimizeChanges(infra, recs)
 	if len(applied) == 0 {
 		// Still exit 1 (--optimize never silently no-ops), but this is an
 		// outcome, not a failure: say what happened and where to look — the
 		// report isn't printed on this path, so there's no section "below".
-		if len(sel.Entries) == 0 {
+		if len(recs) == 0 {
 			printNotice(os.Stderr, "note", "Nothing to optimize: CloudCostTree found no FinOps recommendations for this infrastructure.")
 		} else {
-			printNotice(os.Stderr, "note", "Nothing to optimize: none of this infrastructure's %d FinOps recommendation(s) can be applied automatically (each needs a human decision). See them with: cloudcosttree analyze %s", len(sel.Entries), cfg.configPath)
+			printNotice(os.Stderr, "note", "Nothing to optimize: none of this infrastructure's %d FinOps recommendation(s) can be applied automatically (each needs a human decision, or is on a resource whose name another one has). See them with: cloudcosttree analyze %s", len(recs), cfg.configPath)
 		}
 		return nil, false
 	}
 
-	fmt.Fprintf(os.Stderr, "\nOptimize: applying %d safe recommendation(s)", len(applied))
+	line := i18n.T("Optimize: applying %d safe recommendation(s)", len(applied))
 	if len(skipped) > 0 {
-		fmt.Fprintf(os.Stderr, " — %d more need manual review or aren't applicable as a what-if change (see FinOps section below)", len(skipped))
+		line = i18n.T("Optimize: applying %d safe recommendation(s) — %d more need manual review or aren't applicable as a what-if change (see FinOps section below)", len(applied), len(skipped))
 	}
-	fmt.Fprintln(os.Stderr)
+	fmt.Fprintln(os.Stderr, "\n"+line)
+	if len(unresolved) > 0 {
+		printNotice(os.Stderr, "note", "%s", unresolvedFixesNote(unresolved))
+	}
 
 	return applied, true
+}
+
+// unresolvedFixesNote names the safe fixes that weren't applied because
+// their resource can't be told from another one.
+func unresolvedFixesNote(fixes []*finops.Fix) string {
+	seen := map[string]bool{}
+	var names []string
+	for _, f := range fixes {
+		if t := f.Target; !seen[t] {
+			seen[t] = true
+			names = append(names, t)
+		}
+	}
+	shown := strings.Join(names[:min(len(names), 5)], ", ")
+	if more := len(names) - 5; more > 0 {
+		shown = i18n.N("%s and %d more", shown, more)
+	}
+	return i18n.N("%d safe change(s) not applied: several resources share the name (%s). Target each as name#1, name#2... in a what-if.", len(fixes), shown)
 }
 
 // exportReport writes doc per cfg.exportFormat/cfg.exportPath, if an export
@@ -819,12 +867,12 @@ func exportReport(cfg cliConfig, doc export.Document) {
 			printError("could not post to Slack: %v", err)
 			os.Exit(1)
 		}
-		fmt.Println("\n✓ Posted to Slack webhook")
+		fmt.Println("\n" + i18n.T("✓ Posted to Slack webhook"))
 		return
 	}
 
 	if exportsToStdout(cfg.exportPath) {
-		if err := export.Render(doc, format, os.Stdout); err != nil {
+		if err := renderToStdout(doc, format); err != nil {
 			printError("could not generate the export: %v", err)
 			os.Exit(1)
 		}
@@ -844,15 +892,25 @@ func exportReport(cfg cliConfig, doc export.Document) {
 		printError("could not generate the export: %v", err)
 		os.Exit(1)
 	}
-	fmt.Printf("\n✓ Exported (%s) to %s\n", cfg.exportFormat, path)
+	fmt.Println("\n" + i18n.T("✓ Exported (%s) to %s", cfg.exportFormat, path))
 
 	if format == export.FormatHTML {
 		if err := openInBrowser(path); err != nil {
 			printError("could not open the browser automatically: %v", err)
 			return
 		}
-		fmt.Println("→ Opening in browser...")
+		fmt.Println(i18n.T("→ Opening in browser..."))
 	}
+}
+
+// renderToStdout prints doc, with its translations when a program asked for
+// them (see i18n.WriteData).
+func renderToStdout(doc export.Document, format export.Format) error {
+	render := func(w io.Writer) error { return export.Render(doc, format, w) }
+	if format != export.FormatJSON {
+		return render(os.Stdout)
+	}
+	return i18n.WriteData(os.Stdout, render)
 }
 
 // ensureExtension appends format's conventional extension to path when
@@ -952,7 +1010,7 @@ func openTarget(target string) error {
 func applyUsageFile(infra model.Infrastructure, usagePath string) (model.Infrastructure, error) {
 	file, err := usagefile.Load(usagePath)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("could not load usage file: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("could not load usage file: %w", err)
 	}
 	return usagefile.Apply(infra, file), nil
 }
@@ -973,7 +1031,7 @@ func applyUsageFile(infra model.Infrastructure, usagePath string) (model.Infrast
 func loadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverridesPath string, usageOverride func(model.Infrastructure, string) (model.Infrastructure, error)) (model.Infrastructure, cost.Breakdown, error) {
 	infra, err := parser.LoadInfrastructure(configPath, paramsPath)
 	if err != nil {
-		return model.Infrastructure{}, cost.Breakdown{}, fmt.Errorf("could not read the configuration: %w", err)
+		return model.Infrastructure{}, cost.Breakdown{}, i18n.Errorf("could not read the configuration: %w", err)
 	}
 	printCredentialFallbackNotices()
 	return estimateLoaded(infra, pricesPath, usagePath, priceOverridesPath, usageOverride)
@@ -981,16 +1039,16 @@ func loadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverrid
 
 // loadAndEstimateNoted is loadAndEstimate returning the stand-in `data`
 // notice (takeStandInNoticeForReply) instead of printing it: the MCP tools
-// put it in their reply. The notices are popped even when the load fails:
+// put it in their reply, and org report on the stack's row. The notices are popped even when the load fails:
 // the MCP server outlives a failed call, and a notice left behind would show
 // up in the next tool's reply.
-func loadAndEstimateNoted(configPath, pricesPath string) (model.Infrastructure, cost.Breakdown, string, error) {
-	infra, err := parser.LoadInfrastructure(configPath, "")
+func loadAndEstimateNoted(configPath, pricesPath string, files mcpFiles) (model.Infrastructure, cost.Breakdown, string, error) {
+	infra, err := parser.LoadInfrastructure(configPath, files.ParamsPath)
 	standIn := takeStandInNoticeForReply()
 	if err != nil {
-		return model.Infrastructure{}, cost.Breakdown{}, "", fmt.Errorf("could not read the configuration: %w", err)
+		return model.Infrastructure{}, cost.Breakdown{}, "", i18n.Errorf("could not read the configuration: %w", err)
 	}
-	infra, breakdown, err := estimateLoaded(infra, pricesPath, "", "", nil)
+	infra, breakdown, err := estimateLoaded(infra, pricesPath, files.UsagePath, files.PriceOverridesPath, nil)
 	return infra, breakdown, standIn, err
 }
 
@@ -1027,7 +1085,7 @@ func estimateLoaded(infra model.Infrastructure, pricesPath, usagePath, priceOver
 	// (LoadPriceCatalogsForRegions guarantees defaultRegion is included).
 	regionalCatalogs, err := cost.LoadPriceCatalogsForRegions(pricesPath, collectDistinctResourceRegions(infra), pricingRegion)
 	if err != nil {
-		return model.Infrastructure{}, cost.Breakdown{}, fmt.Errorf("could not load the price catalog: %w", err)
+		return model.Infrastructure{}, cost.Breakdown{}, i18n.Errorf("could not load the price catalog: %w", err)
 	}
 	catalog := regionalCatalogs[strings.ToLower(strings.TrimSpace(pricingRegion))]
 
@@ -1043,13 +1101,13 @@ func estimateLoaded(infra model.Infrastructure, pricesPath, usagePath, priceOver
 
 	infra, err = parser.ResolveInfrastructure(infra, catalog)
 	if err != nil {
-		return model.Infrastructure{}, cost.Breakdown{}, fmt.Errorf("could not resolve resource prices: %w", err)
+		return model.Infrastructure{}, cost.Breakdown{}, i18n.Errorf("could not resolve resource prices: %w", err)
 	}
 
 	calculator := cost.NewCalculatorWithRegions(catalog, regionalCatalogs)
 	breakdown, err := calculator.Estimate(infra)
 	if err != nil {
-		return model.Infrastructure{}, cost.Breakdown{}, fmt.Errorf("could not compute the cost tree: %w", err)
+		return model.Infrastructure{}, cost.Breakdown{}, i18n.Errorf("could not compute the cost tree: %w", err)
 	}
 
 	return infra, breakdown, nil

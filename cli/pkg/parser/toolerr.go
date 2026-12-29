@@ -6,6 +6,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // debugEnabled reports whether CLOUDCOSTTREE_DEBUG is set: then a failed
@@ -23,14 +25,17 @@ type toolError struct {
 	output string // full combined output, trimmed
 }
 
-func (e *toolError) Error() string {
+func (e *toolError) Error() string     { return e.text(i18n.Source) }
+func (e *toolError) Localized() string { return e.text(i18n.Here) }
+
+func (e *toolError) text(p i18n.Printer) string {
 	if e.output == "" {
-		return fmt.Sprintf("%s failed: %v", e.cmd, e.err)
+		return p.Say("%s failed: %v", e.cmd, e.err)
 	}
 	if debugEnabled() {
-		return fmt.Sprintf("%s failed: %v: %s", e.cmd, e.err, e.output)
+		return p.Say("%s failed: %v: %s", e.cmd, e.err, e.output)
 	}
-	return fmt.Sprintf("%s failed (%v):\n%s\n(set CLOUDCOSTTREE_DEBUG=1 to see the full log)", e.cmd, e.err, summarizeToolOutput(e.output))
+	return p.Say("%s failed (%v):\n%s\n(set CLOUDCOSTTREE_DEBUG=1 to see the full log)", e.cmd, e.err, summarizeToolOutput(e.output))
 }
 
 func (e *toolError) Unwrap() error { return e.err }

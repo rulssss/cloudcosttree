@@ -19,12 +19,14 @@
 package usagefile
 
 import (
-	"fmt"
 	"os"
+	"reflect"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -32,6 +34,10 @@ import (
 type File struct {
 	Version   string                   `yaml:"version"`
 	Resources map[string]ResourceUsage `yaml:"resources"`
+	// UnknownFields are the names in the file this package doesn't know
+	// ("aws_sqs_queue.jobs: monthly_request"), sorted. They are ignored, so
+	// callers say so. Set by Load.
+	UnknownFields []string `yaml:"-"`
 }
 
 // ResourceUsage is one resource's declared monthly usage. Only the field
@@ -196,14 +202,54 @@ func (u ResourceUsage) quantity() float64 {
 func Load(path string) (File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return File{}, fmt.Errorf("read usage file: %w", err)
+		return File{}, i18n.Errorf("read usage file: %w", err)
 	}
 	var f File
 	if err := yaml.Unmarshal(data, &f); err != nil {
-		return File{}, fmt.Errorf("parse usage file %q: %w", path, err)
+		return File{}, i18n.Errorf("parse usage file %q: %w", path, err)
 	}
 	markZeroTraffic(data, &f)
+	f.UnknownFields = unknownFields(data)
 	return f, nil
+}
+
+// unknownFields lists the keys of the file that no field reads: at the top
+// level and in each resource's entry.
+func unknownFields(data []byte) []string {
+	var raw map[string]interface{}
+	if yaml.Unmarshal(data, &raw) != nil {
+		return nil
+	}
+	var out []string
+	top := yamlFields(reflect.TypeOf(File{}))
+	for name := range raw {
+		if !top[name] {
+			out = append(out, name)
+		}
+	}
+	known := yamlFields(reflect.TypeOf(ResourceUsage{}))
+	resources, _ := raw["resources"].(map[string]interface{})
+	for key, entry := range resources {
+		fields, _ := entry.(map[string]interface{})
+		for name := range fields {
+			if !known[name] {
+				out = append(out, key+": "+name)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// yamlFields is the YAML name of each of struct type t's fields.
+func yamlFields(t reflect.Type) map[string]bool {
+	names := map[string]bool{}
+	for i := 0; i < t.NumField(); i++ {
+		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ","); name != "" && name != "-" {
+			names[name] = true
+		}
+	}
+	return names
 }
 
 // zeroableVolumeFields are the fields that declare how much traffic a

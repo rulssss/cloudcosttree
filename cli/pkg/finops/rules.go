@@ -2,9 +2,11 @@ package finops
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/resourcespec"
 )
@@ -100,6 +102,9 @@ type resourceMonthly struct {
 	Resource model.Resource
 	Monthly  float64
 	Catalog  *cost.PriceCatalog
+	// nth is how many resources with the same stack and BasisKeyOf come
+	// before this one: 0 unless a name repeats.
+	nth int
 }
 
 // resourceRule inspects one resource (with its current monthly cost) and
@@ -149,11 +154,14 @@ var governanceRules = []resourceRule{
 // Breakdown tree, since rules only need each resource in isolation.
 func flattenWithCost(resources []model.Resource, calc *cost.Calculator) []resourceMonthly {
 	var out []resourceMonthly
+	seen := map[[2]string]int{}
 	var walk func([]model.Resource)
 	walk = func(rs []model.Resource) {
 		for _, r := range rs {
 			catalog := calc.CatalogFor(r)
-			out = append(out, resourceMonthly{Resource: r, Monthly: monthlyCost(r, catalog), Catalog: catalog})
+			key := [2]string{r.StackPath, BasisKeyOf(r)}
+			out = append(out, resourceMonthly{Resource: r, Monthly: monthlyCost(r, catalog), Catalog: catalog, nth: seen[key]})
+			seen[key]++
 			walk(r.Children)
 		}
 	}
@@ -166,7 +174,7 @@ func monthlyCost(r model.Resource, catalog *cost.PriceCatalog) float64 {
 	if err != nil {
 		return 0
 	}
-	return hourly * monthlyHours(r)
+	return catalog.MonthlyFromHourly(r, hourly)
 }
 
 func monthlyHours(r model.Resource) float64 {
@@ -187,7 +195,7 @@ func repriceMonthly(r model.Resource, mutate func(*model.Resource), catalog *cos
 	if err != nil {
 		return 0, false
 	}
-	return hourly * monthlyHours(modified), true
+	return catalog.MonthlyFromHourly(modified, hourly), true
 }
 
 // singleFlagFix builds a *Fix for a one-attribute repriced change, validated
@@ -202,7 +210,7 @@ func singleFlagFix(r model.Resource, flag, value string) *Fix {
 	if types := resourcespec.TypesFor(flag); types != nil && !resourcespec.HasType(flag, strings.ToLower(r.Type)) {
 		return nil
 	}
-	return &Fix{Target: scenarioTarget(r), Flags: map[string]string{flag: value}}
+	return &Fix{Target: scenarioTarget(r), StackPath: r.StackPath, Flags: map[string]string{flag: value}}
 }
 
 // volumeTypeFlagFor picks the what-if flag key for a VolumeType change,
@@ -284,9 +292,35 @@ func isDefaultResourceType(resourceType string) bool {
 	return strings.HasPrefix(t, "default_")
 }
 
-// ruleProvisionedIOPSToGP3 covers both EBS volumes and RDS/RDS Cluster
-// storage: io1/io2 provisioned above gp3's bundled baseline IOPS is
-// re-priced as gp3 to get an exact savings figure.
+// What gp3 can be provisioned to on EBS, from AWS's EBS User Guide ("General
+// Purpose SSD volumes").
+const (
+	ebsGP3MaxIOPS           = 80000
+	ebsGP3MaxThroughput     = 2000 // MiB/s
+	gp3MaxIOPSPerGiB        = 500  // on RDS too
+	gp3MaxThroughputPerIOPS = 0.25 // MiB/s
+)
+
+// provisionedIOPSThroughput is the most an io1/io2 EBS volume with these IOPS
+// delivers, in MiB/s, from AWS's EBS User Guide ("Provisioned IOPS SSD
+// volumes"). io1: 500 from 2,000 to 32,000 IOPS, then 16 KiB per IOPS. io2
+// Block Express: 0.256 MiB/s per IOPS up to 4,000. Only for more than
+// gp3BaselineIOPS.
+func provisionedIOPSThroughput(volumeType string, iops int) float64 {
+	if volumeType == "io2" {
+		return min(0.256*float64(iops), 4000)
+	}
+	return min(max(500, math.Ceil(float64(iops)*16/1024)), 1000)
+}
+
+// ruleProvisionedIOPSToGP3 re-prices io1/io2 storage with more IOPS than gp3
+// includes as gp3 with the same IOPS, and offers it only where gp3 can be
+// provisioned to them. On EBS the throughput is provisioned and paid for too.
+//
+// Only io1 on EBS is safe to apply on its own: gp3 matches its IOPS,
+// throughput and durability. io2 is more durable, has lower latency and can
+// exceed gp3's throughput. On RDS the throughput isn't in the saving, because
+// how much an io1/io2 database reaches depends on how RDS stripes it.
 func ruleProvisionedIOPSToGP3(rm resourceMonthly, catalog *cost.PriceCatalog) *Recommendation {
 	r := rm.Resource
 	t := strings.ToLower(r.Type)
@@ -300,8 +334,62 @@ func ruleProvisionedIOPSToGP3(rm resourceMonthly, catalog *cost.PriceCatalog) *R
 	if r.IOPS <= gp3BaselineIOPS {
 		return nil
 	}
+	if r.SizeGB > 0 && r.IOPS > gp3MaxIOPSPerGiB*r.SizeGB {
+		return nil
+	}
 
-	gp3Monthly, ok := repriceMonthly(r, func(m *model.Resource) { m.VolumeType = "gp3" }, catalog)
+	kind := "EBS"
+	fix := singleFlagFix(r, volumeTypeFlagFor(t), "gp3")
+	var throughput float64
+	var message []string
+	if t == "ebs" {
+		if r.IOPS > ebsGP3MaxIOPS {
+			return nil
+		}
+		reaches := provisionedIOPSThroughput(volType, r.IOPS)
+		throughput = min(reaches, math.Floor(gp3MaxThroughputPerIOPS*float64(r.IOPS)), ebsGP3MaxThroughput)
+		message = append(message, i18n.N("Switch to gp3 with the same %d IOPS and %g MiB/s.", r.IOPS, throughput))
+		if volType == "io1" {
+			message = append(message, i18n.N("That's what io1 reaches with these IOPS, and gp3 charges less for it."))
+		} else {
+			if reaches > ebsGP3MaxThroughput {
+				message = append(message, i18n.N("gp3 charges less, but io2 is more durable (99.999%% against 99.8-99.9%%) and has lower latency, and reaches %.0f MiB/s with these IOPS.", reaches))
+			} else {
+				message = append(message, i18n.N("gp3 charges less, but io2 is more durable (99.999%% against 99.8-99.9%%) and has lower latency."))
+			}
+			message = append(message, i18n.N("Confirm the volume doesn't need that first."))
+		}
+		if fix != nil {
+			fix.Flags["throughput"] = fmt.Sprintf("%g", throughput)
+			fix.NeedsReview = volType == "io2"
+		}
+	} else {
+		kind = strings.ToUpper(t)
+		included, includedThroughput, maxIOPS := cost.RDSGP3Limits(r.Engine, r.SizeGB)
+		if r.IOPS > maxIOPS {
+			return nil
+		}
+		message = append(message, i18n.N("Switch to gp3, which includes %d IOPS and %g MiB/s here and charges less for more IOPS.", included, includedThroughput))
+		if r.IOPS < included {
+			message = append(message, i18n.N("Drop the %d IOPS setting: gp3 doesn't accept less than it includes.", r.IOPS))
+		}
+		if volType == "io2" {
+			message = append(message, i18n.N("io2 can reach more throughput, and provisioning it on gp3 isn't in this saving; io2 also has lower latency."))
+		} else {
+			message = append(message, i18n.N("io1 can reach more throughput, and provisioning it on gp3 isn't in this saving."))
+		}
+		message = append(message, i18n.N("Confirm what the database needs first."))
+		if fix != nil {
+			fix.NeedsReview = true
+		}
+	}
+
+	gp3Monthly, ok := repriceMonthly(r, func(m *model.Resource) {
+		m.VolumeType = "gp3"
+		if throughput > 0 {
+			m.Throughput = throughput
+		}
+	}, catalog)
 	if !ok {
 		return nil
 	}
@@ -310,25 +398,38 @@ func ruleProvisionedIOPSToGP3(rm resourceMonthly, catalog *cost.PriceCatalog) *R
 		return nil
 	}
 
-	kind := "EBS"
-	if t != "ebs" {
-		kind = strings.ToUpper(t)
-	}
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s %s]", baseLabel(r), kind, strings.ToUpper(volType)),
-		Message:          fmt.Sprintf("Switch to gp3. %d provisioned IOPS are above the 3000 IOPS baseline gp3 already includes at no extra cost.", r.IOPS),
+		Message:          i18n.Join(message, " "),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
-		Fix:              singleFlagFix(r, volumeTypeFlagFor(t), "gp3"),
+		Fix:              fix,
 	}
+}
+
+// gp2Performance is the most a gp2 volume of this size delivers, as far as it
+// exceeds what gp3 includes (3000 IOPS, 125 MiB/s): 0 where gp3 already
+// matches it. From AWS's EBS User Guide ("General Purpose SSD volumes"): 3
+// IOPS per GiB up to 16,000, with bursts to 3000 below that; 128 MiB/s up to
+// 170 GiB and 250 above, as a burst until 334 GiB. The 3 MiB/s between 128 and
+// 125 don't count.
+func gp2Performance(sizeGB int) (iops int, throughput float64) {
+	if n := min(3*sizeGB, 16000); n > gp3BaselineIOPS {
+		iops = n
+	}
+	if sizeGB > 170 {
+		throughput = 250
+	}
+	return iops, throughput
 }
 
 // ruleGP2ToGP3 flags plain gp2 EBS/RDS storage volumes and re-prices them as
 // gp3, the single most common real-world AWS FinOps win for EC2 EBS: gp3 is
-// billed at a lower per-GB rate than gp2 there and bundles 3000 IOPS /
-// 125MB/s throughput at no extra cost, so switching is a pure win with no
-// trade-off to flag (unlike the io1/io2 case above, which trades away extra
-// provisioned IOPS). RDS's own real per-GB storage rate (see
+// billed at a lower per-GB rate than gp2 there. A larger gp2 volume is faster
+// than what gp3 includes, so an EBS fix provisions the difference and the
+// saving is what is left after paying for it. Where that leaves none, the
+// plain switch is offered for review instead: it is cheaper, and slower.
+// RDS's own real per-GB storage rate (see
 // pkg/pricing.rdsStoragePerGBMonthPrices' doc comment) genuinely prices gp2
 // and gp3 identically, confirmed against the real bulk offer file -- so this
 // naturally produces no recommendation for "rds"/"rds_cluster" (savings <= 0
@@ -344,11 +445,51 @@ func ruleGP2ToGP3(rm resourceMonthly, catalog *cost.PriceCatalog) *Recommendatio
 		return nil
 	}
 
-	gp3Monthly, ok := repriceMonthly(r, func(m *model.Resource) { m.VolumeType = "gp3" }, catalog)
-	if !ok {
-		return nil
+	savingsWith := func(iops int, throughput float64) float64 {
+		monthly, ok := repriceMonthly(r, func(m *model.Resource) {
+			m.VolumeType = "gp3"
+			if iops > 0 {
+				m.IOPS = iops
+			}
+			if throughput > 0 {
+				m.Throughput = throughput
+			}
+		}, catalog)
+		if !ok {
+			return 0
+		}
+		return rm.Monthly - monthly
 	}
-	savings := rm.Monthly - gp3Monthly
+
+	message := i18n.N("Switch to gp3. It's cheaper per GB than gp2 and already includes 3000 IOPS / 125MB/s throughput at no extra cost.")
+	fix := singleFlagFix(r, volumeTypeFlagFor(t), "gp3")
+	var iops int
+	var throughput float64
+	if t == "ebs" {
+		iops, throughput = gp2Performance(r.SizeGB)
+	}
+	savings := savingsWith(iops, throughput)
+	if throughput > 0 { // every size with more IOPS has more throughput too
+		faster := fmt.Sprintf("%g MiB/s", throughput)
+		if iops > 0 {
+			faster = i18n.N("%d IOPS and %s", iops, faster)
+		}
+		if savings > 0 {
+			message = i18n.N("Switch to gp3 with %s, what gp2 reaches at this size. gp3 is cheaper per GB but includes only 3000 IOPS and 125 MiB/s; the saving already counts paying for the rest.", faster)
+			if fix != nil {
+				fix.Flags["throughput"] = fmt.Sprintf("%g", throughput)
+				if iops > 0 {
+					fix.Flags["iops"] = fmt.Sprintf("%d", iops)
+				}
+			}
+		} else {
+			savings = savingsWith(0, 0)
+			message = i18n.N("gp3 is cheaper per GB but includes only 3000 IOPS and 125 MiB/s, and gp2 reaches %s at this size: keeping that costs more than the switch saves. Confirm the volume doesn't need it first.", faster)
+			if fix != nil {
+				fix.NeedsReview = true
+			}
+		}
+	}
 	if savings <= 0 {
 		return nil
 	}
@@ -359,10 +500,10 @@ func ruleGP2ToGP3(rm resourceMonthly, catalog *cost.PriceCatalog) *Recommendatio
 	}
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s GP2]", baseLabel(r), kind),
-		Message:          "Switch to gp3. It's cheaper per GB than gp2 and already includes 3000 IOPS / 125MB/s throughput at no extra cost.",
+		Message:          message,
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
-		Fix:              singleFlagFix(r, volumeTypeFlagFor(t), "gp3"),
+		Fix:              fix,
 	}
 }
 
@@ -406,7 +547,7 @@ func ruleOldGenerationInstance(rm resourceMonthly, catalog *cost.PriceCatalog) *
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s]", baseLabel(r), strings.ToUpper(r.Type)),
-		Message:          fmt.Sprintf("%s is an older instance family. Switching to the newer %s (%s) is cheaper at the same size.", r.InstanceType, newType, newFamily),
+		Message:          i18n.N("%s is an older instance family. Switching to the newer %s (%s) is cheaper at the same size.", r.InstanceType, newType, newFamily),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 		Fix:              singleFlagFix(r, instanceFlagFor(strings.ToLower(r.Type)), newType),
@@ -554,9 +695,9 @@ func ruleGravitonMigration(rm resourceMonthly, catalog *cost.PriceCatalog) *Reco
 		nodeType := strings.SplitN(r.InstanceType, "_", 2)[0]
 		newNodeType := strings.SplitN(newType, "_", 2)[0]
 		fixValue = newNodeType
-		message = fmt.Sprintf("%s is an x86 node type. %s (AWS Graviton/ARM64) is cheaper for the same size and memory — ElastiCache manages the engine, so this is a node_type change with a brief failover, not an architecture port.", nodeType, newNodeType)
+		message = i18n.N("%s is an x86 node type. %s (AWS Graviton/ARM64) is cheaper for the same size and memory — ElastiCache manages the engine, so this is a node_type change with a brief failover, not an architecture port.", nodeType, newNodeType)
 	} else {
-		message = fmt.Sprintf("%s runs on x86. %s (%s, AWS Graviton/ARM64) is cheaper at the same size — confirm your AMI/container images and any compiled dependencies actually support ARM64 before switching; this is an architecture change, not just a family swap.", r.InstanceType, newType, newFamily)
+		message = i18n.N("%s runs on x86. %s (%s, AWS Graviton/ARM64) is cheaper at the same size — confirm your AMI/container images and any compiled dependencies actually support ARM64 before switching; this is an architecture change, not just a family swap.", r.InstanceType, newType, newFamily)
 	}
 
 	fix := singleFlagFix(r, instanceFlagFor(t), fixValue)
@@ -618,7 +759,7 @@ func ruleLambdaGravitonMigration(rm resourceMonthly, catalog *cost.PriceCatalog)
 	}
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [Lambda]", baseLabel(r)),
-		Message:          "Runs on x86_64. arm64 (AWS Graviton) is cheaper at the same memory_size — confirm the runtime and any compiled/native dependencies (custom layers, native npm/pip extensions) actually support arm64 before switching; this is an architecture change, not just a cheaper setting.",
+		Message:          i18n.N("Runs on x86_64. arm64 (AWS Graviton) is cheaper at the same memory_size — confirm the runtime and any compiled/native dependencies (custom layers, native npm/pip extensions) actually support arm64 before switching; this is an architecture change, not just a cheaper setting."),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 		Topic:            TopicLambdaGravitonCandidate,
@@ -668,7 +809,7 @@ func ruleLambdaFunctionURLInsteadOfAPIGateway(rm resourceMonthly, catalog *cost.
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [API Gateway]", baseLabel(r)),
-		Message:          fmt.Sprintf("Fronts exactly one Lambda function (%s) as a simple pass-through, with no custom authorizer, non-default method/route authorization, usage plan, custom domain, or WAF association found — a Lambda Function URL gives that same function a direct HTTPS endpoint at no charge, eliminating this API Gateway's real per-request cost entirely. Only replace it if you don't actually need API Gateway's request transformation, custom domain, or throttling features; a Function URL supports IAM or no auth, not a custom/Cognito authorizer.", r.APIGatewayLambdaProxySimpleTarget),
+		Message:          i18n.N("Fronts exactly one Lambda function (%s) as a simple pass-through, with no custom authorizer, non-default method/route authorization, usage plan, custom domain, or WAF association found — a Lambda Function URL gives that same function a direct HTTPS endpoint at no charge, eliminating this API Gateway's real per-request cost entirely. Only replace it if you don't actually need API Gateway's request transformation, custom domain, or throttling features; a Function URL supports IAM or no auth, not a custom/Cognito authorizer.", r.APIGatewayLambdaProxySimpleTarget),
 		EstimatedSavings: rm.Monthly,
 		Severity:         severityFor(rm.Monthly),
 		Topic:            TopicLambdaFunctionURLCandidate,
@@ -719,11 +860,11 @@ var reservedCandidateTypes = map[string]bool{
 func reservationNounFor(t string) string {
 	switch t {
 	case "elasticache_cluster":
-		return "Reserved Cache Node"
+		return i18n.N("Reserved Cache Node")
 	case "redshift", "memorydb_cluster":
-		return "Reserved Node"
+		return i18n.N("Reserved Node")
 	default:
-		return "Reserved Instance"
+		return i18n.N("Reserved Instance")
 	}
 }
 
@@ -759,7 +900,7 @@ func ruleReservedCapacityCandidate(rm resourceMonthly, catalog *cost.PriceCatalo
 		savings := savingsHourly * monthlyHours(r)
 		return &Recommendation{
 			Resource:         label,
-			Message:          fmt.Sprintf("Runs 24/7 with no autoscaling. A 1-year, no-upfront %s covers the same capacity at a lower rate; confirm the workload is genuinely steady-state before committing to a term.", noun),
+			Message:          i18n.N("Runs 24/7 with no autoscaling. A 1-year, no-upfront %s covers the same capacity at a lower rate; confirm the workload is genuinely steady-state before committing to a term.", noun),
 			EstimatedSavings: savings,
 			Severity:         severityFor(savings),
 			Topic:            TopicReservedCandidate,
@@ -769,7 +910,7 @@ func ruleReservedCapacityCandidate(rm resourceMonthly, catalog *cost.PriceCatalo
 
 	return &Recommendation{
 		Resource:         label,
-		Message:          fmt.Sprintf("Runs 24/7 with no autoscaling and a significant monthly cost. A Savings Plan or %s likely reduces this if the workload is genuinely steady-state.", noun),
+		Message:          i18n.N("Runs 24/7 with no autoscaling and a significant monthly cost. A Savings Plan or %s likely reduces this if the workload is genuinely steady-state.", noun),
 		EstimatedSavings: 0,
 		Severity:         "info",
 		Topic:            TopicReservedCandidate,
@@ -859,7 +1000,7 @@ func ruleNonProdAlwaysOn(rm resourceMonthly, catalog *cost.PriceCatalog) *Recomm
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s]", baseLabel(r), strings.ToUpper(t)),
-		Message:          "Tagged/named as a non-production environment but priced as if it runs 24/7. If it only needs to run business hours (~40hr/week), scheduling it to stop nights and weekends (EventBridge + Lambda, AWS Instance Scheduler, or your CI/CD pipeline) can cut this cost by roughly 75%. Verify no batch job or on-call workload actually needs continuous uptime first.",
+		Message:          i18n.N("Tagged/named as a non-production environment but priced as if it runs 24/7. If it only needs to run business hours (~40hr/week), scheduling it to stop nights and weekends (EventBridge + Lambda, AWS Instance Scheduler, or your CI/CD pipeline) can cut its compute cost by roughly 75%% (the storage is still billed). Verify no batch job or on-call workload actually needs continuous uptime first."),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 		Fix:              singleFlagFix(r, "hours-per-month", fmt.Sprintf("%.0f", nonProdBusinessHoursPerMonth)),
@@ -894,7 +1035,7 @@ func ruleRDSMultiAZ(rm resourceMonthly, catalog *cost.PriceCatalog) *Recommendat
 	}
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s]", baseLabel(r), strings.ToUpper(t)),
-		Message:          "Multi-AZ is enabled and doubles the compute cost. Confirm this workload genuinely needs multi-AZ high availability; if not, Single-AZ reduces the cost.",
+		Message:          i18n.N("Multi-AZ is enabled and doubles the compute cost. Confirm this workload genuinely needs multi-AZ high availability; if not, Single-AZ reduces the cost."),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 		Fix:              fix,
@@ -938,7 +1079,7 @@ func ruleRDSBackupRetention(rm resourceMonthly, catalog *cost.PriceCatalog) *Rec
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s]", baseLabel(r), strings.ToUpper(t)),
-		Message:          fmt.Sprintf("%d-day backup retention. Check whether that compliance/DR requirement is real; lowering it to %d days reduces backup storage.", r.BackupDays, rdsBackupRetentionDaysCap),
+		Message:          i18n.N("%d-day backup retention. Check whether that compliance/DR requirement is real; lowering it to %d days reduces backup storage.", r.BackupDays, rdsBackupRetentionDaysCap),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 		Fix:              singleFlagFix(r, "rds-backup-retention", fmt.Sprintf("%d", rdsBackupRetentionDaysCap)),
@@ -985,7 +1126,7 @@ func ruleNATGatewayLowTraffic(rm resourceMonthly, catalog *cost.PriceCatalog) *R
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [NAT Gateway]", baseLabel(r)),
-		Message:          fmt.Sprintf("Low monthly traffic (%.1fGB). Consider replacing this with a NAT instance (%s); note that you lose the managed high availability and take on your own maintenance/data cost.", r.NATDataGB, natInstanceType),
+		Message:          i18n.N("Low monthly traffic (%.1fGB). Consider replacing this with a NAT instance (%s); note that you lose the managed high availability and take on your own maintenance/data cost.", r.NATDataGB, natInstanceType),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 	}
@@ -1031,13 +1172,13 @@ func ruleDynamoProvisionedHighCapacity(rm resourceMonthly, catalog *cost.PriceCa
 	// heuristic every other case still falls back to.
 	hasRealUsage := r.DynamoDBOnDemandReadRequestUnits > 0 || r.DynamoDBOnDemandWriteRequestUnits > 0
 
-	caveat := "but this tool doesn't have this table's real per-request traffic, so this estimate assumes a small baseline capacity instead. A busy table running near its provisioned RCU/WCU can end up *more* expensive on-demand; confirm your real utilization (or pass --with-usage for a real number) before switching."
+	caveat := i18n.N("but this tool doesn't have this table's real per-request traffic, so this estimate assumes a small baseline capacity instead. A busy table running near its provisioned RCU/WCU can end up *more* expensive on-demand; confirm your real utilization (or pass --with-usage for a real number) before switching.")
 	if hasRealUsage {
-		caveat = "based on this table's own real observed traffic (--with-usage/--usage file), not an assumed baseline."
+		caveat = i18n.N("based on this table's own real observed traffic (--with-usage/--usage file), not an assumed baseline.")
 	}
-	message := fmt.Sprintf("Provisioned mode with %d RCU + %d WCU. If actual traffic is variable or lower than provisioned, on-demand avoids paying for idle capacity — %s", r.DynamoRCU, r.DynamoWCU, caveat)
+	message := i18n.N("Provisioned mode with %d RCU + %d WCU. If actual traffic is variable or lower than provisioned, on-demand avoids paying for idle capacity — %s", r.DynamoRCU, r.DynamoWCU, caveat)
 	if r.DynamoGSIRCU+r.DynamoGSIWCU > 0 {
-		message = fmt.Sprintf("Provisioned mode with %d RCU + %d WCU on the table, plus %d RCU + %d WCU across its GSIs — every GSI carries its own provisioned throughput on top of the table's. If actual traffic is variable or lower than provisioned, on-demand avoids paying for idle capacity on all of it — %s", r.DynamoRCU, r.DynamoWCU, r.DynamoGSIRCU, r.DynamoGSIWCU, caveat)
+		message = i18n.N("Provisioned mode with %d RCU + %d WCU on the table, plus %d RCU + %d WCU across its GSIs — every GSI carries its own provisioned throughput on top of the table's. If actual traffic is variable or lower than provisioned, on-demand avoids paying for idle capacity on all of it — %s", r.DynamoRCU, r.DynamoWCU, r.DynamoGSIRCU, r.DynamoGSIWCU, caveat)
 	}
 
 	fix := singleFlagFix(r, "dynamo-mode", "on-demand")
@@ -1075,7 +1216,7 @@ func ruleEC2FleetWithoutASG(rm resourceMonthly, catalog *cost.PriceCatalog) *Rec
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [EC2 %s]", baseLabel(r), r.InstanceType),
-		Message:          fmt.Sprintf("%d identical instances with no Auto Scaling Group. An ASG scales with demand instead of paying for %d fixed instances all month.", r.Count, r.Count),
+		Message:          i18n.N("%d identical instances with no Auto Scaling Group. An ASG scales with demand instead of paying for %d fixed instances all month.", r.Count, r.Count),
 		EstimatedSavings: 0,
 		Severity:         "info",
 	}
@@ -1098,7 +1239,7 @@ func ruleEKSAutoModeUncostedCompute(rm resourceMonthly, catalog *cost.PriceCatal
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [EKS Auto Mode]", baseLabel(r)),
-		Message:          "EKS Auto Mode is enabled: AWS provisions and manages EC2 Managed Instances for this cluster dynamically at runtime, outside this Terraform config. Their compute cost (base EC2 rate + a per-instance-type management surcharge, e.g. ~$0.0102/hr for c5.large) is NOT included in this estimate.",
+		Message:          i18n.N("EKS Auto Mode is enabled: AWS provisions and manages EC2 Managed Instances for this cluster dynamically at runtime, outside this Terraform config. Their compute cost (base EC2 rate + a per-instance-type management surcharge, e.g. ~$0.0102/hr for c5.large) is NOT included in this estimate."),
 		EstimatedSavings: 0,
 		Severity:         "info",
 	}
@@ -1129,7 +1270,7 @@ func ruleEKSExtendedSupport(rm resourceMonthly, catalog *cost.PriceCatalog) *Rec
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [EKS]", baseLabel(r)),
-		Message:          "Opted into EKS Extended Support (upgrade_policy.support_type = \"EXTENDED\") — a flat per-cluster surcharge on top of the standard control-plane fee (roughly 6x it). Upgrading this cluster to a Kubernetes version still in standard support and dropping the opt-in removes the surcharge; the upgrade itself is real work (workload compatibility, node rotation), not a config change.",
+		Message:          i18n.N("Opted into EKS Extended Support (upgrade_policy.support_type = \"EXTENDED\") — a flat per-cluster surcharge on top of the standard control-plane fee (roughly 6x it). Upgrading this cluster to a Kubernetes version still in standard support and dropping the opt-in removes the surcharge; the upgrade itself is real work (workload compatibility, node rotation), not a config change."),
 		EstimatedSavings: savings,
 		Severity:         severityFor(savings),
 	}
@@ -1155,7 +1296,7 @@ func ruleGuardDutyProtectionPlanUncosted(rm resourceMonthly, catalog *cost.Price
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [GuardDuty %s]", baseLabel(r), r.GuardDutyFeatureName),
-		Message:          fmt.Sprintf("GuardDuty protection plan %s is enabled. Its usage-based cost (vCPU-hours monitored / GB scanned / events analyzed, depending on the plan) is NOT included in this estimate.", r.GuardDutyFeatureName),
+		Message:          i18n.N("GuardDuty protection plan %s is enabled. Its usage-based cost (vCPU-hours monitored / GB scanned / events analyzed, depending on the plan) is NOT included in this estimate.", r.GuardDutyFeatureName),
 		EstimatedSavings: 0,
 		Severity:         "info",
 	}
@@ -1176,7 +1317,7 @@ func ruleMissingTags(rm resourceMonthly, catalog *cost.PriceCatalog) *Recommenda
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s]", baseLabel(r), strings.ToUpper(r.Type)),
-		Message:          "Add tags (Environment, Owner, Team, CostCenter) and an explicit name.",
+		Message:          i18n.N("Add tags (Environment, Owner, Team, CostCenter) and an explicit name."),
 		EstimatedSavings: 0,
 		Severity:         "info",
 		Topic:            topicMissingTags,
@@ -1196,7 +1337,7 @@ func ruleDefaultNamedResource(rm resourceMonthly, catalog *cost.PriceCatalog) *R
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [%s]", baseLabel(r), strings.ToUpper(r.Type)),
-		Message:          "Default AWS-named resource. Rename it following explicit naming rules.",
+		Message:          i18n.N("Default AWS-named resource. Rename it following explicit naming rules."),
 		EstimatedSavings: 0,
 		Severity:         "info",
 		Topic:            topicDefaultNaming,
@@ -1220,7 +1361,7 @@ func ruleS3NoLifecyclePolicy(rm resourceMonthly, catalog *cost.PriceCatalog) *Re
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [S3]", baseLabel(r)),
-		Message:          "No lifecycle/storage-class transition rule declared. If this bucket holds objects that age out of frequent access, a lifecycle rule (Standard -> Standard-IA -> Glacier, or an expiration) can cut storage cost with no application change.",
+		Message:          i18n.N("No lifecycle/storage-class transition rule declared. If this bucket holds objects that age out of frequent access, a lifecycle rule (Standard -> Standard-IA -> Glacier, or an expiration) can cut storage cost with no application change."),
 		EstimatedSavings: 0,
 		Severity:         "info",
 		Topic:            topicS3NoLifecycle,
@@ -1244,7 +1385,7 @@ func ruleCloudWatchLogsNoRetention(rm resourceMonthly, catalog *cost.PriceCatalo
 
 	return &Recommendation{
 		Resource:         fmt.Sprintf("%s [CLOUDWATCH_LOG_GROUP]", baseLabel(r)),
-		Message:          "No retention_in_days set — CloudWatch keeps these log events forever, so storage cost grows without bound. Set it to your real operational/compliance window (30, 90, 365, ...); expired events are deleted automatically at no charge.",
+		Message:          i18n.N("No retention_in_days set — CloudWatch keeps these log events forever, so storage cost grows without bound. Set it to your real operational/compliance window (30, 90, 365, ...); expired events are deleted automatically at no charge."),
 		EstimatedSavings: 0,
 		Severity:         "info",
 		Topic:            topicLogsNoRetention,

@@ -1,0 +1,125 @@
+{
+  "title": "Infrastructure Cost Tree — plan.json",
+  "generated_at": "2026-12-28T20:25:28.427909-03:00",
+  "provider": "aws",
+  "environment": "terraform",
+  "source_file": "plan.json",
+  "total_resources": 3,
+  "billable_resources": 3,
+  "monthly_usd": 512.5,
+  "daily_usd": 16.85,
+  "hourly_usd": 0.7,
+  "pricing_basis": "list_on_demand",
+  "resources": [
+    {
+      "type": "nat_gateway",
+      "name": "nat",
+      "region": "eu-west-1",
+      "address": "aws_nat_gateway.nat",
+      "hourly_usd": 0.05,
+      "weekly_usd": 8.06,
+      "monthly_usd": 35.04,
+      "free": false
+    },
+    {
+      "type": "ec2",
+      "name": "web",
+      "instance_type": "m5.xlarge",
+      "os_assumed": true,
+      "region": "eu-west-1",
+      "module_path": "module.app",
+      "address": "module.app.aws_instance.web[0]",
+      "hourly_usd": 0.64,
+      "weekly_usd": 107.86,
+      "monthly_usd": 468.66,
+      "free": false,
+      "assumed_volume": true,
+      "assumed_volume_reason": "Linux rates: the operating system of its AMI can't be read from the configuration (a literal AMI ID, or an image looked up outside the plan); if it runs Windows, RHEL or SUSE, set it in What-If (OS, or --os)",
+      "assumed_not_measurable": true,
+      "merged_count": 3
+    },
+    {
+      "type": "ebs",
+      "name": "data",
+      "size_gb": 100,
+      "volume_type": "gp3",
+      "region": "eu-west-1",
+      "module_path": "module.app",
+      "resource_id": "vol-00000000000000001",
+      "address": "module.app.aws_ebs_volume.data",
+      "hourly_usd": 0.01,
+      "weekly_usd": 2.03,
+      "monthly_usd": 8.8,
+      "free": false
+    }
+  ],
+  "cost_distribution": [
+    {
+      "rank": 1,
+      "resource": "web (module.app)",
+      "type": "ec2",
+      "pct_of_total": 91.45,
+      "monthly_usd": 468.66
+    },
+    {
+      "rank": 2,
+      "resource": "nat",
+      "type": "nat_gateway",
+      "pct_of_total": 6.84,
+      "monthly_usd": 35.04
+    },
+    {
+      "rank": 3,
+      "resource": "data (module.app)",
+      "type": "ebs",
+      "pct_of_total": 1.72,
+      "monthly_usd": 8.8
+    }
+  ],
+  "score": {
+    "numeric": 52,
+    "grade": "F",
+    "breakdown": [
+      {
+        "label": "FinOps cost findings",
+        "points": 48,
+        "count": 2
+      }
+    ]
+  },
+  "tier": "pro",
+  "with_usage": false,
+  "finops": {
+    "potential_savings_usd": 231.03,
+    "overlaps_combined": true,
+    "monthly_total_usd": 512.5,
+    "addressable_share_percent": 45.08,
+    "recommendations": [
+      {
+        "resource": "web [EC2]",
+        "recommendation": "Runs 24/7 with no autoscaling. A 1-year, no-upfront Reserved Instance covers the same capacity at a lower rate; confirm the workload is genuinely steady-state before committing to a term.",
+        "estimated_savings_usd": 173.01,
+        "resource_count": 3,
+        "category": "cost",
+        "severity": "high"
+      },
+      {
+        "resource": "web [EC2]",
+        "recommendation": "m5.xlarge runs on x86. m6g.xlarge (m6g, AWS Graviton/ARM64) is cheaper at the same size — confirm your AMI/container images and any compiled dependencies actually support ARM64 before switching; this is an architecture change, not just a family swap.",
+        "estimated_savings_usd": 91.98,
+        "resource_count": 3,
+        "more_targets": [
+          "module.app.aws_instance.web[1]",
+          "module.app.aws_instance.web[2]"
+        ],
+        "category": "cost",
+        "severity": "medium",
+        "target": "module.app.aws_instance.web[0]",
+        "flags": {
+          "instance-type": "m6g.xlarge"
+        },
+        "needs_review": true
+      }
+    ]
+  }
+}

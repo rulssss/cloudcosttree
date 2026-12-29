@@ -90,7 +90,7 @@ func TestMCPListsReadOnlyTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	want := map[string]bool{"estimate_cost": false, "compare_cost": false, "what_if": false, "iam_policy": false, "org_report": false}
+	want := map[string]bool{"estimate_cost": false, "compare_cost": false, "what_if": false, "iam_policy": false, "org_report": false, "usage_template": false}
 	for _, tool := range res.Tools {
 		if _, ok := want[tool.Name]; !ok {
 			t.Errorf("unexpected tool %q", tool.Name)
@@ -396,5 +396,18 @@ func TestMCPFailedLoadDoesNotLeakStandInNotice(t *testing.T) {
 	texts, _ := callMCPTool(t, session, "estimate_cost", map[string]any{"path": mcpTestFixture})
 	if strings.Contains(texts[0], "Note") {
 		t.Errorf("a notice leaked into the next call: %q", texts[0])
+	}
+}
+
+// The assistant is told which SAM resources the total leaves out.
+func TestMCPEstimateCostNamesSAMResources(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "template.yaml")
+	body := "Transform: AWS::Serverless-2016-10-31\nResources:\n  Api:\n    Type: AWS::Serverless::Function\n  Web:\n    Type: AWS::EC2::Instance\n    Properties: {InstanceType: m5.large}\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	texts, isError := callMCPTool(t, connectMCPTestClient(t), "estimate_cost", map[string]any{"path": path})
+	if isError || !strings.Contains(texts[0], "Note: This template's SAM resources") || !strings.Contains(texts[0], "Api (Function)") {
+		t.Errorf("isError=%v %q", isError, texts)
 	}
 }

@@ -5,10 +5,11 @@ import (
 	"io"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -57,41 +58,47 @@ func RenderComparison(w io.Writer, baselineInfra model.Infrastructure, baseline 
 
 	comparison := buildComparison(baselineChildren, currentChildren, baseline.Monthly, current.Monthly)
 
-	printSectionHeader(w, "INFRASTRUCTURE COST COMPARISON")
-	fmt.Fprintf(w, "Total Previous:     %s /month\n", formatMonthlyUSD(comparison.BaselineMonthly))
-	fmt.Fprintf(w, "Total Current:      %s /month\n", formatMonthlyUSD(comparison.CurrentMonthly))
-	if current.HasMonthlyRange {
-		fmt.Fprintf(w, "  Current range:    %s /month   (±1σ measured usage variance, --with-usage)\n",
-			formatMonthlyRangeUSD(current.MonthlyRangeLow, current.MonthlyRangeHigh))
+	printSectionHeader(w, i18n.T("INFRASTRUCTURE COST COMPARISON"))
+	totals := []labeledValue{
+		{i18n.T("Total Previous:"), i18n.T("%s /month", formatMonthlyUSD(comparison.BaselineMonthly))},
+		{i18n.T("Total Current:"), i18n.T("%s /month", formatMonthlyUSD(comparison.CurrentMonthly))},
 	}
-	fmt.Fprintf(w, "Δ Cost:             %s /month (%s)\n", formatDeltaUSD(comparison.DeltaMonthly), formatDeltaPercent(comparison.BaselineMonthly, comparison.DeltaMonthly))
+	if current.HasMonthlyRange {
+		totals = append(totals, labeledValue{"  " + i18n.T("Current range:"),
+			i18n.T("%s /month", formatMonthlyRangeUSD(current.MonthlyRangeLow, current.MonthlyRangeHigh)) +
+				"   " + i18n.T("(±1σ measured usage variance, --with-usage)")})
+	}
+	totals = append(totals, labeledValue{i18n.T("Δ Cost:"), i18n.T("%s /month", formatDeltaUSD(comparison.DeltaMonthly)) + " (" + formatDeltaPercent(comparison.BaselineMonthly, comparison.DeltaMonthly) + ")"})
+	printValuesAt(w, 20, totals)
 	printPricingBasisDisclosure(w)
-	printAssumedVolumeBlock(w, "Total Current", collectAssumedVolumeReasons(currentChildren), isPro, withUsage)
+	printAssumedVolumeBlock(w, i18n.N("Total Current"), collectAssumedVolumeReasons(currentChildren), isPro, withUsage)
 	fmt.Fprintln(w)
-	fmt.Fprintf(w, "Resources added:    %d\n", len(comparison.Added))
-	fmt.Fprintf(w, "Resources modified: %d\n", len(comparison.Modified))
-	fmt.Fprintf(w, "Resources removed:  %d\n", len(comparison.Removed))
+	printValuesAt(w, 20, []labeledValue{
+		{i18n.T("Resources added:"), strconv.Itoa(len(comparison.Added))},
+		{i18n.T("Resources modified:"), strconv.Itoa(len(comparison.Modified))},
+		{i18n.T("Resources removed:"), strconv.Itoa(len(comparison.Removed))},
+	})
 	fmt.Fprintln(w)
 
-	printSectionHeader(w, "CHANGES SUMMARY")
+	printSectionHeader(w, i18n.T("CHANGES SUMMARY"))
 	if len(comparison.Added)+len(comparison.Modified)+len(comparison.Removed) == 0 {
-		fmt.Fprintln(w, "No changes detected.")
+		fmt.Fprintln(w, i18n.T("No changes detected."))
 	} else {
 		rows := make([]comparisonSummaryRow, 0, len(comparison.Added)+len(comparison.Modified)+len(comparison.Removed))
 		for _, c := range comparison.Added {
-			rows = append(rows, comparisonSummaryRow{left: fmt.Sprintf("%s %s", c.Kind, c.SummaryLabel), right: fmt.Sprintf("%s/month", formatDeltaUSD(c.DeltaMonthly))})
+			rows = append(rows, comparisonSummaryRow{left: fmt.Sprintf("%s %s", c.Kind, i18n.Tr(c.SummaryLabel)), right: perMonth(formatDeltaUSD(c.DeltaMonthly))})
 		}
 		for _, c := range comparison.Modified {
-			rows = append(rows, comparisonSummaryRow{left: fmt.Sprintf("%s %s", c.Kind, c.SummaryLabel), right: fmt.Sprintf("%s/month", formatDeltaUSD(c.DeltaMonthly))})
+			rows = append(rows, comparisonSummaryRow{left: fmt.Sprintf("%s %s", c.Kind, i18n.Tr(c.SummaryLabel)), right: perMonth(formatDeltaUSD(c.DeltaMonthly))})
 		}
 		for _, c := range comparison.Removed {
-			rows = append(rows, comparisonSummaryRow{left: fmt.Sprintf("%s %s", c.Kind, c.SummaryLabel), right: fmt.Sprintf("%s/month", formatDeltaUSD(c.DeltaMonthly))})
+			rows = append(rows, comparisonSummaryRow{left: fmt.Sprintf("%s %s", c.Kind, i18n.Tr(c.SummaryLabel)), right: perMonth(formatDeltaUSD(c.DeltaMonthly))})
 		}
 		printComparisonSummaryRows(w, rows)
 	}
 	fmt.Fprintln(w)
 
-	printSectionHeader(w, fmt.Sprintf("INFRASTRUCTURE TREE (Current)   [Δ %s]", formatDeltaUSD(comparison.DeltaMonthly)))
+	printSectionHeader(w, i18n.T("INFRASTRUCTURE TREE (Current)")+fmt.Sprintf("   [Δ %s]", formatDeltaUSD(comparison.DeltaMonthly)))
 	environment := strings.TrimSpace(currentInfra.Name)
 	if environment == "" {
 		environment = "production"
@@ -100,13 +107,13 @@ func RenderComparison(w io.Writer, baselineInfra model.Infrastructure, baseline 
 	if provider == "" {
 		provider = "AWS"
 	}
-	fmt.Fprintf(w, "%s (%s) [%s/month]\n", environment, provider, formatMonthlyUSD(comparison.CurrentMonthly))
+	fmt.Fprintf(w, "%s (%s) [%s]\n", environment, provider, perMonth(formatMonthlyUSD(comparison.CurrentMonthly)))
 	fmt.Fprintln(w, "│")
 
 	renderComparisonTree(w, currentChildren, comparison.CurrentChangeBy)
 	fmt.Fprintln(w)
 
-	printSectionHeader(w, "COST DISTRIBUTION (Current)")
+	printSectionHeader(w, i18n.T("COST DISTRIBUTION (Current)"))
 	printTopCostDriversComparison(w, cost.Breakdown{Monthly: current.Monthly, Children: currentChildren})
 	fmt.Fprintln(w)
 
@@ -117,11 +124,16 @@ func RenderComparison(w io.Writer, baselineInfra model.Infrastructure, baseline 
 // call returned; see RenderLegend for why.
 func RenderComparisonLegend(w io.Writer, precededByBar bool) {
 	printLegend(w, precededByBar,
-		"(free)  = Resource with no direct cost",
-		"★       = Resource added, modified, or removed vs. the baseline",
-		"Δ       = Cost difference vs. the baseline",
-		"Flags: --help to see all available flags",
+		legendLine(8, i18n.T("(free)"), i18n.T("Resource with no direct cost")),
+		legendLine(8, "★", i18n.T("Resource added, modified, or removed vs. the baseline")),
+		legendLine(8, "Δ", i18n.T("Cost difference vs. the baseline")),
+		i18n.T("Flags: --help to see all available flags"),
 	)
+}
+
+// legendLine is one "symbol = meaning" line, the "=" at column col.
+func legendLine(col int, symbol, meaning string) string {
+	return padRightDisplay(symbol, max(col, displayWidth(symbol)+1)) + "= " + meaning
 }
 
 func buildComparison(baselineChildren, currentChildren []cost.Breakdown, baselineMonthly, currentMonthly float64) comparisonResult {
@@ -278,7 +290,7 @@ func modifiedSummaryLabel(old, current model.Resource) string {
 			if name == "" {
 				name = "ec2"
 			}
-			return fmt.Sprintf("%s [EC2 %s → %s]", name, oldType, newType)
+			return i18n.N("%s [EC2 %s → %s]", name, oldType, newType)
 		}
 	}
 	return resourceLabel(current)
@@ -292,8 +304,8 @@ type comparisonSummaryRow struct {
 func printComparisonSummaryRows(w io.Writer, rows []comparisonSummaryRow) {
 	width := 52
 	for _, row := range rows {
-		if comparisonDisplayWidth(row.left)+2 > width {
-			width = comparisonDisplayWidth(row.left) + 2
+		if displayWidth(row.left)+2 > width {
+			width = displayWidth(row.left) + 2
 		}
 	}
 	for _, row := range rows {
@@ -304,26 +316,22 @@ func printComparisonSummaryRows(w io.Writer, rows []comparisonSummaryRow) {
 func alignColumns(left, right string, width int) string {
 	maxLeft := width - 2
 	lineLimit := terminalLineWidth(maxComparisonLineWidth)
-	fitLeft := lineLimit - 6 - comparisonDisplayWidth(right)
+	fitLeft := lineLimit - 6 - displayWidth(right)
 	if fitLeft < maxLeft {
 		maxLeft = fitLeft
 	}
 	if maxLeft < 8 {
 		maxLeft = 8
 	}
-	if comparisonDisplayWidth(left) > maxLeft {
+	if displayWidth(left) > maxLeft {
 		left = truncateDisplay(left, maxLeft)
 	}
 
-	gap := width - comparisonDisplayWidth(left)
+	gap := width - displayWidth(left)
 	if gap < 2 {
 		gap = 2
 	}
 	return left + strings.Repeat(" ", gap) + right
-}
-
-func comparisonDisplayWidth(value string) int {
-	return utf8.RuneCountInString(value)
 }
 
 type comparisonEntry struct {
@@ -391,7 +399,7 @@ func renderModuleGroupedComparisonEntries(w io.Writer, groups []moduleGroup[comp
 		}
 
 		heading := moduleHeading(group.Path, comparisonEntryResourceTypes(group.Nodes))
-		fmt.Fprintln(w, prefix+branch+heading)
+		fmt.Fprintln(w, prefix+branch+i18n.Tr(heading))
 
 		// Rendered at depth 1 (like a vpc/database's own children), so
 		// unchanged free resources inside a module get the same noise
@@ -439,7 +447,7 @@ func renderStackGroupedComparisonTree(w io.Writer, allEntries []comparisonEntry,
 			childPrefix = "    "
 		}
 
-		fmt.Fprintln(w, branch+stackHeading(group.Path))
+		fmt.Fprintln(w, branch+i18n.Tr(stackHeading(group.Path)))
 
 		if hasModules(group.Nodes, comparisonEntryModulePath) {
 			moduleGroups := groupByModule(group.Nodes, comparisonEntryModulePath)
@@ -564,7 +572,7 @@ func printComparisonEntry(w io.Writer, prefix, branch, childPrefix string, entry
 		return
 	}
 
-	label := resourceLabel(entry.node.Resource)
+	label := i18n.Tr(resourceLabel(entry.node.Resource))
 	change, changed := currentChangeBy[entry.key]
 	if changed {
 		label = fmt.Sprintf("%s ★", label)
@@ -573,9 +581,9 @@ func printComparisonEntry(w io.Writer, prefix, branch, childPrefix string, entry
 	rightParts := make([]string, 0, 2)
 	branchMonthly := aggregateMonthly(entry.node)
 	if branchMonthly > 0 {
-		rightParts = append(rightParts, fmt.Sprintf("%s/month", formatMonthlyUSD(branchMonthly)))
+		rightParts = append(rightParts, perMonth(formatMonthlyUSD(branchMonthly)))
 	} else if len(entry.node.Children) == 0 {
-		rightParts = append(rightParts, "(free)")
+		rightParts = append(rightParts, i18n.T("(free)"))
 	}
 	if changed && math.Abs(change.DeltaMonthly) > 0.00001 {
 		rightParts = append(rightParts, fmt.Sprintf("Δ (%s)", formatDeltaUSD(change.DeltaMonthly)))
@@ -637,7 +645,7 @@ func selectRelevantEntries(entries []comparisonEntry, currentChangeBy map[string
 func printTopCostDriversComparison(w io.Writer, breakdown cost.Breakdown) {
 	total := breakdown.Monthly
 	if total <= 0 {
-		fmt.Fprintln(w, "No cost drivers found.")
+		fmt.Fprintln(w, i18n.T("No cost drivers found."))
 		return
 	}
 
@@ -652,7 +660,7 @@ func printTopCostDriversComparison(w io.Writer, breakdown cost.Breakdown) {
 	drivers = filtered
 
 	if len(drivers) == 0 {
-		fmt.Fprintln(w, "No cost drivers found.")
+		fmt.Fprintln(w, i18n.T("No cost drivers found."))
 		return
 	}
 
@@ -662,7 +670,7 @@ func printTopCostDriversComparison(w io.Writer, breakdown cost.Breakdown) {
 
 	for i, d := range drivers {
 		pct := (d.Monthly / total) * 100
-		fmt.Fprintf(w, "%d. %-25s %5.1f%%   (%s)\n", i+1, driverLabel(d.Resource), pct, formatMonthlyUSD(d.Monthly))
+		fmt.Fprintf(w, "%d. %s %5.1f%%   (%s)\n", i+1, padRightDisplay(i18n.Tr(driverLabel(d.Resource)), 25), pct, formatMonthlyUSD(d.Monthly))
 	}
 }
 

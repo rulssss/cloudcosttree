@@ -346,7 +346,7 @@ func TestRunWhatIfDesiredCapacityZeroPricesAsZeroNotAutoScalingMax(t *testing.T)
 func TestRunWhatIfAppliesPriceOverrides(t *testing.T) {
 	// Regression: --price-overrides silently vanished the moment a what-if
 	// change was simulated. RunWhatIf/RunWhatIfScenario built their own
-	// fresh catalog internally (estimateWhatIfTree -> LoadPriceCatalogForRegion)
+	// fresh catalog internally (whatIfPricer.estimate)
 	// without ever applying the override the base `analyze` command already
 	// applied — so a -t/--target, --scenario, or --optimize run reported
 	// list-price numbers instead of the user's real negotiated rate, with no
@@ -955,5 +955,47 @@ func TestRunWhatIfECSTaskSizeCPUOnly(t *testing.T) {
 	}
 	if r := report.SimulatedInfra.Resources[0]; r.PodVCPU != 2 || r.PodMemoryGB != 0.5 {
 		t.Errorf("simulated = %v / %v, want 2 / 0.5", r.PodVCPU, r.PodMemoryGB)
+	}
+}
+
+// A signed value changes the current one on these flags too; hours that
+// aren't declared start from always on.
+func TestSignedSizesAndHours(t *testing.T) {
+	for _, tc := range []struct {
+		flag, raw string
+		start     model.Resource
+		want      float64
+		wantErr   bool
+	}{
+		{"data-out", "+100", model.Resource{DataOutGB: 500}, 600, false},
+		{"data-out", "-1TB", model.Resource{DataOutGB: 2048}, 1024, false},
+		{"data-out", "100", model.Resource{DataOutGB: 500}, 100, false},
+		{"data-in", "-600", model.Resource{DataInGB: 500}, 0, false},
+		{"hours-per-month", "-200", model.Resource{}, 530, false},
+		{"hours-per-month", "-100", model.Resource{HoursPerMonth: 300}, 200, false},
+		{"hours-per-month", "173", model.Resource{}, 173, false},
+		{"hours-per-month", "-800", model.Resource{}, 0, true},
+		{"hours-per-month", "+100", model.Resource{}, 0, true},
+		{"hours-per-month", "+100", model.Resource{HoursPerMonth: 300}, 400, false},
+		{"data-out", "+-5", model.Resource{}, 0, true},
+	} {
+		r := tc.start
+		r.Type, r.Name, r.InstanceType = "ec2", "web", "m5.large"
+		infra := model.Infrastructure{Provider: "aws", Region: "us-east-1", Resources: []model.Resource{r}}
+		rep, err := RunWhatIfScenario(infra, []TargetChange{{Target: "web", Flags: map[string]string{tc.flag: tc.raw}}}, "../../../data/prices.json", "")
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("%s %s: want an error", tc.flag, tc.raw)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s %s: %v", tc.flag, tc.raw, err)
+			continue
+		}
+		s := rep.SimulatedInfra.Resources[0]
+		if got := map[string]float64{"data-out": s.DataOutGB, "data-in": s.DataInGB, "hours-per-month": s.HoursPerMonth}[tc.flag]; got != tc.want {
+			t.Errorf("%s %s = %v, want %v", tc.flag, tc.raw, got, tc.want)
+		}
 	}
 }

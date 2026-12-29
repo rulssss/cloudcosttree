@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // commentRequestTimeout bounds a single PR/MR-comment API call — long
@@ -60,7 +62,7 @@ func ParseBehavior(raw string) (Behavior, error) {
 	case BehaviorUpdate, BehaviorNew, BehaviorDeleteAndNew:
 		return Behavior(strings.ToLower(strings.TrimSpace(raw))), nil
 	default:
-		return "", fmt.Errorf("unknown -behavior %q (use: update, new, delete-and-new)", raw)
+		return "", i18n.Errorf("unknown -behavior %q (use: update, new, delete-and-new)", raw)
 	}
 }
 
@@ -133,26 +135,26 @@ func newPlatformClient(target CommentTarget) (platformClient, error) {
 	switch target.Platform {
 	case PlatformGitHub:
 		if target.Repo == "" || target.PullRequest == "" || target.Token == "" {
-			return nil, fmt.Errorf("github comment target needs a repo, pull request number, and token")
+			return nil, i18n.Errorf("github comment target needs a repo, pull request number, and token")
 		}
 		return &githubClient{target: target}, nil
 	case PlatformGitLab:
 		if target.ProjectID == "" || target.PullRequest == "" || target.Token == "" {
-			return nil, fmt.Errorf("gitlab comment target needs a project ID, merge request IID, and token")
+			return nil, i18n.Errorf("gitlab comment target needs a project ID, merge request IID, and token")
 		}
 		return &gitlabClient{target: target}, nil
 	case PlatformAzure:
 		if target.AzureProject == "" || target.AzureRepo == "" || target.PullRequest == "" || target.Token == "" {
-			return nil, fmt.Errorf("azure comment target needs an org URL, team project, repo, pull request ID, and token")
+			return nil, i18n.Errorf("azure comment target needs an org URL, team project, repo, pull request ID, and token")
 		}
 		return &azureClient{target: target}, nil
 	case PlatformBitbucket:
 		if target.Workspace == "" || target.RepoSlug == "" || target.PullRequest == "" || target.Token == "" {
-			return nil, fmt.Errorf("bitbucket comment target needs a workspace, repo slug, pull request ID, and token")
+			return nil, i18n.Errorf("bitbucket comment target needs a workspace, repo slug, pull request ID, and token")
 		}
 		return &bitbucketClient{target: target}, nil
 	default:
-		return nil, fmt.Errorf("unknown comment platform %q (use: github, gitlab, azure, bitbucket)", target.Platform)
+		return nil, i18n.Errorf("unknown comment platform %q (use: github, gitlab, azure, bitbucket)", target.Platform)
 	}
 }
 
@@ -173,7 +175,7 @@ func PostComment(ctx context.Context, target CommentTarget, behavior Behavior, m
 		if err := pc.create(ctx, client, body); err != nil {
 			return "", err
 		}
-		return "posted a new comment", nil
+		return i18n.N("posted a new comment"), nil
 
 	case BehaviorDeleteAndNew:
 		existing, err := findAll(ctx, pc, client, marker)
@@ -182,16 +184,16 @@ func PostComment(ctx context.Context, target CommentTarget, behavior Behavior, m
 		}
 		for _, c := range existing {
 			if err := pc.delete(ctx, client, c.ID); err != nil {
-				return "", fmt.Errorf("deleting previous comment %s: %w", c.ID, err)
+				return "", i18n.Errorf("deleting previous comment %s: %w", c.ID, err)
 			}
 		}
 		if err := pc.create(ctx, client, body); err != nil {
 			return "", err
 		}
 		if len(existing) == 0 {
-			return "posted a new comment (none existed yet)", nil
+			return i18n.N("posted a new comment (none existed yet)"), nil
 		}
-		return fmt.Sprintf("deleted %d previous comment(s) and posted a new one", len(existing)), nil
+		return i18n.N("deleted %d previous comment(s) and posted a new one", len(existing)), nil
 
 	default: // BehaviorUpdate
 		id, found, err := findLatest(ctx, pc, client, marker)
@@ -202,12 +204,12 @@ func PostComment(ctx context.Context, target CommentTarget, behavior Behavior, m
 			if err := pc.update(ctx, client, id, body); err != nil {
 				return "", err
 			}
-			return "updated the existing comment", nil
+			return i18n.N("updated the existing comment"), nil
 		}
 		if err := pc.create(ctx, client, body); err != nil {
 			return "", err
 		}
-		return "posted a new comment (none existed yet)", nil
+		return i18n.N("posted a new comment (none existed yet)"), nil
 	}
 }
 
@@ -249,14 +251,14 @@ func doJSON(ctx context.Context, client *http.Client, method, rawURL string, hea
 	if reqBody != nil {
 		buf, err := json.Marshal(reqBody)
 		if err != nil {
-			return fmt.Errorf("encoding request body: %w", err)
+			return i18n.Errorf("encoding request body: %w", err)
 		}
 		reader = bytes.NewReader(buf)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, rawURL, reader)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return i18n.Errorf("build request: %w", err)
 	}
 	if reqBody != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -267,20 +269,20 @@ func doJSON(ctx context.Context, client *http.Client, method, rawURL string, hea
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("could not reach %s: %w", rawURL, err)
+		return i18n.Errorf("could not reach %s: %w", rawURL, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("%s %s returned %s: %s", method, rawURL, resp.Status, strings.TrimSpace(string(respBody)))
+		return i18n.Errorf("%s %s returned %s: %s", method, rawURL, resp.Status, strings.TrimSpace(string(respBody)))
 	}
 
 	if out == nil {
 		return nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("decoding response from %s: %w", rawURL, err)
+		return i18n.Errorf("decoding response from %s: %w", rawURL, err)
 	}
 	return nil
 }

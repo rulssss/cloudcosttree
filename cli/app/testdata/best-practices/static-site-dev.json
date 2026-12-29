@@ -1,0 +1,68 @@
+{
+ "main_tf_sha256": "263e0abd2e6aac051369688c1ace5f5447b08c70d29f14b0abb8ffff119da4ef",
+ "infrastructure": {
+  "name": "static-site",
+  "provider": "aws",
+  "region": "us-east-1",
+  "resources": [
+   {
+    "type": "cloudfront_distribution",
+    "name": "site",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "docs-site"
+    },
+    "address": "aws_cloudfront_distribution.site"
+   },
+   {
+    "type": "cloudfront_origin_access_control",
+    "name": "site",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_cloudfront_origin_access_control.site"
+   },
+   {
+    "type": "s3_bucket",
+    "name": "site",
+    "region": "us-east-1",
+    "lifecycle_configured": true,
+    "tags": {
+     "Environment": "dev",
+     "Owner": "platform-team",
+     "Project": "docs-site"
+    },
+    "address": "aws_s3_bucket.site"
+   },
+   {
+    "type": "s3_bucket_lifecycle_configuration",
+    "name": "site",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_s3_bucket_lifecycle_configuration.site"
+   },
+   {
+    "type": "s3_bucket_policy",
+    "name": "site",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_s3_bucket_policy.site"
+   },
+   {
+    "type": "s3_bucket_public_access_block",
+    "name": "site",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_s3_bucket_public_access_block.site"
+   },
+   {
+    "type": "s3_bucket_versioning",
+    "name": "site",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_s3_bucket_versioning.site"
+   }
+  ]
+ }
+}

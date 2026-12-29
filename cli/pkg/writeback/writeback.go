@@ -35,13 +35,17 @@ package writeback
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
@@ -101,7 +105,7 @@ func GenerateChangedFilesFrom(inputPath, outDir string, changes []tree.TargetCha
 		return Result{}, err
 	}
 	if kind == kindUnsupported {
-		return Result{}, fmt.Errorf("unsupported input format")
+		return Result{}, i18n.Errorf("unsupported input format")
 	}
 
 	if kind == kindOwnSchema {
@@ -132,7 +136,7 @@ func GenerateChangedFilesFrom(inputPath, outDir string, changes []tree.TargetCha
 		return Result{}, err
 	}
 	if absOut == absIn || strings.HasPrefix(absOut+string(filepath.Separator), absIn+string(filepath.Separator)) {
-		return Result{}, fmt.Errorf("--write-changes output directory must not be the input's own directory, or inside it")
+		return Result{}, i18n.Errorf("--write-changes output directory must not be the input's own directory, or inside it")
 	}
 
 	if err := prepareOutDir(outDir); err != nil {
@@ -153,58 +157,88 @@ func GenerateChangedFilesFrom(inputPath, outDir string, changes []tree.TargetCha
 
 	result := Result{OutDir: outDir}
 	for _, change := range changes {
-		// Synthesizing a brand-new resource into Terraform/Terragrunt HCL
-		// needs generating a whole new resource block from scratch, not
-		// patching one attribute on an existing one — a big enough step to
-		// stay a documented gap rather than a guess at formatting/placement
-		// (see the package doc comment above). Unlike Remove below, there's
-		// no real caller waiting on this either — --optimize itself never
-		// produces an Add entry.
-		if change.Add != nil {
-			result.Skipped = append(result.Skipped, SkippedChange{Target: change.Add.Name, Flag: "add", Reason: "structural what-if changes (add:) aren't supported by --write-changes yet"})
-			continue
-		}
-
-		lookup := simulated
-		if change.Remove {
-			lookup = original
-		}
-		res, ok := findResource(lookup, change.Target)
-		if !ok {
-			reason := "resource not found in the simulated infrastructure"
-			if change.Remove {
-				result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: "remove", Reason: reason})
-				continue
-			}
-			for flag := range change.Flags {
-				result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: reason})
-			}
-			continue
-		}
-		tfType, tfName, ok := tfTypeName(res.Address)
-		if !ok {
-			reason := "no Terraform resource address recorded for this target"
-			if change.Remove {
-				result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: "remove", Reason: reason})
-				continue
-			}
-			for flag := range change.Flags {
-				result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: reason})
-			}
-			continue
-		}
-
-		if change.Remove {
-			result.applyRemove(outDir, change.Target, tfType, tfName, res.StackPath, sharedMods)
-			continue
-		}
-
-		for flag := range change.Flags {
-			result.applyOne(outDir, change.Target, flag, tfType, tfName, res, sharedMods)
-		}
+		result.apply(outDir, change, original, simulated, sharedMods)
 	}
 
 	return result, writeManifestBestEffort(result, "WHATIF_CHANGES.md")
+}
+
+// apply patches one change into the copy at outDir.
+func (result *Result) apply(outDir string, change tree.TargetChange, original, simulated model.Infrastructure, sharedMods map[string]bool) {
+	// Synthesizing a brand-new resource into Terraform/Terragrunt HCL
+	// needs generating a whole new resource block from scratch, not
+	// patching one attribute on an existing one — a big enough step to
+	// stay a documented gap rather than a guess at formatting/placement
+	// (see the package doc comment above). Unlike Remove below, there's
+	// no real caller waiting on this either — --optimize itself never
+	// produces an Add entry.
+	if change.Add != nil {
+		result.Skipped = append(result.Skipped, SkippedChange{Target: change.Add.Name, Flag: "add", Reason: i18n.N("structural what-if changes (add:) aren't supported by --write-changes yet")})
+		return
+	}
+
+	lookup := simulated
+	if change.Remove {
+		lookup = original
+	}
+	res, ok := findResource(lookup, change.Target)
+	if !ok {
+		reason := i18n.N("resource not found in the simulated infrastructure")
+		if change.Remove {
+			result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: "remove", Reason: reason})
+			return
+		}
+		for flag := range change.Flags {
+			result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: reason})
+		}
+		return
+	}
+	tfType, tfName, ok := tfTypeName(res.Address)
+	if !ok {
+		reason := i18n.N("no Terraform resource address recorded for this target")
+		if change.Remove {
+			result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: "remove", Reason: reason})
+			return
+		}
+		for flag := range change.Flags {
+			result.Skipped = append(result.Skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: reason})
+		}
+		return
+	}
+
+	if change.Remove {
+		result.applyRemove(outDir, change.Target, tfType, tfName, res.StackPath, sharedMods)
+		return
+	}
+
+	for _, flag := range volumeTypeFirst(change.Flags) {
+		result.applyOne(outDir, change.Target, flag, tfType, tfName, res, sharedMods)
+	}
+}
+
+// volumeTypeFirst is flags' names with volume-type at the front, since
+// addsToNewVolumeType looks at whether it was written.
+func volumeTypeFirst(flags map[string]string) []string {
+	names := make([]string, 0, len(flags))
+	for flag := range flags {
+		names = append(names, flag)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if first := names[i] == "volume-type"; first != (names[j] == "volume-type") {
+			return first
+		}
+		return names[i] < names[j]
+	})
+	return names
+}
+
+// addsToNewVolumeType reports whether flag is an EBS volume's IOPS or
+// throughput and the same change already wrote the volume's new type in file.
+// Only then can the attribute be added where there was none: a gp2 volume
+// declares neither, and AWS rejects a throughput on one that stays gp2.
+func (result *Result) addsToNewVolumeType(target, flag, tfType, file string) bool {
+	return tfType == "aws_ebs_volume" && (flag == "iops" || flag == "throughput") &&
+		slices.Contains(result.Written, WrittenChange{Target: target, Flag: "volume-type", File: file})
 }
 
 func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res model.Resource, sharedMods map[string]bool) {
@@ -219,7 +253,7 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 	}
 	raw, ok := resolvedValue(flag, res)
 	if !ok {
-		skip("no resolved value to write for this flag")
+		skip(i18n.N("no resolved value to write for this flag"))
 		return
 	}
 	// ElastiCache's and MemoryDB's model InstanceType is the composed
@@ -239,17 +273,17 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 
 	matches, err := findResourceBlocks(outDir, tfType, tfName)
 	if err != nil {
-		skip(fmt.Sprintf("error scanning source for %s.%s: %v", tfType, tfName, err))
+		skip(i18n.N("error scanning source for %s.%s: %v", tfType, tfName, err))
 		return
 	}
 	switch len(matches) {
 	case 0:
-		skip(fmt.Sprintf("no resource %q %q block found in any local .tf file", tfType, tfName))
+		skip(i18n.N("no resource %q %q block found in any local .tf file", tfType, tfName))
 		return
 	case 1:
 		// exactly one candidate — proceed below
 	default:
-		skip(fmt.Sprintf("ambiguous: %d resource blocks named %s.%s found across the source tree — apply this change by hand", len(matches), tfType, tfName))
+		skip(i18n.N("ambiguous: %d resource blocks named %s.%s found across the source tree — apply this change by hand", len(matches), tfType, tfName))
 		return
 	}
 
@@ -259,7 +293,7 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 	}
 
 	if sharedMods[canonicalDir(filepath.Dir(matches[0]))] {
-		skip(fmt.Sprintf("%s.%s is declared in %s, a local module instantiated more than once (by multiple `module` blocks, or one using count/for_each) — patching it there would change every instance, not just %q; edit that module by hand, or move the value into a per-instance variable", tfType, tfName, filepath.Dir(relMatch), target))
+		skip(i18n.N("%s.%s is declared in %s, a local module instantiated more than once (by multiple `module` blocks, or one using count/for_each) — patching it there would change every instance, not just %q; edit that module by hand, or move the value into a per-instance variable", tfType, tfName, filepath.Dir(relMatch), target))
 		return
 	}
 
@@ -272,9 +306,9 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 	// would silently change every unit that uses it, not just this target.
 	sharedModule := res.StackPath != "" && !pathWithin(matches[0], filepath.Join(outDir, res.StackPath))
 
-	patchResult, err := patchAttribute(matches[0], tfType, tfName, mapping, ctyVal, sharedModule)
+	patchResult, err := patchAttribute(matches[0], tfType, tfName, mapping, ctyVal, sharedModule, result.addsToNewVolumeType(target, flag, tfType, relMatch))
 	if err != nil {
-		skip(fmt.Sprintf("error patching %s: %v", matches[0], err))
+		skip(i18n.N("error patching %s: %v", matches[0], err))
 		return
 	}
 	if patchResult.SkipReason == "" && !patchResult.IsLiteral {
@@ -282,7 +316,7 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 		return
 	}
 	if patchResult.IsLiteral {
-		skip(fmt.Sprintf("%s is a plain literal in %s, a module/component shared across units — patching it there would change every unit that uses it, not just %q; edit that file by hand, or override the value in this unit's own terragrunt.hcl inputs / Atmos stack vars", strings.Join(mapping, "."), relMatch, target))
+		skip(i18n.N("%s is a plain literal in %s, a module/component shared across units — patching it there would change every unit that uses it, not just %q; edit that file by hand, or override the value in this unit's own terragrunt.hcl inputs / Atmos stack vars", strings.Join(mapping, "."), relMatch, target))
 		return
 	}
 
@@ -294,20 +328,20 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 		if atmosRoot, isAtmos := atmosRootDir(outDir); isAtmos {
 			writtenRel, atReason, err := tryPatchAtmosVars(atmosRoot, res.StackPath, patchResult.VarRef, ctyVal)
 			if err != nil {
-				skip(fmt.Sprintf("error patching Atmos stack vars: %v", err))
+				skip(i18n.N("error patching Atmos stack vars: %v", err))
 				return
 			}
 			if writtenRel != "" {
 				result.Written = append(result.Written, WrittenChange{Target: target, Flag: flag, File: writtenRel})
 				return
 			}
-			skip(fmt.Sprintf("%s (also checked %s's Atmos stack vars.%s: %s)", patchResult.SkipReason, res.StackPath, patchResult.VarRef, atReason))
+			skip(i18n.N("%s (also checked %s's Atmos stack vars.%s: %s)", patchResult.SkipReason, res.StackPath, patchResult.VarRef, atReason))
 			return
 		}
 
 		ok, tgReason, err := tryPatchTerragruntInputs(outDir, res.StackPath, patchResult.VarRef, ctyVal)
 		if err != nil {
-			skip(fmt.Sprintf("error patching terragrunt.hcl inputs: %v", err))
+			skip(i18n.N("error patching terragrunt.hcl inputs: %v", err))
 			return
 		}
 		if ok {
@@ -315,7 +349,7 @@ func (result *Result) applyOne(outDir, target, flag, tfType, tfName string, res 
 			result.Written = append(result.Written, WrittenChange{Target: target, Flag: flag, File: rel})
 			return
 		}
-		skip(fmt.Sprintf("%s (also checked %s's terragrunt.hcl inputs.%s: %s)", patchResult.SkipReason, res.StackPath, patchResult.VarRef, tgReason))
+		skip(i18n.N("%s (also checked %s's terragrunt.hcl inputs.%s: %s)", patchResult.SkipReason, res.StackPath, patchResult.VarRef, tgReason))
 		return
 	}
 
@@ -359,17 +393,17 @@ func (result *Result) applyRemove(outDir, target, tfType, tfName, stackPath stri
 
 	matches, err := findResourceBlocks(outDir, tfType, tfName)
 	if err != nil {
-		skip(fmt.Sprintf("error scanning source for %s.%s: %v", tfType, tfName, err))
+		skip(i18n.N("error scanning source for %s.%s: %v", tfType, tfName, err))
 		return
 	}
 	switch len(matches) {
 	case 0:
-		skip(fmt.Sprintf("no resource %q %q block found in any local .tf file", tfType, tfName))
+		skip(i18n.N("no resource %q %q block found in any local .tf file", tfType, tfName))
 		return
 	case 1:
 		// exactly one candidate — proceed below
 	default:
-		skip(fmt.Sprintf("ambiguous: %d resource blocks named %s.%s found across the source tree — remove it by hand", len(matches), tfType, tfName))
+		skip(i18n.N("ambiguous: %d resource blocks named %s.%s found across the source tree — remove it by hand", len(matches), tfType, tfName))
 		return
 	}
 
@@ -378,7 +412,7 @@ func (result *Result) applyRemove(outDir, target, tfType, tfName, stackPath stri
 		if relErr != nil {
 			rel = matches[0]
 		}
-		skip(fmt.Sprintf("%s.%s is declared in %s, a local module instantiated more than once (by multiple `module` blocks, or one using count/for_each) — removing it there would remove it from every instance, not just %q; do this by hand", tfType, tfName, filepath.Dir(rel), target))
+		skip(i18n.N("%s.%s is declared in %s, a local module instantiated more than once (by multiple `module` blocks, or one using count/for_each) — removing it there would remove it from every instance, not just %q; do this by hand", tfType, tfName, filepath.Dir(rel), target))
 		return
 	}
 
@@ -391,13 +425,13 @@ func (result *Result) applyRemove(outDir, target, tfType, tfName, stackPath stri
 		if relErr != nil {
 			rel = matches[0]
 		}
-		skip(fmt.Sprintf("%s.%s is declared in %s, a module/component shared across units — removing it there would remove it from every unit that uses it, not just %q; do this by hand", tfType, tfName, rel, target))
+		skip(i18n.N("%s.%s is declared in %s, a module/component shared across units — removing it there would remove it from every unit that uses it, not just %q; do this by hand", tfType, tfName, rel, target))
 		return
 	}
 
 	removeResult, err := removeResourceBlock(matches[0], tfType, tfName)
 	if err != nil {
-		skip(fmt.Sprintf("error removing %s: %v", matches[0], err))
+		skip(i18n.N("error removing %s: %v", matches[0], err))
 		return
 	}
 	if removeResult.SkipReason != "" {
@@ -530,6 +564,9 @@ func detectInputKind(inputPath string) (inputKind, string, error) {
 		Deployment       json.RawMessage `json:"deployment"`
 	}
 	if err := json.Unmarshal(data, &probe); err != nil {
+		if cfnyaml.Is(data) {
+			return kindUnsupported, "", nil // CloudFormation template in YAML
+		}
 		// Not JSON at all: this tool's own schema also accepts YAML, which
 		// fails this probe immediately and falls through here, same as
 		// detectFormat's own fallback.
@@ -564,26 +601,26 @@ func writeManifestBestEffort(result Result, filename string) error {
 
 func writeManifest(result Result, filename string) error {
 	var b strings.Builder
-	b.WriteString("# CloudCostTree — what-if changes written\n\n")
-	b.WriteString("Every file this produced is either a copy of the original input with the\n")
-	b.WriteString("simulated what-if change(s) applied, or (for this tool's own YAML/JSON\n")
-	b.WriteString("schema) a new \"_cct\"-suffixed file next to it. The original input was\n")
-	b.WriteString("never modified.\n\n")
+	para := func(text string) {
+		b.WriteString(strings.Join(textwidth.Wrap(text, 76), "\n") + "\n\n")
+	}
+	b.WriteString("# " + i18n.T("CloudCostTree — what-if changes written") + "\n\n")
+	para(i18n.T("Every file this produced is either a copy of the original input with the simulated what-if changes applied, or (for this tool's own YAML/JSON schema) a new file with the suffix \"_cct\" next to it. The original input was never modified."))
 
 	if len(result.Written) == 0 {
-		b.WriteString("No change could be safely written back to source this run — see below.\n\n")
+		b.WriteString(i18n.T("No change could be safely written back to source this run — see below.") + "\n\n")
 	} else {
-		b.WriteString("## Written\n\n")
+		b.WriteString("## " + i18n.T("Written") + "\n\n")
 		for _, w := range result.Written {
-			fmt.Fprintf(&b, "- `--%s` on %q -> `%s`\n", w.Flag, w.Target, w.File)
+			b.WriteString(i18n.T("- `--%s` on %q -> `%s`", w.Flag, w.Target, w.File) + "\n")
 		}
 		b.WriteString("\n")
 	}
 
 	if len(result.Skipped) > 0 {
-		b.WriteString("## Skipped — apply these by hand\n\n")
+		b.WriteString("## " + i18n.T("Skipped — apply these by hand") + "\n\n")
 		for _, s := range result.Skipped {
-			fmt.Fprintf(&b, "- `--%s` on %q: %s\n", s.Flag, s.Target, s.Reason)
+			b.WriteString(i18n.T("- `--%s` on %q: %s", s.Flag, s.Target, s.Reason) + "\n")
 		}
 		b.WriteString("\n")
 	}

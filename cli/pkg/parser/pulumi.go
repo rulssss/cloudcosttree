@@ -2,10 +2,10 @@ package parser
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
@@ -40,7 +40,7 @@ type pulumiResource struct {
 func loadPulumiBytes(data []byte) (model.Infrastructure, error) {
 	var export pulumiStackExport
 	if err := json.Unmarshal(data, &export); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("parse pulumi stack export: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("parse pulumi stack export: %w", err)
 	}
 
 	crossRefs := buildPulumiCrossRefIndex(export.Deployment.Resources)
@@ -62,6 +62,7 @@ func loadPulumiBytes(data []byte) (model.Infrastructure, error) {
 		if tfType, ok := iam.TerraformTypeForPulumi(res.Type); ok {
 			converted.Untaggable = untaggableTerraformTypes[tfType]
 		}
+		converted.PublicIPv4Count = pulumiPublicIPv4Count(converted.Type, res.Inputs)
 		if converted.Type == "api_gateway" {
 			converted.APIGatewayLambdaProxySimpleTarget = apiGatewayLambdaProxyTargets[res.URN]
 		}
@@ -93,7 +94,17 @@ func loadPulumiBytes(data []byte) (model.Infrastructure, error) {
 		order = append(order, res.URN)
 	}
 	if len(nodes) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("pulumi stack export contains %w", ErrNoSupportedResources)
+		return model.Infrastructure{}, i18n.Errorf("pulumi stack export contains %w", ErrNoSupportedResources)
+	}
+
+	for urn, hours := range scheduledHours(pulumiAsTerraform(export.Deployment.Resources), nil) {
+		if n, ok := nodes[urn]; ok {
+			one := []model.Resource{n.resource}
+			one[0].Address = urn
+			applyScheduledHours(one, map[string]float64{urn: hours})
+			one[0].Address = n.resource.Address
+			n.resource = one[0]
+		}
 	}
 
 	// Nest via each resource's real "parent" URN (see pulumiResource.Parent's
@@ -734,6 +745,19 @@ func pulumiAPIGatewayLambdaProxyTargets(all []pulumiResource) map[string]string 
 			}
 		case "aws:apigateway/authorizer:Authorizer":
 			if apiURN, ok := apiIdentity[pulumiString(r.Inputs, "restApi")]; ok {
+				disqualified[apiURN] = true
+			}
+		// A declared request limit: a Function URL has none.
+		case "aws:apigatewayv2/stage:Stage":
+			limited := pulumiThrottles(pulumiNestedMap(r.Inputs, "defaultRouteSettings"))
+			for _, route := range pulumiMapList(r.Inputs, "routeSettings") {
+				limited = limited || pulumiThrottles(route)
+			}
+			if apiURN, ok := apiIdentity[pulumiString(r.Inputs, "apiId")]; ok && limited {
+				disqualified[apiURN] = true
+			}
+		case "aws:apigateway/methodSettings:MethodSettings":
+			if apiURN, ok := apiIdentity[pulumiString(r.Inputs, "restApi")]; ok && pulumiThrottles(pulumiNestedMap(r.Inputs, "settings")) {
 				disqualified[apiURN] = true
 			}
 		case "aws:apigatewayv2/route:Route":
@@ -3082,4 +3106,8 @@ func pulumiBool(inputs map[string]interface{}, key string) bool {
 		}
 	}
 	return false
+}
+
+func pulumiThrottles(settings map[string]interface{}) bool {
+	return pulumiFloat(settings, "throttlingRateLimit") > 0 || pulumiFloat(settings, "throttlingBurstLimit") > 0
 }

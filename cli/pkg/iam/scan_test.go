@@ -159,7 +159,7 @@ func TestScanPulumi(t *testing.T) {
 func TestScanToPolicyEndToEnd(t *testing.T) {
 	cfnTmpl := `{
 		"Resources": {
-			"Fn": {"Type": "AWS::Lambda::Function", "Properties": {}},
+			"Fn": {"Type": "AWS::Lambda::Function", "Properties": {"Role": {"Fn::GetAtt": ["Role", "Arn"]}}},
 			"Role": {"Type": "AWS::IAM::Role", "Properties": {}}
 		}
 	}`
@@ -168,7 +168,7 @@ func TestScanToPolicyEndToEnd(t *testing.T) {
 	pulumiExport := `{
 		"deployment": {
 			"resources": [
-				{"urn": "urn:pulumi:dev::proj::aws:lambda/function:Function::fn", "type": "aws:lambda/function:Function", "custom": true},
+				{"urn": "urn:pulumi:dev::proj::aws:lambda/function:Function::fn", "type": "aws:lambda/function:Function", "custom": true, "inputs": {"role": "arn:aws:iam::111122223333:role/r"}},
 				{"urn": "urn:pulumi:dev::proj::aws:iam/role:Role::role", "type": "aws:iam/role:Role", "custom": true}
 			]
 		}

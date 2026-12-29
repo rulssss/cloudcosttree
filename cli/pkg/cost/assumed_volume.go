@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -23,19 +24,28 @@ import (
 // resourceHourly assumed-volume fallback (see usage_assumptions.go) but
 // aren't in pkg/usage.isUtilizationSupportedType yet, so they're
 // deliberately left out here too.
-var assumedVolumeReasons = map[string]string{
-	"sqs":                     fmt.Sprintf("%s requests/month", humanCount(AssumedMonthlyRequests)),
-	"sqs_fifo":                fmt.Sprintf("%s requests/month", humanCount(AssumedMonthlyRequests)),
-	"sns":                     fmt.Sprintf("%s requests/month", humanCount(AssumedMonthlyRequests)),
-	"sns_fifo":                fmt.Sprintf("%s requests/month", humanCount(AssumedMonthlyRequests)),
-	"api_gateway":             fmt.Sprintf("%s requests/month", humanCount(AssumedMonthlyRequests)),
-	"guardduty":               fmt.Sprintf("%s events/month", humanCount(AssumedMonthlyEvents)),
-	"kinesis_firehose":        fmt.Sprintf("%s GB ingested/month", humanCount(AssumedMonthlyGB)),
-	"cloudfront":              fmt.Sprintf("%s GB transferred/month", humanCount(AssumedMonthlyGB)),
-	"cloudfront_distribution": fmt.Sprintf("%s GB transferred/month", humanCount(AssumedMonthlyGB)),
-	"lambda_function": fmt.Sprintf("%s invocations/month, %s MB memory, %s ms avg duration",
-		humanCount(AssumedMonthlyRequests), humanCount(AssumedLambdaMemoryGB*1024), humanCount(AssumedLambdaAvgDurationSeconds*1000)),
-	"dynamodb_table": "baseline read/write capacity (no declared RCU/WCU, and no real on-demand usage)",
+var assumedVolumeReasons = map[string]func() string{
+	"sqs":                     assumedRequests,
+	"sqs_fifo":                assumedRequests,
+	"sns":                     assumedRequests,
+	"sns_fifo":                assumedRequests,
+	"api_gateway":             assumedRequests,
+	"guardduty":               func() string { return i18n.N("%s events/month", humanCount(AssumedMonthlyEvents)) },
+	"kinesis_firehose":        func() string { return i18n.N("%s GB ingested/month", humanCount(AssumedMonthlyGB)) },
+	"cloudfront":              assumedTransfer,
+	"cloudfront_distribution": assumedTransfer,
+	"lambda_function":         func() string { return "" }, // lambdaAssumedInfo builds it
+	"dynamodb_table": func() string {
+		return i18n.N("baseline read/write capacity (no declared RCU/WCU, and no real on-demand usage)")
+	},
+}
+
+func assumedRequests() string {
+	return i18n.N("%s requests/month", humanCount(AssumedMonthlyRequests))
+}
+
+func assumedTransfer() string {
+	return i18n.N("%s GB transferred/month", humanCount(AssumedMonthlyGB))
 }
 
 // humanCount formats a plain number the way this catalog's assumed-volume
@@ -76,10 +86,11 @@ func (p *PriceCatalog) assumedVolumeInfo(resource model.Resource) (reason string
 	if resource.DeployTimeOnly {
 		return "", false // see assumedSizeInfo
 	}
-	reason, eligible := assumedVolumeReasons[t]
+	describe, eligible := assumedVolumeReasons[t]
 	if !eligible {
 		return "", false
 	}
+	reason = describe()
 
 	if t == "kinesis_firehose" && resource.KinesisFirehoseSourceType == "KDS" {
 		// A real, confirmed $0 (that data's ingestion is already billed via
@@ -99,12 +110,16 @@ func (p *PriceCatalog) assumedVolumeInfo(resource model.Resource) (reason string
 		} else if _, ok := p.UsageBasedMonthly(resource); ok {
 			return "", false
 		} else if _, _, ok := p.dynamoOnDemandRates(resource.TableClass); ok {
-			return fmt.Sprintf("%s read and %s write request units/month (on-demand)", humanCount(AssumedMonthlyRequests), humanCount(AssumedMonthlyRequests)), true
+			return i18n.N("%s read and %s write request units/month (on-demand)", humanCount(AssumedMonthlyRequests), humanCount(AssumedMonthlyRequests)), true
 		}
 		if _, ok := p.resourceHourly["dynamodb_table"]; !ok {
 			return "", false
 		}
 		return reason, true
+	}
+
+	if t == "lambda_function" {
+		return p.lambdaAssumedInfo(resource)
 	}
 
 	if _, ok := p.UsageBasedMonthly(resource); ok {
@@ -116,6 +131,30 @@ func (p *PriceCatalog) assumedVolumeInfo(resource model.Resource) (reason string
 		// assumed baseline) or it's actually usageOnlyNoFallbackTypes and
 		// already came back Unavailable instead of reaching here.
 		return "", false
+	}
+	return reason, true
+}
+
+// lambdaAssumedInfo is assumedVolumeInfo for a Lambda function. It can't key
+// off UsageBasedMonthly like the other types: that prices any function that
+// declares its memory (a Terraform one always does, 128 MB by default) from
+// lambdaMonthly, which still assumes the invocations when no --usage entry or
+// CloudWatch data gives them. Names only what the function doesn't declare.
+func (p *PriceCatalog) lambdaAssumedInfo(resource model.Resource) (reason string, assumed bool) {
+	if resource.DeclaredZeroUsage || resource.MonthlyUsageQuantity > 0 {
+		return "", false
+	}
+	if _, ok := p.lambdaMonthly(resource); !ok {
+		if _, ok := p.resourceHourly["lambda_function"]; !ok {
+			return "", false // no rate at all: priced $0, not assumed
+		}
+	}
+	reason = i18n.N("%s invocations/month", humanCount(AssumedMonthlyRequests))
+	if resource.LambdaMemoryMB <= 0 {
+		reason = i18n.N("%s, %s MB memory", reason, humanCount(AssumedLambdaMemoryGB*1024))
+	}
+	if resource.LambdaAvgDurationMs <= 0 {
+		reason = i18n.N("%s, %s ms avg duration", reason, humanCount(AssumedLambdaAvgDurationSeconds*1000))
 	}
 	return reason, true
 }
@@ -144,14 +183,14 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 		return reason, true
 	}
 	if resource.DeployTimeOnly {
-		return "0 invocations/month: it only runs while CloudFormation deploys the stack (a custom-resource handler)", true
+		return i18n.N("0 invocations/month: it only runs while CloudFormation deploys the stack (a custom-resource handler)"), true
 	}
 	// An EC2 instance whose AMI's operating system couldn't be read
 	// (model.Resource.OSAssumed) is priced at the Linux rate. Not when the
 	// compute line bills nothing (stopped, or on a Dedicated Host).
 	if t == "ec2" && resource.OSAssumed && resource.OS == "" && resource.OSUnsupported == "" &&
 		!resource.EC2Stopped && !strings.EqualFold(strings.TrimSpace(resource.Tenancy), "host") {
-		return "Linux rates: the operating system of its AMI can't be read from the configuration (a literal AMI ID, or an image looked up outside the plan); if it runs Windows, RHEL or SUSE, set it in What-If (OS, or --os)", true
+		return i18n.N("Linux rates: the operating system of its AMI can't be read from the configuration (a literal AMI ID, or an image looked up outside the plan); if it runs Windows, RHEL or SUSE, set it in What-If (OS, or --os)"), true
 	}
 	declaredSize := resource.StoredGB > 0 || resource.DeclaredZeroUsage
 	switch t {
@@ -177,7 +216,7 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 		// on-demand rate, with or without a real task size.
 		spot := ""
 		if t == "ecs_service" && resource.ECSFargateSpot {
-			spot = fargateSpotAssumedNote
+			spot = i18n.N(fargateSpotAssumedNote)
 		}
 		if resource.PodVCPU > 0 || resource.PodMemoryGB > 0 {
 			if spot != "" {
@@ -185,39 +224,39 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 			}
 			return "", false
 		}
-		why := "no single Fargate cpu/memory could be read for the task definition it runs (it's outside this configuration, its task_definition can pick more than one, or it allows EC2 too and the service doesn't declare Fargate with its launch type or capacity provider strategy)"
+		why := i18n.N("no single Fargate cpu/memory could be read for the task definition it runs (it's outside this configuration, its task_definition can pick more than one, or it allows EC2 too and the service doesn't declare Fargate with its launch type or capacity provider strategy)")
 		if t == "ecs_task_definition" {
-			why = "its cpu/memory aren't declared, or it isn't FARGATE-only"
+			why = i18n.N("its cpu/memory aren't declared, or it isn't FARGATE-only")
 		}
-		size := "the smallest Fargate task size (0.25 vCPU / 0.5 GB per task): " + why + "; set the real size in What-If (Task vCPU / Task memory, or --ecs-vcpu / --ecs-memory)"
+		size := i18n.N("the smallest Fargate task size (0.25 vCPU / 0.5 GB per task): %s; set the real size in What-If (Task vCPU / Task memory, or --ecs-vcpu / --ecs-memory)", why)
 		if spot != "" {
-			size += "; " + spot
+			size = i18n.N("%s; %s", size, spot)
 		}
 		return flat(size)
 	case "s3_bucket":
-		return flat(fmt.Sprintf("%s GB stored (S3 Standard); the configuration doesn't say how much the bucket holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedBucketGB)))
+		return flat(i18n.N("%s GB stored (S3 Standard); the configuration doesn't say how much the bucket holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedBucketGB)))
 	case "ecr_repository":
-		return flat(fmt.Sprintf("%s GB of images stored (declare monthly_stored_gb in a --usage file)", humanCount(AssumedECRGB)))
+		return flat(i18n.N("%s GB of images stored (declare monthly_stored_gb in a --usage file)", humanCount(AssumedECRGB)))
 	case "ecr_public_repository":
-		return flat(fmt.Sprintf("%s GB of images stored (declare monthly_stored_gb in a --usage file)", humanCount(AssumedECRPublicGB)))
+		return flat(i18n.N("%s GB of images stored (declare monthly_stored_gb in a --usage file)", humanCount(AssumedECRPublicGB)))
 	case "cloudwatch_log_group":
-		return flat(fmt.Sprintf("%s GB of logs ingested/month", humanCount(AssumedLogGBPerMonth)))
+		return flat(i18n.N("%s GB of logs ingested/month", humanCount(AssumedLogGBPerMonth)))
 	case "securityhub":
-		return flat(fmt.Sprintf("%s compliance checks/month (declare monthly_checks in a --usage file)", humanCount(AssumedMonthlyComplianceChecks)))
+		return flat(i18n.N("%s compliance checks/month (declare monthly_checks in a --usage file)", humanCount(AssumedMonthlyComplianceChecks)))
 	case "config":
-		return flat(fmt.Sprintf("%s configuration items/month (declare monthly_config_items in a --usage file)", humanCount(AssumedMonthlyConfigItems)))
+		return flat(i18n.N("%s configuration items/month (declare monthly_config_items in a --usage file)", humanCount(AssumedMonthlyConfigItems)))
 	case "cloudtrail":
-		return flat(fmt.Sprintf("%s events/month (declare monthly_events in a --usage file)", humanCount(AssumedMonthlyEvents)))
+		return flat(i18n.N("%s events/month (declare monthly_events in a --usage file)", humanCount(AssumedMonthlyEvents)))
 	case "efs_file_system":
 		// Always the assumed size (HourlyRate's own efs_file_system case).
-		return fmt.Sprintf("%s GB stored; the configuration doesn't say how much the file system holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedFileSystemGB)), true
+		return i18n.N("%s GB stored; the configuration doesn't say how much the file system holds (declare monthly_stored_gb in a --usage file)", humanCount(AssumedFileSystemGB)), true
 	case "route53_health_check":
 		if resource.Route53HealthCheckEndpoint == "" {
-			return "an endpoint in AWS; one outside AWS costs more (declare endpoint: non_aws in a --usage file)", true
+			return i18n.N("an endpoint in AWS; one outside AWS costs more (declare endpoint: non_aws in a --usage file)"), true
 		}
 	case "msk_cluster":
 		if resource.MSKStorageMode == "TIERED" && resource.MSKTieredStoredGB <= 0 && resource.MSKTieredReadGB <= 0 && !resource.DeclaredZeroUsage {
-			return "no charge for tiered storage: AWS bills the GB kept in the low-cost tier and the GB read back from it (declare monthly_tiered_stored_gb and monthly_tiered_read_gb in a --usage file)", true
+			return i18n.N("no charge for tiered storage: AWS bills the GB kept in the low-cost tier and the GB read back from it (declare monthly_tiered_stored_gb and monthly_tiered_read_gb in a --usage file)"), true
 		}
 	case "kinesis_stream":
 		if note := kinesisRetentionNote(resource); note != "" {
@@ -229,10 +268,14 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 			notes = append(notes, n)
 		}
 		if t == "opensearch_domain" && strings.EqualFold(resource.VolumeType, "gp3") && (resource.OpenSearchIOPS > 0 || resource.OpenSearchThroughput > 0) {
-			notes = append(notes, "no charge for the declared gp3 IOPS/throughput: AWS bills what exceeds the amount included with storage but doesn't publish how much OpenSearch includes")
+			notes = append(notes, i18n.N("no charge for the declared gp3 IOPS/throughput: AWS bills what exceeds the amount included with storage but doesn't publish how much OpenSearch includes"))
 		}
 		if len(notes) > 0 {
-			return strings.Join(notes, "; "), true
+			reason := notes[0]
+			for _, n := range notes[1:] {
+				reason = i18n.N("%s; %s", reason, n)
+			}
+			return reason, true
 		}
 	case "rds", "rds_cluster", "rds_cluster_instance", "elasticache_cluster":
 		if note := dbExtendedSupportNote(resource); note != "" {
@@ -240,7 +283,7 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 		}
 	case "rds_proxy":
 		if len(resource.RDSProxyTargetInstanceClasses) == 0 {
-			return "2 vCPUs (AWS's per-proxy minimum; the target database isn't in the configuration)", true
+			return i18n.N("2 vCPUs (AWS's per-proxy minimum; the target database isn't in the configuration)"), true
 		}
 	}
 	return "", false

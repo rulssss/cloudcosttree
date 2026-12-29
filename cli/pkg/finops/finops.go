@@ -47,6 +47,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -72,6 +73,12 @@ type Recommendation struct {
 	// existed. See cmd/cloudcosttree's --optimize and pkg/tree.
 	// BuildOptimizeChanges, the only consumers.
 	Fix *Fix
+	// Parts are the findings this line stands for, one per resource, when
+	// there is more than one: findings that read the same (count instances,
+	// the same resource in two stacks) are listed once (see Dedup), with
+	// EstimatedSavings their sum. nil for a line about a single resource.
+	// Read them with Each.
+	Parts []Recommendation
 	// ReservedGroupKey is {lowercased resource type, lowercased instance
 	// type}, set only by ruleReservedCapacityCandidate (rules.go) — the
 	// same (type, instanceType) grouping key
@@ -95,10 +102,74 @@ type Recommendation struct {
 	// Graviton) don't each claim a share of the full price.
 	BasisKey     string
 	BasisMonthly float64
+	// basisID tells apart two resources with the same BasisKey (the same
+	// address in two stacks, the same name twice in a file). "" is BasisKey.
+	basisID string
 	// BasisGroup is {lowercased type, lowercased instance type} of the
 	// resource (same shape as ReservedGroupKey), so a group-level Reserved
 	// Instance finding can be shared across the resources it covers.
 	BasisGroup [2]string
+}
+
+// Each is every finding r stands for, one per resource: r itself unless
+// Dedup merged several.
+func (r Recommendation) Each() []Recommendation {
+	if len(r.Parts) == 0 {
+		return []Recommendation{r}
+	}
+	return r.Parts
+}
+
+// ResourceCount is how many resources r stands for.
+func (r Recommendation) ResourceCount() int { return max(1, len(r.Parts)) }
+
+// Fixes is the fix of every resource r stands for.
+func (r Recommendation) Fixes() []*Fix {
+	var out []*Fix
+	for _, p := range r.Each() {
+		if p.Fix != nil {
+			out = append(out, p.Fix)
+		}
+	}
+	return out
+}
+
+// mergeParts is the one line that stands for parts, findings that read the
+// same on different resources: their savings summed. The severity stays the
+// one each has on its own, which is what the Cost Score counts.
+func mergeParts(parts []Recommendation) Recommendation {
+	r := parts[0]
+	if len(parts) == 1 {
+		return r
+	}
+	r.Parts = parts
+	r.EstimatedSavings = 0
+	for _, p := range parts {
+		r.EstimatedSavings += p.EstimatedSavings
+	}
+	return r
+}
+
+// Dedup lists findings that read the same (Resource, Message) once, with
+// the savings and the fix of each (see Recommendation.Parts). The
+// --with-usage generator uses it too.
+type Dedup struct {
+	Recs  []Recommendation
+	index map[string]int
+}
+
+// Add appends rec, or merges it into the finding already listed.
+func (d *Dedup) Add(rec Recommendation) {
+	key := strings.ToLower(rec.Resource) + "|" + rec.Message
+	if i, ok := d.index[key]; ok {
+		d.Recs[i] = mergeParts(append(d.Recs[i].Each(), rec))
+		return
+	}
+	if d.index == nil {
+		d.index = map[string]int{}
+	}
+	d.index[key] = len(d.Recs)
+	d.Recs = append(d.Recs, rec)
 }
 
 // SetBasis records which resource rec's savings come out of (see
@@ -106,8 +177,17 @@ type Recommendation struct {
 func SetBasis(rec *Recommendation, rm ResourceMonthly) {
 	r := rm.Resource
 	rec.BasisKey = BasisKeyOf(r)
+	rec.basisID = fmt.Sprintf("%s\x00%s\x00%d", r.StackPath, rec.BasisKey, rm.nth)
 	rec.BasisMonthly = rm.Monthly
 	rec.BasisGroup = [2]string{strings.ToLower(r.Type), strings.ToLower(r.InstanceType)}
+}
+
+// basis is the key of the one resource r's savings come out of.
+func (r Recommendation) basis() string {
+	if r.basisID != "" {
+		return r.basisID
+	}
+	return r.BasisKey
 }
 
 // BasisKeyOf is the key Recommendation.BasisKey uses for r: its address
@@ -139,6 +219,10 @@ type Fix struct {
 	// scenarioTarget) — the same resolution order FindResourceByNameExact
 	// already prefers.
 	Target string
+	// StackPath is the resource's Terragrunt unit / Atmos component, "" for
+	// anything else: the same Address exists once per stack, so Target alone
+	// doesn't say which one the fix is for.
+	StackPath string
 	// Flags are what-if flag -> new value pairs to apply to Target. Empty
 	// when Remove is true.
 	Flags map[string]string
@@ -242,9 +326,8 @@ func collectDistinctRegions(infra model.Infrastructure) []string {
 // nested child), which showed up as literal duplicate lines in the report.
 func generate(infra model.Infrastructure, calc *cost.Calculator) []Recommendation {
 	resources := flattenWithCost(infra.Resources, calc)
-	seen := make(map[string]bool)
 
-	var recs []Recommendation
+	var found Dedup
 	collect := func(rules []resourceRule, category string) {
 		for _, rm := range resources {
 			for _, rule := range rules {
@@ -252,20 +335,16 @@ func generate(infra model.Infrastructure, calc *cost.Calculator) []Recommendatio
 				if rec == nil {
 					continue
 				}
-				key := strings.ToLower(rec.Resource) + "|" + rec.Message
-				if seen[key] {
-					continue
-				}
-				seen[key] = true
 				rec.Category = category
 				SetBasis(rec, rm)
-				recs = append(recs, *rec)
+				found.Add(*rec)
 			}
 		}
 	}
 	collect(costRules, CategoryCost)
-	recs = suppressConflictingReservedCandidates(recs)
+	costFound := len(found.Recs)
 	collect(governanceRules, CategoryGovernance)
+	recs := append(suppressConflictingReservedCandidates(found.Recs[:costFound:costFound]), found.Recs[costFound:]...)
 
 	SortByImpact(recs)
 
@@ -317,7 +396,8 @@ func suppressConflictingReservedCandidates(recs []Recommendation) []Recommendati
 // figured against its resource's full current price, so on one resource
 // they overlap: scheduling a box off-hours and moving it to Graviton each
 // quote a share of the 24/7 x86 price, and adding them claims savings on
-// hours the box no longer runs. So, per resource (BasisKey):
+// hours the box no longer runs. So, per resource (BasisKey; a line that
+// stands for several resources counts on each one):
 //   - alternatives that set the same attribute (two different
 //     instance_type swaps) can't both apply: only the largest counts;
 //   - the rest compose as fractions of the resource's cost,
@@ -325,7 +405,11 @@ func suppressConflictingReservedCandidates(recs []Recommendation) []Recommendati
 //
 // Recommendations with no basis (no resource cost to compose against) are
 // added as they are. The per-recommendation figures are never changed.
-func TotalEstimatedSavings(recs []Recommendation) float64 {
+func TotalEstimatedSavings(lines []Recommendation) float64 {
+	var recs []Recommendation
+	for _, l := range lines {
+		recs = append(recs, l.Each()...)
+	}
 	total := 0.0
 	groups := map[string][]Recommendation{}
 	var order []string
@@ -334,8 +418,8 @@ func TotalEstimatedSavings(recs []Recommendation) float64 {
 	members := map[[2]string][]Recommendation{}
 	seenMember := map[string]bool{}
 	for _, r := range recs {
-		if r.BasisKey != "" && r.BasisMonthly > 0 && r.BasisGroup != ([2]string{}) && !seenMember[r.BasisKey] {
-			seenMember[r.BasisKey] = true
+		if r.BasisKey != "" && r.BasisMonthly > 0 && r.BasisGroup != ([2]string{}) && !seenMember[r.basis()] {
+			seenMember[r.basis()] = true
 			members[r.BasisGroup] = append(members[r.BasisGroup], r)
 		}
 	}
@@ -349,7 +433,7 @@ func TotalEstimatedSavings(recs []Recommendation) float64 {
 		share := r.EstimatedSavings / float64(len(m))
 		for _, mem := range m {
 			part := r
-			part.BasisKey, part.BasisMonthly, part.BasisGroup = mem.BasisKey, mem.BasisMonthly, mem.BasisGroup
+			part.BasisKey, part.basisID, part.BasisMonthly, part.BasisGroup = mem.BasisKey, mem.basisID, mem.BasisMonthly, mem.BasisGroup
 			part.EstimatedSavings = share
 			expanded = append(expanded, part)
 		}
@@ -359,10 +443,11 @@ func TotalEstimatedSavings(recs []Recommendation) float64 {
 			total += r.EstimatedSavings
 			continue
 		}
-		if _, ok := groups[r.BasisKey]; !ok {
-			order = append(order, r.BasisKey)
+		key := r.basis()
+		if _, ok := groups[key]; !ok {
+			order = append(order, key)
 		}
-		groups[r.BasisKey] = append(groups[r.BasisKey], r)
+		groups[key] = append(groups[key], r)
 	}
 	for _, key := range order {
 		total += combinedResourceSavings(groups[key])
@@ -497,19 +582,54 @@ type Selection struct {
 // SplitSelection splits sel's recommendations in two with inChange (in a
 // diff: the ones on resources the change adds or modifies, and the rest of
 // the infrastructure) and applies the display policy to each part on its
-// own, so each part has its own cap, Total and overlap note. MonthlyTotal
+// own, so each part has its own cap, Total and overlap note. A line that
+// stands for several resources is split too, when only some of them are in
+// the change. MonthlyTotal
 // is left at 0 on both: it is the whole infrastructure's estimate, not
 // either part's.
 func SplitSelection(sel Selection, inChange func(Recommendation) bool) (change, rest Selection) {
 	var in, out []Recommendation
+	split := false
 	for _, r := range sel.All {
-		if inChange(r) {
-			in = append(in, r)
-		} else {
-			out = append(out, r)
+		var inParts, outParts []Recommendation
+		for _, p := range r.Each() {
+			if inChange(p) {
+				inParts = append(inParts, p)
+			} else {
+				outParts = append(outParts, p)
+			}
 		}
+		if len(inParts) > 0 {
+			in = append(in, mergeParts(inParts))
+		}
+		if len(outParts) > 0 {
+			out = append(out, mergeParts(outParts))
+		}
+		split = split || (len(inParts) > 0 && len(outParts) > 0)
+	}
+	if split { // each half saves less than the whole line it was ranked by
+		SortByImpact(in)
+		SortByImpact(out)
 	}
 	return SelectForDisplay(in, sel.IncludeGovernance), SelectForDisplay(out, sel.IncludeGovernance)
+}
+
+// Uncapped is the list Entries was cut from: every recommendation the
+// display policy lets through, in the same order. --optimize applies from it,
+// so a safe fix isn't lost for ranking below MaxDisplayed.
+func (s Selection) Uncapped() []Recommendation {
+	if s.Fallback {
+		return nil
+	}
+	var costRecs, governanceRecs []Recommendation
+	for _, r := range s.All {
+		if r.Category != CategoryGovernance {
+			costRecs = append(costRecs, r)
+		} else if s.IncludeGovernance {
+			governanceRecs = append(governanceRecs, r)
+		}
+	}
+	return append(costRecs, governanceRecs...)
 }
 
 // CostCount is how many cost-category recommendations sel was selected
@@ -605,38 +725,29 @@ func SelectForDisplay(recs []Recommendation, includeGovernance bool) Selection {
 // governance rule that doesn't register its own entry here.
 var governanceGroupPhrasing = map[string]func(count int) string{
 	topicMissingTags: func(count int) string {
-		return fmt.Sprintf("Add tags to %d %s (Environment, Owner, Team, CostCenter)", count, resourceWord(count))
+		if count == 1 {
+			return i18n.N("Add tags to 1 resource (Environment, Owner, Team, CostCenter)")
+		}
+		return i18n.N("Add tags to %d resources (Environment, Owner, Team, CostCenter)", count)
 	},
 	topicDefaultNaming: func(count int) string {
-		return fmt.Sprintf("Rename %d default-named %s (default_network_acl, default_security_group, etc.)", count, resourceWord(count))
+		if count == 1 {
+			return i18n.N("Rename 1 default-named resource (default_network_acl, default_security_group, etc.)")
+		}
+		return i18n.N("Rename %d default-named resources (default_network_acl, default_security_group, etc.)", count)
 	},
 	topicS3NoLifecycle: func(count int) string {
-		return fmt.Sprintf("Add a lifecycle/storage-class transition rule to %d S3 %s", count, bucketWord(count))
+		if count == 1 {
+			return i18n.N("Add a lifecycle/storage-class transition rule to 1 S3 bucket")
+		}
+		return i18n.N("Add a lifecycle/storage-class transition rule to %d S3 buckets", count)
 	},
 	topicLogsNoRetention: func(count int) string {
-		return fmt.Sprintf("Set retention_in_days on %d CloudWatch log %s (unbounded retention grows storage cost forever)", count, logGroupWord(count))
+		if count == 1 {
+			return i18n.N("Set retention_in_days on 1 CloudWatch log group (unbounded retention grows storage cost forever)")
+		}
+		return i18n.N("Set retention_in_days on %d CloudWatch log groups (unbounded retention grows storage cost forever)", count)
 	},
-}
-
-func logGroupWord(count int) string {
-	if count == 1 {
-		return "group"
-	}
-	return "groups"
-}
-
-func bucketWord(count int) string {
-	if count == 1 {
-		return "bucket"
-	}
-	return "buckets"
-}
-
-func resourceWord(count int) string {
-	if count == 1 {
-		return "resource"
-	}
-	return "resources"
 }
 
 // condenseGovernance groups recommendations by Topic into one short summary
@@ -667,7 +778,11 @@ func condenseGovernance(recs []Recommendation) []string {
 			// Message rather than dropping the finding silently.
 			for _, r := range recs {
 				if r.Topic == topic {
-					lines = append(lines, fmt.Sprintf("%s (%d %s)", r.Message, count, resourceWord(count)))
+					if count == 1 {
+						lines = append(lines, i18n.N("%s (1 resource)", r.Message))
+					} else {
+						lines = append(lines, i18n.N("%s (%d resources)", r.Message, count))
+					}
 					break
 				}
 			}

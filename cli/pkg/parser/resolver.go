@@ -2,10 +2,10 @@ package parser
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -50,7 +50,7 @@ func resolveResource(resource model.Resource, catalog PriceLookup) error {
 func enrichPricingError(resource model.Resource, catalog PriceLookup, err error) error {
 	switch resource.Type {
 	case "ec2":
-		return fmt.Errorf(
+		return i18n.Errorf(
 			"resource %q (%s): %w; supported instance types: %s",
 			resource.Name,
 			resource.InstanceType,
@@ -58,8 +58,8 @@ func enrichPricingError(resource model.Resource, catalog PriceLookup, err error)
 			strings.Join(catalog.SupportedEC2InstanceTypes(), ", "),
 		)
 	case "ebs":
-		return fmt.Errorf("resource %q (ebs %s %dGB): %w", resource.Name, resource.VolumeType, resource.SizeGB, err)
+		return i18n.Errorf("resource %q (ebs %s %dGB): %w", resource.Name, resource.VolumeType, resource.SizeGB, err)
 	default:
-		return fmt.Errorf("resource %q: %w", resource.Name, err)
+		return i18n.Errorf("resource %q: %w", resource.Name, err)
 	}
 }

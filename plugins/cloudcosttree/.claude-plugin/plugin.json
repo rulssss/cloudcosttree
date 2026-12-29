@@ -1,0 +1,10 @@
+{
+  "name": "cloudcosttree",
+  "version": "1.0.0",
+  "description": "Writes the least-privilege IAM policy an infrastructure-as-code deploy needs, with the cloudcosttree MCP server.",
+  "author": { "name": "CloudCostTree", "url": "https://cloudcosttree.com" },
+  "homepage": "https://cloudcosttree.com",
+  "repository": "https://github.com/rulssss/cloudcosttree",
+  "license": "Apache-2.0",
+  "keywords": ["aws", "terraform", "opentofu", "cloudformation", "pulumi", "iam", "least-privilege"]
+}

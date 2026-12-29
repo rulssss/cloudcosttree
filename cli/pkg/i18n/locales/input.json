@@ -1,0 +1,1232 @@
+{
+  " (+%d more)": {
+    "es": " (+%d más)",
+    "pt": " (+%d mais)",
+    "de": " (+%d weitere)",
+    "ja": " （ほか %d 件）"
+  },
+  "\"123456789012\" (your account ID)": {
+    "es": "\"123456789012\" (el ID de tu cuenta)",
+    "pt": "\"123456789012\" (o ID da sua conta)",
+    "de": "\"123456789012\" (deine Konto-ID)",
+    "ja": "\"123456789012\"（自分のアカウント ID）"
+  },
+  "\"Z0123456789ABCDEFGHIJ\" (the hosted zone ID)": {
+    "es": "\"Z0123456789ABCDEFGHIJ\" (el ID de la zona alojada)",
+    "pt": "\"Z0123456789ABCDEFGHIJ\" (o ID da zona hospedada)",
+    "de": "\"Z0123456789ABCDEFGHIJ\" (die ID der Hosted Zone)",
+    "ja": "\"Z0123456789ABCDEFGHIJ\"（ホストゾーン ID）"
+  },
+  "\"ami-0123456789abcdef0\" (the AMI you deploy)": {
+    "es": "\"ami-0123456789abcdef0\" (la AMI que despliegas)",
+    "pt": "\"ami-0123456789abcdef0\" (a AMI que você implanta)",
+    "de": "\"ami-0123456789abcdef0\" (die AMI, die du bereitstellst)",
+    "ja": "\"ami-0123456789abcdef0\"（デプロイする AMI）"
+  },
+  "\"arn:aws:acm:us-east-1:123456789012:certificate/...\" (the certificate ARN)": {
+    "es": "\"arn:aws:acm:us-east-1:123456789012:certificate/...\" (el ARN del certificado)",
+    "pt": "\"arn:aws:acm:us-east-1:123456789012:certificate/...\" (o ARN do certificado)",
+    "de": "\"arn:aws:acm:us-east-1:123456789012:certificate/...\" (die ARN des Zertifikats)",
+    "ja": "\"arn:aws:acm:us-east-1:123456789012:certificate/...\"（証明書の ARN）"
+  },
+  "\"arn:aws:iam::123456789012:policy/name\" (the policy ARN)": {
+    "es": "\"arn:aws:iam::123456789012:policy/name\" (el ARN de la política)",
+    "pt": "\"arn:aws:iam::123456789012:policy/name\" (o ARN da política)",
+    "de": "\"arn:aws:iam::123456789012:policy/name\" (die ARN der Richtlinie)",
+    "ja": "\"arn:aws:iam::123456789012:policy/name\"（ポリシーの ARN）"
+  },
+  "\"arn:aws:iam::123456789012:role/name\" (the role ARN)": {
+    "es": "\"arn:aws:iam::123456789012:role/name\" (el ARN del rol)",
+    "pt": "\"arn:aws:iam::123456789012:role/name\" (o ARN do papel)",
+    "de": "\"arn:aws:iam::123456789012:role/name\" (die ARN der Rolle)",
+    "ja": "\"arn:aws:iam::123456789012:role/name\"（ロールの ARN）"
+  },
+  "\"arn:aws:kms:us-east-1:123456789012:key/...\" (the key ARN)": {
+    "es": "\"arn:aws:kms:us-east-1:123456789012:key/...\" (el ARN de la clave)",
+    "pt": "\"arn:aws:kms:us-east-1:123456789012:key/...\" (o ARN da chave)",
+    "de": "\"arn:aws:kms:us-east-1:123456789012:key/...\" (die ARN des Schlüssels)",
+    "ja": "\"arn:aws:kms:us-east-1:123456789012:key/...\"（キーの ARN）"
+  },
+  "\"arn:aws:secretsmanager:us-east-1:123456789012:secret:name\" (the secret ARN)": {
+    "es": "\"arn:aws:secretsmanager:us-east-1:123456789012:secret:name\" (el ARN del secreto)",
+    "pt": "\"arn:aws:secretsmanager:us-east-1:123456789012:secret:name\" (o ARN do segredo)",
+    "de": "\"arn:aws:secretsmanager:us-east-1:123456789012:secret:name\" (die ARN des Secrets)",
+    "ja": "\"arn:aws:secretsmanager:us-east-1:123456789012:secret:name\"（シークレットの ARN）"
+  },
+  "\"sg-0123456789abcdef0\" (the security group ID)": {
+    "es": "\"sg-0123456789abcdef0\" (el ID del security group)",
+    "pt": "\"sg-0123456789abcdef0\" (o ID do security group)",
+    "de": "\"sg-0123456789abcdef0\" (die Security-Group-ID)",
+    "ja": "\"sg-0123456789abcdef0\"（セキュリティグループ ID）"
+  },
+  "\"subnet-0123456789abcdef0\" (the subnet ID)": {
+    "es": "\"subnet-0123456789abcdef0\" (el ID de la subred)",
+    "pt": "\"subnet-0123456789abcdef0\" (o ID da sub-rede)",
+    "de": "\"subnet-0123456789abcdef0\" (die Subnetz-ID)",
+    "ja": "\"subnet-0123456789abcdef0\"（サブネット ID）"
+  },
+  "\"vpc-0123456789abcdef0\" (the VPC ID)": {
+    "es": "\"vpc-0123456789abcdef0\" (el ID de la VPC)",
+    "pt": "\"vpc-0123456789abcdef0\" (o ID da VPC)",
+    "de": "\"vpc-0123456789abcdef0\" (die VPC-ID)",
+    "ja": "\"vpc-0123456789abcdef0\"（VPC ID）"
+  },
+  "%q is repeated in the same block": {
+    "es": "%q está repetido en el mismo bloque",
+    "pt": "%q está repetido no mesmo bloco",
+    "de": "%q kommt im selben Block mehrfach vor",
+    "ja": "%q が同じブロック内で重複しています"
+  },
+  "%s %s failed: %w": {
+    "es": "%s %s falló: %w",
+    "pt": "%s %s falhou: %w",
+    "de": "%s %s fehlgeschlagen: %w",
+    "ja": "%s %s が失敗しました: %w"
+  },
+  "%s %s failed: %w: %s": {
+    "es": "%s %s falló: %w: %s",
+    "pt": "%s %s falhou: %w: %s",
+    "de": "%s %s fehlgeschlagen: %w: %s",
+    "ja": "%s %s が失敗しました: %w: %s"
+  },
+  "%s (the Atmos components.terraform.command) is not installed or not in PATH": {
+    "es": "%s (el components.terraform.command de Atmos) no está instalado o no está en el PATH",
+    "pt": "%s (o components.terraform.command do Atmos) não está instalado ou não está no PATH",
+    "de": "%s (das components.terraform.command von Atmos) ist nicht installiert oder nicht im PATH",
+    "ja": "%s（Atmos の components.terraform.command）がインストールされていないか、PATH にありません"
+  },
+  "%s can't plan this configuration: it has an error in its %s files. This is not an AWS credentials problem; %s plan fails the same way with valid credentials.": {
+    "es": "%s no puede planificar esta configuración: hay un error en sus archivos %s. No es un problema de credenciales de AWS; %s plan falla igual con credenciales válidas.",
+    "pt": "%s não consegue planejar esta configuração: há um erro nos arquivos %s. Não é um problema de credenciais da AWS; %s plan falha do mesmo jeito com credenciais válidas.",
+    "de": "%s kann diese Konfiguration nicht planen: In ihren %s-Dateien steckt ein Fehler. Das ist kein Problem mit AWS-Zugangsdaten; %s plan schlägt mit gültigen Zugangsdaten genauso fehl.",
+    "ja": "%s はこの設定をプランできません。%s ファイルにエラーがあります。AWS 認証情報の問題ではなく、有効な認証情報があっても %s plan は同じように失敗します。"
+  },
+  "%s failed (%v):\n%s\n(set CLOUDCOSTTREE_DEBUG=1 to see the full log)": {
+    "es": "%s falló (%v):\n%s\n(define CLOUDCOSTTREE_DEBUG=1 para ver el log completo)",
+    "pt": "%s falhou (%v):\n%s\n(defina CLOUDCOSTTREE_DEBUG=1 para ver o log completo)",
+    "de": "%s fehlgeschlagen (%v):\n%s\n(CLOUDCOSTTREE_DEBUG=1 zeigt das vollständige Log)",
+    "ja": "%s が失敗しました（%v）:\n%s\n（完全なログを見るには CLOUDCOSTTREE_DEBUG=1 を設定）"
+  },
+  "%s failed: %v": {
+    "es": "%s falló: %v",
+    "pt": "%s falhou: %v",
+    "de": "%s fehlgeschlagen: %v",
+    "ja": "%s が失敗しました: %v"
+  },
+  "%s failed: %v: %s": {
+    "es": "%s falló: %v: %s",
+    "pt": "%s falhou: %v: %s",
+    "de": "%s fehlgeschlagen: %v: %s",
+    "ja": "%s が失敗しました: %v: %s"
+  },
+  "%s is declared twice (%s and %s)": {
+    "es": "%s está declarado dos veces (%s y %s)",
+    "pt": "%s está declarado duas vezes (%s e %s)",
+    "de": "%s ist doppelt deklariert (%s und %s)",
+    "ja": "%s が 2 回宣言されています（%s と %s）"
+  },
+  "%s is declared twice (%s and %s), counting it once": {
+    "es": "%s está declarado dos veces (%s y %s); se cuenta una sola",
+    "pt": "%s está declarado duas vezes (%s e %s); contado uma só vez",
+    "de": "%s ist doppelt deklariert (%s und %s), wird einmal gezählt",
+    "ja": "%s が 2 回宣言されています（%s と %s）。1 回だけ数えます"
+  },
+  "%s is not a Terraform/OpenTofu plan JSON (the output of `terraform show -json <planfile>`)": {
+    "es": "%s no es el JSON de un plan de Terraform/OpenTofu (la salida de `terraform show -json <planfile>`)",
+    "pt": "%s não é o JSON de um plano do Terraform/OpenTofu (a saída de `terraform show -json <planfile>`)",
+    "de": "%s ist kein Terraform/OpenTofu-Plan-JSON (die Ausgabe von `terraform show -json <planfile>`)",
+    "ja": "%s は Terraform/OpenTofu のプラン JSON（`terraform show -json <planfile>` の出力）ではありません"
+  },
+  "%s is not installed or not in PATH": {
+    "es": "%s no está instalado o no está en el PATH",
+    "pt": "%s não está instalado ou não está no PATH",
+    "de": "%s ist nicht installiert oder nicht im PATH",
+    "ja": "%s がインストールされていないか、PATH にありません"
+  },
+  "%s needs a Terraform Cloud/Enterprise API token in the TFE_TOKEN environment variable": {
+    "es": "%s necesita un token de API de Terraform Cloud/Enterprise en la variable de entorno TFE_TOKEN",
+    "pt": "%s precisa de um token de API do Terraform Cloud/Enterprise na variável de ambiente TFE_TOKEN",
+    "de": "%s braucht ein Terraform Cloud/Enterprise-API-Token in der Umgebungsvariable TFE_TOKEN",
+    "ja": "%s には、環境変数 TFE_TOKEN に Terraform Cloud/Enterprise の API トークンが必要です"
+  },
+  "%s not found above %s": {
+    "es": "no se encontró %s por encima de %s",
+    "pt": "%s não encontrado acima de %s",
+    "de": "%s oberhalb von %s nicht gefunden",
+    "ja": "%s が %s より上に見つかりません"
+  },
+  "%s plan without AWS credentials failed in %s (an AWS lookup needs real credentials): %s": {
+    "es": "%s plan sin credenciales de AWS falló en %s (una consulta a AWS necesita credenciales reales): %s",
+    "pt": "%s plan sem credenciais da AWS falhou em %s (uma consulta à AWS precisa de credenciais reais): %s",
+    "de": "%s plan ohne AWS-Zugangsdaten ist in %s fehlgeschlagen (eine AWS-Abfrage braucht echte Zugangsdaten): %s",
+    "ja": "AWS 認証情報なしの %s plan が %s で失敗しました（AWS への参照に実際の認証情報が必要です）: %s"
+  },
+  "%s reports:": {
+    "es": "%s informa:",
+    "pt": "%s informa:",
+    "de": "%s meldet:",
+    "ja": "%s の出力:"
+  },
+  "%s requires HCP/a remote backend. Connect to HCP first, or run %s init in %s: %w": {
+    "es": "%s necesita HCP/un backend remoto. Conéctate primero a HCP, o ejecuta %s init en %s: %w",
+    "pt": "%s precisa do HCP/de um backend remoto. Conecte-se primeiro ao HCP, ou execute %s init em %s: %w",
+    "de": "%s braucht HCP/ein Remote-Backend. Verbinde dich zuerst mit HCP oder führe %s init in %s aus: %w",
+    "ja": "%s には HCP/リモートバックエンドが必要です。先に HCP に接続するか、%s init を %s で実行してください: %w"
+  },
+  "%s requires reconfiguring the remote backend. Connect to HCP, or run %s init -reconfigure in %s: %w": {
+    "es": "%s necesita reconfigurar el backend remoto. Conéctate a HCP, o ejecuta %s init -reconfigure en %s: %w",
+    "pt": "%s precisa reconfigurar o backend remoto. Conecte-se ao HCP, ou execute %s init -reconfigure em %s: %w",
+    "de": "für %s muss das Remote-Backend neu konfiguriert werden. Verbinde dich mit HCP oder führe %s init -reconfigure in %s aus: %w",
+    "ja": "%s はリモートバックエンドの再設定が必要です。HCP に接続するか、%s init -reconfigure を %s で実行してください: %w"
+  },
+  "%s: unexpected body type": {
+    "es": "%s: tipo de contenido inesperado",
+    "pt": "%s: tipo de conteúdo inesperado",
+    "de": "%s: unerwarteter Inhaltstyp",
+    "ja": "%s: 予期しない本文の種類です"
+  },
+  "%s=%s: no such executable (set it to terraform, tofu, or the path to one of them)": {
+    "es": "%s=%s: ese ejecutable no existe (ponle terraform, tofu, o la ruta a uno de ellos)",
+    "pt": "%s=%s: esse executável não existe (defina como terraform, tofu, ou o caminho para um deles)",
+    "de": "%s=%s: Dieses Programm gibt es nicht (setze terraform, tofu oder den Pfad zu einem davon)",
+    "ja": "%s=%s: この実行ファイルはありません（terraform、tofu、またはそのパスを設定してください）"
+  },
+  "%w found in any Atmos stack under %s": {
+    "es": "%w en ningún stack de Atmos en %s",
+    "pt": "%w em nenhum stack do Atmos em %s",
+    "de": "%w in den Atmos-Stacks unter %s gefunden",
+    "ja": "%w（%s 以下の全 Atmos スタックを検索）"
+  },
+  "%w found in any Terragrunt unit under %s": {
+    "es": "%w en ninguna unidad de Terragrunt en %s",
+    "pt": "%w em nenhuma unidade do Terragrunt em %s",
+    "de": "%w in den Terragrunt-Units unter %s gefunden",
+    "ja": "%w（%s 以下の全 Terragrunt ユニットを検索）"
+  },
+  "'atmos describe stacks' failed, falling back to static mode (no credentials/live plan): %v": {
+    "es": "'atmos describe stacks' falló; se pasa al modo estático (sin credenciales ni plan en vivo): %v",
+    "pt": "'atmos describe stacks' falhou; passando para o modo estático (sem credenciais nem plano ao vivo): %v",
+    "de": "'atmos describe stacks' ist fehlgeschlagen, Wechsel in den statischen Modus (ohne Zugangsdaten/Live-Plan): %v",
+    "ja": "'atmos describe stacks' が失敗しました。静的モードに切り替えます（認証情報/ライブプランなし）: %v"
+  },
+  "'atmos describe stacks' found no components, falling back to static mode": {
+    "es": "'atmos describe stacks' no encontró componentes; se pasa al modo estático",
+    "pt": "'atmos describe stacks' não encontrou componentes; passando para o modo estático",
+    "de": "'atmos describe stacks' hat keine Komponenten gefunden, Wechsel in den statischen Modus",
+    "ja": "'atmos describe stacks' でコンポーネントが見つかりませんでした。静的モードに切り替えます"
+  },
+  "'atmos' binary not found in PATH, falling back to static mode (no credentials/live plan)": {
+    "es": "no se encontró el binario 'atmos' en el PATH; se pasa al modo estático (sin credenciales ni plan en vivo)",
+    "pt": "binário 'atmos' não encontrado no PATH; passando para o modo estático (sem credenciais nem plano ao vivo)",
+    "de": "Programm 'atmos' nicht im PATH gefunden, Wechsel in den statischen Modus (ohne Zugangsdaten/Live-Plan)",
+    "ja": "PATH に 'atmos' が見つかりません。静的モードに切り替えます（認証情報/ライブプランなし）"
+  },
+  "'terragrunt' binary not found in PATH, falling back to static mode (no credentials/live plan)": {
+    "es": "no se encontró el binario 'terragrunt' en el PATH; se pasa al modo estático (sin credenciales ni plan en vivo)",
+    "pt": "binário 'terragrunt' não encontrado no PATH; passando para o modo estático (sem credenciais nem plano ao vivo)",
+    "de": "Programm 'terragrunt' nicht im PATH gefunden, Wechsel in den statischen Modus (ohne Zugangsdaten/Live-Plan)",
+    "ja": "PATH に 'terragrunt' が見つかりません。静的モードに切り替えます（認証情報/ライブプランなし）"
+  },
+  "... (%d more lines)": {
+    "es": "... (%d líneas más)",
+    "pt": "... (mais %d linhas)",
+    "de": "... (%d weitere Zeilen)",
+    "ja": "...（ほか %d 行）"
+  },
+  "1. Run with your AWS credentials (AWS_PROFILE, or AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY). It works as-is, no changes to your .tf files. Terraform only reads these values; nothing in your account is created or changed.": {
+    "es": "1. Ejecuta con tus credenciales de AWS (AWS_PROFILE, o AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY). Funciona tal cual, sin cambios en tus archivos .tf. Terraform solo lee estos valores; no se crea ni se cambia nada en tu cuenta.",
+    "pt": "1. Execute com suas credenciais da AWS (AWS_PROFILE, ou AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY). Funciona como está, sem mudanças nos seus arquivos .tf. O Terraform só lê esses valores; nada na sua conta é criado ou alterado.",
+    "de": "1. Führe den Befehl mit deinen AWS-Zugangsdaten aus (AWS_PROFILE oder AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY). Es funktioniert so, ohne Änderungen an deinen .tf-Dateien. Terraform liest diese Werte nur; in deinem Konto wird nichts angelegt oder geändert.",
+    "ja": "1. AWS 認証情報（AWS_PROFILE、または AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY）を設定して実行します。.tf ファイルを変更せずにそのまま動きます。Terraform は値を読み取るだけで、アカウントに何かを作成・変更することはありません。"
+  },
+  "2. No credentials at hand and the stack is already deployed? Analyze its .tfstate file instead, which needs no AWS account.": {
+    "es": "2. ¿No tienes credenciales a mano y el stack ya está desplegado? Analiza su archivo .tfstate, que no necesita cuenta de AWS.",
+    "pt": "2. Sem credenciais à mão e o stack já está implantado? Analise o arquivo .tfstate dele, que não precisa de conta da AWS.",
+    "de": "2. Keine Zugangsdaten zur Hand, und der Stack ist schon bereitgestellt? Analysiere stattdessen seine .tfstate-Datei, dafür ist kein AWS-Konto nötig.",
+    "ja": "2. 認証情報が手元になく、スタックがデプロイ済みの場合は、代わりに .tfstate ファイルを分析します。AWS アカウントは不要です。"
+  },
+  "3. Only if you want to analyze without any credentials: replace those data blocks with fixed values (as shown above).": {
+    "es": "3. Solo si quieres analizar sin ninguna credencial: reemplaza esos bloques data por valores fijos (como se muestra arriba).",
+    "pt": "3. Só se quiser analisar sem nenhuma credencial: substitua esses blocos data por valores fixos (como mostrado acima).",
+    "de": "3. Nur wenn du ganz ohne Zugangsdaten analysieren willst: Ersetze diese data-Blöcke durch feste Werte (wie oben gezeigt).",
+    "ja": "3. 認証情報なしで分析したい場合のみ: これらの data ブロックを（上に示した）固定値に置き換えます。"
+  },
+  "AMI lookups by name %s (every public image these filters match is billed as Linux/UNIX)": {
+    "es": "búsquedas de AMI por el nombre %s (toda imagen pública que coincide con estos filtros se cobra como Linux/UNIX)",
+    "pt": "buscas de AMI pelo nome %s (toda imagem pública que corresponde a esses filtros é cobrada como Linux/UNIX)",
+    "de": "AMI-Suchen nach dem Namen %s (jedes öffentliche Image, auf das diese Filter passen, wird als Linux/UNIX abgerechnet)",
+    "ja": "名前 %s による AMI の検索（これらのフィルターに一致する公開イメージはすべて Linux/UNIX として課金されます）"
+  },
+  "CloudFormation doesn't support YAML aliases (*%s)": {
+    "es": "CloudFormation no admite alias de YAML (*%s)",
+    "pt": "o CloudFormation não aceita aliases de YAML (*%s)",
+    "de": "CloudFormation unterstützt keine YAML-Aliase (*%s)",
+    "ja": "CloudFormation は YAML エイリアス（*%s）に対応していません"
+  },
+  "CloudFormation doesn't support YAML merge keys (<<)": {
+    "es": "CloudFormation no admite merge keys de YAML (<<)",
+    "pt": "o CloudFormation não aceita merge keys de YAML (<<)",
+    "de": "CloudFormation unterstützt keine YAML-Merge-Keys (<<)",
+    "ja": "CloudFormation は YAML のマージキー（<<）に対応していません"
+  },
+  "CloudFormation doesn't support the YAML tag %s": {
+    "es": "CloudFormation no admite el tag de YAML %s",
+    "pt": "o CloudFormation não aceita a tag YAML %s",
+    "de": "CloudFormation unterstützt den YAML-Tag %s nicht",
+    "ja": "CloudFormation は YAML タグ %s に対応していません"
+  },
+  "CloudFormation template, line %d: %s": {
+    "es": "plantilla de CloudFormation, línea %d: %s",
+    "pt": "template do CloudFormation, linha %d: %s",
+    "de": "CloudFormation-Vorlage, Zeile %d: %s",
+    "ja": "CloudFormation テンプレート、%d 行目: %s"
+  },
+  "Fix that in your %s files and run again (%s validate in %s shows the same error).": {
+    "es": "Corrígelo en tus archivos %s y vuelve a ejecutar (%s validate en %s muestra el mismo error).",
+    "pt": "Corrija isso nos seus arquivos %s e execute de novo (%s validate em %s mostra o mesmo erro).",
+    "de": "Behebe das in deinen %s-Dateien und starte erneut (%s validate in %s zeigt denselben Fehler).",
+    "ja": "%s ファイルを修正して再実行してください（%s validate を %s で実行すると同じエラーを確認できます）。"
+  },
+  "Fix that in your %s files and run again.": {
+    "es": "Corrígelo en tus archivos %s y vuelve a ejecutar.",
+    "pt": "Corrija isso nos seus arquivos %s e execute de novo.",
+    "de": "Behebe das in deinen %s-Dateien und starte erneut.",
+    "ja": "%s ファイルを修正して再実行してください。"
+  },
+  "For example, data.%s:": {
+    "es": "Por ejemplo, data.%s:",
+    "pt": "Por exemplo, data.%s:",
+    "de": "Zum Beispiel data.%s:",
+    "ja": "例: data.%s:"
+  },
+  "How to continue:": {
+    "es": "Cómo seguir:",
+    "pt": "Como continuar:",
+    "de": "So geht es weiter:",
+    "ja": "対処方法:"
+  },
+  "Separately, %s. CloudCostTree works around that with a credential-free preview, so it is not what blocks this file.": {
+    "es": "Aparte, %s. CloudCostTree lo resuelve con una vista previa sin credenciales, así que no es lo que bloquea este archivo.",
+    "pt": "À parte, %s. O CloudCostTree contorna isso com uma prévia sem credenciais, então não é o que bloqueia este arquivo.",
+    "de": "Unabhängig davon: %s. CloudCostTree umgeht das mit einer Vorschau ohne Zugangsdaten, daran scheitert diese Datei also nicht.",
+    "ja": "これとは別に、%s。CloudCostTree は認証情報なしのプレビューで対応するため、このファイルを妨げている原因ではありません。"
+  },
+  "Warning: ": {
+    "es": "Aviso: ",
+    "pt": "Aviso: ",
+    "de": "Warnung: ",
+    "ja": "警告: "
+  },
+  "Your configuration doesn't need any changes: %d data block in this file asks AWS for real values while Terraform plans, and %s:": {
+    "es": "Tu configuración no necesita ningún cambio: %d bloque data de este archivo le pide valores reales a AWS mientras Terraform planifica, y %s:",
+    "pt": "A sua configuração não precisa de nenhuma mudança: %d bloco data deste arquivo pede valores reais à AWS enquanto o Terraform planeja, e %s:",
+    "de": "Deine Konfiguration braucht keine Änderung: %d data-Block in dieser Datei fragt während des Terraform-Plans echte Werte bei AWS ab. Der Grund für den Abbruch: %s:",
+    "ja": "設定を変更する必要はありません。このファイルの %d 個の data ブロックが、Terraform のプラン中に AWS へ実際の値を問い合わせますが、%s:"
+  },
+  "Your configuration doesn't need any changes: %d data blocks in this file ask AWS for real values while Terraform plans, and %s:": {
+    "es": "Tu configuración no necesita ningún cambio: %d bloques data de este archivo le piden valores reales a AWS mientras Terraform planifica, y %s:",
+    "pt": "A sua configuração não precisa de nenhuma mudança: %d blocos data deste arquivo pedem valores reais à AWS enquanto o Terraform planeja, e %s:",
+    "de": "Deine Konfiguration braucht keine Änderung: %d data-Blöcke in dieser Datei fragen während des Terraform-Plans echte Werte bei AWS ab. Der Grund für den Abbruch: %s:",
+    "ja": "設定を変更する必要はありません。このファイルの %d 個の data ブロックが、Terraform のプラン中に AWS へ実際の値を問い合わせますが、%s:"
+  },
+  "[\"us-east-1a\", \"us-east-1b\"] (your region's zone names)": {
+    "es": "[\"us-east-1a\", \"us-east-1b\"] (los nombres de las zonas de tu región)",
+    "pt": "[\"us-east-1a\", \"us-east-1b\"] (os nomes das zonas da sua região)",
+    "de": "[\"us-east-1a\", \"us-east-1b\"] (die Zonennamen deiner Region)",
+    "ja": "[\"us-east-1a\", \"us-east-1b\"]（自分のリージョンのゾーン名）"
+  },
+  "a key has to be plain text": {
+    "es": "una clave tiene que ser texto simple",
+    "pt": "uma chave precisa ser texto simples",
+    "de": "ein Schlüssel muss einfacher Text sein",
+    "ja": "キーは単純な文字列でなければなりません"
+  },
+  "a placeholder string (don't paste real secrets)": {
+    "es": "un texto de relleno (no pegues secretos reales)",
+    "pt": "um texto de exemplo (não cole segredos reais)",
+    "de": "ein Platzhaltertext (keine echten Geheimnisse einfügen)",
+    "ja": "仮の文字列（本物のシークレットは貼り付けないでください）"
+  },
+  "a second YAML document starts here, and a CloudFormation template is only one": {
+    "es": "aquí empieza un segundo documento YAML, y una plantilla de CloudFormation es uno solo",
+    "pt": "aqui começa um segundo documento YAML, e um template do CloudFormation é um só",
+    "de": "hier beginnt ein zweites YAML-Dokument, eine CloudFormation-Vorlage besteht aber nur aus einem",
+    "ja": "ここから 2 つ目の YAML ドキュメントが始まっていますが、CloudFormation テンプレートは 1 つだけです"
+  },
+  "and %d more": {
+    "es": "y %d más",
+    "pt": "e mais %d",
+    "de": "und %d weitere",
+    "ja": "ほか %d 件"
+  },
+  "at %s%s": {
+    "es": "en %s%s",
+    "pt": "em %s%s",
+    "de": "in %s%s",
+    "ja": "場所: %s%s"
+  },
+  "can't plan the Atmos stacks live (%v), falling back to static mode": {
+    "es": "no se pueden planificar los stacks de Atmos en vivo (%v); se pasa al modo estático",
+    "pt": "não é possível planejar os stacks do Atmos ao vivo (%v); passando para o modo estático",
+    "de": "die Atmos-Stacks lassen sich nicht live planen (%v), Wechsel in den statischen Modus",
+    "ja": "Atmos スタックをライブでプランできません（%v）。静的モードに切り替えます"
+  },
+  "cloudformation template contains %w": {
+    "es": "en la plantilla de CloudFormation %w",
+    "pt": "no template do CloudFormation %w",
+    "de": "die CloudFormation-Vorlage enthält %w",
+    "ja": "CloudFormation テンプレートに%w"
+  },
+  "cloudformation template contains %w: %s": {
+    "es": "en la plantilla de CloudFormation %w: %s",
+    "pt": "no template do CloudFormation %w: %s",
+    "de": "die CloudFormation-Vorlage enthält %w: %s",
+    "ja": "CloudFormation テンプレートに%w: %s"
+  },
+  "config validation: at least one resource is required": {
+    "es": "validación de la configuración: hace falta al menos un recurso",
+    "pt": "validação da configuração: é preciso pelo menos um recurso",
+    "de": "Prüfung der Konfiguration: Mindestens eine Ressource ist erforderlich",
+    "ja": "設定の検証: リソースが 1 つ以上必要です"
+  },
+  "config validation: ebs resource %q requires size_gb greater than 0": {
+    "es": "validación de la configuración: el recurso ebs %q necesita size_gb mayor que 0",
+    "pt": "validação da configuração: o recurso ebs %q precisa de size_gb maior que 0",
+    "de": "Prüfung der Konfiguration: Die ebs-Ressource %q braucht size_gb größer als 0",
+    "ja": "設定の検証: ebs リソース %q には 0 より大きい size_gb が必要です"
+  },
+  "config validation: ec2 resource %q requires instance_type": {
+    "es": "validación de la configuración: el recurso ec2 %q necesita instance_type",
+    "pt": "validação da configuração: o recurso ec2 %q precisa de instance_type",
+    "de": "Prüfung der Konfiguration: Die ec2-Ressource %q braucht instance_type",
+    "ja": "設定の検証: ec2 リソース %q には instance_type が必要です"
+  },
+  "config validation: name is required": {
+    "es": "validación de la configuración: falta name",
+    "pt": "validação da configuração: falta name",
+    "de": "Prüfung der Konfiguration: name ist erforderlich",
+    "ja": "設定の検証: name は必須です"
+  },
+  "config validation: provider is required": {
+    "es": "validación de la configuración: falta provider",
+    "pt": "validação da configuração: falta provider",
+    "de": "Prüfung der Konfiguration: provider ist erforderlich",
+    "ja": "設定の検証: provider は必須です"
+  },
+  "config validation: resource name is required for type %q": {
+    "es": "validación de la configuración: falta el nombre del recurso de tipo %q",
+    "pt": "validação da configuração: falta o nome do recurso do tipo %q",
+    "de": "Prüfung der Konfiguration: Für den Typ %q ist ein Ressourcenname erforderlich",
+    "ja": "設定の検証: タイプ %q のリソースには名前が必須です"
+  },
+  "config validation: resource type is required": {
+    "es": "validación de la configuración: falta el tipo del recurso",
+    "pt": "validação da configuração: falta o tipo do recurso",
+    "de": "Prüfung der Konfiguration: Der Ressourcentyp ist erforderlich",
+    "ja": "設定の検証: リソースタイプは必須です"
+  },
+  "could not authenticate to AWS (%s) — analyzing as a credential-free preview instead. --with-usage and any real AWS resource IDs/facts stay unavailable until valid credentials are available.": {
+    "es": "no se pudo autenticar en AWS (%s): se analiza como vista previa sin credenciales. --with-usage y los ID/datos reales de AWS no están disponibles hasta tener credenciales válidas.",
+    "pt": "não foi possível autenticar na AWS (%s): a análise é uma prévia sem credenciais. --with-usage e os IDs/dados reais da AWS ficam indisponíveis até haver credenciais válidas.",
+    "de": "Anmeldung bei AWS nicht möglich (%s): Analyse stattdessen als Vorschau ohne Zugangsdaten. --with-usage und echte AWS-Ressourcen-IDs/-Daten sind erst mit gültigen Zugangsdaten verfügbar.",
+    "ja": "AWS に認証できませんでした（%s）。代わりに認証情報なしのプレビューとして分析します。有効な認証情報があるまで、--with-usage と実際の AWS リソース ID/情報は使えません。"
+  },
+  "could not authenticate to AWS (%s), and the automatic credential-free fallback also failed: %s — this file likely has a `data` source (e.g. data \"aws_ami\") that needs a real, live AWS lookup no credential override can fake. Your configuration doesn't need any changes: run with your AWS credentials (AWS_PROFILE or AWS_ACCESS_KEY_ID) and it works as-is. Without credentials, analyze the deployed stack's .tfstate instead (needs no AWS account), or, only to analyze with no credentials at all, replace that data source with a fixed value": {
+    "es": "no se pudo autenticar en AWS (%s), y el modo automático sin credenciales también falló: %s. Es probable que este archivo tenga una fuente `data` (p. ej. data \"aws_ami\") que necesita una consulta real a AWS que no se puede simular sin credenciales. Tu configuración no necesita ningún cambio: ejecuta con tus credenciales de AWS (AWS_PROFILE o AWS_ACCESS_KEY_ID) y funciona tal cual. Sin credenciales, analiza el .tfstate del stack desplegado (no necesita cuenta de AWS) o, solo para analizar sin ninguna credencial, reemplaza esa fuente de datos por un valor fijo",
+    "pt": "não foi possível autenticar na AWS (%s), e o modo automático sem credenciais também falhou: %s. É provável que este arquivo tenha uma fonte `data` (p. ex. data \"aws_ami\") que precisa de uma consulta real à AWS que não dá para simular sem credenciais. A sua configuração não precisa de nenhuma mudança: execute com suas credenciais da AWS (AWS_PROFILE ou AWS_ACCESS_KEY_ID) e funciona como está. Sem credenciais, analise o .tfstate do stack implantado (não precisa de conta da AWS) ou, só para analisar sem nenhuma credencial, substitua essa fonte de dados por um valor fixo",
+    "de": "Anmeldung bei AWS nicht möglich (%s), und auch der automatische Ersatz ohne Zugangsdaten ist fehlgeschlagen: %s. Wahrscheinlich enthält diese Datei eine `data`-Quelle (z. B. data \"aws_ami\"), die eine echte Live-Abfrage bei AWS braucht, die sich ohne Zugangsdaten nicht nachbilden lässt. Deine Konfiguration braucht keine Änderung: Mit deinen AWS-Zugangsdaten (AWS_PROFILE oder AWS_ACCESS_KEY_ID) funktioniert sie so. Ohne Zugangsdaten analysiere stattdessen die .tfstate des bereitgestellten Stacks (kein AWS-Konto nötig) oder ersetze, nur zum Analysieren ganz ohne Zugangsdaten, diese Datenquelle durch einen festen Wert",
+    "ja": "AWS に認証できず（%s）、認証情報なしの自動代替も失敗しました: %s。このファイルには、認証情報なしでは代用できない実際の AWS 参照を必要とする `data` ソース（data \"aws_ami\" など）があると考えられます。設定を変更する必要はありません。AWS 認証情報（AWS_PROFILE または AWS_ACCESS_KEY_ID）を設定すればそのまま動きます。認証情報がない場合は、デプロイ済みスタックの .tfstate を分析するか（AWS アカウント不要）、認証情報なしで分析したいときだけ、そのデータソースを固定値に置き換えてください"
+  },
+  "could not authenticate to AWS to evaluate this Terraform plan: the credentials this provider \"aws\" block resolves to (env vars, its own `profile`/`region`, SSO, or an instance role) are missing, expired, or invalid. Point AWS_PROFILE/AWS_ACCESS_KEY_ID at valid credentials -- guard gates a real terraform apply, so (unlike analyze/tree/diff) it never falls back to a credential-free preview: %s": {
+    "es": "no se pudo autenticar en AWS para evaluar este plan de Terraform: las credenciales que resuelve el bloque provider \"aws\" (variables de entorno, su propio `profile`/`region`, SSO o un rol de instancia) faltan, vencieron o no son válidas. Apunta AWS_PROFILE/AWS_ACCESS_KEY_ID a credenciales válidas: guard controla un terraform apply real, así que (a diferencia de analyze/tree/diff) nunca recurre a una vista previa sin credenciales: %s",
+    "pt": "não foi possível autenticar na AWS para avaliar este plano do Terraform: as credenciais que o bloco provider \"aws\" resolve (variáveis de ambiente, o próprio `profile`/`region`, SSO ou um papel de instância) estão ausentes, expiradas ou inválidas. Aponte AWS_PROFILE/AWS_ACCESS_KEY_ID para credenciais válidas: guard controla um terraform apply real, então (ao contrário de analyze/tree/diff) nunca recorre a uma prévia sem credenciais: %s",
+    "de": "Anmeldung bei AWS zur Auswertung dieses Terraform-Plans nicht möglich: Die Zugangsdaten, die der provider-Block \"aws\" ermittelt (Umgebungsvariablen, eigenes `profile`/`region`, SSO oder eine Instanzrolle), fehlen, sind abgelaufen oder ungültig. Setze AWS_PROFILE/AWS_ACCESS_KEY_ID auf gültige Zugangsdaten: guard sichert ein echtes terraform apply ab und weicht daher (anders als analyze/tree/diff) nie auf eine Vorschau ohne Zugangsdaten aus: %s",
+    "ja": "この Terraform プランを評価するための AWS 認証ができませんでした。provider \"aws\" ブロックが使う認証情報（環境変数、自身の `profile`/`region`、SSO、インスタンスロール）がないか、期限切れか、無効です。AWS_PROFILE/AWS_ACCESS_KEY_ID に有効な認証情報を設定してください。guard は実際の terraform apply を制御するため、（analyze/tree/diff と違って）認証情報なしのプレビューに切り替えることはありません: %s"
+  },
+  "could not create a temporary Terraform data directory: %w": {
+    "es": "no se pudo crear un directorio temporal de datos de Terraform: %w",
+    "pt": "não foi possível criar um diretório temporário de dados do Terraform: %w",
+    "de": "es konnte kein temporäres Terraform-Datenverzeichnis angelegt werden: %w",
+    "ja": "Terraform の一時データディレクトリを作成できませんでした: %w"
+  },
+  "could not create a temporary directory for the plan: %w": {
+    "es": "no se pudo crear un directorio temporal para el plan: %w",
+    "pt": "não foi possível criar um diretório temporário para o plano: %w",
+    "de": "es konnte kein temporäres Verzeichnis für den Plan angelegt werden: %w",
+    "ja": "プラン用の一時ディレクトリを作成できませんでした: %w"
+  },
+  "could not parse parameters file %s: %w": {
+    "es": "no se pudo interpretar el archivo de parámetros %s: %w",
+    "pt": "não foi possível interpretar o arquivo de parâmetros %s: %w",
+    "de": "die Parameterdatei %s konnte nicht verarbeitet werden: %w",
+    "ja": "パラメーターファイル %s を解析できませんでした: %w"
+  },
+  "could not plan (%w)": {
+    "es": "no se pudo planificar (%w)",
+    "pt": "não foi possível planejar (%w)",
+    "de": "Plan nicht möglich (%w)",
+    "ja": "プランできませんでした（%w）"
+  },
+  "could not read %s (%v), skipping": {
+    "es": "no se pudo leer %s (%v); se omite",
+    "pt": "não foi possível ler %s (%v); ignorado",
+    "de": "%s konnte nicht gelesen werden (%v), wird übersprungen",
+    "ja": "%s を読み取れませんでした（%v）。スキップします"
+  },
+  "could not read Atmos config in %s: %w": {
+    "es": "no se pudo leer la configuración de Atmos en %s: %w",
+    "pt": "não foi possível ler a configuração do Atmos em %s: %w",
+    "de": "die Atmos-Konfiguration in %s konnte nicht gelesen werden: %w",
+    "ja": "%s の Atmos 設定を読み取れませんでした: %w"
+  },
+  "could not read module %s (%v)": {
+    "es": "no se pudo leer el módulo %s (%v)",
+    "pt": "não foi possível ler o módulo %s (%v)",
+    "de": "das Modul %s konnte nicht gelesen werden (%v)",
+    "ja": "モジュール %s を読み取れませんでした（%v）"
+  },
+  "could not read parameters file %s: %w": {
+    "es": "no se pudo leer el archivo de parámetros %s: %w",
+    "pt": "não foi possível ler o arquivo de parâmetros %s: %w",
+    "de": "die Parameterdatei %s konnte nicht gelesen werden: %w",
+    "ja": "パラメーターファイル %s を読み取れませんでした: %w"
+  },
+  "could not read terragrunt.hcl (%v)": {
+    "es": "no se pudo leer terragrunt.hcl (%v)",
+    "pt": "não foi possível ler terragrunt.hcl (%v)",
+    "de": "terragrunt.hcl konnte nicht gelesen werden (%v)",
+    "ja": "terragrunt.hcl を読み取れませんでした（%v）"
+  },
+  "could not read the Terraform directory: %w": {
+    "es": "no se pudo leer el directorio de Terraform: %w",
+    "pt": "não foi possível ler o diretório do Terraform: %w",
+    "de": "das Terraform-Verzeichnis konnte nicht gelesen werden: %w",
+    "ja": "Terraform ディレクトリを読み取れませんでした: %w"
+  },
+  "could not read the plan (%w)": {
+    "es": "no se pudo leer el plan (%w)",
+    "pt": "não foi possível ler o plano (%w)",
+    "de": "der Plan konnte nicht gelesen werden (%w)",
+    "ja": "プランを読み取れませんでした（%w）"
+  },
+  "could not walk the Atmos stacks tree in %s: %w": {
+    "es": "no se pudo recorrer el árbol de stacks de Atmos en %s: %w",
+    "pt": "não foi possível percorrer a árvore de stacks do Atmos em %s: %w",
+    "de": "der Atmos-Stacks-Baum in %s konnte nicht durchlaufen werden: %w",
+    "ja": "%s の Atmos スタックツリーをたどれませんでした: %w"
+  },
+  "could not walk the Terragrunt tree in %s: %w": {
+    "es": "no se pudo recorrer el árbol de Terragrunt en %s: %w",
+    "pt": "não foi possível percorrer a árvore do Terragrunt em %s: %w",
+    "de": "der Terragrunt-Baum in %s konnte nicht durchlaufen werden: %w",
+    "ja": "%s の Terragrunt ツリーをたどれませんでした: %w"
+  },
+  "could not write credential-free override: %w": {
+    "es": "no se pudo escribir la configuración para trabajar sin credenciales: %w",
+    "pt": "não foi possível escrever a configuração para trabalhar sem credenciais: %w",
+    "de": "die Override-Datei für den Lauf ohne Zugangsdaten konnte nicht geschrieben werden: %w",
+    "ja": "認証情報なし用のオーバーライドを書き込めませんでした: %w"
+  },
+  "could not write the offline override: %w": {
+    "es": "no se pudo escribir la configuración para trabajar sin conexión: %w",
+    "pt": "não foi possível escrever a configuração para trabalhar offline: %w",
+    "de": "die Offline-Override-Datei konnte nicht geschrieben werden: %w",
+    "ja": "オフライン用のオーバーライドを書き込めませんでした: %w"
+  },
+  "decode state version response: %w": {
+    "es": "al decodificar la respuesta de la versión del estado: %w",
+    "pt": "ao decodificar a resposta da versão do estado: %w",
+    "de": "beim Dekodieren der State-Version-Antwort: %w",
+    "ja": "ステートバージョンの応答のデコード中: %w"
+  },
+  "decode workspace response: %w": {
+    "es": "al decodificar la respuesta del workspace: %w",
+    "pt": "ao decodificar a resposta do workspace: %w",
+    "de": "beim Dekodieren der Workspace-Antwort: %w",
+    "ja": "ワークスペースの応答のデコード中: %w"
+  },
+  "download state for workspace %s/%s: %w": {
+    "es": "al descargar el estado del workspace %s/%s: %w",
+    "pt": "ao baixar o estado do workspace %s/%s: %w",
+    "de": "beim Herunterladen des States für Workspace %s/%s: %w",
+    "ja": "ワークスペース %s/%s のステートのダウンロード中: %w"
+  },
+  "existing %s (stand-in ARNs and IDs; only identifiers are read from them)": {
+    "es": "%s existentes (ARN e ID de reemplazo; solo se leen sus identificadores)",
+    "pt": "%s existentes (ARNs e IDs substitutos; só os identificadores são lidos)",
+    "de": "vorhandene %s (Platzhalter-ARNs und -IDs; gelesen werden nur Kennungen)",
+    "ja": "既存の %s（仮の ARN と ID。読み取られるのは識別子だけです）"
+  },
+  "existing VPC/subnet/security group lookups (stand-in IDs)": {
+    "es": "búsquedas de VPC/subredes/security groups existentes (ID de reemplazo)",
+    "pt": "buscas de VPCs/sub-redes/security groups existentes (IDs substitutos)",
+    "de": "Abfragen vorhandener VPCs/Subnetze/Security Groups (Platzhalter-IDs)",
+    "ja": "既存の VPC/サブネット/セキュリティグループの検索（仮の ID）"
+  },
+  "find current state version for workspace %s/%s: %w": {
+    "es": "al buscar la versión actual del estado del workspace %s/%s: %w",
+    "pt": "ao buscar a versão atual do estado do workspace %s/%s: %w",
+    "de": "beim Suchen der aktuellen State-Version für Workspace %s/%s: %w",
+    "ja": "ワークスペース %s/%s の現在のステートバージョンの検索中: %w"
+  },
+  "fixed value for option 3: %s": {
+    "es": "valor fijo para la opción 3: %s",
+    "pt": "valor fixo para a opção 3: %s",
+    "de": "fester Wert für Option 3: %s",
+    "ja": "方法 3 の固定値: %s"
+  },
+  "invalid %q — expected tfc://<org>/<workspace>": {
+    "es": "%q no es válido: se espera tfc://<org>/<workspace>",
+    "pt": "%q é inválido: esperado tfc://<org>/<workspace>",
+    "de": "ungültig: %q, erwartet wird tfc://<org>/<workspace>",
+    "ja": "%q は無効です。tfc://<org>/<workspace> の形式で指定してください"
+  },
+  "invalid %q — expected tfe://<hostname>/<org>/<workspace>": {
+    "es": "%q no es válido: se espera tfe://<hostname>/<org>/<workspace>",
+    "pt": "%q é inválido: esperado tfe://<hostname>/<org>/<workspace>",
+    "de": "ungültig: %q, erwartet wird tfe://<hostname>/<org>/<workspace>",
+    "ja": "%q は無効です。tfe://<hostname>/<org>/<workspace> の形式で指定してください"
+  },
+  "it has no terraform.source and no .tf/.tofu files of its own": {
+    "es": "no tiene terraform.source ni archivos .tf/.tofu propios",
+    "pt": "não tem terraform.source nem arquivos .tf/.tofu próprios",
+    "de": "sie hat weder terraform.source noch eigene .tf/.tofu-Dateien",
+    "ja": "terraform.source も自身の .tf/.tofu ファイルもありません"
+  },
+  "its terraform.source %q is remote (git::, a registry): the offline scan can't read it": {
+    "es": "su terraform.source %q es remoto (git::, un registry): el análisis sin conexión no puede leerlo",
+    "pt": "o terraform.source dela, %q, é remoto (git::, um registry): a análise offline não consegue lê-lo",
+    "de": "ihre terraform.source %q liegt entfernt (git::, eine Registry): Die Offline-Analyse kann sie nicht lesen",
+    "ja": "terraform.source %q はリモート（git::、レジストリ）のため、オフラインの解析では読み取れません"
+  },
+  "its terraform.source isn't a path the offline scan can work out (it uses a local, an include or a function it doesn't evaluate)": {
+    "es": "su terraform.source no es una ruta que el análisis sin conexión pueda resolver (usa un local, un include o una función que no evalúa)",
+    "pt": "o terraform.source dela não é um caminho que a análise offline consiga resolver (usa um local, um include ou uma função que ela não avalia)",
+    "de": "ihre terraform.source ist kein Pfad, den die Offline-Analyse ermitteln kann (sie nutzt ein local, ein include oder eine Funktion, die nicht ausgewertet wird)",
+    "ja": "terraform.source が、オフラインの解析で特定できるパスではありません（評価対象外の local、include、関数を使っています）"
+  },
+  "its terragrunt.hcl can't be read (%v)": {
+    "es": "no se puede leer su terragrunt.hcl (%v)",
+    "pt": "não é possível ler o terragrunt.hcl dela (%v)",
+    "de": "ihre terragrunt.hcl kann nicht gelesen werden (%v)",
+    "ja": "terragrunt.hcl を読み取れません（%v）"
+  },
+  "kubernetes manifest contains no supported workload (Deployment/StatefulSet)": {
+    "es": "el manifiesto de Kubernetes no tiene cargas de trabajo compatibles (Deployment/StatefulSet)",
+    "pt": "o manifesto do Kubernetes não tem cargas de trabalho compatíveis (Deployment/StatefulSet)",
+    "de": "das Kubernetes-Manifest enthält keinen unterstützten Workload (Deployment/StatefulSet)",
+    "ja": "Kubernetes マニフェストに対応するワークロード（Deployment/StatefulSet）がありません"
+  },
+  "live Atmos plan produced no resources for any stack/component (missing credentials/backend access?), falling back to static mode": {
+    "es": "el plan en vivo de Atmos no produjo recursos para ningún stack/componente (¿faltan credenciales o acceso al backend?); se pasa al modo estático",
+    "pt": "o plano ao vivo do Atmos não produziu recursos para nenhum stack/componente (faltam credenciais ou acesso ao backend?); passando para o modo estático",
+    "de": "der Live-Plan von Atmos ergab für keinen Stack/keine Komponente Ressourcen (fehlen Zugangsdaten oder Backend-Zugriff?), Wechsel in den statischen Modus",
+    "ja": "Atmos のライブプランで、どのスタック/コンポーネントからもリソースが得られませんでした（認証情報またはバックエンドへのアクセスの不足?）。静的モードに切り替えます"
+  },
+  "looks up a KMS key": {
+    "es": "busca una clave de KMS",
+    "pt": "busca uma chave do KMS",
+    "de": "ruft einen KMS-Schlüssel ab",
+    "ja": "KMS キーを検索します"
+  },
+  "looks up a KMS key alias": {
+    "es": "busca un alias de clave de KMS",
+    "pt": "busca um alias de chave do KMS",
+    "de": "ruft einen KMS-Schlüsselalias ab",
+    "ja": "KMS キーのエイリアスを検索します"
+  },
+  "looks up a Route 53 hosted zone": {
+    "es": "busca una zona alojada de Route 53",
+    "pt": "busca uma zona hospedada do Route 53",
+    "de": "ruft eine Route-53-Hosted-Zone ab",
+    "ja": "Route 53 のホストゾーンを検索します"
+  },
+  "looks up a Secrets Manager secret": {
+    "es": "busca un secreto de Secrets Manager",
+    "pt": "busca um segredo do Secrets Manager",
+    "de": "ruft ein Secrets-Manager-Secret ab",
+    "ja": "Secrets Manager のシークレットを検索します"
+  },
+  "looks up an ACM certificate": {
+    "es": "busca un certificado de ACM",
+    "pt": "busca um certificado do ACM",
+    "de": "ruft ein ACM-Zertifikat ab",
+    "ja": "ACM の証明書を検索します"
+  },
+  "looks up an AMI ID": {
+    "es": "busca el ID de una AMI",
+    "pt": "busca o ID de uma AMI",
+    "de": "ruft eine AMI-ID ab",
+    "ja": "AMI ID を検索します"
+  },
+  "looks up an existing EKS cluster": {
+    "es": "busca un cluster de EKS existente",
+    "pt": "busca um cluster do EKS existente",
+    "de": "ruft einen vorhandenen EKS-Cluster ab",
+    "ja": "既存の EKS クラスターを検索します"
+  },
+  "looks up an existing IAM policy": {
+    "es": "busca una política de IAM existente",
+    "pt": "busca uma política do IAM existente",
+    "de": "ruft eine vorhandene IAM-Richtlinie ab",
+    "ja": "既存の IAM ポリシーを検索します"
+  },
+  "looks up an existing IAM role": {
+    "es": "busca un rol de IAM existente",
+    "pt": "busca um papel do IAM existente",
+    "de": "ruft eine vorhandene IAM-Rolle ab",
+    "ja": "既存の IAM ロールを検索します"
+  },
+  "looks up an existing S3 bucket": {
+    "es": "busca un bucket de S3 existente",
+    "pt": "busca um bucket do S3 existente",
+    "de": "ruft einen vorhandenen S3-Bucket ab",
+    "ja": "既存の S3 バケットを検索します"
+  },
+  "looks up an existing VPC": {
+    "es": "busca una VPC existente",
+    "pt": "busca uma VPC existente",
+    "de": "ruft eine vorhandene VPC ab",
+    "ja": "既存の VPC を検索します"
+  },
+  "looks up an existing load balancer": {
+    "es": "busca un load balancer existente",
+    "pt": "busca um load balancer existente",
+    "de": "ruft einen vorhandenen Load Balancer ab",
+    "ja": "既存のロードバランサーを検索します"
+  },
+  "looks up an existing security group": {
+    "es": "busca un security group existente",
+    "pt": "busca um security group existente",
+    "de": "ruft eine vorhandene Security Group ab",
+    "ja": "既存のセキュリティグループを検索します"
+  },
+  "looks up an existing subnet": {
+    "es": "busca una subred existente",
+    "pt": "busca uma sub-rede existente",
+    "de": "ruft ein vorhandenes Subnetz ab",
+    "ja": "既存のサブネットを検索します"
+  },
+  "looks up an instance type's specs": {
+    "es": "busca las características de un tipo de instancia",
+    "pt": "busca as especificações de um tipo de instância",
+    "de": "ruft die Daten eines Instanztyps ab",
+    "ja": "インスタンスタイプの仕様を検索します"
+  },
+  "looks up existing security group IDs": {
+    "es": "busca los ID de security groups existentes",
+    "pt": "busca os IDs de security groups existentes",
+    "de": "ruft vorhandene Security-Group-IDs ab",
+    "ja": "既存のセキュリティグループ ID を検索します"
+  },
+  "looks up existing subnet IDs": {
+    "es": "busca los ID de subredes existentes",
+    "pt": "busca os IDs de sub-redes existentes",
+    "de": "ruft vorhandene Subnetz-IDs ab",
+    "ja": "既存のサブネット ID を検索します"
+  },
+  "looks up one Availability Zone": {
+    "es": "busca una zona de disponibilidad",
+    "pt": "busca uma zona de disponibilidade",
+    "de": "ruft eine Availability Zone ab",
+    "ja": "アベイラビリティーゾーンを 1 つ検索します"
+  },
+  "looks up the Availability Zones of your region": {
+    "es": "busca las zonas de disponibilidad de tu región",
+    "pt": "busca as zonas de disponibilidade da sua região",
+    "de": "ruft die Availability Zones deiner Region ab",
+    "ja": "リージョンのアベイラビリティーゾーンを検索します"
+  },
+  "looks up your AWS account ID": {
+    "es": "busca el ID de tu cuenta de AWS",
+    "pt": "busca o ID da sua conta da AWS",
+    "de": "ruft deine AWS-Konto-ID ab",
+    "ja": "AWS アカウント ID を検索します"
+  },
+  "module %q: %w": {
+    "es": "módulo %q: %w",
+    "pt": "módulo %q: %w",
+    "de": "Modul %q: %w",
+    "ja": "モジュール %q: %w"
+  },
+  "neither terraform nor tofu is installed or in PATH: install one, or set %s to its path": {
+    "es": "ni terraform ni tofu están instalados o en el PATH: instala uno, o define %s con su ruta",
+    "pt": "nem terraform nem tofu estão instalados ou no PATH: instale um deles, ou defina %s com o caminho",
+    "de": "weder terraform noch tofu ist installiert oder im PATH: Installiere eines davon oder setze %s auf seinen Pfad",
+    "ja": "terraform も tofu もインストールされていないか、PATH にありません。どちらかをインストールするか、%s にそのパスを設定してください"
+  },
+  "no .git above %s": {
+    "es": "no hay un .git por encima de %s",
+    "pt": "não há um .git acima de %s",
+    "de": "kein .git oberhalb von %s",
+    "ja": "%s より上に .git がありません"
+  },
+  "no AWS credentials were found on this machine": {
+    "es": "no se encontraron credenciales de AWS en esta computadora",
+    "pt": "nenhuma credencial da AWS foi encontrada neste computador",
+    "de": "auf diesem Computer wurden keine AWS-Zugangsdaten gefunden",
+    "ja": "このコンピューターに AWS 認証情報が見つかりません"
+  },
+  "no AWS credentials, so these data lookups were answered locally with values that don't change the estimate: %s. Run with your AWS credentials to use your account's real values.": {
+    "es": "no hay credenciales de AWS, así que estas consultas de datos se respondieron localmente con valores que no cambian la estimación: %s. Ejecuta con tus credenciales de AWS para usar los valores reales de tu cuenta.",
+    "pt": "não há credenciais da AWS, então estas consultas de dados foram respondidas localmente com valores que não mudam a estimativa: %s. Execute com suas credenciais da AWS para usar os valores reais da sua conta.",
+    "de": "keine AWS-Zugangsdaten, daher wurden diese Datenabfragen lokal mit Werten beantwortet, die die Schätzung nicht verändern: %s. Mit deinen AWS-Zugangsdaten werden die echten Werte deines Kontos verwendet.",
+    "ja": "AWS 認証情報がないため、次のデータ参照には、見積もりに影響しない値をローカルで使いました: %s。自分のアカウントの実際の値を使うには、AWS 認証情報を設定して実行してください。"
+  },
+  "no atmos.yaml/atmos.yml found in %s": {
+    "es": "no se encontró atmos.yaml/atmos.yml en %s",
+    "pt": "atmos.yaml/atmos.yml não encontrado em %s",
+    "de": "keine atmos.yaml/atmos.yml in %s gefunden",
+    "ja": "%s に atmos.yaml/atmos.yml が見つかりません"
+  },
+  "no runnable terragrunt.hcl found under %s (a unit's terragrunt.hcl sets terraform.source, or has .tf/.tofu files next to it)": {
+    "es": "no se encontró ningún terragrunt.hcl ejecutable en %s (el terragrunt.hcl de una unidad define terraform.source, o tiene archivos .tf/.tofu al lado)",
+    "pt": "nenhum terragrunt.hcl executável encontrado em %s (o terragrunt.hcl de uma unidade define terraform.source, ou tem arquivos .tf/.tofu ao lado)",
+    "de": "keine ausführbare terragrunt.hcl unter %s gefunden (die terragrunt.hcl einer Unit setzt terraform.source oder hat .tf/.tofu-Dateien daneben)",
+    "ja": "%s 以下に実行できる terragrunt.hcl が見つかりません（ユニットの terragrunt.hcl は terraform.source を設定するか、隣に .tf/.tofu ファイルがあります）"
+  },
+  "no stack/component declarations found under %s": {
+    "es": "no se encontraron declaraciones de stack/componente en %s",
+    "pt": "nenhuma declaração de stack/componente encontrada em %s",
+    "de": "keine Stack-/Komponenten-Deklarationen unter %s gefunden",
+    "ja": "%s 以下にスタック/コンポーネントの宣言が見つかりません"
+  },
+  "no supported resources": {
+    "es": "no hay recursos compatibles",
+    "pt": "não há recursos compatíveis",
+    "de": "keine unterstützten Ressourcen",
+    "ja": "対応するリソースがありません"
+  },
+  "parameters file %s: %s has no ParameterValue": {
+    "es": "archivo de parámetros %s: %s no tiene ParameterValue",
+    "pt": "arquivo de parâmetros %s: %s não tem ParameterValue",
+    "de": "Parameterdatei %s: %s hat keinen ParameterValue",
+    "ja": "パラメーターファイル %s: %s に ParameterValue がありません"
+  },
+  "parameters file %s: entry %d has no ParameterKey": {
+    "es": "archivo de parámetros %s: la entrada %d no tiene ParameterKey",
+    "pt": "arquivo de parâmetros %s: a entrada %d não tem ParameterKey",
+    "de": "Parameterdatei %s: Eintrag %d hat keinen ParameterKey",
+    "ja": "パラメーターファイル %s: 項目 %d に ParameterKey がありません"
+  },
+  "parse %s: %w": {
+    "es": "al interpretar %s: %w",
+    "pt": "ao interpretar %s: %w",
+    "de": "beim Verarbeiten von %s: %w",
+    "ja": "%s の解析中: %w"
+  },
+  "parse 'atmos describe component %s -s %s' output: %w": {
+    "es": "al interpretar la salida de 'atmos describe component %s -s %s': %w",
+    "pt": "ao interpretar a saída de 'atmos describe component %s -s %s': %w",
+    "de": "beim Verarbeiten der Ausgabe von 'atmos describe component %s -s %s': %w",
+    "ja": "'atmos describe component %s -s %s' の出力の解析中: %w"
+  },
+  "parse 'atmos describe stacks' output: %w": {
+    "es": "al interpretar la salida de 'atmos describe stacks': %w",
+    "pt": "ao interpretar a saída de 'atmos describe stacks': %w",
+    "de": "beim Verarbeiten der Ausgabe von 'atmos describe stacks': %w",
+    "ja": "'atmos describe stacks' の出力の解析中: %w"
+  },
+  "parse cloudformation template: %w": {
+    "es": "al interpretar la plantilla de CloudFormation: %w",
+    "pt": "ao interpretar o template do CloudFormation: %w",
+    "de": "beim Verarbeiten der CloudFormation-Vorlage: %w",
+    "ja": "CloudFormation テンプレートの解析中: %w"
+  },
+  "parse config file: %w": {
+    "es": "al interpretar el archivo de configuración: %w",
+    "pt": "ao interpretar o arquivo de configuração: %w",
+    "de": "beim Verarbeiten der Konfigurationsdatei: %w",
+    "ja": "設定ファイルの解析中: %w"
+  },
+  "parse kubernetes manifest: %w": {
+    "es": "al interpretar el manifiesto de Kubernetes: %w",
+    "pt": "ao interpretar o manifesto do Kubernetes: %w",
+    "de": "beim Verarbeiten des Kubernetes-Manifests: %w",
+    "ja": "Kubernetes マニフェストの解析中: %w"
+  },
+  "parse pulumi stack export: %w": {
+    "es": "al interpretar el stack export de Pulumi: %w",
+    "pt": "ao interpretar o stack export do Pulumi: %w",
+    "de": "beim Verarbeiten des Pulumi-Stack-Exports: %w",
+    "ja": "Pulumi スタックのエクスポートの解析中: %w"
+  },
+  "parse terraform json: %w": {
+    "es": "al interpretar el JSON de Terraform: %w",
+    "pt": "ao interpretar o JSON do Terraform: %w",
+    "de": "beim Verarbeiten des Terraform-JSON: %w",
+    "ja": "Terraform の JSON の解析中: %w"
+  },
+  "parse terraform state: %w": {
+    "es": "al interpretar el estado de Terraform: %w",
+    "pt": "ao interpretar o estado do Terraform: %w",
+    "de": "beim Verarbeiten des Terraform-States: %w",
+    "ja": "Terraform ステートの解析中: %w"
+  },
+  "pulumi stack export contains %w": {
+    "es": "en el stack export de Pulumi %w",
+    "pt": "no stack export do Pulumi %w",
+    "de": "der Pulumi-Stack-Export enthält %w",
+    "ja": "Pulumi スタックのエクスポートに%w"
+  },
+  "read config file: %w": {
+    "es": "al leer el archivo de configuración: %w",
+    "pt": "ao ler o arquivo de configuração: %w",
+    "de": "beim Lesen der Konfigurationsdatei: %w",
+    "ja": "設定ファイルの読み取り中: %w"
+  },
+  "read plan file: %w": {
+    "es": "al leer el archivo de plan: %w",
+    "pt": "ao ler o arquivo de plano: %w",
+    "de": "beim Lesen der Plandatei: %w",
+    "ja": "プランファイルの読み取り中: %w"
+  },
+  "reads a Secrets Manager secret value": {
+    "es": "lee el valor de un secreto de Secrets Manager",
+    "pt": "lê o valor de um segredo do Secrets Manager",
+    "de": "liest den Wert eines Secrets-Manager-Secrets",
+    "ja": "Secrets Manager のシークレットの値を読み取ります"
+  },
+  "reads a value from your AWS account": {
+    "es": "lee un valor de tu cuenta de AWS",
+    "pt": "lê um valor da sua conta da AWS",
+    "de": "liest einen Wert aus deinem AWS-Konto",
+    "ja": "AWS アカウントの値を読み取ります"
+  },
+  "reads an SSM Parameter Store value": {
+    "es": "lee un valor de SSM Parameter Store",
+    "pt": "lê um valor do SSM Parameter Store",
+    "de": "liest einen Wert aus dem SSM Parameter Store",
+    "ja": "SSM パラメータストアの値を読み取ります"
+  },
+  "resolve workspace %s/%s on %s: %w": {
+    "es": "al resolver el workspace %s/%s en %s: %w",
+    "pt": "ao resolver o workspace %s/%s em %s: %w",
+    "de": "beim Auflösen des Workspace %s/%s auf %s: %w",
+    "ja": "ワークスペース %s/%s（%s）の解決中: %w"
+  },
+  "resource %q (%s): %w; supported instance types: %s": {
+    "es": "recurso %q (%s): %w; tipos de instancia admitidos: %s",
+    "pt": "recurso %q (%s): %w; tipos de instância compatíveis: %s",
+    "de": "Ressource %q (%s): %w; unterstützte Instanztypen: %s",
+    "ja": "リソース %q (%s): %w。対応するインスタンスタイプ: %s"
+  },
+  "resource %q (ebs %s %dGB): %w": {
+    "es": "recurso %q (ebs %s %dGB): %w",
+    "pt": "recurso %q (ebs %s %dGB): %w",
+    "de": "Ressource %q (ebs %s %dGB): %w",
+    "ja": "リソース %q (ebs %s %dGB): %w"
+  },
+  "resource %q: %w": {
+    "es": "recurso %q: %w",
+    "pt": "recurso %q: %w",
+    "de": "Ressource %q: %w",
+    "ja": "リソース %q: %w"
+  },
+  "stack %s, component %s: %w": {
+    "es": "stack %s, componente %s: %w",
+    "pt": "stack %s, componente %s: %w",
+    "de": "Stack %s, Komponente %s: %w",
+    "ja": "スタック %s、コンポーネント %s: %w"
+  },
+  "stack %s: %v, skipping": {
+    "es": "stack %s: %v; se omite",
+    "pt": "stack %s: %v; ignorado",
+    "de": "Stack %s: %v, wird übersprungen",
+    "ja": "スタック %s: %v。スキップします"
+  },
+  "stack %s: component %s: %w": {
+    "es": "stack %s: componente %s: %w",
+    "pt": "stack %s: componente %s: %w",
+    "de": "Stack %s: Komponente %s: %w",
+    "ja": "スタック %s: コンポーネント %s: %w"
+  },
+  "stack %s: could not read component %s's variable defaults (%v), skipping": {
+    "es": "stack %s: no se pudieron leer los valores por defecto de las variables del componente %s (%v); se omite",
+    "pt": "stack %s: não foi possível ler os valores padrão das variáveis do componente %s (%v); ignorado",
+    "de": "Stack %s: Standardwerte der Variablen von Komponente %s konnten nicht gelesen werden (%v), wird übersprungen",
+    "ja": "スタック %s: コンポーネント %s の変数の既定値を読み取れませんでした（%v）。スキップします"
+  },
+  "stack %s: could not read stack vars (%v), skipping": {
+    "es": "stack %s: no se pudieron leer sus variables (%v); se omite",
+    "pt": "stack %s: não foi possível ler as variáveis (%v); ignorado",
+    "de": "Stack %s: Stack-Variablen konnten nicht gelesen werden (%v), wird übersprungen",
+    "ja": "スタック %s: スタックの変数を読み取れませんでした（%v）。スキップします"
+  },
+  "stack %s: no supported resources found in component %s, skipping": {
+    "es": "stack %s: no hay recursos compatibles en el componente %s; se omite",
+    "pt": "stack %s: não há recursos compatíveis no componente %s; ignorado",
+    "de": "Stack %s: keine unterstützten Ressourcen in Komponente %s gefunden, wird übersprungen",
+    "ja": "スタック %s: コンポーネント %s に対応するリソースがありません。スキップします"
+  },
+  "terraform plan contains %w": {
+    "es": "en el plan de Terraform %w",
+    "pt": "no plano do Terraform %w",
+    "de": "der Terraform-Plan enthält %w",
+    "ja": "Terraform プランに%w"
+  },
+  "terraform show json: root_module not found": {
+    "es": "JSON de terraform show: no se encontró root_module",
+    "pt": "JSON do terraform show: root_module não encontrado",
+    "de": "JSON von terraform show: root_module nicht gefunden",
+    "ja": "terraform show の JSON: root_module が見つかりません"
+  },
+  "terraform state contains %w": {
+    "es": "en el estado de Terraform %w",
+    "pt": "no estado do Terraform %w",
+    "de": "der Terraform-State enthält %w",
+    "ja": "Terraform ステートに%w"
+  },
+  "terragrunt plan couldn't authenticate to AWS; showing a credential-free static preview instead%s": {
+    "es": "terragrunt plan no se pudo autenticar en AWS; se muestra una vista previa estática sin credenciales%s",
+    "pt": "terragrunt plan não conseguiu autenticar na AWS; mostrando uma prévia estática sem credenciais%s",
+    "de": "terragrunt plan konnte sich nicht bei AWS anmelden; stattdessen wird eine statische Vorschau ohne Zugangsdaten gezeigt%s",
+    "ja": "terragrunt plan が AWS に認証できなかったため、認証情報なしの静的プレビューを表示します%s"
+  },
+  "terragrunt run-all plan failed in %s: %w\n\nThis is not an AWS-credentials problem, so CloudCostTree did not fall back to its credential-free static scan (which would hide the underlying error). Fix the reported Terragrunt/Terraform error, or point CloudCostTree at a tree that parses cleanly": {
+    "es": "terragrunt run-all plan falló en %s: %w\n\nNo es un problema de credenciales de AWS, así que CloudCostTree no pasó a su análisis estático sin credenciales (ocultaría el error de fondo). Corrige el error de Terragrunt/Terraform que se informa, o apunta CloudCostTree a un árbol que se pueda leer sin errores",
+    "pt": "terragrunt run-all plan falhou em %s: %w\n\nNão é um problema de credenciais da AWS, então o CloudCostTree não passou para a análise estática sem credenciais (ela esconderia o erro de fundo). Corrija o erro do Terragrunt/Terraform informado, ou aponte o CloudCostTree para uma árvore que possa ser lida sem erros",
+    "de": "terragrunt run-all plan ist in %s fehlgeschlagen: %w\n\nDas ist kein Problem mit AWS-Zugangsdaten, daher ist CloudCostTree nicht auf seine statische Analyse ohne Zugangsdaten ausgewichen (sie würde den eigentlichen Fehler verdecken). Behebe den gemeldeten Terragrunt-/Terraform-Fehler oder gib CloudCostTree einen Baum, der sich fehlerfrei lesen lässt",
+    "ja": "terragrunt run-all plan が %s で失敗しました: %w\n\nAWS 認証情報の問題ではないため、CloudCostTree は認証情報なしの静的解析に切り替えませんでした（元のエラーが隠れてしまうためです）。報告された Terragrunt/Terraform のエラーを修正するか、エラーなく解析できるツリーを指定してください"
+  },
+  "terragrunt run-all plan produced no resources for any unit (missing credentials/backend access?), falling back to static mode": {
+    "es": "terragrunt run-all plan no produjo recursos para ninguna unidad (¿faltan credenciales o acceso al backend?); se pasa al modo estático",
+    "pt": "terragrunt run-all plan não produziu recursos para nenhuma unidade (faltam credenciais ou acesso ao backend?); passando para o modo estático",
+    "de": "terragrunt run-all plan ergab für keine Unit Ressourcen (fehlen Zugangsdaten oder Backend-Zugriff?), Wechsel in den statischen Modus",
+    "ja": "terragrunt run-all plan で、どのユニットからもリソースが得られませんでした（認証情報またはバックエンドへのアクセスの不足?）。静的モードに切り替えます"
+  },
+  "terragrunt.hcl: unexpected body type": {
+    "es": "terragrunt.hcl: tipo de contenido inesperado",
+    "pt": "terragrunt.hcl: tipo de conteúdo inesperado",
+    "de": "terragrunt.hcl: unerwarteter Inhaltstyp",
+    "ja": "terragrunt.hcl: 予期しない本文の種類です"
+  },
+  "the AWS credentials could not be used (%s)": {
+    "es": "no se pudieron usar las credenciales de AWS (%s)",
+    "pt": "não foi possível usar as credenciais da AWS (%s)",
+    "de": "die AWS-Zugangsdaten konnten nicht verwendet werden (%s)",
+    "ja": "AWS 認証情報を使用できませんでした（%s）"
+  },
+  "the AWS credentials found are invalid": {
+    "es": "las credenciales de AWS encontradas no son válidas",
+    "pt": "as credenciais da AWS encontradas são inválidas",
+    "de": "die gefundenen AWS-Zugangsdaten sind ungültig",
+    "ja": "見つかった AWS 認証情報は無効です"
+  },
+  "the AWS credentials found have expired (refresh them, e.g. aws sso login)": {
+    "es": "las credenciales de AWS encontradas vencieron (renuévalas, p. ej. con aws sso login)",
+    "pt": "as credenciais da AWS encontradas expiraram (renove-as, p. ex. com aws sso login)",
+    "de": "die gefundenen AWS-Zugangsdaten sind abgelaufen (erneuere sie, z. B. mit aws sso login)",
+    "ja": "見つかった AWS 認証情報は期限切れです（aws sso login などで更新してください）"
+  },
+  "the AWS profile %q doesn't exist in ~/.aws/config or ~/.aws/credentials": {
+    "es": "el perfil de AWS %q no existe en ~/.aws/config ni en ~/.aws/credentials",
+    "pt": "o perfil da AWS %q não existe em ~/.aws/config nem em ~/.aws/credentials",
+    "de": "das AWS-Profil %q existiert weder in ~/.aws/config noch in ~/.aws/credentials",
+    "ja": "AWS プロファイル %q が ~/.aws/config にも ~/.aws/credentials にもありません"
+  },
+  "the Availability Zones of %s (the list an account sees by default; your account may list a different set, and anything counted from it would change)": {
+    "es": "las zonas de disponibilidad de %s (la lista que ve una cuenta por defecto; la tuya puede tener otra, y cambiaría todo lo que se cuenta a partir de ella)",
+    "pt": "as zonas de disponibilidade de %s (a lista que uma conta vê por padrão; a sua pode ter outra, e tudo o que é contado a partir dela mudaria)",
+    "de": "die Availability Zones von %s (die Liste, die ein Konto standardmäßig sieht; dein Konto kann eine andere haben, dann würde sich alles daraus Gezählte ändern)",
+    "ja": "%s のアベイラビリティーゾーン（アカウントに既定で表示される一覧。アカウントによって異なる場合があり、その数を使う値も変わります）"
+  },
+  "the CloudFormation template is empty": {
+    "es": "la plantilla de CloudFormation está vacía",
+    "pt": "o template do CloudFormation está vazio",
+    "de": "die CloudFormation-Vorlage ist leer",
+    "ja": "CloudFormation テンプレートが空です"
+  },
+  "the CloudFormation template isn't valid YAML: %s": {
+    "es": "la plantilla de CloudFormation no es YAML válido: %s",
+    "pt": "o template do CloudFormation não é YAML válido: %s",
+    "de": "die CloudFormation-Vorlage ist kein gültiges YAML: %s",
+    "ja": "CloudFormation テンプレートが有効な YAML ではありません: %s"
+  },
+  "the Terraform modules or providers for %s could not be downloaded (the previous %s init was incomplete or the configuration changed since). Check network/registry access, then run %s init in %s: %w": {
+    "es": "no se pudieron descargar los módulos o proveedores de Terraform de %s (el %s init anterior quedó incompleto o la configuración cambió desde entonces). Revisa el acceso a la red/registry y después ejecuta %s init en %s: %w",
+    "pt": "não foi possível baixar os módulos ou provedores do Terraform de %s (o %s init anterior ficou incompleto ou a configuração mudou desde então). Verifique o acesso à rede/registry e depois execute %s init em %s: %w",
+    "de": "die Terraform-Module oder -Provider für %s konnten nicht heruntergeladen werden (das vorherige %s init war unvollständig oder die Konfiguration hat sich seitdem geändert). Prüfe den Netzwerk-/Registry-Zugriff und führe dann %s init in %s aus: %w",
+    "ja": "%s の Terraform モジュールまたはプロバイダーをダウンロードできませんでした（前回の %s init が不完全か、その後に設定が変わっています）。ネットワーク/レジストリへのアクセスを確認し、%s init を %s で実行してください: %w"
+  },
+  "the account ID (stand-in %s)": {
+    "es": "el ID de la cuenta (valor de reemplazo %s)",
+    "pt": "o ID da conta (valor substituto %s)",
+    "de": "die Konto-ID (Platzhalter %s)",
+    "ja": "アカウント ID（仮の値 %s）"
+  },
+  "the bucket name or ARN you use": {
+    "es": "el nombre o ARN del bucket que usas",
+    "pt": "o nome ou ARN do bucket que você usa",
+    "de": "der Name oder die ARN des Buckets, den du nutzt",
+    "ja": "使用しているバケットの名前または ARN"
+  },
+  "the cluster attribute you use (endpoint, version, ...)": {
+    "es": "el atributo del cluster que usas (endpoint, version, ...)",
+    "pt": "o atributo do cluster que você usa (endpoint, version, ...)",
+    "de": "das Cluster-Attribut, das du nutzt (endpoint, version, ...)",
+    "ja": "使用しているクラスターの属性 (endpoint, version, ...)"
+  },
+  "the configured AWS profile doesn't exist": {
+    "es": "el perfil de AWS configurado no existe",
+    "pt": "o perfil da AWS configurado não existe",
+    "de": "das konfigurierte AWS-Profil existiert nicht",
+    "ja": "設定された AWS プロファイルが存在しません"
+  },
+  "the credential-free terragrunt plan produced no resources for any unit": {
+    "es": "el plan de Terragrunt sin credenciales no produjo recursos para ninguna unidad",
+    "pt": "o plano do Terragrunt sem credenciais não produziu recursos para nenhuma unidade",
+    "de": "der Terragrunt-Plan ohne Zugangsdaten ergab für keine Unit Ressourcen",
+    "ja": "認証情報なしの Terragrunt プランでは、どのユニットからもリソースが得られませんでした"
+  },
+  "the literal value each reference to it should resolve to": {
+    "es": "el valor literal que debería tomar cada referencia a él",
+    "pt": "o valor literal que cada referência a ele deve ter",
+    "de": "der Literalwert, den jede Referenz darauf ergeben soll",
+    "ja": "それを参照する箇所が取るべきリテラル値"
+  },
+  "the load balancer ARN or DNS name you use": {
+    "es": "el ARN o nombre DNS del load balancer que usas",
+    "pt": "o ARN ou nome DNS do load balancer que você usa",
+    "de": "die ARN oder der DNS-Name des Load Balancers, den du nutzt",
+    "ja": "使用しているロードバランサーの ARN または DNS 名"
+  },
+  "the modules or providers for %s could not be downloaded (%s init). Check network/registry access: %s": {
+    "es": "no se pudieron descargar los módulos o proveedores de %s (%s init). Revisa el acceso a la red/registry: %s",
+    "pt": "não foi possível baixar os módulos ou provedores de %s (%s init). Verifique o acesso à rede/registry: %s",
+    "de": "die Module oder Provider für %s konnten nicht heruntergeladen werden (%s init). Prüfe den Netzwerk-/Registry-Zugriff: %s",
+    "ja": "%s のモジュールまたはプロバイダーをダウンロードできませんでした（%s init）。ネットワーク/レジストリへのアクセスを確認してください: %s"
+  },
+  "the parameter's value, or a placeholder (don't paste real secrets)": {
+    "es": "el valor del parámetro, o uno de relleno (no pegues secretos reales)",
+    "pt": "o valor do parâmetro, ou um de exemplo (não cole segredos reais)",
+    "de": "der Wert des Parameters oder ein Platzhalter (keine echten Geheimnisse einfügen)",
+    "ja": "パラメーターの値、または仮の値（本物のシークレットは貼り付けないでください）"
+  },
+  "the plan has no prior state: it contains %w": {
+    "es": "el plan no tiene un estado anterior: %w",
+    "pt": "o plano não tem um estado anterior: %w",
+    "de": "der Plan hat keinen vorherigen State: Er enthält %w",
+    "ja": "プランに以前のステートがありません: %w"
+  },
+  "the provider's assume_role role couldn't be assumed with the AWS credentials on this machine": {
+    "es": "no se pudo asumir el rol de assume_role del proveedor con las credenciales de AWS de esta computadora",
+    "pt": "não foi possível assumir o papel de assume_role do provedor com as credenciais da AWS deste computador",
+    "de": "die Rolle aus assume_role des Providers konnte mit den AWS-Zugangsdaten auf diesem Computer nicht übernommen werden",
+    "ja": "このコンピューターの AWS 認証情報では、プロバイダーの assume_role のロールを引き受けられません"
+  },
+  "the provider's assume_role_with_web_identity role couldn't be assumed here (no usable web-identity token on this machine)": {
+    "es": "no se pudo asumir aquí el rol de assume_role_with_web_identity del proveedor (no hay un token de identidad web utilizable en esta computadora)",
+    "pt": "não foi possível assumir aqui o papel de assume_role_with_web_identity do provedor (não há um token de identidade web utilizável neste computador)",
+    "de": "die Rolle aus assume_role_with_web_identity des Providers konnte hier nicht übernommen werden (kein nutzbares Web-Identity-Token auf diesem Computer)",
+    "ja": "プロバイダーの assume_role_with_web_identity のロールをここでは引き受けられません（このコンピューターに使用できるウェブ ID トークンがありません）"
+  },
+  "the public AMI parameters %s (the OS comes from the parameter's path)": {
+    "es": "los parámetros públicos de AMI %s (el sistema operativo sale de la ruta del parámetro)",
+    "pt": "os parâmetros públicos de AMI %s (o sistema operacional vem do caminho do parâmetro)",
+    "de": "die öffentlichen AMI-Parameter %s (das Betriebssystem ergibt sich aus dem Pfad des Parameters)",
+    "ja": "公開 AMI パラメーター %s（OS はパラメーターのパスから判定）"
+  },
+  "the spec you use (e.g. default_vcpus = 2)": {
+    "es": "la característica que usas (p. ej. default_vcpus = 2)",
+    "pt": "a especificação que você usa (p. ex. default_vcpus = 2)",
+    "de": "der Wert, den du nutzt (z. B. default_vcpus = 2)",
+    "ja": "使用している仕様（例: default_vcpus = 2）"
+  },
+  "this Terraform file needs AWS credentials to be planned.": {
+    "es": "este archivo de Terraform necesita credenciales de AWS para planificarse.",
+    "pt": "este arquivo do Terraform precisa de credenciais da AWS para ser planejado.",
+    "de": "diese Terraform-Datei braucht AWS-Zugangsdaten für den Plan.",
+    "ja": "この Terraform ファイルのプランには AWS 認証情報が必要です。"
+  },
+  "this Terragrunt rejects both the redesigned ('run --all') and legacy ('run-all') command syntax CloudCostTree tries — falling back to static mode (credential-free preview). Upgrade CloudCostTree, or disable Terragrunt strict mode, for a live plan. Underlying error: %v": {
+    "es": "este Terragrunt rechaza las dos sintaxis de comandos que prueba CloudCostTree, la nueva ('run --all') y la anterior ('run-all'); se pasa al modo estático (vista previa sin credenciales). Actualiza CloudCostTree, o desactiva el modo estricto de Terragrunt, para tener un plan en vivo. Error original: %v",
+    "pt": "este Terragrunt rejeita as duas sintaxes de comando que o CloudCostTree tenta, a nova ('run --all') e a antiga ('run-all'); passando para o modo estático (prévia sem credenciais). Atualize o CloudCostTree, ou desative o modo estrito do Terragrunt, para ter um plano ao vivo. Erro original: %v",
+    "de": "dieses Terragrunt lehnt beide Befehlssyntaxen ab, die CloudCostTree versucht, die neue ('run --all') und die alte ('run-all'); Wechsel in den statischen Modus (Vorschau ohne Zugangsdaten). Aktualisiere CloudCostTree oder deaktiviere den Strict Mode von Terragrunt für einen Live-Plan. Ursprünglicher Fehler: %v",
+    "ja": "この Terragrunt は、CloudCostTree が試す新しい構文（'run --all'）と従来の構文（'run-all'）の両方を拒否しました。静的モード（認証情報なしのプレビュー）に切り替えます。ライブプランには、CloudCostTree を更新するか、Terragrunt の strict モードを無効にしてください。元のエラー: %v"
+  },
+  "this configuration (or a local module it calls) has .tofu files, so it needs OpenTofu: install tofu, or set %s to its path": {
+    "es": "esta configuración (o un módulo local que usa) tiene archivos .tofu, así que necesita OpenTofu: instala tofu, o define %s con su ruta",
+    "pt": "esta configuração (ou um módulo local que ela usa) tem arquivos .tofu, então precisa do OpenTofu: instale o tofu, ou defina %s com o caminho dele",
+    "de": "diese Konfiguration (oder ein lokales Modul, das sie nutzt) hat .tofu-Dateien und braucht daher OpenTofu: Installiere tofu oder setze %s auf seinen Pfad",
+    "ja": "この設定（または呼び出すローカルモジュール）には .tofu ファイルがあるため、OpenTofu が必要です。tofu をインストールするか、%s にそのパスを設定してください"
+  },
+  "this configuration (or a local module it calls) has .tofu files, which Terraform ignores, so it needs OpenTofu: install tofu (or set %s=terraform to plan it with Terraform anyway)": {
+    "es": "esta configuración (o un módulo local que usa) tiene archivos .tofu, que Terraform ignora, así que necesita OpenTofu: instala tofu (o define %s=terraform para planificarla igual con Terraform)",
+    "pt": "esta configuração (ou um módulo local que ela usa) tem arquivos .tofu, que o Terraform ignora, então precisa do OpenTofu: instale o tofu (ou defina %s=terraform para planejá-la com o Terraform mesmo assim)",
+    "de": "diese Konfiguration (oder ein lokales Modul, das sie nutzt) hat .tofu-Dateien, die Terraform ignoriert, und braucht daher OpenTofu: Installiere tofu (oder setze %s=terraform, um trotzdem mit Terraform zu planen)",
+    "ja": "この設定（または呼び出すローカルモジュール）には、Terraform が無視する .tofu ファイルがあるため、OpenTofu が必要です。tofu をインストールしてください（それでも Terraform でプランするには %s=terraform を設定）"
+  },
+  "this is a saved plan file, which only Terraform/OpenTofu can read: pass the JSON that `terraform show -json <planfile>` (or `tofu show -json <planfile>`) prints": {
+    "es": "este es un archivo de plan guardado, que solo Terraform/OpenTofu puede leer: pasa el JSON que muestra `terraform show -json <planfile>` (o `tofu show -json <planfile>`)",
+    "pt": "este é um arquivo de plano salvo, que só o Terraform/OpenTofu consegue ler: passe o JSON que `terraform show -json <planfile>` (ou `tofu show -json <planfile>`) mostra",
+    "de": "das ist eine gespeicherte Plandatei, die nur Terraform/OpenTofu lesen kann: Gib das JSON an, das `terraform show -json <planfile>` (oder `tofu show -json <planfile>`) ausgibt",
+    "ja": "これは保存済みのプランファイルで、Terraform/OpenTofu でしか読み取れません。`terraform show -json <planfile>`（または `tofu show -json <planfile>`）が出力する JSON を渡してください"
+  },
+  "this offline check (the pre-commit hook) runs without AWS credentials by design; run it with --live, or analyze the directory directly with your credentials": {
+    "es": "este control sin conexión (el hook de pre-commit) funciona sin credenciales de AWS a propósito; ejecútalo con --live, o analiza el directorio directamente con tus credenciales",
+    "pt": "esta verificação offline (o hook do pre-commit) funciona sem credenciais da AWS de propósito; execute-a com --live, ou analise o diretório diretamente com suas credenciais",
+    "de": "diese Offline-Prüfung (der pre-commit-Hook) läuft absichtlich ohne AWS-Zugangsdaten; führe sie mit --live aus oder analysiere das Verzeichnis direkt mit deinen Zugangsdaten",
+    "ja": "このオフラインのチェック（pre-commit フック）は仕様として AWS 認証情報を使いません。--live を付けて実行するか、認証情報を設定してディレクトリを直接分析してください"
+  },
+  "this plan ended with an error (\"errored\": true), so it is incomplete: fix the plan and price it again": {
+    "es": "este plan terminó con un error (\"errored\": true), así que está incompleto: corrige el plan y vuelve a calcularlo",
+    "pt": "este plano terminou com um erro (\"errored\": true), então está incompleto: corrija o plano e calcule de novo",
+    "de": "dieser Plan endete mit einem Fehler (\"errored\": true) und ist daher unvollständig: Behebe den Fehler und berechne ihn erneut",
+    "ja": "このプランはエラー（\"errored\": true）で終わっているため不完全です。プランを修正してから、もう一度計算してください"
+  },
+  "this template's SAM resources (AWS::Serverless::*) are not priced, so their cost is missing: %s.": {
+    "es": "los recursos SAM de esta plantilla (AWS::Serverless::*) no se calculan, así que falta su costo: %s.",
+    "pt": "os recursos SAM deste template (AWS::Serverless::*) não são calculados, então falta o custo deles: %s.",
+    "de": "die SAM-Ressourcen dieser Vorlage (AWS::Serverless::*) werden nicht berechnet, ihre Kosten fehlen also: %s.",
+    "ja": "このテンプレートの SAM リソース（AWS::Serverless::*）は計算対象外のため、そのコストは含まれていません: %s。"
+  },
+  "unit %s: %v": {
+    "es": "unidad %s: %v",
+    "pt": "unidade %s: %v",
+    "de": "Unit %s: %v",
+    "ja": "ユニット %s: %v"
+  },
+  "unit %s: %v, skipping": {
+    "es": "unidad %s: %v; se omite",
+    "pt": "unidade %s: %v; ignorada",
+    "de": "Unit %s: %v, wird übersprungen",
+    "ja": "ユニット %s: %v。スキップします"
+  },
+  "unit %s: could not read the plan (%v), skipping": {
+    "es": "unidad %s: no se pudo leer el plan (%v); se omite",
+    "pt": "unidade %s: não foi possível ler o plano (%v); ignorada",
+    "de": "Unit %s: Der Plan konnte nicht gelesen werden (%v), wird übersprungen",
+    "ja": "ユニット %s: プランを読み取れませんでした（%v）。スキップします"
+  },
+  "unit %s: no supported resources found in module %s, skipping": {
+    "es": "unidad %s: no hay recursos compatibles en el módulo %s; se omite",
+    "pt": "unidade %s: não há recursos compatíveis no módulo %s; ignorada",
+    "de": "Unit %s: keine unterstützten Ressourcen in Modul %s gefunden, wird übersprungen",
+    "ja": "ユニット %s: モジュール %s に対応するリソースがありません。スキップします"
+  },
+  "unknown kind %q": {
+    "es": "kind %q desconocido",
+    "pt": "kind %q desconhecido",
+    "de": "unbekannter kind %q",
+    "ja": "不明な kind %q"
+  },
+  "unrecognized scheme in %q": {
+    "es": "esquema no reconocido en %q",
+    "pt": "esquema não reconhecido em %q",
+    "de": "unbekanntes Schema in %q",
+    "ja": "%q のスキームを認識できません"
+  },
+  "workspace has no current state version yet — has it ever been applied?": {
+    "es": "el workspace todavía no tiene una versión actual del estado: ¿se aplicó alguna vez?",
+    "pt": "o workspace ainda não tem uma versão atual do estado: ele já foi aplicado alguma vez?",
+    "de": "der Workspace hat noch keine aktuelle State-Version: Wurde er je angewendet?",
+    "ja": "ワークスペースに現在のステートバージョンがまだありません。一度でも適用しましたか?"
+  },
+  "workspace not found": {
+    "es": "no se encontró el workspace",
+    "pt": "workspace não encontrado",
+    "de": "Workspace nicht gefunden",
+    "ja": "ワークスペースが見つかりません"
+  }
+}

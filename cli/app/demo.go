@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // This file implements "cloudcosttree demo" — a zero-input command that
@@ -18,21 +19,21 @@ import (
 var demoInfraYAML []byte
 
 func printDemoHelp() {
-	fmt.Fprintf(os.Stdout, `%sDemo%s - run a small, bundled example infrastructure through CloudCostTree.
+	writeHelp(os.Stdout, `{B}Demo{R} - run a small, bundled example infrastructure through CloudCostTree.
 No files of your own, no AWS account, no credentials needed: a real cost
 tree, Cost Score, and real FinOps recommendations, computed by this tool's
 own pricing/rules engine against a fixed example (see
 cli/app/demo.yaml in the source repo).
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree demo
 
-%sExamples:%s
+{B}Examples:{R}
 	cloudcosttree demo
 
 Once you've seen it, try it on your own infrastructure:
 	cloudcosttree ./your-infra.tf
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 func parseDemoCLI(args []string) (cfg cliConfig, ok bool) {
@@ -68,7 +69,7 @@ func runDemo(cfg cliConfig) {
 		os.Exit(1)
 	}
 
-	fmt.Println("Demo mode - a small, simulated infrastructure. No AWS account, no files of your own needed.")
+	fmt.Println(i18n.T("Demo mode - a small, simulated infrastructure. No AWS account, no files of your own needed."))
 	fmt.Println()
 
 	demoCfg := cfg
@@ -76,11 +77,11 @@ func runDemo(cfg cliConfig) {
 	demoCfg.pricesPath = cost.DefaultPricesPath()
 
 	demoCfg.pricesPath = autoRefreshPriceCatalogIfStale(demoCfg.pricesPath)
-	fmt.Println("Please wait...")
+	fmt.Println(i18n.T("Please wait..."))
 	fmt.Println()
 	runTree(demoCfg, false)
 
 	fmt.Println()
-	fmt.Println("This was simulated demo infrastructure - nothing above touched AWS.")
-	fmt.Println("Try it on your own: cloudcosttree ./your-infra.tf")
+	fmt.Println(i18n.T("This was simulated demo infrastructure - nothing above touched AWS."))
+	fmt.Println(i18n.T("Try it on your own: cloudcosttree ./your-infra.tf"))
 }

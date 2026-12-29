@@ -1,0 +1,14 @@
+# The volume a dev environment gets. Change it to yours.
+version: "1.0"
+resources:
+  aws_lambda_function.api:
+    monthly_invocations: 100000
+    avg_duration_ms: 100
+  aws_apigatewayv2_api.api:
+    monthly_requests: 100000
+  aws_dynamodb_table.orders:
+    monthly_dynamo_read_request_units: 80000
+    monthly_dynamo_write_request_units: 20000
+    monthly_stored_gb: 1
+  aws_cloudwatch_log_group.api:
+    monthly_gb: 0.1

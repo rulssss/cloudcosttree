@@ -2,13 +2,14 @@ package history
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // RetentionPeriod is how long a saved snapshot is kept before Save's
@@ -57,11 +58,11 @@ func sanitizeName(name string) string {
 func snapshotPath(name string) (string, error) {
 	dir := Dir()
 	if dir == "" {
-		return "", fmt.Errorf("could not resolve the home directory for the history store")
+		return "", i18n.Errorf("could not resolve the home directory for the history store")
 	}
 	safe := sanitizeName(name)
 	if safe == "" {
-		return "", fmt.Errorf("invalid snapshot name %q", name)
+		return "", i18n.Errorf("invalid snapshot name %q", name)
 	}
 	return filepath.Join(dir, safe+".json"), nil
 }
@@ -85,7 +86,7 @@ func Save(snap Snapshot, force bool) (string, error) {
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", fmt.Errorf("could not create the history directory: %w", err)
+		return "", i18n.Errorf("could not create the history directory: %w", err)
 	}
 
 	// sanitizeName collapses every run of unsafe characters to a single "-",
@@ -100,31 +101,31 @@ func Save(snap Snapshot, force bool) (string, error) {
 	if existing, err := os.ReadFile(path); err == nil {
 		var existingSnap Snapshot
 		if json.Unmarshal(existing, &existingSnap) == nil && strings.TrimSpace(existingSnap.Name) != strings.TrimSpace(snap.Name) {
-			return "", fmt.Errorf("snapshot name %q sanitizes to the same file as the existing snapshot %q — rename one so they don't alias each other", snap.Name, existingSnap.Name)
+			return "", i18n.Errorf("snapshot name %q sanitizes to the same file as the existing snapshot %q — rename one so they don't alias each other", snap.Name, existingSnap.Name)
 		}
 	}
 
 	data, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("could not encode the snapshot: %w", err)
+		return "", i18n.Errorf("could not encode the snapshot: %w", err)
 	}
 
 	if !force {
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {
 			if os.IsExist(err) {
-				return "", fmt.Errorf("a snapshot named %q already exists; use -force to overwrite", snap.Name)
+				return "", i18n.Errorf("a snapshot named %q already exists; use -force to overwrite", snap.Name)
 			}
-			return "", fmt.Errorf("could not write the snapshot: %w", err)
+			return "", i18n.Errorf("could not write the snapshot: %w", err)
 		}
 		_, writeErr := f.Write(data)
 		closeErr := f.Close()
 		if writeErr != nil {
 			os.Remove(path) // don't leave a truncated/partial file behind
-			return "", fmt.Errorf("could not write the snapshot: %w", writeErr)
+			return "", i18n.Errorf("could not write the snapshot: %w", writeErr)
 		}
 		if closeErr != nil {
-			return "", fmt.Errorf("could not write the snapshot: %w", closeErr)
+			return "", i18n.Errorf("could not write the snapshot: %w", closeErr)
 		}
 		pruneExpired()
 		return path, nil
@@ -140,11 +141,11 @@ func Save(snap Snapshot, force bool) (string, error) {
 	// one.
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return "", fmt.Errorf("could not write the snapshot: %w", err)
+		return "", i18n.Errorf("could not write the snapshot: %w", err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
-		return "", fmt.Errorf("could not write the snapshot: %w", err)
+		return "", i18n.Errorf("could not write the snapshot: %w", err)
 	}
 	pruneExpired()
 	return path, nil
@@ -190,13 +191,13 @@ func Load(name string) (Snapshot, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return Snapshot{}, fmt.Errorf("no snapshot named %q (looked for %s)", name, path)
+			return Snapshot{}, i18n.Errorf("no snapshot named %q (looked for %s)", name, path)
 		}
-		return Snapshot{}, fmt.Errorf("could not read snapshot %q: %w", name, err)
+		return Snapshot{}, i18n.Errorf("could not read snapshot %q: %w", name, err)
 	}
 	var snap Snapshot
 	if err := json.Unmarshal(data, &snap); err != nil {
-		return Snapshot{}, fmt.Errorf("could not parse snapshot %q: %w", name, err)
+		return Snapshot{}, i18n.Errorf("could not parse snapshot %q: %w", name, err)
 	}
 	return snap, nil
 }
@@ -205,7 +206,7 @@ func Load(name string) (Snapshot, error) {
 func List() ([]Snapshot, error) {
 	dir := Dir()
 	if dir == "" {
-		return nil, fmt.Errorf("could not resolve the home directory for the history store")
+		return nil, i18n.Errorf("could not resolve the home directory for the history store")
 	}
 
 	entries, err := os.ReadDir(dir)
@@ -213,7 +214,7 @@ func List() ([]Snapshot, error) {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("could not read the history directory: %w", err)
+		return nil, i18n.Errorf("could not read the history directory: %w", err)
 	}
 
 	var snaps []Snapshot
@@ -244,10 +245,10 @@ func ExportTo(name, destPath string) (string, error) {
 	}
 	data, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("could not encode the snapshot: %w", err)
+		return "", i18n.Errorf("could not encode the snapshot: %w", err)
 	}
 	if err := os.WriteFile(destPath, data, 0o644); err != nil {
-		return "", fmt.Errorf("could not write %s: %w", destPath, err)
+		return "", i18n.Errorf("could not write %s: %w", destPath, err)
 	}
 	return destPath, nil
 }
@@ -259,14 +260,14 @@ func ExportTo(name, destPath string) (string, error) {
 func ImportFrom(srcPath string, force bool) (string, error) {
 	data, err := os.ReadFile(srcPath)
 	if err != nil {
-		return "", fmt.Errorf("could not read %s: %w", srcPath, err)
+		return "", i18n.Errorf("could not read %s: %w", srcPath, err)
 	}
 	var snap Snapshot
 	if err := json.Unmarshal(data, &snap); err != nil {
-		return "", fmt.Errorf("could not parse %s as a snapshot: %w", srcPath, err)
+		return "", i18n.Errorf("could not parse %s as a snapshot: %w", srcPath, err)
 	}
 	if strings.TrimSpace(snap.Name) == "" {
-		return "", fmt.Errorf("%s has no snapshot name", srcPath)
+		return "", i18n.Errorf("%s has no snapshot name", srcPath)
 	}
 	if _, err := Save(snap, force); err != nil {
 		return "", err
@@ -282,9 +283,9 @@ func Delete(name string) error {
 	}
 	if err := os.Remove(path); err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("no snapshot named %q", name)
+			return i18n.Errorf("no snapshot named %q", name)
 		}
-		return fmt.Errorf("could not delete snapshot %q: %w", name, err)
+		return i18n.Errorf("could not delete snapshot %q: %w", name, err)
 	}
 	return nil
 }

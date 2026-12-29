@@ -3,6 +3,7 @@ package writeback
 import (
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/resourcespec"
 )
@@ -14,11 +15,11 @@ import (
 // caller reports specifically why a change wasn't applied.
 func resolveMapping(flag, tfType string) ([]string, string) {
 	if !resourcespec.WritebackSupported(flag) {
-		return nil, "--" + flag + " isn't mapped for --write-changes yet — apply it by hand"
+		return nil, i18n.N("--%s isn't mapped for --write-changes yet — apply it by hand", flag)
 	}
 	path, ok := resourcespec.PathFor(flag, tfType)
 	if !ok {
-		return nil, "--" + flag + " has no known Terraform attribute for resource type " + tfType + " — apply it by hand"
+		return nil, i18n.N("--%s has no known Terraform attribute for resource type %s — apply it by hand", flag, tfType)
 	}
 	return path, ""
 }

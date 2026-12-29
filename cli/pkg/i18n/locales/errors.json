@@ -1,0 +1,770 @@
+{
+  "%s %s returned %s: %s": {
+    "es": "%s %s devolvió %s: %s",
+    "pt": "%s %s retornou %s: %s",
+    "de": "%s %s lieferte %s: %s",
+    "ja": "%s %s の応答は %s でした: %s"
+  },
+  "%s Resources that couldn't be priced aren't included.": {
+    "es": "%s Los recursos que no se pudieron calcular no están incluidos.",
+    "pt": "%s Os recursos que não puderam ser calculados não estão incluídos.",
+    "de": "%s Ressourcen, die nicht berechnet werden konnten, sind nicht enthalten.",
+    "ja": "%s 料金を計算できなかったリソースは含まれていません。"
+  },
+  "%s already exists (use --force to overwrite)": {
+    "es": "%s ya existe (usa --force para sobrescribir)",
+    "pt": "%s já existe (use --force para sobrescrever)",
+    "de": "%s existiert bereits (mit --force überschreiben)",
+    "ja": "%s はすでに存在します（上書きするには --force を使ってください）"
+  },
+  "%s has no snapshot name": {
+    "es": "%s no tiene nombre de snapshot",
+    "pt": "%s não tem nome de snapshot",
+    "de": "%s enthält keinen Snapshot-Namen",
+    "ja": "%s にスナップショット名がありません"
+  },
+  "%s resource %q missing %s": {
+    "es": "al recurso %s %q le falta %s",
+    "pt": "falta ao recurso %s %q: %s",
+    "de": "der Ressource %s %q fehlt %s",
+    "ja": "%s リソース %q に %s がありません"
+  },
+  "%s resource %q missing instance type": {
+    "es": "al recurso %s %q le falta el tipo de instancia",
+    "pt": "falta ao recurso %s %q o tipo de instância",
+    "de": "der Ressource %s %q fehlt der Instanztyp",
+    "ja": "%s リソース %q にインスタンスタイプがありません"
+  },
+  "%s resource %q missing or invalid size_gb": {
+    "es": "al recurso %s %q le falta size_gb o no es válido",
+    "pt": "o recurso %s %q não tem size_gb ou ele é inválido",
+    "de": "der Ressource %s %q fehlt size_gb, oder der Wert ist ungültig",
+    "ja": "%s リソース %q の size_gb がないか無効です"
+  },
+  "--flow-logs reads your VPC Flow Logs, which is part of CloudCostTree Roots (official build): %s — cross-AZ transfer stays unpriced and disclosed.": {
+    "es": "--flow-logs lee tus VPC Flow Logs, lo que es parte de CloudCostTree Roots (versión oficial): %s. La transferencia entre AZ queda sin precio y avisada.",
+    "pt": "--flow-logs lê os seus VPC Flow Logs, o que faz parte do CloudCostTree Roots (versão oficial): %s. A transferência entre AZs fica sem preço e avisada.",
+    "de": "--flow-logs liest deine VPC Flow Logs, das gehört zu CloudCostTree Roots (offizieller Build): %s. Übertragung zwischen AZs bleibt ohne Preis und ausgewiesen.",
+    "ja": "--flow-logs は自分の VPC Flow Logs を読み取ります。これは CloudCostTree Roots（公式ビルド）の機能です: %s。AZ 間の転送は料金なしとして明示されます。"
+  },
+  "--max-monthly-increase %s can't be checked: the baseline costs $0/month, so there is nothing to take a percentage of. Use a dollar limit (e.g. --max-monthly-increase 200) for a new infrastructure.": {
+    "es": "no se puede controlar --max-monthly-increase %s: la línea base cuesta $0/mes, así que no hay sobre qué calcular un porcentaje. Usa un límite en dólares (p. ej. --max-monthly-increase 200) para una infraestructura nueva.",
+    "pt": "não dá para verificar --max-monthly-increase %s: a linha de base custa $0/mês, então não há sobre o que calcular um percentual. Use um limite em dólares (p. ex. --max-monthly-increase 200) para uma infraestrutura nova.",
+    "de": "--max-monthly-increase %s kann nicht geprüft werden: Der Ausgangsstand kostet $0/Monat, es gibt also nichts, wovon ein Prozentsatz berechnet werden könnte. Verwende für eine neue Infrastruktur ein Dollar-Limit (z. B. --max-monthly-increase 200).",
+    "ja": "--max-monthly-increase %s を確認できません。ベースラインが $0/月のため、割合の基準がありません。新しいインフラにはドルの上限（例: --max-monthly-increase 200）を使ってください。"
+  },
+  "--max-monthly-increase (a budget per change) is enforced by CloudCostTree Roots (official build): %s — this run shows the increase but won't enforce it.": {
+    "es": "--max-monthly-increase (un presupuesto por cambio) lo aplica CloudCostTree Roots (versión oficial): %s. Esta ejecución muestra el aumento, pero no lo aplica.",
+    "pt": "--max-monthly-increase (um orçamento por mudança) é aplicado pelo CloudCostTree Roots (versão oficial): %s. Esta execução mostra o aumento, mas não o aplica.",
+    "de": "--max-monthly-increase (ein Budget pro Änderung) setzt CloudCostTree Roots durch (offizieller Build): %s. Dieser Lauf zeigt den Anstieg, setzt ihn aber nicht durch.",
+    "ja": "--max-monthly-increase（変更ごとの予算）を適用するのは CloudCostTree Roots（公式ビルド）です: %s。この実行では増加を表示しますが、適用はしません。"
+  },
+  "--max-monthly-increase must be a non-negative dollar amount (e.g. 200) or percentage (e.g. 15%%), got %q": {
+    "es": "--max-monthly-increase tiene que ser un monto en dólares no negativo (p. ej. 200) o un porcentaje (p. ej. 15%%); se recibió %q",
+    "pt": "--max-monthly-increase precisa ser um valor em dólares não negativo (p. ex. 200) ou um percentual (p. ex. 15%%); recebido %q",
+    "de": "--max-monthly-increase muss ein nicht negativer Dollarbetrag (z. B. 200) oder Prozentsatz (z. B. 15%%) sein, angegeben wurde %q",
+    "ja": "--max-monthly-increase は 0 以上のドル額（例: 200）または割合（例: 15%%）で指定してください（指定値: %q）"
+  },
+  "--reconcile reads what AWS actually billed (Cost Explorer), which is part of CloudCostTree Roots (official build): %s — this run shows the estimate only.": {
+    "es": "--reconcile lee lo que AWS realmente facturó (Cost Explorer), lo que es parte de CloudCostTree Roots (versión oficial): %s. Esta ejecución muestra solo la estimación.",
+    "pt": "--reconcile lê o que a AWS realmente faturou (Cost Explorer), o que faz parte do CloudCostTree Roots (versão oficial): %s. Esta execução mostra só a estimativa.",
+    "de": "--reconcile liest, was AWS tatsächlich abgerechnet hat (Cost Explorer), das gehört zu CloudCostTree Roots (offizieller Build): %s. Dieser Lauf zeigt nur die Schätzung.",
+    "ja": "--reconcile は AWS が実際に請求した額（Cost Explorer）を読み取ります。これは CloudCostTree Roots（公式ビルド）の機能です: %s。この実行では見積もりだけを表示します。"
+  },
+  "--with-usage reads live data from your own AWS account, which is part of CloudCostTree Roots (official build): %s — this run continues without it.": {
+    "es": "--with-usage lee datos en vivo de tu propia cuenta de AWS, lo que es parte de CloudCostTree Roots (versión oficial): %s. Esta ejecución sigue sin eso.",
+    "pt": "--with-usage lê dados ao vivo da sua própria conta da AWS, o que faz parte do CloudCostTree Roots (versão oficial): %s. Esta execução segue sem isso.",
+    "de": "--with-usage liest Live-Daten aus deinem eigenen AWS-Konto, das gehört zu CloudCostTree Roots (offizieller Build): %s. Dieser Lauf geht ohne sie weiter.",
+    "ja": "--with-usage は自分の AWS アカウントの実データを読み取ります。これは CloudCostTree Roots（公式ビルド）の機能です: %s。この実行はそれなしで続行します。"
+  },
+  "--write-changes output directory %q already exists and is not empty": {
+    "es": "el directorio de salida de --write-changes %q ya existe y no está vacío",
+    "pt": "o diretório de saída do --write-changes %q já existe e não está vazio",
+    "de": "das Ausgabeverzeichnis von --write-changes %q existiert bereits und ist nicht leer",
+    "ja": "--write-changes の出力ディレクトリ %q はすでに存在し、空ではありません"
+  },
+  "--write-changes output directory must not be the input's own directory, or inside it": {
+    "es": "el directorio de salida de --write-changes no puede ser el de la entrada ni estar dentro de él",
+    "pt": "o diretório de saída do --write-changes não pode ser o da entrada nem estar dentro dele",
+    "de": "das Ausgabeverzeichnis von --write-changes darf nicht das Verzeichnis der Eingabe sein oder darin liegen",
+    "ja": "--write-changes の出力ディレクトリに、入力と同じディレクトリやその中は指定できません"
+  },
+  "Cost guardrails and tag/FinOps policies are evaluated by CloudCostTree Roots (official build): %s — this run stays informational.": {
+    "es": "Los controles de costos y las políticas de tags/FinOps los evalúa CloudCostTree Roots (versión oficial): %s. Esta ejecución es solo informativa.",
+    "pt": "As proteções de custo e as políticas de tags/FinOps são avaliadas pelo CloudCostTree Roots (versão oficial): %s. Esta execução é só informativa.",
+    "de": "Kosten-Leitplanken und Tag-/FinOps-Richtlinien prüft CloudCostTree Roots (offizieller Build): %s. Dieser Lauf bleibt rein informativ.",
+    "ja": "コストガードレールとタグ/FinOps ポリシーを評価するのは CloudCostTree Roots（公式ビルド）です: %s。この実行は情報表示のみです。"
+  },
+  "This change adds %s/month (+%.1f%%), over the %s limit for a single change (%s/month on a %s/month baseline).": {
+    "es": "Este cambio agrega %s/mes (+%.1f%%), por encima del límite de %s por cambio (%s/mes sobre una línea base de %s/mes).",
+    "pt": "Esta mudança adiciona %s/mês (+%.1f%%), acima do limite de %s por mudança (%s/mês sobre uma linha de base de %s/mês).",
+    "de": "Diese Änderung fügt %s/Monat hinzu (+%.1f%%), mehr als das Limit von %s für eine einzelne Änderung (%s/Monat bei einem Ausgangsstand von %s/Monat).",
+    "ja": "この変更で %s/月 (+%.1f%%) 増え、1 回の変更の上限 %s（%s/月、ベースライン %s/月）を超えています。"
+  },
+  "This change adds %s/month, over the %s limit for a single change.": {
+    "es": "Este cambio agrega %s/mes, por encima del límite de %s por cambio.",
+    "pt": "Esta mudança adiciona %s/mês, acima do limite de %s por mudança.",
+    "de": "Diese Änderung fügt %s/Monat hinzu, mehr als das Limit von %s für eine einzelne Änderung.",
+    "ja": "この変更で %s/月増え、1 回の変更の上限 %s を超えています。"
+  },
+  "Total monthly cost %s/month is over the %s/month limit (--max-monthly-cost).": {
+    "es": "El costo mensual total de %s/mes supera el límite de %s/mes (--max-monthly-cost).",
+    "pt": "O custo mensal total de %s/mês passa do limite de %s/mês (--max-monthly-cost).",
+    "de": "Die monatlichen Gesamtkosten von %s/Monat liegen über dem Limit von %s/Monat (--max-monthly-cost).",
+    "ja": "月額合計コスト %s/月が上限 %s/月を超えています (--max-monthly-cost)。"
+  },
+  "a snapshot named %q already exists; use -force to overwrite": {
+    "es": "ya existe un snapshot llamado %q; usa -force para sobrescribirlo",
+    "pt": "já existe um snapshot chamado %q; use -force para sobrescrever",
+    "de": "ein Snapshot namens %q existiert bereits; mit -force überschreiben",
+    "ja": "%q という名前のスナップショットはすでに存在します。上書きするには -force を使ってください"
+  },
+  "azure comment target needs an org URL, team project, repo, pull request ID, and token": {
+    "es": "el destino de comentarios de azure necesita la URL de la organización, un proyecto, un repositorio, un ID de pull request y un token",
+    "pt": "o destino de comentários do azure precisa da URL da organização, um projeto, um repositório, um ID de pull request e um token",
+    "de": "das Kommentarziel azure braucht eine Organisations-URL, ein Teamprojekt, ein Repository, eine Pull-Request-ID und ein Token",
+    "ja": "azure へのコメントには、組織の URL、チームプロジェクト、リポジトリ、プルリクエスト ID、トークンが必要です"
+  },
+  "bitbucket comment target needs a workspace, repo slug, pull request ID, and token": {
+    "es": "el destino de comentarios de bitbucket necesita un workspace, un repo slug, un ID de pull request y un token",
+    "pt": "o destino de comentários do bitbucket precisa de um workspace, um repo slug, um ID de pull request e um token",
+    "de": "das Kommentarziel bitbucket braucht einen Workspace, einen Repo-Slug, eine Pull-Request-ID und ein Token",
+    "ja": "bitbucket へのコメントには、ワークスペース、リポジトリスラッグ、プルリクエスト ID、トークンが必要です"
+  },
+  "build request: %w": {
+    "es": "al armar la solicitud: %w",
+    "pt": "ao montar a requisição: %w",
+    "de": "beim Erstellen der Anfrage: %w",
+    "ja": "リクエストの作成中: %w"
+  },
+  "build webhook request: the webhook URL is not valid": {
+    "es": "al armar la solicitud al webhook: la URL del webhook no es válida",
+    "pt": "ao montar a requisição ao webhook: a URL do webhook não é válida",
+    "de": "beim Erstellen der Webhook-Anfrage: Die Webhook-URL ist ungültig",
+    "ja": "Webhook へのリクエストの作成中: Webhook の URL が無効です"
+  },
+  "close temp file: %w": {
+    "es": "al cerrar el archivo temporal: %w",
+    "pt": "ao fechar o arquivo temporário: %w",
+    "de": "beim Schließen der temporären Datei: %w",
+    "ja": "一時ファイルを閉じる処理中: %w"
+  },
+  "could not copy the files of %s: %w": {
+    "es": "no se pudieron copiar los archivos de %s: %w",
+    "pt": "não foi possível copiar os arquivos de %s: %w",
+    "de": "die Dateien von %s konnten nicht kopiert werden: %w",
+    "ja": "%s のファイルをコピーできませんでした: %w"
+  },
+  "could not copy the staged files: %w": {
+    "es": "no se pudieron copiar los archivos en stage: %w",
+    "pt": "não foi possível copiar os arquivos em stage: %w",
+    "de": "die gestagten Dateien konnten nicht kopiert werden: %w",
+    "ja": "ステージ済みファイルをコピーできませんでした: %w"
+  },
+  "could not create directory %s: %w": {
+    "es": "no se pudo crear el directorio %s: %w",
+    "pt": "não foi possível criar o diretório %s: %w",
+    "de": "das Verzeichnis %s konnte nicht angelegt werden: %w",
+    "ja": "ディレクトリ %s を作成できませんでした: %w"
+  },
+  "could not create the history directory: %w": {
+    "es": "no se pudo crear el directorio del historial: %w",
+    "pt": "não foi possível criar o diretório do histórico: %w",
+    "de": "das Verlaufsverzeichnis konnte nicht angelegt werden: %w",
+    "ja": "履歴ディレクトリを作成できませんでした: %w"
+  },
+  "could not delete snapshot %q: %w": {
+    "es": "no se pudo borrar el snapshot %q: %w",
+    "pt": "não foi possível excluir o snapshot %q: %w",
+    "de": "der Snapshot %q konnte nicht gelöscht werden: %w",
+    "ja": "スナップショット %q を削除できませんでした: %w"
+  },
+  "could not encode the snapshot: %w": {
+    "es": "no se pudo codificar el snapshot: %w",
+    "pt": "não foi possível codificar o snapshot: %w",
+    "de": "der Snapshot konnte nicht kodiert werden: %w",
+    "ja": "スナップショットをエンコードできませんでした: %w"
+  },
+  "could not find where %s and %s meet: %w": {
+    "es": "no se pudo encontrar dónde se unen %s y %s: %w",
+    "pt": "não foi possível encontrar onde %s e %s se encontram: %w",
+    "de": "der gemeinsame Ursprung von %s und %s konnte nicht gefunden werden: %w",
+    "ja": "%s と %s の分岐点が見つかりませんでした: %w"
+  },
+  "could not list the deleted files: %w": {
+    "es": "no se pudieron listar los archivos borrados: %w",
+    "pt": "não foi possível listar os arquivos apagados: %w",
+    "de": "die gelöschten Dateien konnten nicht aufgelistet werden: %w",
+    "ja": "削除されたファイルを一覧できませんでした: %w"
+  },
+  "could not open GitHub step summary %s: %w": {
+    "es": "no se pudo abrir el resumen del paso de GitHub %s: %w",
+    "pt": "não foi possível abrir o resumo da etapa do GitHub %s: %w",
+    "de": "die GitHub-Step-Summary %s konnte nicht geöffnet werden: %w",
+    "ja": "GitHub のステップ要約 %s を開けませんでした: %w"
+  },
+  "could not parse %s as a snapshot: %w": {
+    "es": "no se pudo interpretar %s como snapshot: %w",
+    "pt": "não foi possível interpretar %s como snapshot: %w",
+    "de": "%s konnte nicht als Snapshot verarbeitet werden: %w",
+    "ja": "%s をスナップショットとして解析できませんでした: %w"
+  },
+  "could not parse price overrides file %s: %w": {
+    "es": "no se pudo interpretar el archivo de ajustes de precio %s: %w",
+    "pt": "não foi possível interpretar o arquivo de ajustes de preço %s: %w",
+    "de": "die Preisanpassungsdatei %s konnte nicht verarbeitet werden: %w",
+    "ja": "料金の上書きファイル %s を解析できませんでした: %w"
+  },
+  "could not parse snapshot %q: %w": {
+    "es": "no se pudo interpretar el snapshot %q: %w",
+    "pt": "não foi possível interpretar o snapshot %q: %w",
+    "de": "der Snapshot %q konnte nicht verarbeitet werden: %w",
+    "ja": "スナップショット %q を解析できませんでした: %w"
+  },
+  "could not reach %s: %w": {
+    "es": "no se pudo conectar con %s: %w",
+    "pt": "não foi possível conectar a %s: %w",
+    "de": "%s ist nicht erreichbar: %w",
+    "ja": "%s に接続できませんでした: %w"
+  },
+  "could not reach the webhook: %s": {
+    "es": "no se pudo conectar con el webhook: %s",
+    "pt": "não foi possível conectar ao webhook: %s",
+    "de": "der Webhook ist nicht erreichbar: %s",
+    "ja": "Webhook に接続できませんでした: %s"
+  },
+  "could not read %s: %w": {
+    "es": "no se pudo leer %s: %w",
+    "pt": "não foi possível ler %s: %w",
+    "de": "%s konnte nicht gelesen werden: %w",
+    "ja": "%s を読み取れませんでした: %w"
+  },
+  "could not read price overrides file %s: %w": {
+    "es": "no se pudo leer el archivo de ajustes de precio %s: %w",
+    "pt": "não foi possível ler o arquivo de ajustes de preço %s: %w",
+    "de": "die Preisanpassungsdatei %s konnte nicht gelesen werden: %w",
+    "ja": "料金の上書きファイル %s を読み取れませんでした: %w"
+  },
+  "could not read snapshot %q: %w": {
+    "es": "no se pudo leer el snapshot %q: %w",
+    "pt": "não foi possível ler o snapshot %q: %w",
+    "de": "der Snapshot %q konnte nicht gelesen werden: %w",
+    "ja": "スナップショット %q を読み取れませんでした: %w"
+  },
+  "could not read the history directory: %w": {
+    "es": "no se pudo leer el directorio del historial: %w",
+    "pt": "não foi possível ler o diretório do histórico: %w",
+    "de": "das Verlaufsverzeichnis konnte nicht gelesen werden: %w",
+    "ja": "履歴ディレクトリを読み取れませんでした: %w"
+  },
+  "could not resolve the home directory for the history store": {
+    "es": "no se pudo determinar el directorio personal para guardar el historial",
+    "pt": "não foi possível determinar o diretório pessoal para guardar o histórico",
+    "de": "das Home-Verzeichnis für den Verlaufsspeicher konnte nicht ermittelt werden",
+    "ja": "履歴の保存先となるホームディレクトリを特定できませんでした"
+  },
+  "could not write %s: %w": {
+    "es": "no se pudo escribir %s: %w",
+    "pt": "não foi possível escrever %s: %w",
+    "de": "%s konnte nicht geschrieben werden: %w",
+    "ja": "%s を書き込めませんでした: %w"
+  },
+  "could not write GitHub step summary: %w": {
+    "es": "no se pudo escribir el resumen del paso de GitHub: %w",
+    "pt": "não foi possível escrever o resumo da etapa do GitHub: %w",
+    "de": "die GitHub-Step-Summary konnte nicht geschrieben werden: %w",
+    "ja": "GitHub のステップ要約を書き込めませんでした: %w"
+  },
+  "could not write the snapshot: %w": {
+    "es": "no se pudo escribir el snapshot: %w",
+    "pt": "não foi possível escrever o snapshot: %w",
+    "de": "der Snapshot konnte nicht geschrieben werden: %w",
+    "ja": "スナップショットを書き込めませんでした: %w"
+  },
+  "create price catalog directory: %w": {
+    "es": "al crear el directorio del catálogo de precios: %w",
+    "pt": "ao criar o diretório do catálogo de preços: %w",
+    "de": "beim Anlegen des Verzeichnisses für den Preiskatalog: %w",
+    "ja": "料金カタログのディレクトリの作成中: %w"
+  },
+  "create temp file: %w": {
+    "es": "al crear el archivo temporal: %w",
+    "pt": "ao criar o arquivo temporário: %w",
+    "de": "beim Anlegen der temporären Datei: %w",
+    "ja": "一時ファイルの作成中: %w"
+  },
+  "decoding response from %s: %w": {
+    "es": "al decodificar la respuesta de %s: %w",
+    "pt": "ao decodificar a resposta de %s: %w",
+    "de": "beim Dekodieren der Antwort von %s: %w",
+    "ja": "%s の応答のデコード中: %w"
+  },
+  "deleted %d previous comment(s) and posted a new one": {
+    "es": "comentarios anteriores borrados: %d; se publicó uno nuevo",
+    "pt": "comentários anteriores apagados: %d; um novo foi publicado",
+    "de": "frühere Kommentare gelöscht: %d; ein neuer veröffentlicht",
+    "ja": "以前のコメント %d 件を削除し、新しいコメントを投稿しました"
+  },
+  "deleting previous comment %s: %w": {
+    "es": "al borrar el comentario anterior %s: %w",
+    "pt": "ao apagar o comentário anterior %s: %w",
+    "de": "beim Löschen des vorherigen Kommentars %s: %w",
+    "ja": "以前のコメント %s の削除中: %w"
+  },
+  "doesn't look like a terraform.tfstate file or a `terraform show -json` state (no plan argument)": {
+    "es": "no parece un archivo terraform.tfstate ni un estado de `terraform show -json` (sin el argumento del plan)",
+    "pt": "não parece um arquivo terraform.tfstate nem um estado de `terraform show -json` (sem o argumento do plano)",
+    "de": "sieht weder nach einer terraform.tfstate-Datei noch nach einem State aus `terraform show -json` (ohne Plan-Argument) aus",
+    "ja": "terraform.tfstate ファイルでも、`terraform show -json`（プラン引数なし）のステートでもないようです"
+  },
+  "empty YAML document": {
+    "es": "documento YAML vacío",
+    "pt": "documento YAML vazio",
+    "de": "leeres YAML-Dokument",
+    "ja": "空の YAML ドキュメントです"
+  },
+  "emr_cluster resource %q missing master_instance_group instance_type (or uses unsupported instance fleets)": {
+    "es": "al recurso emr_cluster %q le falta el instance_type de master_instance_group (o usa instance fleets, que no se admiten)",
+    "pt": "falta ao recurso emr_cluster %q o instance_type de master_instance_group (ou ele usa instance fleets, que não são compatíveis)",
+    "de": "der Ressource emr_cluster %q fehlt der instance_type der master_instance_group (oder sie nutzt nicht unterstützte Instance Fleets)",
+    "ja": "emr_cluster リソース %q に master_instance_group の instance_type がありません（または未対応のインスタンスフリートを使っています）"
+  },
+  "encode price catalog: %w": {
+    "es": "al codificar el catálogo de precios: %w",
+    "pt": "ao codificar o catálogo de preços: %w",
+    "de": "beim Kodieren des Preiskatalogs: %w",
+    "ja": "料金カタログのエンコード中: %w"
+  },
+  "encoding request body: %w": {
+    "es": "al codificar el cuerpo de la solicitud: %w",
+    "pt": "ao codificar o corpo da requisição: %w",
+    "de": "beim Kodieren des Anfrageinhalts: %w",
+    "ja": "リクエスト本文のエンコード中: %w"
+  },
+  "git %s: %w": {
+    "es": "git %s: %w",
+    "pt": "git %s: %w",
+    "de": "git %s: %w",
+    "ja": "git %s: %w"
+  },
+  "git %s: %w: %s": {
+    "es": "git %s: %w: %s",
+    "pt": "git %s: %w: %s",
+    "de": "git %s: %w: %s",
+    "ja": "git %s: %w: %s"
+  },
+  "github comment target needs a repo, pull request number, and token": {
+    "es": "el destino de comentarios de github necesita un repositorio, un número de pull request y un token",
+    "pt": "o destino de comentários do github precisa de um repositório, um número de pull request e um token",
+    "de": "das Kommentarziel github braucht ein Repository, eine Pull-Request-Nummer und ein Token",
+    "ja": "github へのコメントには、リポジトリ、プルリクエスト番号、トークンが必要です"
+  },
+  "gitlab comment target needs a project ID, merge request IID, and token": {
+    "es": "el destino de comentarios de gitlab necesita un ID de proyecto, un IID de merge request y un token",
+    "pt": "o destino de comentários do gitlab precisa de um ID de projeto, um IID de merge request e um token",
+    "de": "das Kommentarziel gitlab braucht eine Projekt-ID, eine Merge-Request-IID und ein Token",
+    "ja": "gitlab へのコメントには、プロジェクト ID、マージリクエスト IID、トークンが必要です"
+  },
+  "invalid dynamo-mode %q (allowed: provisioned|on-demand)": {
+    "es": "dynamo-mode %q no válido (permitidos: provisioned|on-demand)",
+    "pt": "dynamo-mode %q inválido (permitidos: provisioned|on-demand)",
+    "de": "ungültiger dynamo-mode %q (erlaubt: provisioned|on-demand)",
+    "ja": "dynamo-mode %q は無効です（使用できる値: provisioned|on-demand）"
+  },
+  "invalid lb-type %q (allowed: application|network|gateway)": {
+    "es": "lb-type %q no válido (permitidos: application|network|gateway)",
+    "pt": "lb-type %q inválido (permitidos: application|network|gateway)",
+    "de": "ungültiger lb-type %q (erlaubt: application|network|gateway)",
+    "ja": "lb-type %q は無効です（使用できる値: application|network|gateway）"
+  },
+  "invalid snapshot name %q": {
+    "es": "nombre de snapshot %q no válido",
+    "pt": "nome de snapshot %q inválido",
+    "de": "ungültiger Snapshot-Name %q",
+    "ja": "スナップショット名 %q は無効です"
+  },
+  "loading terraform module at %q: %s": {
+    "es": "al cargar el módulo de Terraform en %q: %s",
+    "pt": "ao carregar o módulo do Terraform em %q: %s",
+    "de": "beim Laden des Terraform-Moduls unter %q: %s",
+    "ja": "%q の Terraform モジュールの読み込み中: %s"
+  },
+  "m2_environment resource %q missing instance_type/engine_type": {
+    "es": "al recurso m2_environment %q le falta instance_type/engine_type",
+    "pt": "falta ao recurso m2_environment %q instance_type/engine_type",
+    "de": "der Ressource m2_environment %q fehlt instance_type/engine_type",
+    "ja": "m2_environment リソース %q に instance_type/engine_type がありません"
+  },
+  "metadata has neither last_updated nor updated": {
+    "es": "los metadatos no tienen last_updated ni updated",
+    "pt": "os metadados não têm last_updated nem updated",
+    "de": "die Metadaten enthalten weder last_updated noch updated",
+    "ja": "メタデータに last_updated も updated もありません"
+  },
+  "mq_broker resource %q missing broker engine_type": {
+    "es": "al recurso mq_broker %q le falta el engine_type del broker",
+    "pt": "falta ao recurso mq_broker %q o engine_type do broker",
+    "de": "der Ressource mq_broker %q fehlt der engine_type des Brokers",
+    "ja": "mq_broker リソース %q にブローカーの engine_type がありません"
+  },
+  "mq_broker resource %q missing broker instance_type": {
+    "es": "al recurso mq_broker %q le falta el instance_type del broker",
+    "pt": "falta ao recurso mq_broker %q o instance_type do broker",
+    "de": "der Ressource mq_broker %q fehlt der instance_type des Brokers",
+    "ja": "mq_broker リソース %q にブローカーの instance_type がありません"
+  },
+  "no price available for this configuration": {
+    "es": "no hay precio disponible para esta configuración",
+    "pt": "não há preço disponível para esta configuração",
+    "de": "kein Preis für diese Konfiguration verfügbar",
+    "ja": "この構成の料金はありません"
+  },
+  "no snapshot named %q": {
+    "es": "no hay ningún snapshot llamado %q",
+    "pt": "não há nenhum snapshot chamado %q",
+    "de": "kein Snapshot namens %q",
+    "ja": "%q という名前のスナップショットはありません"
+  },
+  "no snapshot named %q (looked for %s)": {
+    "es": "no hay ningún snapshot llamado %q (se buscó %s)",
+    "pt": "não há nenhum snapshot chamado %q (procurado em %s)",
+    "de": "kein Snapshot namens %q (gesucht: %s)",
+    "ja": "%q という名前のスナップショットはありません（検索先: %s）"
+  },
+  "not inside a Git repository (the pre-commit check compares against the previous commit): %w": {
+    "es": "esto no es un repositorio de Git (el control de pre-commit compara con el commit anterior): %w",
+    "pt": "isto não é um repositório Git (a verificação do pre-commit compara com o commit anterior): %w",
+    "de": "kein Git-Repository (die pre-commit-Prüfung vergleicht mit dem vorherigen Commit): %w",
+    "ja": "Git リポジトリの中ではありません（pre-commit のチェックは前のコミットと比較します）: %w"
+  },
+  "one statement (%v on %v) is over %d characters on its own": {
+    "es": "una sola declaración (%v sobre %v) ya supera los %d caracteres",
+    "pt": "uma única declaração (%v em %v) já passa de %d caracteres",
+    "de": "eine einzelne Anweisung (%v auf %v) hat allein schon mehr als %d Zeichen",
+    "ja": "1 つのステートメント（%v、対象 %v）だけで %d 文字を超えています"
+  },
+  "parse last_updated %q: %w": {
+    "es": "al interpretar last_updated %q: %w",
+    "pt": "ao interpretar last_updated %q: %w",
+    "de": "beim Verarbeiten von last_updated %q: %w",
+    "ja": "last_updated %q の解析中: %w"
+  },
+  "parse price catalog: %w": {
+    "es": "al interpretar el catálogo de precios: %w",
+    "pt": "ao interpretar o catálogo de preços: %w",
+    "de": "beim Verarbeiten des Preiskatalogs: %w",
+    "ja": "料金カタログの解析中: %w"
+  },
+  "parse updated %q: %w": {
+    "es": "al interpretar updated %q: %w",
+    "pt": "ao interpretar updated %q: %w",
+    "de": "beim Verarbeiten von updated %q: %w",
+    "ja": "updated %q の解析中: %w"
+  },
+  "parse usage file %q: %w": {
+    "es": "al interpretar el archivo de uso %q: %w",
+    "pt": "ao interpretar o arquivo de uso %q: %w",
+    "de": "beim Verarbeiten der Nutzungsdatei %q: %w",
+    "ja": "使用量ファイル %q の解析中: %w"
+  },
+  "parsing cloudformation template: %w": {
+    "es": "al interpretar la plantilla de CloudFormation: %w",
+    "pt": "ao interpretar o template do CloudFormation: %w",
+    "de": "beim Verarbeiten der CloudFormation-Vorlage: %w",
+    "ja": "CloudFormation テンプレートの解析中: %w"
+  },
+  "parsing pulumi stack export: %w": {
+    "es": "al interpretar el stack export de Pulumi: %w",
+    "pt": "ao interpretar o stack export do Pulumi: %w",
+    "de": "beim Verarbeiten des Pulumi-Stack-Exports: %w",
+    "ja": "Pulumi スタックのエクスポートの解析中: %w"
+  },
+  "parsing terraform plan JSON: %w": {
+    "es": "al interpretar el JSON del plan de Terraform: %w",
+    "pt": "ao interpretar o JSON do plano do Terraform: %w",
+    "de": "beim Verarbeiten des Terraform-Plan-JSON: %w",
+    "ja": "Terraform プランの JSON の解析中: %w"
+  },
+  "parsing terraform show -json state: %w": {
+    "es": "al interpretar el estado de terraform show -json: %w",
+    "pt": "ao interpretar o estado de terraform show -json: %w",
+    "de": "beim Verarbeiten des States aus terraform show -json: %w",
+    "ja": "terraform show -json のステートの解析中: %w"
+  },
+  "parsing terraform state JSON: %w": {
+    "es": "al interpretar el JSON del estado de Terraform: %w",
+    "pt": "ao interpretar o JSON do estado do Terraform: %w",
+    "de": "beim Verarbeiten des Terraform-State-JSON: %w",
+    "ja": "Terraform ステートの JSON の解析中: %w"
+  },
+  "parsing terraform state: %w": {
+    "es": "al interpretar el estado de Terraform: %w",
+    "pt": "ao interpretar o estado do Terraform: %w",
+    "de": "beim Verarbeiten des Terraform-States: %w",
+    "ja": "Terraform ステートの解析中: %w"
+  },
+  "parsing terraform.tfstate: %w": {
+    "es": "al interpretar terraform.tfstate: %w",
+    "pt": "ao interpretar terraform.tfstate: %w",
+    "de": "beim Verarbeiten von terraform.tfstate: %w",
+    "ja": "terraform.tfstate の解析中: %w"
+  },
+  "posted a new comment": {
+    "es": "se publicó un comentario nuevo",
+    "pt": "um comentário novo foi publicado",
+    "de": "neuer Kommentar veröffentlicht",
+    "ja": "新しいコメントを投稿しました"
+  },
+  "posted a new comment (none existed yet)": {
+    "es": "se publicó un comentario nuevo (todavía no había ninguno)",
+    "pt": "um comentário novo foi publicado (ainda não havia nenhum)",
+    "de": "neuer Kommentar veröffentlicht (es gab noch keinen)",
+    "ja": "新しいコメントを投稿しました（まだコメントがありませんでした）"
+  },
+  "price catalog %q: ebs_monthly_per_gb must not be empty": {
+    "es": "catálogo de precios %q: ebs_monthly_per_gb no puede estar vacío",
+    "pt": "catálogo de preços %q: ebs_monthly_per_gb não pode estar vazio",
+    "de": "Preiskatalog %q: ebs_monthly_per_gb darf nicht leer sein",
+    "ja": "料金カタログ %q: ebs_monthly_per_gb を空にはできません"
+  },
+  "price catalog %q: ec2_hourly must not be empty": {
+    "es": "catálogo de precios %q: ec2_hourly no puede estar vacío",
+    "pt": "catálogo de preços %q: ec2_hourly não pode estar vazio",
+    "de": "Preiskatalog %q: ec2_hourly darf nicht leer sein",
+    "ja": "料金カタログ %q: ec2_hourly を空にはできません"
+  },
+  "price catalog %q: efs_monthly_per_gb must not be empty": {
+    "es": "catálogo de precios %q: efs_monthly_per_gb no puede estar vacío",
+    "pt": "catálogo de preços %q: efs_monthly_per_gb não pode estar vazio",
+    "de": "Preiskatalog %q: efs_monthly_per_gb darf nicht leer sein",
+    "ja": "料金カタログ %q: efs_monthly_per_gb を空にはできません"
+  },
+  "price catalog %q: no metadata": {
+    "es": "catálogo de precios %q: sin metadatos",
+    "pt": "catálogo de preços %q: sem metadados",
+    "de": "Preiskatalog %q: keine Metadaten",
+    "ja": "料金カタログ %q: メタデータがありません"
+  },
+  "price catalog %q: no prices found for region %q": {
+    "es": "catálogo de precios %q: no hay precios para la región %q",
+    "pt": "catálogo de preços %q: não há preços para a região %q",
+    "de": "Preiskatalog %q: keine Preise für die Region %q gefunden",
+    "ja": "料金カタログ %q: リージョン %q の料金がありません"
+  },
+  "price catalog %q: not a JSON object": {
+    "es": "catálogo de precios %q: no es un objeto JSON",
+    "pt": "catálogo de preços %q: não é um objeto JSON",
+    "de": "Preiskatalog %q: kein JSON-Objekt",
+    "ja": "料金カタログ %q: JSON オブジェクトではありません"
+  },
+  "price catalog %q: resource_hourly must not be empty": {
+    "es": "catálogo de precios %q: resource_hourly no puede estar vacío",
+    "pt": "catálogo de preços %q: resource_hourly não pode estar vazio",
+    "de": "Preiskatalog %q: resource_hourly darf nicht leer sein",
+    "ja": "料金カタログ %q: resource_hourly を空にはできません"
+  },
+  "price catalog %q: s3_monthly_per_gb must not be empty": {
+    "es": "catálogo de precios %q: s3_monthly_per_gb no puede estar vacío",
+    "pt": "catálogo de preços %q: s3_monthly_per_gb não pode estar vazio",
+    "de": "Preiskatalog %q: s3_monthly_per_gb darf nicht leer sein",
+    "ja": "料金カタログ %q: s3_monthly_per_gb を空にはできません"
+  },
+  "price overrides file %s: entry %d (service %q): discount_percent must be > 0 and <= 100, got %v": {
+    "es": "archivo de ajustes de precio %s: entrada %d (service %q): discount_percent tiene que ser > 0 y <= 100; se recibió %v",
+    "pt": "arquivo de ajustes de preço %s: entrada %d (service %q): discount_percent precisa ser > 0 e <= 100; recebido %v",
+    "de": "Preisanpassungsdatei %s: Eintrag %d (service %q): discount_percent muss > 0 und <= 100 sein, angegeben wurde %v",
+    "ja": "料金の上書きファイル %s: 項目 %d (service %q): discount_percent は > 0 かつ <= 100 で指定してください（指定値: %v）"
+  },
+  "price overrides file %s: entry %d: missing \"service\"": {
+    "es": "archivo de ajustes de precio %s: entrada %d: falta \"service\"",
+    "pt": "arquivo de ajustes de preço %s: entrada %d: falta \"service\"",
+    "de": "Preisanpassungsdatei %s: Eintrag %d: \"service\" fehlt",
+    "ja": "料金の上書きファイル %s: 項目 %d: \"service\" がありません"
+  },
+  "read %s: %w": {
+    "es": "al leer %s: %w",
+    "pt": "ao ler %s: %w",
+    "de": "beim Lesen von %s: %w",
+    "ja": "%s の読み取り中: %w"
+  },
+  "read price catalog: %w": {
+    "es": "al leer el catálogo de precios: %w",
+    "pt": "ao ler o catálogo de preços: %w",
+    "de": "beim Lesen des Preiskatalogs: %w",
+    "ja": "料金カタログの読み取り中: %w"
+  },
+  "read usage file: %w": {
+    "es": "al leer el archivo de uso: %w",
+    "pt": "ao ler o arquivo de uso: %w",
+    "de": "beim Lesen der Nutzungsdatei: %w",
+    "ja": "使用量ファイルの読み取り中: %w"
+  },
+  "reading %q: %w": {
+    "es": "al leer %q: %w",
+    "pt": "ao ler %q: %w",
+    "de": "beim Lesen von %q: %w",
+    "ja": "%q の読み取り中: %w"
+  },
+  "reading cloudformation template: %w": {
+    "es": "al leer la plantilla de CloudFormation: %w",
+    "pt": "ao ler o template do CloudFormation: %w",
+    "de": "beim Lesen der CloudFormation-Vorlage: %w",
+    "ja": "CloudFormation テンプレートの読み取り中: %w"
+  },
+  "reading pulumi stack export: %w": {
+    "es": "al leer el stack export de Pulumi: %w",
+    "pt": "ao ler o stack export do Pulumi: %w",
+    "de": "beim Lesen des Pulumi-Stack-Exports: %w",
+    "ja": "Pulumi スタックのエクスポートの読み取り中: %w"
+  },
+  "reading terraform plan: %w": {
+    "es": "al leer el plan de Terraform: %w",
+    "pt": "ao ler o plano do Terraform: %w",
+    "de": "beim Lesen des Terraform-Plans: %w",
+    "ja": "Terraform プランの読み取り中: %w"
+  },
+  "reading terraform state: %w": {
+    "es": "al leer el estado de Terraform: %w",
+    "pt": "ao ler o estado do Terraform: %w",
+    "de": "beim Lesen des Terraform-States: %w",
+    "ja": "Terraform ステートの読み取り中: %w"
+  },
+  "replace price catalog: %w": {
+    "es": "al reemplazar el catálogo de precios: %w",
+    "pt": "ao substituir o catálogo de preços: %w",
+    "de": "beim Ersetzen des Preiskatalogs: %w",
+    "ja": "料金カタログの置き換え中: %w"
+  },
+  "resolving path %q: %w": {
+    "es": "al resolver la ruta %q: %w",
+    "pt": "ao resolver o caminho %q: %w",
+    "de": "beim Auflösen des Pfads %q: %w",
+    "ja": "パス %q の解決中: %w"
+  },
+  "scanning child module %q: %w": {
+    "es": "al analizar el módulo hijo %q: %w",
+    "pt": "ao analisar o módulo filho %q: %w",
+    "de": "beim Analysieren des Untermoduls %q: %w",
+    "ja": "子モジュール %q の解析中: %w"
+  },
+  "snapshot name %q sanitizes to the same file as the existing snapshot %q — rename one so they don't alias each other": {
+    "es": "el nombre de snapshot %q termina en el mismo archivo que el snapshot existente %q: cambia el nombre de uno para que no se confundan",
+    "pt": "o nome de snapshot %q resulta no mesmo arquivo que o snapshot existente %q: renomeie um deles para que não se confundam",
+    "de": "der Snapshot-Name %q ergibt dieselbe Datei wie der vorhandene Snapshot %q: Benenne einen um, damit sie sich nicht überdecken",
+    "ja": "スナップショット名 %q は、既存のスナップショット %q と同じファイル名になります。重ならないようにどちらかの名前を変えてください"
+  },
+  "suggested changes need a repo, a pull request number and a token": {
+    "es": "los cambios sugeridos necesitan un repositorio, un número de pull request y un token",
+    "pt": "as mudanças sugeridas precisam de um repositório, um número de pull request e um token",
+    "de": "vorgeschlagene Änderungen brauchen ein Repository, eine Pull-Request-Nummer und ein Token",
+    "ja": "変更提案には、リポジトリ、プルリクエスト番号、トークンが必要です"
+  },
+  "suggested changes only work on GitHub": {
+    "es": "los cambios sugeridos solo funcionan en GitHub",
+    "pt": "as mudanças sugeridas só funcionam no GitHub",
+    "de": "vorgeschlagene Änderungen funktionieren nur auf GitHub",
+    "ja": "変更提案は GitHub でのみ使えます"
+  },
+  "tag key %q was not found on any resource in either snapshot": {
+    "es": "la clave de tag %q no se encontró en ningún recurso de los dos snapshots",
+    "pt": "a chave de tag %q não foi encontrada em nenhum recurso dos dois snapshots",
+    "de": "der Tag-Schlüssel %q wurde in keinem der beiden Snapshots an einer Ressource gefunden",
+    "ja": "タグキー %q は、どちらのスナップショットのリソースにも見つかりませんでした"
+  },
+  "the input isn't Terraform, Terragrunt or Atmos source": {
+    "es": "la entrada no es código de Terraform, Terragrunt ni Atmos",
+    "pt": "a entrada não é código do Terraform, Terragrunt nem Atmos",
+    "de": "die Eingabe ist kein Terraform-, Terragrunt- oder Atmos-Quellcode",
+    "ja": "入力が Terraform、Terragrunt、Atmos のソースではありません"
+  },
+  "this document has no structured CSV representation": {
+    "es": "este documento no tiene una representación CSV estructurada",
+    "pt": "este documento não tem uma representação CSV estruturada",
+    "de": "dieses Dokument hat keine strukturierte CSV-Darstellung",
+    "ja": "このドキュメントには構造化された CSV 形式がありません"
+  },
+  "this document has no structured JSON representation": {
+    "es": "este documento no tiene una representación JSON estructurada",
+    "pt": "este documento não tem uma representação JSON estruturada",
+    "de": "dieses Dokument hat keine strukturierte JSON-Darstellung",
+    "ja": "このドキュメントには構造化された JSON 形式がありません"
+  },
+  "unknown -behavior %q (use: update, new, delete-and-new)": {
+    "es": "-behavior %q desconocido (usa: update, new, delete-and-new)",
+    "pt": "-behavior %q desconhecido (use: update, new, delete-and-new)",
+    "de": "unbekanntes -behavior %q (möglich: update, new, delete-and-new)",
+    "ja": "-behavior %q は不明です（使用できる値: update, new, delete-and-new）"
+  },
+  "unknown comment platform %q (use: github, gitlab, azure, bitbucket)": {
+    "es": "plataforma de comentarios %q desconocida (usa: github, gitlab, azure, bitbucket)",
+    "pt": "plataforma de comentários %q desconhecida (use: github, gitlab, azure, bitbucket)",
+    "de": "unbekannte Kommentarplattform %q (möglich: github, gitlab, azure, bitbucket)",
+    "ja": "コメント先のプラットフォーム %q は不明です（使用できる値: github, gitlab, azure, bitbucket）"
+  },
+  "unknown export format: %q (use: md, csv, json, html, pr-comment, slack)": {
+    "es": "formato de exportación desconocido: %q (usa: md, csv, json, html, pr-comment, slack)",
+    "pt": "formato de exportação desconhecido: %q (use: md, csv, json, html, pr-comment, slack)",
+    "de": "unbekanntes Exportformat: %q (möglich: md, csv, json, html, pr-comment, slack)",
+    "ja": "不明なエクスポート形式: %q（使用できる値: md, csv, json, html, pr-comment, slack）"
+  },
+  "unsupported export format: %q": {
+    "es": "formato de exportación no admitido: %q",
+    "pt": "formato de exportação não compatível: %q",
+    "de": "nicht unterstütztes Exportformat: %q",
+    "ja": "未対応のエクスポート形式: %q"
+  },
+  "unsupported input format": {
+    "es": "formato de entrada no admitido",
+    "pt": "formato de entrada não compatível",
+    "de": "nicht unterstütztes Eingabeformat",
+    "ja": "未対応の入力形式です"
+  },
+  "unsupported value type %T for --write-changes": {
+    "es": "tipo de valor %T no admitido para --write-changes",
+    "pt": "tipo de valor %T não compatível com --write-changes",
+    "de": "nicht unterstützter Werttyp %T für --write-changes",
+    "ja": "--write-changes で未対応の値の型 %T です"
+  },
+  "updated the existing comment": {
+    "es": "se actualizó el comentario existente",
+    "pt": "o comentário existente foi atualizado",
+    "de": "vorhandener Kommentar aktualisiert",
+    "ja": "既存のコメントを更新しました"
+  },
+  "value column %d out of range on line %d": {
+    "es": "la columna %d del valor está fuera de rango en la línea %d",
+    "pt": "a coluna %d do valor está fora da faixa na linha %d",
+    "de": "Spalte %d des Werts liegt außerhalb des Bereichs in Zeile %d",
+    "ja": "値の列 %d は %d 行目の範囲外です"
+  },
+  "value line %d out of range (%d lines)": {
+    "es": "la línea %d del valor está fuera de rango (%d líneas)",
+    "pt": "a linha %d do valor está fora da faixa (%d linhas)",
+    "de": "Zeile %d des Werts liegt außerhalb des Bereichs (%d Zeilen)",
+    "ja": "値の行 %d は範囲外です（全 %d 行）"
+  },
+  "value range %d-%d out of bounds for a %d-byte file": {
+    "es": "el rango del valor %d-%d queda fuera de un archivo de %d bytes",
+    "pt": "a faixa do valor %d-%d fica fora de um arquivo de %d bytes",
+    "de": "der Wertebereich %d-%d liegt außerhalb einer Datei mit %d Bytes",
+    "ja": "値の範囲 %d-%d が %d バイトのファイルに収まりません"
+  },
+  "webhook returned %s": {
+    "es": "el webhook devolvió %s",
+    "pt": "o webhook retornou %s",
+    "de": "der Webhook lieferte %s",
+    "ja": "Webhook の応答は %s でした"
+  },
+  "webhook returned %s: %s": {
+    "es": "el webhook devolvió %s: %s",
+    "pt": "o webhook retornou %s: %s",
+    "de": "der Webhook lieferte %s: %s",
+    "ja": "Webhook の応答は %s でした: %s"
+  },
+  "write temp file: %w": {
+    "es": "al escribir el archivo temporal: %w",
+    "pt": "ao escrever o arquivo temporário: %w",
+    "de": "beim Schreiben der temporären Datei: %w",
+    "ja": "一時ファイルの書き込み中: %w"
+  }
+}

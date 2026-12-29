@@ -1,0 +1,303 @@
+{
+ "main_tf_sha256": "c95cdf05c307b961ed33910ea9b0c2153c8aed0cf061fb644f1648be06685d04",
+ "infrastructure": {
+  "name": "web-app",
+  "provider": "aws",
+  "region": "us-east-1",
+  "resources": [
+   {
+    "type": "appautoscaling_policy",
+    "name": "cpu",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_appautoscaling_policy.cpu"
+   },
+   {
+    "type": "appautoscaling_target",
+    "name": "app",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_appautoscaling_target.app"
+   },
+   {
+    "type": "cloudwatch_log_group",
+    "name": "app",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_cloudwatch_log_group.app",
+    "cloudwatch_log_group_retention_days": 30
+   },
+   {
+    "type": "rds",
+    "name": "main",
+    "instance_type": "db.t4g.medium",
+    "size_gb": 50,
+    "volume_type": "gp3",
+    "multi_az": true,
+    "rds_backup_retention_days": 14,
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_db_instance.main",
+    "engine": "postgres",
+    "db_engine_version": "17"
+   },
+   {
+    "type": "db_subnet_group",
+    "name": "main",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_db_subnet_group.main"
+   },
+   {
+    "type": "ecs_cluster",
+    "name": "main",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_ecs_cluster.main"
+   },
+   {
+    "type": "ecs_cluster_capacity_providers",
+    "name": "main",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_ecs_cluster_capacity_providers.main"
+   },
+   {
+    "type": "ecs_service",
+    "name": "app",
+    "count": 2,
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_ecs_service.app",
+    "ecs_cpu_architecture": "ARM64",
+    "ecs_operating_system_family": "LINUX",
+    "ecs_cluster_name": "default",
+    "ecs_service_name": "app",
+    "public_ipv4_count": 1,
+    "pod_vcpu": 0.5,
+    "pod_memory_gb": 1
+   },
+   {
+    "type": "ecs_task_definition_referenced",
+    "name": "app",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_ecs_task_definition.app",
+    "ecs_cpu_architecture": "ARM64",
+    "ecs_operating_system_family": "LINUX",
+    "pod_vcpu": 0.5,
+    "pod_memory_gb": 1
+   },
+   {
+    "type": "iam_role",
+    "name": "execution",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_iam_role.execution"
+   },
+   {
+    "type": "iam_role_policy",
+    "name": "execution",
+    "region": "us-east-1",
+    "untaggable": true,
+    "address": "aws_iam_role_policy.execution"
+   },
+   {
+    "type": "alb",
+    "name": "app",
+    "region": "us-east-1",
+    "children": [
+     {
+      "type": "lb_listener",
+      "name": "http",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_lb_listener.http"
+     }
+    ],
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_lb.app",
+    "public_ipv4_count": 2
+   },
+   {
+    "type": "lb_target_group",
+    "name": "app",
+    "region": "us-east-1",
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_lb_target_group.app"
+   },
+   {
+    "type": "vpc",
+    "name": "main",
+    "region": "us-east-1",
+    "children": [
+     {
+      "type": "internet_gateway",
+      "name": "main",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_internet_gateway.main"
+     },
+     {
+      "type": "route_table",
+      "name": "public",
+      "region": "us-east-1",
+      "children": [
+       {
+        "type": "route_table_association",
+        "name": "public",
+        "region": "us-east-1",
+        "untaggable": true,
+        "address": "aws_route_table_association.public[0]"
+       },
+       {
+        "type": "route_table_association",
+        "name": "public",
+        "region": "us-east-1",
+        "untaggable": true,
+        "address": "aws_route_table_association.public[1]"
+       }
+      ],
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_route_table.public"
+     },
+     {
+      "type": "security_group",
+      "name": "app",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_security_group.app"
+     },
+     {
+      "type": "security_group",
+      "name": "db",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_security_group.db"
+     },
+     {
+      "type": "security_group",
+      "name": "lb",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_security_group.lb"
+     },
+     {
+      "type": "subnet",
+      "name": "private",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_subnet.private[0]"
+     },
+     {
+      "type": "subnet",
+      "name": "private",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_subnet.private[1]"
+     },
+     {
+      "type": "subnet",
+      "name": "public",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_subnet.public[0]"
+     },
+     {
+      "type": "subnet",
+      "name": "public",
+      "region": "us-east-1",
+      "tags": {
+       "Environment": "prod",
+       "Owner": "platform-team",
+       "Project": "shop-web"
+      },
+      "address": "aws_subnet.public[1]"
+     }
+    ],
+    "tags": {
+     "Environment": "prod",
+     "Owner": "platform-team",
+     "Project": "shop-web"
+    },
+    "address": "aws_vpc.main"
+   }
+  ]
+ }
+}

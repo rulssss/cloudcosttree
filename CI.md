@@ -47,6 +47,7 @@ requests.
 - [Terraform Cloud](#terraform-cloud)
 - [Other CI systems](#other-ci-systems)
 - [CI detection and colored output](#ci-detection-and-colored-output)
+- [Output in another language](#output-in-another-language)
 - [Installing CloudCostTree in a pipeline](#installing-cloudcosttree-in-a-pipeline)
 
 ## Quick start (GitHub Actions)
@@ -219,6 +220,17 @@ write, and the exit-code convention) is identical to `ci check`/`ci diff`
 above. A failure to reach the platform's API (bad token, network error) is
 a hard error (exit `1`), separate from the policy-verdict exit codes.
 
+### `-suggest` (GitHub)
+
+Any of the four commands, on a pull request: also leaves each saving that is
+safe to apply as a suggested change on its line of the diff. `ci comment
+github` uses its own `-token`/`-pull-request`/`-github-repo`; the other three
+read `$CLOUDCOSTTREE_GITHUB_TOKEN` (else `$GITHUB_TOKEN`),
+`$GITHUB_REPOSITORY` and GitHub Actions' event payload. The token needs
+`pull-requests: write` and `contents: read`. A problem posting them is a
+warning and never changes the exit code. What gets suggested and when:
+[Savings as suggested changes](README.md#savings-as-suggested-changes).
+
 ### Outputs
 
 All four commands, uniformly:
@@ -309,6 +321,7 @@ forward automatically on compatible releases), an exact version such as
     policies-path: policies.yaml # optional, falls back like the CLI does
     mode: "" # "report" | "check" | "diff" | "org" | "org-diff"; inferred from org-file / baseline-path if empty
     comment-on-pr: "true" # post/update a PR comment when on a pull_request event
+    suggest-savings: "false" # "true": also leave safe savings as suggested changes on the PR's lines
     max-monthly-cost: "" # optional, budget cap on the total in $, every plan
     max-monthly-increase: "" # optional, "200" or "15%" per change, needs baseline-path, Roots
     fail-on-blocking: "true" # fail the step on exit code 2 (blocking violations, exceeded caps)
@@ -768,6 +781,19 @@ When any of those apply, ANSI color codes are omitted from every command's
 output: raw escape codes only add noise to a log viewer that doesn't
 render them, and structured output (JSON, annotations) is unaffected
 either way.
+
+## Output in another language
+
+In CI everything is in English unless you ask for another language: set
+`CLOUDCOSTTREE_LANG` (`es`, `pt`, `de` or `ja`) for the whole job, or pass
+`--lang` to one command. The log, the pull request comment and suggestions,
+the step summary, the annotations and Slack messages follow it. JSON, CSV
+and exit codes never change, so a later step can keep reading them.
+
+```yaml
+env:
+  CLOUDCOSTTREE_LANG: es
+```
 
 ## Installing CloudCostTree in a pipeline
 

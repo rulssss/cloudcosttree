@@ -11,6 +11,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 	"github.com/rulssss/cloudcosttree/cli/pkg/score"
@@ -25,7 +26,7 @@ import (
 // can also set it on their JSON payload.
 func scoreSummaryKV(recs []finops.Recommendation, violations []policy.Violation, resourceCount int) (export.KV, score.Score) {
 	sc := score.Compute(recs, violations, resourceCount)
-	return export.KV{Key: "Cost Score", Value: fmt.Sprintf("%d/%s", sc.Numeric, sc.Grade)}, sc
+	return export.KV{Key: i18n.Mark("Cost Score"), Value: fmt.Sprintf("%d/%s", sc.Numeric, sc.Grade)}, sc
 }
 
 func scoreJSONOf(sc score.Score) scoreJSON {
@@ -66,42 +67,42 @@ func BuildTreeDocument(infra model.Infrastructure, breakdown cost.Breakdown, det
 
 	scoreKV, sc := scoreSummaryKV(recs, violations, len(allNodes))
 	summary := []export.KV{
-		{Key: "Provider", Value: provider},
-		{Key: "Environment", Value: environment},
-		{Key: "Total resources", Value: strconv.Itoa(len(allNodes))},
-		{Key: "Billable resources", Value: strconv.Itoa(billable)},
-		{Key: "Current Total", Value: formatMonthlyUSD(breakdown.Monthly) + "/month"},
+		{Key: i18n.Mark("Provider"), Value: provider},
+		{Key: i18n.Mark("Environment"), Value: environment, Name: true},
+		{Key: i18n.Mark("Total resources"), Value: strconv.Itoa(len(allNodes))},
+		{Key: i18n.Mark("Billable resources"), Value: strconv.Itoa(billable)},
+		{Key: i18n.Mark("Current Total"), Value: i18n.N("%s/month", formatMonthlyUSD(breakdown.Monthly))},
 	}
 	if breakdown.HasMonthlyRange {
 		summary = append(summary, export.KV{
-			Key:   "Total range",
-			Value: formatMonthlyRangeUSD(breakdown.MonthlyRangeLow, breakdown.MonthlyRangeHigh) + "/month (±1σ measured usage variance)",
+			Key:   i18n.Mark("Total range"),
+			Value: i18n.N("%s/month (±1σ measured usage variance)", formatMonthlyRangeUSD(breakdown.MonthlyRangeLow, breakdown.MonthlyRangeHigh)),
 		})
 	}
 	summary = append(summary,
 		// Daily derived from the same cost.HoursPerMonth Hourly uses (see
 		// renderer.go's identical fix) so the two figures reconcile.
-		export.KV{Key: "Daily", Value: formatSummaryUSD(breakdown.Monthly/cost.HoursPerMonth*24) + "/day"},
-		export.KV{Key: "Hourly", Value: formatSummaryUSD(breakdown.Monthly/cost.HoursPerMonth) + "/hour"},
-		export.KV{Key: "Pricing basis", Value: pricingBasisDisclosure},
+		export.KV{Key: i18n.Mark("Daily"), Value: i18n.N("%s/day", formatSummaryUSD(breakdown.Monthly/cost.HoursPerMonth*24))},
+		export.KV{Key: i18n.Mark("Hourly"), Value: i18n.N("%s/hour", formatSummaryUSD(breakdown.Monthly/cost.HoursPerMonth))},
+		export.KV{Key: i18n.Mark("Pricing basis"), Value: i18n.N(pricingBasisDisclosure)},
 		scoreKV,
 	)
 
 	tables := []export.Table{
 		{
-			Title:   "Infrastructure Tree",
+			Title:   i18n.Mark("Infrastructure Tree"),
 			Headers: treeResourceHeaders(detailed),
 			Rows:    buildResourceTreeExportRows(children, detailed),
 		},
 		{
-			Title:   "Cost Distribution",
-			Headers: []string{"#", "Resource", "% of Total", "Monthly"},
+			Title:   i18n.Mark("Cost Distribution"),
+			Headers: []string{"#", i18n.Mark("Resource"), i18n.Mark("% of Total"), i18n.Mark("Monthly")},
 			Rows:    buildDistributionRows(cost.Breakdown{Monthly: breakdown.Monthly, Children: children}, detailed),
 		},
 	}
 
 	generatedAt := time.Now()
-	title := fmt.Sprintf("Infrastructure Cost Tree — %s", sourcePath)
+	title := i18n.N("Infrastructure Cost Tree — %s", sourcePath)
 	resourceNodes := buildResourceCostNodes(children)
 	distribution := buildCostDistributionEntries(cost.Breakdown{Monthly: breakdown.Monthly, Children: children})
 
@@ -182,9 +183,9 @@ func BuildTreeDocument(infra model.Infrastructure, breakdown cost.Breakdown, det
 // columns only appear in detailed mode, matching the console tree exactly.
 func treeResourceHeaders(detailed bool) []string {
 	if detailed {
-		return []string{"Resource", "Type", "Hourly", "Weekly", "Monthly"}
+		return []string{i18n.Mark("Resource"), i18n.Mark("Type"), i18n.Mark("Hourly"), i18n.Mark("Weekly"), i18n.Mark("Monthly")}
 	}
-	return []string{"Resource", "Type", "Monthly"}
+	return []string{i18n.Mark("Resource"), i18n.Mark("Type"), i18n.Mark("Monthly")}
 }
 
 // buildResourceTreeExportRows builds the "Infrastructure Tree" export
@@ -259,6 +260,16 @@ func shiftExportRowsDepth(rows []export.Row, delta int) []export.Row {
 	return shifted
 }
 
+// ownName is export.Row.Names for a resource's label at cell col: the name
+// alone is the user's, while one we added to ("web ×3", "web [120 h/month]")
+// has a text of ours around it.
+func ownName(col int, label string) []int {
+	if strings.ContainsAny(label, "[×") {
+		return nil
+	}
+	return []int{col}
+}
+
 func buildResourceRows(nodes []cost.Breakdown, depth int, detailed bool) []export.Row {
 	ordered := orderBreakdowns(nodes)
 
@@ -273,7 +284,7 @@ func buildResourceRows(nodes []cost.Breakdown, depth int, detailed bool) []expor
 		}
 		cells = append(cells, freeAwareCompactUSD(node.Monthly, node.Unavailable))
 
-		rows = append(rows, export.Row{Depth: depth, Cells: cells})
+		rows = append(rows, export.Row{Depth: depth, Cells: cells, Names: ownName(0, cells[0])})
 		rows = append(rows, buildResourceRows(node.Children, depth+1, detailed)...)
 	}
 	return rows
@@ -287,20 +298,20 @@ func buildResourceRows(nodes []cost.Breakdown, depth int, detailed bool) []expor
 // priced (see cost.Breakdown.Unavailable).
 func freeAwareCompactUSD(value float64, unavailable bool) string {
 	if unavailable {
-		return "[Not available]"
+		return i18n.N("[Not available]")
 	}
 	if value <= 0 {
-		return "(free)"
+		return i18n.N("(free)")
 	}
 	return formatCompactUSD(value)
 }
 
 func freeAwareMonthlyUSD(value float64, unavailable bool) string {
 	if unavailable {
-		return "[Not available]"
+		return i18n.N("[Not available]")
 	}
 	if value <= 0 {
-		return "(free)"
+		return i18n.N("(free)")
 	}
 	return formatMonthlyUSD(value)
 }
@@ -353,37 +364,37 @@ func BuildComparisonDocument(baselineInfra model.Infrastructure, baseline cost.B
 
 	scoreKV, sc := scoreSummaryKV(recs, violations, len(flattenBreakdowns(currentChildren)))
 	summary := []export.KV{
-		{Key: "Provider", Value: provider},
-		{Key: "Environment", Value: environment},
-		{Key: "Total Previous", Value: formatMonthlyUSD(comparison.BaselineMonthly) + "/month"},
-		{Key: "Total Current", Value: formatMonthlyUSD(comparison.CurrentMonthly) + "/month"},
-		{Key: "Δ Cost", Value: fmt.Sprintf("%s/month (%s)", formatDeltaUSD(comparison.DeltaMonthly), formatDeltaPercent(comparison.BaselineMonthly, comparison.DeltaMonthly))},
-		{Key: "Resources added", Value: strconv.Itoa(len(comparison.Added))},
-		{Key: "Resources modified", Value: strconv.Itoa(len(comparison.Modified))},
-		{Key: "Resources removed", Value: strconv.Itoa(len(comparison.Removed))},
+		{Key: i18n.Mark("Provider"), Value: provider},
+		{Key: i18n.Mark("Environment"), Value: environment, Name: true},
+		{Key: i18n.Mark("Total Previous"), Value: i18n.N("%s/month", formatMonthlyUSD(comparison.BaselineMonthly))},
+		{Key: i18n.Mark("Total Current"), Value: i18n.N("%s/month", formatMonthlyUSD(comparison.CurrentMonthly))},
+		{Key: i18n.Mark("Δ Cost"), Value: i18n.N("%s/month (%s)", formatDeltaUSD(comparison.DeltaMonthly), formatDeltaPercent(comparison.BaselineMonthly, comparison.DeltaMonthly))},
+		{Key: i18n.Mark("Resources added"), Value: strconv.Itoa(len(comparison.Added))},
+		{Key: i18n.Mark("Resources modified"), Value: strconv.Itoa(len(comparison.Modified))},
+		{Key: i18n.Mark("Resources removed"), Value: strconv.Itoa(len(comparison.Removed))},
 		scoreKV,
 	}
 
 	tables := []export.Table{
 		{
-			Title:   "Changes Summary",
-			Headers: []string{"Change", "Resource", "Δ Monthly"},
+			Title:   i18n.Mark("Changes Summary"),
+			Headers: []string{i18n.Mark("Change"), i18n.Mark("Resource"), i18n.Mark("Δ Monthly")},
 			Rows:    buildComparisonChangeRows(comparison),
 		},
 		{
-			Title:   "Current Tree",
-			Headers: []string{"Resource", "Type", "Monthly", "Δ Monthly"},
+			Title:   i18n.Mark("Current Tree"),
+			Headers: []string{i18n.Mark("Resource"), i18n.Mark("Type"), i18n.Mark("Monthly"), i18n.Mark("Δ Monthly")},
 			Rows:    buildComparisonExportRows(currentChildren, comparison.CurrentChangeBy),
 		},
 		{
-			Title:   "Cost Distribution (Current)",
-			Headers: []string{"#", "Resource", "% of Total", "Monthly"},
+			Title:   i18n.Mark("Cost Distribution (Current)"),
+			Headers: []string{"#", i18n.Mark("Resource"), i18n.Mark("% of Total"), i18n.Mark("Monthly")},
 			Rows:    buildDistributionRows(cost.Breakdown{Monthly: current.Monthly, Children: currentChildren}, false),
 		},
 	}
 
 	generatedAt := time.Now()
-	title := fmt.Sprintf("Infrastructure Cost Comparison — %s vs %s", baselinePath, currentPath)
+	title := i18n.N("Infrastructure Cost Comparison — %s vs %s", baselinePath, currentPath)
 	currentTreeNodes := buildResourceDiffNodes(currentChildren, nil, comparison.CurrentChangeBy)
 	distribution := buildCostDistributionEntries(cost.Breakdown{Monthly: current.Monthly, Children: currentChildren})
 	deltaPct := deltaPercent(comparison.BaselineMonthly, comparison.DeltaMonthly)
@@ -493,13 +504,13 @@ func comparisonChangesCSVRows(comparison comparisonResult) [][]string {
 func buildComparisonChangeRows(comparison comparisonResult) []export.Row {
 	rows := make([]export.Row, 0, len(comparison.Added)+len(comparison.Modified)+len(comparison.Removed))
 	for _, c := range comparison.Added {
-		rows = append(rows, export.Row{Cells: []string{"added", c.SummaryLabel, formatDeltaUSD(c.DeltaMonthly)}})
+		rows = append(rows, export.Row{Cells: []string{i18n.N("added"), c.SummaryLabel, formatDeltaUSD(c.DeltaMonthly)}, Names: ownName(1, c.SummaryLabel)})
 	}
 	for _, c := range comparison.Modified {
-		rows = append(rows, export.Row{Cells: []string{"modified", c.SummaryLabel, formatDeltaUSD(c.DeltaMonthly)}})
+		rows = append(rows, export.Row{Cells: []string{i18n.N("modified"), c.SummaryLabel, formatDeltaUSD(c.DeltaMonthly)}, Names: ownName(1, c.SummaryLabel)})
 	}
 	for _, c := range comparison.Removed {
-		rows = append(rows, export.Row{Cells: []string{"removed", c.SummaryLabel, formatDeltaUSD(c.DeltaMonthly)}})
+		rows = append(rows, export.Row{Cells: []string{i18n.N("removed"), c.SummaryLabel, formatDeltaUSD(c.DeltaMonthly)}, Names: ownName(1, c.SummaryLabel)})
 	}
 	return rows
 }
@@ -535,6 +546,7 @@ func buildComparisonEntryRows(entry comparisonEntry, currentChangeBy map[string]
 	rows := []export.Row{{
 		Depth: depth,
 		Cells: []string{label, strings.ToUpper(entry.node.Resource.Type), freeAwareMonthlyUSD(aggregateMonthly(entry.node), aggregateUnavailable(entry.node)), deltaCell},
+		Names: ownName(0, label),
 	}}
 	rows = append(rows, buildComparisonTreeRows(entry.node.Children, entry.path, currentChangeBy, depth+1)...)
 	return rows
@@ -635,11 +647,11 @@ func BuildWhatIfDocument(report WhatIfReport, sourcePath string, finopsSel finop
 	}
 
 	summary := []export.KV{
-		{Key: "Provider", Value: provider},
-		{Key: "Environment", Value: environment},
-		{Key: "Original Total", Value: formatMonthlyUSD(report.OriginalTotal) + "/month"},
-		{Key: "New Total", Value: formatMonthlyUSD(report.NewTotal) + "/month"},
-		{Key: "Δ Cost", Value: fmt.Sprintf("%s/month (%s)", formatSignedCurrency(report.DeltaTotal), formatSignedPercent(report.OriginalTotal, report.DeltaTotal))},
+		{Key: i18n.Mark("Provider"), Value: provider},
+		{Key: i18n.Mark("Environment"), Value: environment, Name: true},
+		{Key: i18n.Mark("Original Total"), Value: i18n.N("%s/month", formatMonthlyUSD(report.OriginalTotal))},
+		{Key: i18n.Mark("New Total"), Value: i18n.N("%s/month", formatMonthlyUSD(report.NewTotal))},
+		{Key: i18n.Mark("Δ Cost"), Value: i18n.N("%s/month (%s)", formatSignedCurrency(report.DeltaTotal), formatSignedPercent(report.OriginalTotal, report.DeltaTotal))},
 	}
 
 	displayNodes := buildWhatIfDisplayTree(report.NewTree.Children, nil, report.DeltaByKey)
@@ -647,19 +659,19 @@ func BuildWhatIfDocument(report WhatIfReport, sourcePath string, finopsSel finop
 
 	tables := []export.Table{
 		{
-			Title:   "Changes Applied",
-			Headers: []string{"Flag", "Value", "Target", "Δ Monthly"},
+			Title:   i18n.Mark("Changes Applied"),
+			Headers: []string{i18n.Mark("Flag"), i18n.Mark("Value"), i18n.Mark("Target"), i18n.Mark("Δ Monthly")},
 			Rows:    buildWhatIfChangeRows(report.Changes),
 		},
 		{
-			Title:   "Infrastructure Tree (What-If)",
-			Headers: []string{"Resource", "Type", "Monthly", "Δ Monthly"},
+			Title:   i18n.Mark("Infrastructure Tree (What-If)"),
+			Headers: []string{i18n.Mark("Resource"), i18n.Mark("Type"), i18n.Mark("Monthly"), i18n.Mark("Δ Monthly")},
 			Rows:    buildWhatIfTreeExportRows(collapsed),
 		},
 	}
 
 	generatedAt := time.Now()
-	title := fmt.Sprintf("What-If Analysis — %s", sourcePath)
+	title := i18n.N("What-If Analysis — %s", sourcePath)
 	resourceNodes := buildResourceWhatIfNodes(collapsed)
 	deltaPct := deltaPercent(report.OriginalTotal, report.DeltaTotal)
 	scoreKV, sc := scoreSummaryKV(recs, violations, len(flattenResourceWhatIfNodesCSV(resourceNodes, 0)))
@@ -745,7 +757,7 @@ func whatIfChangesCSVRows(changes []WhatIfChange) [][]string {
 func buildWhatIfChangeRows(changes []WhatIfChange) []export.Row {
 	rows := make([]export.Row, 0, len(changes))
 	for _, c := range changes {
-		rows = append(rows, export.Row{Cells: []string{"--" + c.Flag, strings.TrimSpace(c.Value), c.Target, formatSignedCurrency(c.DeltaMonthly)}})
+		rows = append(rows, export.Row{Cells: []string{"--" + c.Flag, strings.TrimSpace(c.Value), c.Target, formatSignedCurrency(c.DeltaMonthly)}, Names: []int{0, 1, 2}})
 	}
 	return rows
 }
@@ -821,8 +833,8 @@ func buildWhatIfTreeRows(nodes []whatIfDisplayNode, depth int) []export.Row {
 			// estimateWhatIfResource), not a real priced value — showing
 			// "(free)" would read as a confirmed $0 cost instead of "this
 			// configuration couldn't be priced at all".
-			monthlyCell = "N/A"
-			deltaCell = "N/A"
+			monthlyCell = i18n.N("N/A")
+			deltaCell = i18n.N("N/A")
 		case math.Abs(delta) > 0.00001:
 			deltaCell = formatSignedCurrency(delta)
 		}
@@ -830,6 +842,7 @@ func buildWhatIfTreeRows(nodes []whatIfDisplayNode, depth int) []export.Row {
 		rows = append(rows, export.Row{
 			Depth: depth,
 			Cells: []string{mergedLabel(node.Resource, node.Merged), strings.ToUpper(node.Resource.Type), monthlyCell, deltaCell},
+			Names: ownName(0, mergedLabel(node.Resource, node.Merged)),
 		})
 		rows = append(rows, buildWhatIfTreeRows(node.Children, depth+1)...)
 	}

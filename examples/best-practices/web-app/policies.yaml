@@ -1,0 +1,23 @@
+# Checked by --policies (CloudCostTree Roots). On any plan,
+# --max-monthly-cost stops a run that goes over an amount.
+version: "1.0"
+policies:
+  - name: "Cost tags"
+    description: "Without them the bill can't be split by project, environment or owner"
+    condition: "tags.Project exists and tags.Environment exists and tags.Owner exists"
+    action: "error"
+    severity: "high"
+
+  - name: "Total cost"
+    description: "The whole stack stays under $300 a month"
+    scope: "aggregate"
+    condition: "total_monthly_cost <= 300"
+    action: "error"
+    severity: "high"
+
+  - name: "Graviton databases"
+    description: "ARM instance classes cost less than the same size on x86"
+    resource_type: "rds"
+    condition: "instance_type in ['db.t4g.micro', 'db.t4g.small', 'db.t4g.medium', 'db.t4g.large', 'db.m7g.large']"
+    action: "error"
+    severity: "medium"

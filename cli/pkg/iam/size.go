@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"sort"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // IAM's own size quotas (docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html):
@@ -73,7 +75,7 @@ func SplitPolicy(doc Document, maxChars int) ([]Document, error) {
 			}
 			return cut(Statement{Effect: s.Effect, Action: s.Action, Resource: s.Resource[h:]})
 		default:
-			return fmt.Errorf("one statement (%v on %v) is over %d characters on its own", s.Action, []string(s.Resource), maxChars)
+			return i18n.Errorf("one statement (%v on %v) is over %d characters on its own", s.Action, []string(s.Resource), maxChars)
 		}
 	}
 	for _, s := range doc.Statements {
@@ -142,16 +144,16 @@ func RenderSizeNote(w io.Writer, doc Document) {
 	if size <= ManagedPolicyMaxChars {
 		return
 	}
-	fmt.Fprintf(w, "\n⚠  Policy size: %d characters, not counting whitespace. AWS rejects a managed policy over %d, and all inline policies of one role together over %d.\n",
-		size, ManagedPolicyMaxChars, RoleInlineMaxChars)
+	fmt.Fprintf(w, "\n⚠  %s\n", i18n.T("Policy size: %d characters, not counting whitespace. AWS rejects a managed policy over %d, and all inline policies of one role together over %d.",
+		size, ManagedPolicyMaxChars, RoleInlineMaxChars))
 	parts, err := SplitPolicy(doc, ManagedPolicyMaxChars)
 	if err != nil {
-		fmt.Fprintf(w, "   It can't be split into managed policies: %v.\n", err)
+		fmt.Fprintf(w, "   %s\n", i18n.T("It can't be split into managed policies: %v.", err))
 		return
 	}
-	fmt.Fprintf(w, "   --split (with --output json -o <file>) writes it as %d managed policies that each fit, granting exactly the same.", len(parts))
+	fmt.Fprint(w, "   "+i18n.T("--split (with --output json -o <file>) writes it as %d managed policies that each fit, granting exactly the same.", len(parts)))
 	if len(parts) > RoleManagedPoliciesDefault {
-		fmt.Fprintf(w, " That is more than the %d managed policies a role takes by default (the quota can be raised to 25).", RoleManagedPoliciesDefault)
+		fmt.Fprint(w, i18n.T(" That is more than the %d managed policies a role takes by default (the quota can be raised to 25).", RoleManagedPoliciesDefault))
 	}
 	fmt.Fprintln(w)
 }

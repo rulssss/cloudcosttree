@@ -21,7 +21,7 @@ func TestRenderHistoryListWithSnapshots(t *testing.T) {
 		{Name: "baseline", SavedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), TotalMonthly: 150, ResourceCount: 3},
 	}
 	out := captureRender(func(w *bytes.Buffer) { RenderHistoryList(w, snapshots) })
-	for _, want := range []string{"baseline", "$150.00", "3 resources"} {
+	for _, want := range []string{"baseline", "2026-01-01 12:00", "$150.00", "3 resources"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected output to contain %q, got:\n%s", want, out)
 		}

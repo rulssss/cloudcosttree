@@ -137,7 +137,7 @@ describe("organization report view", () => {
     expect(card?.textContent).toContain("not estimated");
     expect(card?.textContent).toContain("Not estimated: path not found: stacks/billing-prod");
     expect(card?.textContent).not.toContain("$0.00");
-    expect(document.querySelector(".cct-notice")?.textContent).toContain("1 stack(s) could not be estimated");
+    expect(document.querySelector(".cct-notice")?.textContent).toContain("1 stack could not be estimated");
     expect(texts(".cct-tile-value")[0].startsWith("≥ ")).toBe(true);
     expect(texts(".cct-section-title")).toContain('By tag "service" across all stacks');
   });
@@ -225,7 +225,7 @@ describe("org report labels", () => {
     const lines = mainModule.orgNoticeLines({ ...clean, stacks_failed: 1, stacks_credential_free: 2, stacks_assumed_volume: 1 });
     expect(lines).toHaveLength(3);
     expect(lines[0]).toContain("never counted as $0");
-    expect(lines[1]).toContain("2 stack(s) were estimated without AWS credentials");
+    expect(lines[1]).toContain("2 stacks were estimated without AWS credentials");
     expect(lines[2]).toContain('"usage:" file');
   });
 });
@@ -296,9 +296,9 @@ describe("organization report: month over month and billed vs estimate", () => {
   it("drift headline, window and notes", () => {
     const d = v2.drift!;
     expect(mainModule.orgDriftWindow(d)).toBe("2026-11-15 to 2026-12-14, 30 days");
-    expect(mainModule.orgDriftLine(d)).toBe("Billed vs estimate (Cost Explorer, 2026-11-15 to 2026-12-14, 30 days): 1 team(s)/account(s) off by more than max($1, 3%)");
+    expect(mainModule.orgDriftLine(d)).toBe("Billed vs estimate (Cost Explorer, 2026-11-15 to 2026-12-14, 30 days): 1 team or account off by more than max($1, 3%)");
     const notes = mainModule.orgDriftNotes(d);
-    expect(notes[1]).toBe("Reading it took 2 Cost Explorer request(s), which AWS charges at $0.01 each.");
+    expect(notes[1]).toBe("Reading it took 2 Cost Explorer requests, which AWS charges at $0.01 each.");
     expect(notes.some((n) => n.includes('carries the tag "team"'))).toBe(true);
     expect(notes.some((n) => n.includes("spend only for account 444455556666, the credentials' own"))).toBe(true);
     expect(mainModule.orgDriftLine({ ...d, accounts: [] })).toContain("nothing to compare yet");

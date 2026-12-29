@@ -1,13 +1,15 @@
 package iam
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
 )
@@ -81,7 +83,7 @@ func addCodeAddresses(out *ScanResult, modules map[string]*hclModule, dir, prefi
 func scanTerraformHCLRecursive(dir string, out *ScanResult, modules map[string]*hclModule) error {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
-		return fmt.Errorf("resolving path %q: %w", dir, err)
+		return i18n.Errorf("resolving path %q: %w", dir, err)
 	}
 	if modules[absDir] != nil {
 		return nil
@@ -91,10 +93,10 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, modules map[string]*
 
 	module, diags := tfsource.LoadModule(dir)
 	if diags.HasErrors() {
-		return fmt.Errorf("loading terraform module at %q: %s", dir, tfsource.DiagnosticsError(diags))
+		return i18n.Errorf("loading terraform module at %q: %s", dir, tfsource.DiagnosticsError(diags))
 	}
 
-	attrs, declared, moves := harvestLiteralAttrs(dir)
+	attrs, declared, roles, moves := harvestLiteralAttrs(dir)
 	mod.moves = moves
 
 	for _, resource := range module.ManagedResources {
@@ -105,6 +107,7 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, modules map[string]*
 			Action:   ActionAll,
 			Attrs:    attrs[key],
 			Declared: declared[key],
+			Roles:    roles[key],
 		})
 	}
 	mod.last = len(out.Instances)
@@ -124,7 +127,7 @@ func scanTerraformHCLRecursive(dir string, out *ScanResult, modules map[string]*
 		}
 		childDir := filepath.Join(dir, mc.Source)
 		if err := scanTerraformHCLRecursive(childDir, out, modules); err != nil {
-			return fmt.Errorf("scanning child module %q: %w", mc.Name, err)
+			return i18n.Errorf("scanning child module %q: %w", mc.Name, err)
 		}
 		if absChild, err := filepath.Abs(childDir); err == nil {
 			mod.calls = append(mod.calls, hclModuleCall{name: mc.Name, dir: absChild})
@@ -149,15 +152,17 @@ func isLocalTerraformModuleSource(source string) bool {
 // The second map holds, for the same keys, the normalized name of every
 // attribute and nested block the resource declares, literal or not (see
 // ResourceInstance.Declared). A resource whose file didn't parse has no
-// entry in either map. The moved blocks come third.
-func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]map[string]bool, []Move) {
+// entry in either map. The third holds the roles it's given (see
+// ResourceInstance.Roles), and the moved blocks come last.
+func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]map[string]bool, map[string][]string, []Move) {
 	var moves []Move
 	out := make(map[string]map[string]string)
 	declared := make(map[string]map[string]bool)
+	roles := make(map[string][]string)
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return out, declared, nil
+		return out, declared, roles, nil
 	}
 
 	parser := hclparse.NewParser()
@@ -183,6 +188,9 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 				continue
 			}
 			key := blk.Labels[0] + "." + blk.Labels[1]
+			if spec, ok := roleArguments[blk.Labels[0]]; ok {
+				roles[key] = append(roles[key], roleFinder{}.find(spec, hclObject(blk.Body), nil)...)
+			}
 			m := out[key]
 			if m == nil {
 				m = make(map[string]string)
@@ -245,7 +253,7 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 			}
 		}
 	}
-	return out, declared, moves
+	return out, declared, roles, moves
 }
 
 // literalString returns an expression's value when it's a literal string,
@@ -256,4 +264,134 @@ func literalString(e hclsyntax.Expression) interface{} {
 		return nil
 	}
 	return v.AsString()
+}
+
+// hclObject turns a block into the shape a plan gives it: nested blocks as
+// lists, and what needs evaluating as an unreadValue.
+func hclObject(body *hclsyntax.Body) map[string]interface{} {
+	out := make(map[string]interface{}, len(body.Attributes)+len(body.Blocks))
+	for name, attr := range body.Attributes {
+		out[name] = hclValue(attr.Expr)
+	}
+	add := func(name string, b *hclsyntax.Body) {
+		list, _ := out[name].([]interface{})
+		out[name] = append(list, hclObject(b))
+	}
+	for _, b := range body.Blocks {
+		if b.Type != "dynamic" || len(b.Labels) != 1 {
+			add(b.Type, b.Body)
+			continue
+		}
+		for _, content := range b.Body.Blocks {
+			if content.Type == "content" {
+				add(b.Labels[0], content.Body)
+			}
+		}
+	}
+	return out
+}
+
+// hclValue returns an expression's value. One that may give any of several
+// is a list of them, and a role declared in the module is a DeclaredRole.
+func hclValue(e hclsyntax.Expression) interface{} {
+	if v, diags := e.Value(nil); !diags.HasErrors() && v.IsWhollyKnown() {
+		return ctyValue(v)
+	}
+	if role := declaredRole(e); role != "" {
+		return DeclaredRole + role
+	}
+	var several []hclsyntax.Expression
+	switch t := e.(type) {
+	case *hclsyntax.ParenthesesExpr:
+		return hclValue(t.Expression)
+	case *hclsyntax.TemplateWrapExpr:
+		return hclValue(t.Wrapped)
+	case *hclsyntax.ObjectConsExpr:
+		out := make(map[string]interface{}, len(t.Items))
+		for i, item := range t.Items {
+			key, ok := literalString(item.KeyExpr).(string)
+			if !ok {
+				key = "?" + strconv.Itoa(i) // a map's own keys: its values still count
+			}
+			out[key] = hclValue(item.ValueExpr)
+		}
+		return out
+	case *hclsyntax.ConditionalExpr:
+		several = []hclsyntax.Expression{t.TrueResult, t.FalseResult}
+	case *hclsyntax.TupleConsExpr:
+		several = t.Exprs
+	case *hclsyntax.FunctionCallExpr:
+		switch t.Name {
+		case "try", "one", "coalesce", "compact", "concat", "toset", "tolist", "tostring":
+			several = t.Args
+		}
+	}
+	if several == nil {
+		return unreadValue{}
+	}
+	out := make([]interface{}, 0, len(several))
+	for _, s := range several {
+		out = append(out, hclValue(s))
+	}
+	return out
+}
+
+// declaredRole returns the name of the aws_iam_role an expression reads the
+// ARN or name of (aws_iam_role.x.arn, .x[0].arn, .x[each.key].arn,
+// .x[*].arn), or "".
+func declaredRole(e hclsyntax.Expression) string {
+	var rest hcl.Traversal
+	switch t := e.(type) {
+	case *hclsyntax.ScopeTraversalExpr:
+		if len(t.Traversal) < 3 {
+			return ""
+		}
+		rest = t.Traversal
+	case *hclsyntax.RelativeTraversalExpr:
+		rest, e = t.Traversal, t.Source
+	case *hclsyntax.SplatExpr:
+		each, ok := t.Each.(*hclsyntax.RelativeTraversalExpr)
+		if !ok {
+			return ""
+		}
+		rest, e = each.Traversal, t.Source
+	default:
+		return ""
+	}
+	if last, ok := rest[len(rest)-1].(hcl.TraverseAttr); !ok || (last.Name != "arn" && last.Name != "name" && last.Name != "id") {
+		return ""
+	}
+	if index, ok := e.(*hclsyntax.IndexExpr); ok {
+		e = index.Collection
+	}
+	source, ok := e.(*hclsyntax.ScopeTraversalExpr)
+	if !ok || source.Traversal.RootName() != "aws_iam_role" || len(source.Traversal) < 2 {
+		return ""
+	}
+	name, _ := source.Traversal[1].(hcl.TraverseAttr)
+	return name.Name
+}
+
+// ctyValue is a known value in the shape JSON gives it. Only strings matter
+// here: any other scalar is just not null.
+func ctyValue(v cty.Value) interface{} {
+	switch {
+	case v.IsNull():
+		return nil
+	case v.Type() == cty.String:
+		return v.AsString()
+	case v.Type().IsObjectType() || v.Type().IsMapType():
+		out := make(map[string]interface{}, v.LengthInt())
+		for k, e := range v.AsValueMap() {
+			out[k] = ctyValue(e)
+		}
+		return out
+	case v.CanIterateElements():
+		out := make([]interface{}, 0, v.LengthInt())
+		for _, e := range v.AsValueSlice() {
+			out = append(out, ctyValue(e))
+		}
+		return out
+	}
+	return true
 }

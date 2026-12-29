@@ -11,6 +11,8 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
 )
@@ -129,7 +131,7 @@ func declaredPoliciesHCLDir(dir string, out *[]DeclaredPolicy, visited map[strin
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return fmt.Errorf("reading %q: %w", dir, err)
+		return i18n.Errorf("reading %q: %w", dir, err)
 	}
 	parser := hclparse.NewParser()
 	for _, e := range entries {
@@ -425,7 +427,7 @@ func DeclaredPoliciesTerraformPlan(path string) ([]DeclaredPolicy, error) {
 		} `json:"resource_changes"`
 	}
 	if err := json.Unmarshal(data, &plan); err != nil {
-		return nil, fmt.Errorf("parsing terraform plan JSON: %w", err)
+		return nil, i18n.Errorf("parsing terraform plan JSON: %w", err)
 	}
 	var out []DeclaredPolicy
 	for _, rc := range plan.ResourceChanges {
@@ -479,7 +481,7 @@ func DeclaredPoliciesTerraformState(path string) ([]DeclaredPolicy, error) {
 	} else {
 		var show tfShowStateFile
 		if err := json.Unmarshal(data, &show); err != nil {
-			return nil, fmt.Errorf("parsing terraform state: %w", err)
+			return nil, i18n.Errorf("parsing terraform state: %w", err)
 		}
 		var walk func(m tfShowStateModule)
 		walk = func(m tfShowStateModule) {
@@ -500,10 +502,9 @@ func DeclaredPoliciesTerraformState(path string) ([]DeclaredPolicy, error) {
 }
 
 // DeclaredPoliciesCloudFormation reads AWS::IAM::Policy / ManagedPolicy
-// PolicyDocument and AWS::IAM::Role Policies[].PolicyDocument (JSON
-// templates, as the CloudFormation scanner reads them).
+// PolicyDocument and AWS::IAM::Role Policies[].PolicyDocument.
 func DeclaredPoliciesCloudFormation(path string) ([]DeclaredPolicy, error) {
-	data, err := os.ReadFile(path)
+	data, err := cfnyaml.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -514,7 +515,7 @@ func DeclaredPoliciesCloudFormation(path string) ([]DeclaredPolicy, error) {
 		} `json:"Resources"`
 	}
 	if err := json.Unmarshal(data, &tmpl); err != nil {
-		return nil, fmt.Errorf("parsing cloudformation template: %w", err)
+		return nil, i18n.Errorf("parsing cloudformation template: %w", err)
 	}
 	var out []DeclaredPolicy
 	for id, r := range tmpl.Resources {
@@ -549,7 +550,7 @@ func DeclaredPoliciesPulumi(path string) ([]DeclaredPolicy, error) {
 	}
 	var export pulumiStackExport
 	if err := json.Unmarshal(data, &export); err != nil {
-		return nil, fmt.Errorf("parsing pulumi stack export: %w", err)
+		return nil, i18n.Errorf("parsing pulumi stack export: %w", err)
 	}
 	var out []DeclaredPolicy
 	for _, r := range export.Deployment.Resources {

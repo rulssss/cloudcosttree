@@ -149,7 +149,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── Lambda ───────────────────────────────────────────────────────────────
 	"aws_lambda_function": {
-		Create: []string{"lambda:CreateFunction", "iam:PassRole"},
+		Create: []string{"lambda:CreateFunction"},
 		// ListVersionsByFunction: read on every refresh, verified live with
 		// provider v6.75.0.
 		Read:   []string{"lambda:GetFunction", "lambda:GetFunctionCodeSigningConfig", "lambda:ListTags", "lambda:ListVersionsByFunction"},
@@ -176,7 +176,7 @@ var Mappings = map[string]ActionSet{
 	},
 
 	// ── EC2 ─────────────────────────────────────────────────────────────────
-	// Per-setting actions (iam:PassRole, ec2:ModifyVolume, ...) are in
+	// Per-setting actions (ec2:ModifyVolume, ...) are in
 	// attribute_actions.go.
 	"aws_instance": {
 		Create: []string{"ec2:RunInstances"},
@@ -403,13 +403,13 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"ecs:DeleteCluster"},
 	},
 	"aws_ecs_service": {
-		Create: []string{"ecs:CreateService", "iam:PassRole"},
+		Create: []string{"ecs:CreateService"},
 		Read:   []string{"ecs:DescribeServices", "ecs:ListTagsForResource"},
 		Update: []string{"ecs:UpdateService", "ecs:TagResource", "ecs:UntagResource"},
 		Delete: []string{"ecs:DeleteService"},
 	},
 	"aws_ecs_task_definition": {
-		Create: []string{"ecs:RegisterTaskDefinition", "iam:PassRole"},
+		Create: []string{"ecs:RegisterTaskDefinition"},
 		Read:   []string{"ecs:DescribeTaskDefinition", "ecs:ListTagsForResource"},
 		Update: []string{"ecs:RegisterTaskDefinition"},
 		Delete: []string{"ecs:DeregisterTaskDefinition"},
@@ -568,7 +568,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── Step Functions ───────────────────────────────────────────────────────
 	"aws_sfn_state_machine": {
-		Create: []string{"states:CreateStateMachine", "states:ValidateStateMachineDefinition", "iam:PassRole"},
+		Create: []string{"states:CreateStateMachine", "states:ValidateStateMachineDefinition"},
 		Read:   []string{"states:DescribeStateMachine", "states:ListTagsForResource"},
 		Update: []string{"states:UpdateStateMachine", "states:TagResource", "states:UntagResource"},
 		Delete: []string{"states:DeleteStateMachine"},
@@ -596,7 +596,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── EventBridge Scheduler ──────────────────────────────────────────────
 	"aws_scheduler_schedule": {
-		Create: []string{"scheduler:CreateSchedule", "iam:PassRole"},
+		Create: []string{"scheduler:CreateSchedule"},
 		Read:   []string{"scheduler:GetSchedule", "scheduler:GetScheduleGroup"},
 		Update: []string{"scheduler:UpdateSchedule", "scheduler:TagResource", "scheduler:UntagResource"},
 		Delete: []string{"scheduler:DeleteSchedule"},
@@ -630,19 +630,19 @@ var Mappings = map[string]ActionSet{
 
 	// ── EKS ──────────────────────────────────────────────────────────────────
 	"aws_eks_cluster": {
-		Create: []string{"eks:CreateCluster", "iam:PassRole"},
+		Create: []string{"eks:CreateCluster"},
 		Read:   []string{"eks:DescribeCluster", "eks:ListTagsForResource"},
 		Update: []string{"eks:UpdateClusterConfig", "eks:UpdateClusterVersion", "eks:TagResource", "eks:UntagResource"},
 		Delete: []string{"eks:DeleteCluster"},
 	},
 	"aws_eks_node_group": {
-		Create: []string{"eks:CreateNodegroup", "iam:PassRole"},
+		Create: []string{"eks:CreateNodegroup"},
 		Read:   []string{"eks:DescribeNodegroup"},
 		Update: []string{"eks:UpdateNodegroupConfig", "eks:UpdateNodegroupVersion"},
 		Delete: []string{"eks:DeleteNodegroup"},
 	},
 	"aws_eks_fargate_profile": {
-		Create: []string{"eks:CreateFargateProfile", "iam:PassRole"},
+		Create: []string{"eks:CreateFargateProfile"},
 		Read:   []string{"eks:DescribeFargateProfile"},
 		Update: []string{},
 		Delete: []string{"eks:DeleteFargateProfile"},
@@ -898,13 +898,13 @@ var Mappings = map[string]ActionSet{
 
 	// ── CI/CD ────────────────────────────────────────────────────────────────
 	"aws_codebuild_project": {
-		Create: []string{"codebuild:CreateProject", "iam:PassRole"},
+		Create: []string{"codebuild:CreateProject"},
 		Read:   []string{"codebuild:BatchGetProjects"},
 		Update: []string{"codebuild:UpdateProject"},
 		Delete: []string{"codebuild:DeleteProject"},
 	},
 	"aws_codepipeline": {
-		Create: []string{"codepipeline:CreatePipeline", "iam:PassRole"},
+		Create: []string{"codepipeline:CreatePipeline"},
 		Read:   []string{"codepipeline:GetPipeline", "codepipeline:ListTagsForResource"},
 		Update: []string{"codepipeline:UpdatePipeline", "codepipeline:TagResource"},
 		Delete: []string{"codepipeline:DeletePipeline"},
@@ -912,14 +912,14 @@ var Mappings = map[string]ActionSet{
 
 	// ── Glue / EMR ───────────────────────────────────────────────────────────
 	"aws_glue_job": {
-		Create: []string{"glue:CreateJob", "iam:PassRole"},
+		Create: []string{"glue:CreateJob"},
 		Read:   []string{"glue:GetJob", "glue:GetTags"},
 		Update: []string{"glue:UpdateJob", "glue:TagResource"},
 		Delete: []string{"glue:DeleteJob"},
 	},
 	"aws_emr_cluster": {
 		// EMR turns it on for several masters; the provider sets it back.
-		Create: []string{"elasticmapreduce:RunJobFlow", "iam:PassRole", "elasticmapreduce:SetTerminationProtection"},
+		Create: []string{"elasticmapreduce:RunJobFlow", "elasticmapreduce:SetTerminationProtection"},
 		// No ListTags action exists: DescribeCluster returns the cluster's tags.
 		Read:   []string{"elasticmapreduce:DescribeCluster"},
 		Update: []string{"elasticmapreduce:ModifyCluster", "elasticmapreduce:AddTags", "elasticmapreduce:RemoveTags"},
@@ -977,7 +977,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── Batch ────────────────────────────────────────────────────────────────
 	"aws_batch_compute_environment": {
-		Create: []string{"batch:CreateComputeEnvironment", "iam:PassRole"},
+		Create: []string{"batch:CreateComputeEnvironment"},
 		Read:   []string{"batch:DescribeComputeEnvironments"},
 		Update: []string{"batch:UpdateComputeEnvironment"},
 		Delete: []string{"batch:DeleteComputeEnvironment"},
@@ -1063,13 +1063,13 @@ var Mappings = map[string]ActionSet{
 
 	// ── DAX / Kinesis Firehose ────────────────────────────────────────────────
 	"aws_dax_cluster": {
-		Create: []string{"dax:CreateCluster", "iam:PassRole"},
+		Create: []string{"dax:CreateCluster"},
 		Read:   []string{"dax:DescribeClusters", "dax:ListTags"},
 		Update: []string{"dax:UpdateCluster", "dax:TagResource"},
 		Delete: []string{"dax:DeleteCluster"},
 	},
 	"aws_kinesis_firehose_delivery_stream": {
-		Create: []string{"firehose:CreateDeliveryStream", "iam:PassRole"},
+		Create: []string{"firehose:CreateDeliveryStream"},
 		Read:   []string{"firehose:DescribeDeliveryStream", "firehose:ListTagsForDeliveryStream"},
 		Update: []string{"firehose:UpdateDestination", "firehose:TagDeliveryStream"},
 		Delete: []string{"firehose:DeleteDeliveryStream"},
@@ -1130,13 +1130,13 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"sagemaker:DeleteEndpoint"},
 	},
 	"aws_sagemaker_endpoint_configuration": {
-		Create: []string{"sagemaker:CreateEndpointConfig", "iam:PassRole"},
+		Create: []string{"sagemaker:CreateEndpointConfig"},
 		Read:   []string{"sagemaker:DescribeEndpointConfig", "sagemaker:ListTags"},
 		Update: []string{"sagemaker:AddTags", "sagemaker:DeleteTags"},
 		Delete: []string{"sagemaker:DeleteEndpointConfig"},
 	},
 	"aws_sagemaker_notebook_instance": {
-		Create: []string{"sagemaker:CreateNotebookInstance", "iam:PassRole"},
+		Create: []string{"sagemaker:CreateNotebookInstance"},
 		Read:   []string{"sagemaker:DescribeNotebookInstance", "sagemaker:ListTags"},
 		Update: []string{"sagemaker:UpdateNotebookInstance", "sagemaker:AddTags", "sagemaker:DeleteTags"},
 		Delete: []string{"sagemaker:DeleteNotebookInstance"},
@@ -1145,7 +1145,7 @@ var Mappings = map[string]ActionSet{
 	// UpdateModel API, only tag mutation, a real AWS API constraint (not an
 	// oversight).
 	"aws_sagemaker_model": {
-		Create: []string{"sagemaker:CreateModel", "iam:PassRole"},
+		Create: []string{"sagemaker:CreateModel"},
 		Read:   []string{"sagemaker:DescribeModel", "sagemaker:ListTags"},
 		Update: []string{"sagemaker:AddTags", "sagemaker:DeleteTags"},
 		Delete: []string{"sagemaker:DeleteModel"},
@@ -1159,7 +1159,7 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"mediaconvert:DeleteQueue"},
 	},
 	"aws_medialive_channel": {
-		Create: []string{"medialive:CreateChannel", "iam:PassRole"},
+		Create: []string{"medialive:CreateChannel"},
 		Read:   []string{"medialive:DescribeChannel", "medialive:ListTagsForResource"},
 		Update: []string{"medialive:UpdateChannel", "medialive:CreateTags", "medialive:DeleteTags"},
 		Delete: []string{"medialive:DeleteChannel"},
@@ -1346,7 +1346,7 @@ var Mappings = map[string]ActionSet{
 	// IoT's update action is "ReplaceTopicRule", not "UpdateTopicRule" -- a
 	// real, documented naming quirk of the IoT Rules Engine API.
 	"aws_iot_topic_rule": {
-		Create: []string{"iot:CreateTopicRule", "iam:PassRole"},
+		Create: []string{"iot:CreateTopicRule"},
 		Read:   []string{"iot:GetTopicRule", "iot:ListTagsForResource"},
 		Update: []string{"iot:ReplaceTopicRule", "iot:TagResource", "iot:UntagResource"},
 		Delete: []string{"iot:DeleteTopicRule"},
@@ -1721,7 +1721,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── Glue (Crawler / Catalog Database / Catalog Table) ────────────────────
 	"aws_glue_crawler": {
-		Create: []string{"glue:CreateCrawler", "iam:PassRole"},
+		Create: []string{"glue:CreateCrawler"},
 		Read:   []string{"glue:GetCrawler", "glue:GetTags"},
 		Update: []string{"glue:UpdateCrawler", "glue:TagResource"},
 		Delete: []string{"glue:DeleteCrawler"},
@@ -1775,7 +1775,7 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"codedeploy:DeleteApplication"},
 	},
 	"aws_codedeploy_deployment_group": {
-		Create: []string{"codedeploy:CreateDeploymentGroup", "iam:PassRole"},
+		Create: []string{"codedeploy:CreateDeploymentGroup"},
 		Read:   []string{"codedeploy:GetDeploymentGroup", "codedeploy:ListTagsForResource"},
 		Update: []string{"codedeploy:UpdateDeploymentGroup", "codedeploy:TagResource"},
 		Delete: []string{"codedeploy:DeleteDeploymentGroup"},
@@ -2146,13 +2146,13 @@ var Mappings = map[string]ActionSet{
 
 	// ── SageMaker (Domain / User Profile) ────────────────────────────────────
 	"aws_sagemaker_domain": {
-		Create: []string{"sagemaker:CreateDomain", "iam:PassRole"},
+		Create: []string{"sagemaker:CreateDomain"},
 		Read:   []string{"sagemaker:DescribeDomain", "sagemaker:ListTags"},
 		Update: []string{"sagemaker:UpdateDomain", "sagemaker:AddTags", "sagemaker:DeleteTags"},
 		Delete: []string{"sagemaker:DeleteDomain"},
 	},
 	"aws_sagemaker_user_profile": {
-		Create: []string{"sagemaker:CreateUserProfile", "iam:PassRole"},
+		Create: []string{"sagemaker:CreateUserProfile"},
 		Read:   []string{"sagemaker:DescribeUserProfile", "sagemaker:ListTags"},
 		Update: []string{"sagemaker:UpdateUserProfile", "sagemaker:AddTags"},
 		Delete: []string{"sagemaker:DeleteUserProfile"},
@@ -2246,7 +2246,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── EventBridge Pipes ─────────────────────────────────────────────────────
 	"aws_pipes_pipe": {
-		Create: []string{"pipes:CreatePipe", "iam:PassRole"},
+		Create: []string{"pipes:CreatePipe"},
 		Read:   []string{"pipes:DescribePipe", "pipes:ListTagsForResource"},
 		Update: []string{"pipes:UpdatePipe", "pipes:TagResource"},
 		Delete: []string{"pipes:DeletePipe"},
@@ -2254,7 +2254,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── CloudWatch Synthetics ─────────────────────────────────────────────────
 	"aws_synthetics_canary": {
-		Create: []string{"synthetics:CreateCanary", "iam:PassRole"},
+		Create: []string{"synthetics:CreateCanary"},
 		Read:   []string{"synthetics:GetCanary", "synthetics:ListTagsForResource"},
 		Update: []string{"synthetics:UpdateCanary", "synthetics:TagResource"},
 		Delete: []string{"synthetics:DeleteCanary"},
@@ -2962,7 +2962,7 @@ var Mappings = map[string]ActionSet{
 	// reference; the only mutation after create is the resource policy
 	// (PutModelPackageGroupPolicy) and tagging.
 	"aws_sagemaker_pipeline": {
-		Create: []string{"sagemaker:CreatePipeline", "iam:PassRole"},
+		Create: []string{"sagemaker:CreatePipeline"},
 		Read:   []string{"sagemaker:DescribePipeline", "sagemaker:ListTags"},
 		Update: []string{"sagemaker:UpdatePipeline", "sagemaker:AddTags", "sagemaker:DeleteTags"},
 		Delete: []string{"sagemaker:DeletePipeline"},
@@ -3016,7 +3016,7 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"iot:DeleteAuthorizer"},
 	},
 	"aws_iot_role_alias": {
-		Create: []string{"iot:CreateRoleAlias", "iam:PassRole"},
+		Create: []string{"iot:CreateRoleAlias"},
 		Read:   []string{"iot:DescribeRoleAlias", "iot:ListTagsForResource"},
 		Update: []string{"iot:UpdateRoleAlias", "iot:TagResource", "iot:UntagResource"},
 		Delete: []string{"iot:DeleteRoleAlias"},
@@ -3113,13 +3113,13 @@ var Mappings = map[string]ActionSet{
 	// too (Terraform's `prepare_agent` argument defaults to true), a real
 	// step beyond plain CRUD.
 	"aws_bedrockagent_agent": {
-		Create: []string{"bedrock:CreateAgent", "bedrock:PrepareAgent", "iam:PassRole"},
+		Create: []string{"bedrock:CreateAgent", "bedrock:PrepareAgent"},
 		Read:   []string{"bedrock:GetAgent", "bedrock:ListTagsForResource"},
 		Update: []string{"bedrock:UpdateAgent", "bedrock:PrepareAgent", "bedrock:TagResource", "bedrock:UntagResource"},
 		Delete: []string{"bedrock:DeleteAgent"},
 	},
 	"aws_bedrockagent_knowledge_base": {
-		Create: []string{"bedrock:CreateKnowledgeBase", "iam:PassRole"},
+		Create: []string{"bedrock:CreateKnowledgeBase"},
 		Read:   []string{"bedrock:GetKnowledgeBase", "bedrock:ListTagsForResource"},
 		Update: []string{"bedrock:UpdateKnowledgeBase", "bedrock:TagResource", "bedrock:UntagResource"},
 		Delete: []string{"bedrock:DeleteKnowledgeBase"},
@@ -3140,7 +3140,7 @@ var Mappings = map[string]ActionSet{
 	// which has CreateModelCustomizationJob/GetModelCustomizationJob/
 	// StopModelCustomizationJob but no CreateCustomModel/UpdateCustomModel.
 	"aws_bedrock_custom_model": {
-		Create: []string{"bedrock:CreateModelCustomizationJob", "iam:PassRole"},
+		Create: []string{"bedrock:CreateModelCustomizationJob"},
 		Read:   []string{"bedrock:GetModelCustomizationJob", "bedrock:GetCustomModel", "bedrock:ListTagsForResource"},
 		Update: []string{"bedrock:TagResource", "bedrock:UntagResource"},
 		Delete: []string{"bedrock:StopModelCustomizationJob", "bedrock:DeleteCustomModel"},
@@ -3178,14 +3178,14 @@ var Mappings = map[string]ActionSet{
 	},
 	// aws_bedrockagent_flow requires execution_role_arn on both create and
 	// update (UpdateFlowRequest accepts executionRoleArn too, confirmed in
-	// service-2.json) -- iam:PassRole needed on both. Unlike
+	// service-2.json) -- see roleArguments. Unlike
 	// aws_bedrockagent_agent, Flow's provider source has no PrepareFlow call
 	// even though the PrepareFlow API exists -- Terraform leaves the flow in
 	// DRAFT and doesn't publish a version as part of this resource.
 	"aws_bedrockagent_flow": {
-		Create: []string{"bedrock:CreateFlow", "iam:PassRole"},
+		Create: []string{"bedrock:CreateFlow"},
 		Read:   []string{"bedrock:GetFlow", "bedrock:ListTagsForResource"},
-		Update: []string{"bedrock:UpdateFlow", "iam:PassRole", "bedrock:TagResource", "bedrock:UntagResource"},
+		Update: []string{"bedrock:UpdateFlow", "bedrock:TagResource", "bedrock:UntagResource"},
 		Delete: []string{"bedrock:DeleteFlow"},
 	},
 	"aws_bedrockagent_prompt": {
@@ -3359,7 +3359,7 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"glue:PutDataCatalogEncryptionSettings"},
 	},
 	"aws_glue_dev_endpoint": {
-		Create: []string{"glue:CreateDevEndpoint", "iam:PassRole"},
+		Create: []string{"glue:CreateDevEndpoint"},
 		Read:   []string{"glue:GetDevEndpoint"},
 		Update: []string{"glue:UpdateDevEndpoint"},
 		Delete: []string{"glue:DeleteDevEndpoint"},
@@ -3452,7 +3452,7 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"sagemaker:DeleteCodeRepository"},
 	},
 	"aws_sagemaker_feature_group": {
-		Create: []string{"sagemaker:CreateFeatureGroup", "iam:PassRole"},
+		Create: []string{"sagemaker:CreateFeatureGroup"},
 		Read:   []string{"sagemaker:DescribeFeatureGroup"},
 		Update: []string{"sagemaker:UpdateFeatureGroup"},
 		Delete: []string{"sagemaker:DeleteFeatureGroup"},
@@ -3474,7 +3474,7 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"sagemaker:DeleteAppImageConfig"},
 	},
 	"aws_sagemaker_image": {
-		Create: []string{"sagemaker:CreateImage", "iam:PassRole"},
+		Create: []string{"sagemaker:CreateImage"},
 		Read:   []string{"sagemaker:DescribeImage"},
 		Update: []string{"sagemaker:UpdateImage"},
 		Delete: []string{"sagemaker:DeleteImage"},
@@ -10559,17 +10559,17 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"app-integrations:DeleteEventIntegration"},
 	},
 	"aws_comprehend_document_classifier": {
-		// Immutable: trained once, no update API.
+		// Any change but a tag's trains a new version.
 		Create: []string{"comprehend:CreateDocumentClassifier", "comprehend:TagResource"},
 		Read:   []string{"comprehend:DescribeDocumentClassifier"},
-		Update: []string{},
+		Update: []string{"comprehend:CreateDocumentClassifier"},
 		Delete: []string{"comprehend:DeleteDocumentClassifier"},
 	},
 	"aws_comprehend_entity_recognizer": {
-		// Immutable: trained once, no update API.
+		// Any change but a tag's trains a new version.
 		Create: []string{"comprehend:CreateEntityRecognizer", "comprehend:TagResource"},
 		Read:   []string{"comprehend:DescribeEntityRecognizer"},
-		Update: []string{},
+		Update: []string{"comprehend:CreateEntityRecognizer"},
 		Delete: []string{"comprehend:DeleteEntityRecognizer"},
 	},
 
@@ -11878,7 +11878,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_ecs_daemon_task_definition": {
 		// Immutable like aws_ecs_task_definition — an update registers a new revision.
-		Create: []string{"ecs:RegisterDaemonTaskDefinition", "iam:PassRole"},
+		Create: []string{"ecs:RegisterDaemonTaskDefinition"},
 		Read:   []string{"ecs:DescribeDaemonTaskDefinition", "ecs:ListTagsForResource"},
 		Update: []string{"ecs:RegisterDaemonTaskDefinition"},
 		Delete: []string{"ecs:DeleteDaemonTaskDefinition"},
@@ -11976,7 +11976,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_gamelift_fleet": {
 		// instance_role_arn is optional; PassRole is only needed when it is set.
-		Create: []string{"gamelift:CreateFleet", "gamelift:TagResource", "iam:PassRole"},
+		Create: []string{"gamelift:CreateFleet", "gamelift:TagResource"},
 		Read:   []string{"gamelift:DescribeFleetAttributes", "gamelift:ListTagsForResource"},
 		Update: []string{
 			"gamelift:UpdateFleetAttributes",
@@ -11989,11 +11989,10 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_gamelift_game_server_group": {
 		// Creates an EC2 Auto Scaling group from the supplied launch template and
-		// role; needs autoscaling permissions and iam:PassRole.
+		// role; needs autoscaling permissions.
 		Create: []string{
 			"gamelift:CreateGameServerGroup",
 			"gamelift:TagResource",
-			"iam:PassRole",
 			"autoscaling:CreateAutoScalingGroup",
 			"autoscaling:CreateOrUpdateTags",
 		},
@@ -12016,41 +12015,41 @@ var Mappings = map[string]ActionSet{
 
 	// ── Round 93: Amazon Kendra ("kendra:"). Every resource takes a role_arn
 	//    (index/data-source/FAQ/thesaurus/block-list read from S3, the experience
-	//    role reaches Query/SSO), so Create carries iam:PassRole. FAQs are
+	//    role reaches Query/SSO) -- see roleArguments. FAQs are
 	//    immutable — no UpdateFaq API. ──
 	"aws_kendra_index": {
-		Create: []string{"kendra:CreateIndex", "kendra:TagResource", "iam:PassRole"},
+		Create: []string{"kendra:CreateIndex", "kendra:TagResource"},
 		Read:   []string{"kendra:DescribeIndex", "kendra:ListTagsForResource"},
 		Update: []string{"kendra:UpdateIndex", "kendra:TagResource", "kendra:UntagResource"},
 		Delete: []string{"kendra:DeleteIndex"},
 	},
 	"aws_kendra_data_source": {
-		Create: []string{"kendra:CreateDataSource", "kendra:TagResource", "iam:PassRole"},
+		Create: []string{"kendra:CreateDataSource", "kendra:TagResource"},
 		Read:   []string{"kendra:DescribeDataSource", "kendra:ListTagsForResource"},
 		Update: []string{"kendra:UpdateDataSource", "kendra:TagResource", "kendra:UntagResource"},
 		Delete: []string{"kendra:DeleteDataSource"},
 	},
 	"aws_kendra_faq": {
 		// Immutable apart from tags — there is no UpdateFaq API.
-		Create: []string{"kendra:CreateFaq", "kendra:TagResource", "iam:PassRole"},
+		Create: []string{"kendra:CreateFaq", "kendra:TagResource"},
 		Read:   []string{"kendra:DescribeFaq", "kendra:ListTagsForResource"},
 		Update: []string{"kendra:TagResource", "kendra:UntagResource"},
 		Delete: []string{"kendra:DeleteFaq"},
 	},
 	"aws_kendra_experience": {
-		Create: []string{"kendra:CreateExperience", "iam:PassRole"},
+		Create: []string{"kendra:CreateExperience"},
 		Read:   []string{"kendra:DescribeExperience"},
 		Update: []string{"kendra:UpdateExperience"},
 		Delete: []string{"kendra:DeleteExperience"},
 	},
 	"aws_kendra_thesaurus": {
-		Create: []string{"kendra:CreateThesaurus", "kendra:TagResource", "iam:PassRole"},
+		Create: []string{"kendra:CreateThesaurus", "kendra:TagResource"},
 		Read:   []string{"kendra:DescribeThesaurus", "kendra:ListTagsForResource"},
 		Update: []string{"kendra:UpdateThesaurus", "kendra:TagResource", "kendra:UntagResource"},
 		Delete: []string{"kendra:DeleteThesaurus"},
 	},
 	"aws_kendra_query_suggestions_block_list": {
-		Create: []string{"kendra:CreateQuerySuggestionsBlockList", "kendra:TagResource", "iam:PassRole"},
+		Create: []string{"kendra:CreateQuerySuggestionsBlockList", "kendra:TagResource"},
 		Read:   []string{"kendra:DescribeQuerySuggestionsBlockList", "kendra:ListTagsForResource"},
 		Update: []string{"kendra:UpdateQuerySuggestionsBlockList", "kendra:TagResource", "kendra:UntagResource"},
 		Delete: []string{"kendra:DeleteQuerySuggestionsBlockList"},
@@ -12165,7 +12164,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_lexv2models_bot": {
 		// role_arn is required — the bot's runtime role.
-		Create: []string{"lex:CreateBot", "lex:TagResource", "iam:PassRole"},
+		Create: []string{"lex:CreateBot", "lex:TagResource"},
 		Read:   []string{"lex:DescribeBot", "lex:ListTagsForResource"},
 		Update: []string{"lex:UpdateBot", "lex:TagResource", "lex:UntagResource"},
 		Delete: []string{"lex:DeleteBot"},
@@ -12205,7 +12204,7 @@ var Mappings = map[string]ActionSet{
 	// ── Round 97: Amazon FinSpace Managed kdb ("finspace:", every action carries
 	//    the "Kx" infix). No CloudFormation type for any kx resource
 	//    (AWS::FinSpace::Environment is the legacy non-kdb FinSpace). The cluster
-	//    and user reference IAM roles, so their Create carries iam:PassRole. ──
+	//    and user reference IAM roles (roleArguments). ──
 	"aws_finspace_kx_environment": {
 		Create: []string{"finspace:CreateKxEnvironment", "finspace:TagResource"},
 		Read:   []string{"finspace:GetKxEnvironment", "finspace:ListTagsForResource"},
@@ -12214,7 +12213,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_finspace_kx_cluster": {
 		// execution_role is optional; PassRole is only needed when it is set.
-		Create: []string{"finspace:CreateKxCluster", "finspace:TagResource", "iam:PassRole"},
+		Create: []string{"finspace:CreateKxCluster", "finspace:TagResource"},
 		Read:   []string{"finspace:GetKxCluster", "finspace:ListTagsForResource"},
 		Update: []string{"finspace:UpdateKxClusterCodeConfiguration", "finspace:UpdateKxClusterDatabases", "finspace:TagResource", "finspace:UntagResource"},
 		Delete: []string{"finspace:DeleteKxCluster"},
@@ -12240,7 +12239,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_finspace_kx_user": {
 		// iam_role is a required argument — the role the kdb user assumes.
-		Create: []string{"finspace:CreateKxUser", "finspace:TagResource", "iam:PassRole"},
+		Create: []string{"finspace:CreateKxUser", "finspace:TagResource"},
 		Read:   []string{"finspace:GetKxUser", "finspace:ListTagsForResource"},
 		Update: []string{"finspace:UpdateKxUser", "finspace:TagResource", "finspace:UntagResource"},
 		Delete: []string{"finspace:DeleteKxUser"},
@@ -12266,7 +12265,7 @@ var Mappings = map[string]ActionSet{
 	"aws_qldb_stream": {
 		// Immutable stream: Start on create, Cancel on destroy; passes a role
 		// that lets QLDB write to the target Kinesis stream.
-		Create: []string{"qldb:StreamJournalToKinesis", "qldb:TagResource", "iam:PassRole"},
+		Create: []string{"qldb:StreamJournalToKinesis", "qldb:TagResource"},
 		Read:   []string{"qldb:DescribeJournalKinesisStream", "qldb:ListTagsForResource"},
 		Update: []string{"qldb:TagResource", "qldb:UntagResource"},
 		Delete: []string{"qldb:CancelJournalKinesisStream"},
@@ -12325,7 +12324,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_odb_iam_role_association": {
 		// Association resource — Associate on create, Disassociate on destroy.
-		Create: []string{"odb:AssociateIamRoleToResource", "iam:PassRole"},
+		Create: []string{"odb:AssociateIamRoleToResource"},
 		Read:   []string{"odb:GetCloudVmCluster", "odb:GetCloudAutonomousVmCluster"},
 		Update: []string{},
 		Delete: []string{"odb:DisassociateIamRoleFromResource"},
@@ -12444,12 +12443,12 @@ var Mappings = map[string]ActionSet{
 	// ── Round 102: Amazon Bedrock AgentCore — runtime / gateway / browser /
 	//    code-interpreter ("bedrock-agentcore:", hyphenated). Agent runtimes,
 	//    gateways, browsers and code interpreters take an execution/role ARN, so
-	//    their Create carries iam:PassRole; browsers, browser profiles and code
+	//    listed in roleArguments; browsers, browser profiles and code
 	//    interpreters have no update API beyond tags. No CloudFormation type for
 	//    any AgentCore resource. Pulumi folds every one into the "bedrock"
 	//    module with an "agentcore" token prefix. ──
 	"aws_bedrockagentcore_agent_runtime": {
-		Create: []string{"bedrock-agentcore:CreateAgentRuntime", "bedrock-agentcore:TagResource", "iam:PassRole"},
+		Create: []string{"bedrock-agentcore:CreateAgentRuntime", "bedrock-agentcore:TagResource"},
 		Read:   []string{"bedrock-agentcore:GetAgentRuntime", "bedrock-agentcore:ListTagsForResource"},
 		Update: []string{"bedrock-agentcore:UpdateAgentRuntime", "bedrock-agentcore:TagResource", "bedrock-agentcore:UntagResource"},
 		Delete: []string{"bedrock-agentcore:DeleteAgentRuntime"},
@@ -12461,7 +12460,7 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"bedrock-agentcore:DeleteAgentRuntimeEndpoint"},
 	},
 	"aws_bedrockagentcore_gateway": {
-		Create: []string{"bedrock-agentcore:CreateGateway", "bedrock-agentcore:TagResource", "iam:PassRole"},
+		Create: []string{"bedrock-agentcore:CreateGateway", "bedrock-agentcore:TagResource"},
 		Read:   []string{"bedrock-agentcore:GetGateway", "bedrock-agentcore:ListTagsForResource"},
 		Update: []string{"bedrock-agentcore:UpdateGateway", "bedrock-agentcore:TagResource", "bedrock-agentcore:UntagResource"},
 		Delete: []string{"bedrock-agentcore:DeleteGateway"},
@@ -12480,7 +12479,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_bedrockagentcore_browser": {
 		// Immutable apart from tags — no UpdateBrowser API.
-		Create: []string{"bedrock-agentcore:CreateBrowser", "bedrock-agentcore:TagResource", "iam:PassRole"},
+		Create: []string{"bedrock-agentcore:CreateBrowser", "bedrock-agentcore:TagResource"},
 		Read:   []string{"bedrock-agentcore:GetBrowser", "bedrock-agentcore:ListTagsForResource"},
 		Update: []string{"bedrock-agentcore:TagResource", "bedrock-agentcore:UntagResource"},
 		Delete: []string{"bedrock-agentcore:DeleteBrowser"},
@@ -12494,7 +12493,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_bedrockagentcore_code_interpreter": {
 		// Immutable apart from tags — no UpdateCodeInterpreter API.
-		Create: []string{"bedrock-agentcore:CreateCodeInterpreter", "bedrock-agentcore:TagResource", "iam:PassRole"},
+		Create: []string{"bedrock-agentcore:CreateCodeInterpreter", "bedrock-agentcore:TagResource"},
 		Read:   []string{"bedrock-agentcore:GetCodeInterpreter", "bedrock-agentcore:ListTagsForResource"},
 		Update: []string{"bedrock-agentcore:TagResource", "bedrock-agentcore:UntagResource"},
 		Delete: []string{"bedrock-agentcore:DeleteCodeInterpreter"},
@@ -12502,7 +12501,7 @@ var Mappings = map[string]ActionSet{
 
 	// ── Round 103: Amazon Bedrock AgentCore — identity, memory and resource
 	//    policy ("bedrock-agentcore:"). Memory (and its strategy sub-resource)
-	//    take a memory_execution_role_arn, so their Create carries iam:PassRole.
+	//    take a memory_execution_role_arn (roleArguments).
 	//    The memory strategy is a sub-configuration of a memory — every operation
 	//    on it goes through UpdateMemory. The token vault CMK is a per-account
 	//    singleton (SetTokenVaultCMK) with no delete API. ──
@@ -12525,14 +12524,14 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"bedrock-agentcore:DeleteWorkloadIdentity"},
 	},
 	"aws_bedrockagentcore_memory": {
-		Create: []string{"bedrock-agentcore:CreateMemory", "bedrock-agentcore:TagResource", "iam:PassRole"},
+		Create: []string{"bedrock-agentcore:CreateMemory", "bedrock-agentcore:TagResource"},
 		Read:   []string{"bedrock-agentcore:GetMemory", "bedrock-agentcore:ListTagsForResource"},
 		Update: []string{"bedrock-agentcore:UpdateMemory", "bedrock-agentcore:TagResource", "bedrock-agentcore:UntagResource"},
 		Delete: []string{"bedrock-agentcore:DeleteMemory"},
 	},
 	"aws_bedrockagentcore_memory_strategy": {
 		// Sub-configuration of a memory — added/changed/removed via UpdateMemory.
-		Create: []string{"bedrock-agentcore:UpdateMemory", "iam:PassRole"},
+		Create: []string{"bedrock-agentcore:UpdateMemory"},
 		Read:   []string{"bedrock-agentcore:GetMemory"},
 		Update: []string{"bedrock-agentcore:UpdateMemory"},
 		Delete: []string{"bedrock-agentcore:UpdateMemory"},
@@ -12583,7 +12582,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_bedrockagentcore_harness": {
 		// Takes an execution_role_arn.
-		Create: []string{"bedrock-agentcore:CreateHarness", "bedrock-agentcore:TagResource", "iam:PassRole"},
+		Create: []string{"bedrock-agentcore:CreateHarness", "bedrock-agentcore:TagResource"},
 		Read:   []string{"bedrock-agentcore:GetHarness", "bedrock-agentcore:ListTagsForResource"},
 		Update: []string{"bedrock-agentcore:UpdateHarness", "bedrock-agentcore:TagResource", "bedrock-agentcore:UntagResource"},
 		Delete: []string{"bedrock-agentcore:DeleteHarness"},
@@ -12596,7 +12595,7 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_qbusiness_application": {
 		// iam_service_role_arn is a required argument.
-		Create: []string{"qbusiness:CreateApplication", "qbusiness:TagResource", "iam:PassRole"},
+		Create: []string{"qbusiness:CreateApplication", "qbusiness:TagResource"},
 		Read:   []string{"qbusiness:GetApplication", "qbusiness:ListTagsForResource"},
 		Update: []string{"qbusiness:UpdateApplication", "qbusiness:TagResource", "qbusiness:UntagResource"},
 		Delete: []string{"qbusiness:DeleteApplication"},
@@ -12632,15 +12631,15 @@ var Mappings = map[string]ActionSet{
 	"aws_lambdacore_network_connector": {
 		// "Lambda Core" service, IAM prefix lambda:. operator_role is assumed by
 		// the service to manage ENIs in your VPC — iam:PassRole on create/update.
-		Create: []string{"lambda:CreateNetworkConnector", "lambda:GetNetworkConnector", "iam:PassRole"},
+		Create: []string{"lambda:CreateNetworkConnector", "lambda:GetNetworkConnector"},
 		Read:   []string{"lambda:GetNetworkConnector"},
-		Update: []string{"lambda:UpdateNetworkConnector", "iam:PassRole"},
+		Update: []string{"lambda:UpdateNetworkConnector"},
 		Delete: []string{"lambda:DeleteNetworkConnector"},
 	},
 	"aws_lambdamicrovms_image": {
 		// "Lambda MicroVMs" service, IAM prefix lambda:. build_role_arn →
 		// iam:PassRole. Lambda uses lambda:ListTags (not ListTagsForResource).
-		Create: []string{"lambda:CreateMicrovmImage", "lambda:GetMicrovmImage", "lambda:TagResource", "iam:PassRole"},
+		Create: []string{"lambda:CreateMicrovmImage", "lambda:GetMicrovmImage", "lambda:TagResource"},
 		Read:   []string{"lambda:GetMicrovmImage", "lambda:ListTags"},
 		Update: []string{"lambda:UpdateMicrovmImage", "lambda:TagResource", "lambda:UntagResource"},
 		Delete: []string{"lambda:DeleteMicrovmImage"},
@@ -12648,7 +12647,7 @@ var Mappings = map[string]ActionSet{
 	"aws_lambdamicrovms_microvm": {
 		// MicroVMs are immutable — no update API, changing any argument replaces.
 		// execution_role_arn (optional) → iam:PassRole.
-		Create: []string{"lambda:RunMicrovm", "lambda:GetMicrovm", "iam:PassRole"},
+		Create: []string{"lambda:RunMicrovm", "lambda:GetMicrovm"},
 		Read:   []string{"lambda:GetMicrovm"},
 		Update: []string{},
 		Delete: []string{"lambda:TerminateMicrovm"},
