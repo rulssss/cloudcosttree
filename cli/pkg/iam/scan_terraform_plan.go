@@ -36,6 +36,7 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 
 	byAddr := make(map[string]int) // address -> index into out.Instances
 	var out ScanResult
+	var unchanged []ResourceInstance
 	defaultTags := setsDefaultTags(plan.Config)
 
 	for _, rc := range plan.ResourceChanges {
@@ -43,8 +44,9 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 			continue
 		}
 		action, ok := resolveTerraformPlanAction(rc.Change.Actions)
-		if !ok {
-			continue // no-op / read-only
+		if !ok { // no-op / read-only
+			unchanged = append(unchanged, unchangedInstance(rc))
+			continue
 		}
 
 		if idx, seen := byAddr[rc.Address]; seen {
@@ -59,17 +61,6 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 		}
 		code := configuredResource(plan.Config, rc)
 		unknown := unknownFromCode(rc.Change.AfterUnknown, code, defaultTags)
-		if action == ActionUpdate {
-			attrs = withRemovedRoles(attrs, rc.Change.Before, unknown)
-		}
-		if before, _ := rc.Change.Before.(map[string]interface{}); rc.Change.Actions.Replace() && before["role_arn"] != nil &&
-			(rc.Type == "aws_rds_cluster_role_association" || rc.Type == "aws_db_instance_role_association") {
-			// Replacing one removes the old role, which AWS checks too.
-			if attrs == nil {
-				attrs = map[string]string{}
-			}
-			putRoles(attrs, []interface{}{before["role_arn"]})
-		}
 		declared := declaredKeys(rc.Change.After, rc.Change.Before)
 		addUnknownKeys(declared, unknown)
 		planned := declaredKeys(rc.Change.After)
@@ -93,17 +84,39 @@ func ScanTerraformPlan(planPath string) (ScanResult, error) {
 			Prior:    declaredKeys(rc.Change.Before),
 
 			Roles:      plannedRoles(rc, code),
-			PriorRoles: roleFinder{filledIn: true}.find(roleArguments[rc.Type], rc.Change.Before, nil),
+			PriorRoles: roleFinder{filledIn: true}.find(roleArguments[rc.Type].old(), rc.Change.Before, nil),
 
 			Addresses: nonEmpty(rc.Address, rc.PreviousAddress),
 		})
 	}
+
+	linkProfiles(out.Instances, unchanged, "tagspecifications")
+	markLingeringInterfaces(out.Instances, unchanged)
 
 	if plan.Config != nil {
 		collectPlanDataSources(plan.Config.RootModule, &out)
 	}
 
 	return out, nil
+}
+
+// unchangedInstance is a resource the plan leaves as it is: others may refer
+// to it.
+func unchangedInstance(rc *tfjson.ResourceChange) ResourceInstance {
+	return ResourceInstance{
+		Type:       rc.Type,
+		Name:       rc.Name,
+		DataSource: rc.Mode == tfjson.DataResourceMode,
+		Action:     ActionRead,
+		Attrs:      planChangeAttrs(rc.Change.Before),
+		Declared:   deployedKeys(objectOf(rc.Change.Before)),
+		Roles:      roleFinder{filledIn: true}.find(roleArguments[rc.Type], rc.Change.Before, nil),
+	}
+}
+
+func objectOf(v interface{}) map[string]interface{} {
+	obj, _ := v.(map[string]interface{})
+	return obj
 }
 
 // plannedRoles returns the roles a planned resource will have.
@@ -182,26 +195,6 @@ func setsDefaultTags(cfg *tfjson.Config) bool {
 		}
 	}
 	return false
-}
-
-// withRemovedRoles adds to attrs the roles an update takes away from a
-// cluster, which AWS checks too.
-func withRemovedRoles(attrs map[string]string, before, afterUnknown interface{}) map[string]string {
-	old, _ := before.(map[string]interface{})
-	unknown, _ := afterUnknown.(map[string]interface{})
-	for k, v := range old {
-		if normAttrKey(k) != roleListAttr {
-			continue
-		}
-		if attrs == nil {
-			attrs = map[string]string{}
-		}
-		if holdsTrue(unknown[k]) {
-			putRoles(attrs, []interface{}{nil})
-		}
-		putRoles(attrs, v)
-	}
-	return attrs
 }
 
 // unknownFromCode returns afterUnknown without the providerFilled and
@@ -305,9 +298,6 @@ func planChangeAttrs(v interface{}) map[string]string {
 			continue
 		}
 		switch normAttrKey(k) {
-		case roleListAttr:
-			putRoles(m, raw)
-			continue
 		case "tags", "tagsall", "volumetags":
 			continue // a tag called "Name" or "Id" isn't the resource's
 		}

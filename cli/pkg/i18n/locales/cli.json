@@ -1331,6 +1331,12 @@
     "de": "Berechnet alle Roots, nicht nur die von den Dateien betroffenen",
     "ja": "ファイルが関係するルートだけでなく、すべてのルートを計算"
   },
+  "Price overrides for a region with no resource of that service here, so they changed nothing: %s. Check the region's name if you expected a discount.": {
+    "es": "Ajustes de precio para una región sin recursos de ese servicio aquí, así que no cambiaron nada: %s. Revisa el nombre de la región si esperabas un descuento.",
+    "pt": "Ajustes de preço para uma região sem recursos desse serviço aqui, então não mudaram nada: %s. Confira o nome da região se você esperava um desconto.",
+    "de": "Preisanpassungen für eine Region, in der es hier keine Ressource dieses Dienstes gibt und die daher nichts geändert haben: %s. Prüfe den Namen der Region, wenn du einen Rabatt erwartet hast.",
+    "ja": "そのサービスのリソースがここにないリージョン向けで、何も変更しなかった料金の上書き: %s。割引を想定していた場合は、リージョン名を確認してください。"
+  },
   "Price overrides for services no resource here has, so they changed nothing: %s. A service is the resource's type as the report shows it (ec2, rds, ebs).": {
     "es": "Ajustes de precio para servicios que ningún recurso usa aquí, así que no cambiaron nada: %s. Un servicio es el tipo del recurso tal como lo muestra el reporte (ec2, rds, ebs).",
     "pt": "Ajustes de preço para serviços que nenhum recurso usa aqui, então não mudaram nada: %s. Um serviço é o tipo do recurso como o relatório o mostra (ec2, rds, ebs).",

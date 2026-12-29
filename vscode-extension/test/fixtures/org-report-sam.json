@@ -67,7 +67,7 @@
       "env": "prod",
       "source": "live",
       "source_path": "sam.json",
-      "sam_not_priced": "this template's SAM resources (AWS::Serverless::*) are not priced, so their cost is missing: Api (Function).",
+      "sam_not_priced": "these SAM resources of the template (AWS::Serverless::*) are not priced, so their cost is missing: Api (Application).",
       "status": "ok",
       "monthly": 10,
       "resource_count": 1,

@@ -5,20 +5,29 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfntemplate"
 	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // cfnTemplate is the subset of a CloudFormation template this scanner
 // reads: the Resources section's logical-id -> {Type, Properties} mapping.
-// Mirrors pkg/parser/cloudformation.go's cfnTemplate/cfnResource shape. A
-// YAML template is converted to its JSON form first (pkg/cfnyaml), the same
-// as in the pricing path.
+// Mirrors pkg/parser/cloudformation.go's cfnTemplate/cfnResource shape.
+// pkg/cfntemplate converts YAML and expands the loops first.
 type cfnTemplate struct {
 	Resources map[string]struct {
-		Type       string                     `json:"Type"`
-		Properties map[string]json.RawMessage `json:"Properties"`
+		Type         string                     `json:"Type"`
+		Properties   map[string]json.RawMessage `json:"Properties"`
+		UpdatePolicy map[string]json.RawMessage `json:"UpdatePolicy"`
 	} `json:"Resources"`
+}
+
+// cfnVersions are the types that are a version of another resource, by the
+// property that says which. Terraform has no resource for them: they are the
+// function's or the state machine's own "publish". So their permissions are
+// that resource's, under "cfnversion" (attribute_actions.go).
+var cfnVersions = map[string]string{
+	"AWS::Lambda::Version":                    "FunctionName",
+	"AWS::StepFunctions::StateMachineVersion": "StateMachineArn",
 }
 
 // ScanCloudFormation reads a CloudFormation template (JSON or YAML) and returns one
@@ -40,13 +49,13 @@ type cfnTemplate struct {
 // cfnTypeToTerraform's doc comment for which of these are the latter,
 // expected case).
 func ScanCloudFormation(path string) (ScanResult, error) {
-	data, err := cfnyaml.ReadFile(path)
+	expanded, err := cfntemplate.ReadForPolicies(path)
 	if err != nil {
 		return ScanResult{}, i18n.Errorf("reading cloudformation template: %w", err)
 	}
 
 	var tmpl cfnTemplate
-	if err := json.Unmarshal(data, &tmpl); err != nil {
+	if err := json.Unmarshal(expanded.JSON, &tmpl); err != nil {
 		return ScanResult{}, i18n.Errorf("parsing cloudformation template: %w", err)
 	}
 
@@ -56,11 +65,18 @@ func ScanCloudFormation(path string) (ScanResult, error) {
 	}
 	sort.Strings(logicalIDs)
 
+	versioned := map[string]bool{}
+	for _, res := range tmpl.Resources {
+		if of := cfnReferenced(res.Properties[cfnVersions[res.Type]]); tmpl.Resources[of].Type != "" {
+			versioned[of] = true
+		}
+	}
+
 	var out ScanResult
 	seenUnmapped := make(map[string]struct{})
 	for _, id := range logicalIDs {
 		res := tmpl.Resources[id]
-		if res.Type == "" {
+		if res.Type == "" || versioned[cfnReferenced(res.Properties[cfnVersions[res.Type]])] {
 			continue
 		}
 		tfType, ok := cfnTypeToTerraform[res.Type]
@@ -71,16 +87,25 @@ func ScanCloudFormation(path string) (ScanResult, error) {
 			}
 			continue
 		}
+		declared := cfnDeclaredProps(res.Properties)
+		if declared != nil && versioned[id] {
+			declared["cfnversion"] = true
+		}
+		// CodeDeploy moves an alias to its new version little by little.
+		if _, ok := res.UpdatePolicy["CodeDeployLambdaAliasUpdate"]; ok && declared != nil {
+			declared["cfndeploys"] = true
+		}
 		out.Instances = append(out.Instances, ResourceInstance{
 			Type:     tfType,
 			Name:     id,
 			Action:   ActionAll,
 			Attrs:    cfnLiteralProps(res.Properties),
-			Declared: cfnDeclaredProps(res.Properties),
+			Declared: declared,
 			Roles:    cfnRoles(tmpl, res.Type, res.Properties),
 		})
 	}
 
+	linkProfiles(out.Instances, nil, "instancetags")
 	sort.Strings(out.Unmapped)
 	return out, nil
 }
@@ -88,17 +113,57 @@ func ScanCloudFormation(path string) (ScanResult, error) {
 // cfnDeclaredProps returns the normalized names of the Properties set to a
 // non-empty value. An intrinsic ({"Ref": ...}, {"Fn::If": ...}) counts as
 // set. A property that doesn't decode is still counted: absence is what
-// gets inferred from, so a doubt never removes a name.
+// gets inferred from, so a doubt never removes a name. Nil, for "not
+// known", when a loop that couldn't be read names the properties.
 func cfnDeclaredProps(props map[string]json.RawMessage) map[string]bool {
 	obj := make(map[string]interface{}, len(props))
 	for k, raw := range props {
+		if cfntemplate.IsUnreadKey(k) {
+			return nil
+		}
 		var v interface{}
 		if err := json.Unmarshal(raw, &v); err != nil {
 			v = true
 		}
 		obj[k] = v
+		// The tags of what a launch template launches; its own are at the top.
+		if data, ok := v.(map[string]interface{}); ok && k == "LaunchTemplateData" && (data["TagSpecifications"] != nil || isCfnIntrinsic(data)) {
+			obj["InstanceTags"] = true
+		}
+		// Where a function's code or a layer is: Terraform has it at the
+		// top.
+		if code, ok := v.(map[string]interface{}); ok && (k == "Code" || k == "Content") {
+			for _, name := range []string{"S3Bucket", "S3ObjectVersion", "ImageUri"} {
+				if code[name] != nil {
+					obj[name] = code[name]
+				}
+			}
+		}
 	}
 	return declaredKeys(obj)
+}
+
+// cfnReferenced returns the logical ID a value refers to with Ref or
+// Fn::GetAtt, or "".
+func cfnReferenced(raw json.RawMessage) string {
+	var v struct {
+		Ref string
+		Att interface{} `json:"Fn::GetAtt"`
+	}
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	switch att := v.Att.(type) {
+	case string:
+		id, _, _ := strings.Cut(att, ".")
+		return id
+	case []interface{}:
+		if len(att) > 0 {
+			id, _ := att[0].(string)
+			return id
+		}
+	}
+	return v.Ref
 }
 
 // cfnLiteralProps decodes the top-level Properties whose value is a JSON
@@ -124,15 +189,6 @@ func cfnLiteralProps(props map[string]json.RawMessage) map[string]string {
 		}
 		if s, ok := scalarString(v); ok {
 			putAttr(m, k, s)
-			continue
-		}
-		if list, ok := v.([]interface{}); ok && normAttrKey(k) == "associatedroles" {
-			roles := make([]interface{}, 0, len(list))
-			for _, e := range list {
-				obj, _ := e.(map[string]interface{})
-				roles = append(roles, obj["RoleArn"])
-			}
-			putRoles(m, roles)
 			continue
 		}
 		flattenCfnNestedBlock(m, v)
@@ -179,8 +235,8 @@ func isCfnIntrinsic(obj map[string]interface{}) bool {
 	return false
 }
 
-// cfnRoles returns the roles a resource is given. A reference to a role of
-// the same template is known; any other intrinsic isn't.
+// cfnRoles returns the roles a resource is given. A reference to a resource
+// of the same template is known; any other intrinsic isn't.
 func cfnRoles(tmpl cfnTemplate, cfnType string, props map[string]json.RawMessage) []string {
 	spec, ok := cfnRoleArguments[cfnType]
 	if !ok {
@@ -193,12 +249,15 @@ func cfnRoles(tmpl cfnTemplate, cfnType string, props map[string]json.RawMessage
 			obj[k] = v
 		}
 	}
-	reference := func(id string) interface{} {
-		switch {
-		case id == "AWS::NoValue":
+	refer := func(id string) interface{} {
+		for _, attr := range []string{".Arn", ".LaunchTemplateId"} {
+			id = strings.TrimSuffix(id, attr)
+		}
+		if id == "AWS::NoValue" {
 			return nil
-		case tmpl.Resources[id].Type == "AWS::IAM::Role":
-			return DeclaredRole + id
+		}
+		if tfType, ok := cfnTypeToTerraform[tmpl.Resources[id].Type]; ok {
+			return reference{tfType, id}
 		}
 		return unreadValue{}
 	}
@@ -211,17 +270,17 @@ func cfnRoles(tmpl cfnTemplate, cfnType string, props map[string]json.RawMessage
 			id, _ := arg.(string)
 			if fn == "Fn::GetAtt" && len(list) == 2 {
 				id, _ = list[0].(string)
+				attr, _ := list[1].(string)
+				id += "." + attr
 			}
 			switch {
 			case fn == "Fn::If" && len(list) == 3:
 				walk(list[1])
 				walk(list[2])
-			case fn == "Ref":
-				walk(reference(id))
-			case fn == "Fn::GetAtt":
-				walk(reference(strings.TrimSuffix(id, ".Arn")))
+			case fn == "Ref" || fn == "Fn::GetAtt":
+				walk(refer(id))
 			case fn == "Fn::Sub" && strings.HasPrefix(id, "${") && strings.Index(id, "}") == len(id)-1:
-				walk(reference(strings.TrimSuffix(id[2:len(id)-1], ".Arn")))
+				walk(refer(id[2 : len(id)-1]))
 			default:
 				walk(unreadValue{})
 			}

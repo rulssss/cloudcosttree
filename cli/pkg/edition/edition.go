@@ -68,9 +68,11 @@ type PreEstimateFunc func(infra model.Infrastructure, region string) (model.Infr
 type PreEstimateOptions struct {
 	StackName    string // -stack-name (CloudFormation only)
 	AccountsPath string // --accounts
-	// FlowLogs enables --flow-logs; PricesPath and View are only used then.
-	FlowLogs   bool
-	PricesPath string
+	// FlowLogs enables --flow-logs; PricesPath, PriceOverridesPath
+	// and View are only used then.
+	FlowLogs           bool
+	PricesPath         string
+	PriceOverridesPath string
 	// View receives the measured data-transfer render view (--flow-logs).
 	View *tree.MeasuredDataTransferView
 }
@@ -92,7 +94,7 @@ type Usage interface {
 	// Recommendations returns the usage-based FinOps recommendations and
 	// every (type, instance type) group real reserved-coverage data was
 	// found for (see the core's suppressRedundantReservedCandidates).
-	Recommendations(infra model.Infrastructure, pricesPath, accountsPath string) ([]finops.Recommendation, map[[2]string]bool)
+	Recommendations(infra model.Infrastructure, pricesPath, priceOverridesPath, accountsPath string) ([]finops.Recommendation, map[[2]string]bool)
 	// Coverage matches the account's Savings Plans / reservations against
 	// infra's steady-state capacity.
 	Coverage(infra model.Infrastructure, pricesPath, priceOverridesPath, accountsPath string, treeTotalMonthly float64) finops.CoverageResult
@@ -180,10 +182,13 @@ type Host interface {
 	ValidateConfigPath(path string) error
 	LoadAndEstimate(configPath, pricesPath, paramsPath, usagePath, priceOverridesPath string, override PreEstimateFunc) (model.Infrastructure, cost.Breakdown, error)
 	// LoadAndEstimateNoted is LoadAndEstimate returning the notice about
-	// the data lookups answered with stand-in values, or the SAM resources
-	// left out (parser.IsSAMNotice), "" when there were none, instead of
+	// the data lookups answered with stand-in values, or what was left
+	// out of a template (parser.SplitNotice), "" when there were none, instead of
 	// printing it.
 	LoadAndEstimateNoted(configPath, pricesPath, paramsPath, usagePath, priceOverridesPath string) (model.Infrastructure, cost.Breakdown, string, error)
+	// InputNotes says what in the local files changed nothing or isn't
+	// known: a misspelled name would otherwise be ignored in silence.
+	InputNotes(pricesPath, paramsPath, usagePath, priceOverridesPath string, infras ...model.Infrastructure) []string
 	InferRegion(infra model.Infrastructure) string
 	CollectRegions(infra model.Infrastructure) []string
 	// Version is this binary's release ("v0.2.32", or "dev" for an

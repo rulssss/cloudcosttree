@@ -1105,18 +1105,16 @@ type RegionalPrices struct {
 	BedrockProvisionedThroughputModelHourly map[string]float64 `json:"bedrock_provisioned_throughput_model_hourly,omitempty"`
 
 	// LambdaProvisionedConcurrencyGBSecondHourly is Lambda's provisioned
-	// concurrency standby rate per GB-second — combined with an assumed
-	// 128MB baseline memory size times the real provisioned_concurrent_
-	// executions count at HourlyRate time (see
-	// pkg/pricing.lambdaProvisionedConcurrencyGBSecondHourly's doc
-	// comment).
+	// concurrency standby rate per GB-second — multiplied by the function's
+	// memory and the provisioned_concurrent_executions count at HourlyRate
+	// time.
 	LambdaProvisionedConcurrencyGBSecondHourly float64 `json:"lambda_provisioned_concurrency_gb_second_hourly,omitempty"`
 
 	// LambdaProvisionedConcurrencyARMGBSecondHourly is
 	// LambdaProvisionedConcurrencyGBSecondHourly's ARM/Graviton counterpart
 	// — selected when the config's real declared function_name/functionName
 	// resolves to an arm64 aws_lambda_function (see
-	// pkg/parser.lambdaFunctionArchitectureIndex and
+	// pkg/parser.lambdaFunctionSpec and
 	// pkg/pricing.lambdaProvisionedConcurrencyARMGBSecondHourly's doc
 	// comments).
 	LambdaProvisionedConcurrencyARMGBSecondHourly float64 `json:"lambda_provisioned_concurrency_arm_gb_second_hourly,omitempty"`
@@ -1440,10 +1438,10 @@ func catalogForRegion(path string, file PriceCatalogFile, region string) (*Price
 		if !ok {
 			return nil, i18n.Errorf("price catalog %q: no prices found for region %q", path, region)
 		}
-		return buildCatalog(path, regional)
+		return regionCatalog(path, region, regional)
 	}
 
-	return buildCatalog(path, RegionalPrices{
+	return regionCatalog(path, region, RegionalPrices{
 		EC2Hourly:          file.EC2Hourly,
 		EBSMonthlyPerGB:    file.EBSMonthlyPerGB,
 		S3MonthlyPerGB:     file.S3MonthlyPerGB,
@@ -1452,6 +1450,15 @@ func catalogForRegion(path string, file PriceCatalogFile, region string) (*Price
 		MultiAZMultiplier:  1,
 		OSHourlyMultiplier: map[string]float64{"linux": 1},
 	})
+}
+
+func regionCatalog(path, region string, prices RegionalPrices) (*PriceCatalog, error) {
+	catalog, err := buildCatalog(path, prices)
+	if err != nil {
+		return nil, err
+	}
+	catalog.region = region
+	return catalog, nil
 }
 
 func buildCatalog(path string, regional RegionalPrices) (*PriceCatalog, error) {

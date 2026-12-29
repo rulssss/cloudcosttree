@@ -46,6 +46,8 @@ func ScanTerraformHCL(dir string) (ScanResult, error) {
 	if root, err := filepath.Abs(dir); err == nil {
 		addCodeAddresses(&out, modules, root, "", map[string]bool{})
 	}
+	linkProfiles(out.Instances, nil, "tagspecifications")
+	markLingeringInterfaces(out.Instances, nil)
 	return out, nil
 }
 
@@ -218,13 +220,6 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 					}
 				}
 				d[normAttrKey(name)] = true
-				// The one nested argument that names another resource
-				// (aws_db_instance's and aws_rds_cluster's s3_import).
-				if attr, ok := nested.Body.Attributes["ingestion_role"]; ok {
-					if role, ok := literalString(attr.Expr).(string); ok {
-						putAttr(m, "ingestion_role", role)
-					}
-				}
 			}
 			// count / for_each mean the block expands to more than one real
 			// resource — record their presence so arn.go can decline to
@@ -235,14 +230,6 @@ func harvestLiteralAttrs(dir string) (map[string]map[string]string, map[string]m
 				}
 			}
 			for name, attr := range blk.Body.Attributes {
-				if tuple, ok := attr.Expr.(*hclsyntax.TupleConsExpr); ok && normAttrKey(name) == roleListAttr {
-					list := make([]interface{}, 0, len(tuple.Exprs))
-					for _, e := range tuple.Exprs {
-						list = append(list, literalString(e))
-					}
-					putRoles(m, list)
-					continue
-				}
 				v, vdiags := attr.Expr.Value(nil)
 				if vdiags.HasErrors() || v.IsNull() || !v.IsKnown() {
 					continue
@@ -292,13 +279,13 @@ func hclObject(body *hclsyntax.Body) map[string]interface{} {
 }
 
 // hclValue returns an expression's value. One that may give any of several
-// is a list of them, and a role declared in the module is a DeclaredRole.
+// is a list of them, and one read from another resource is a reference.
 func hclValue(e hclsyntax.Expression) interface{} {
 	if v, diags := e.Value(nil); !diags.HasErrors() && v.IsWhollyKnown() {
 		return ctyValue(v)
 	}
-	if role := declaredRole(e); role != "" {
-		return DeclaredRole + role
+	if ref, ok := declaredReference(e); ok {
+		return ref
 	}
 	var several []hclsyntax.Expression
 	switch t := e.(type) {
@@ -322,6 +309,10 @@ func hclValue(e hclsyntax.Expression) interface{} {
 		several = t.Exprs
 	case *hclsyntax.FunctionCallExpr:
 		switch t.Name {
+		case "jsonencode":
+			if len(t.Args) == 1 {
+				return hclValue(t.Args[0])
+			}
 		case "try", "one", "coalesce", "compact", "concat", "toset", "tolist", "tostring":
 			several = t.Args
 		}
@@ -336,15 +327,14 @@ func hclValue(e hclsyntax.Expression) interface{} {
 	return out
 }
 
-// declaredRole returns the name of the aws_iam_role an expression reads the
-// ARN or name of (aws_iam_role.x.arn, .x[0].arn, .x[each.key].arn,
-// .x[*].arn), or "".
-func declaredRole(e hclsyntax.Expression) string {
+// declaredReference returns the resource an expression reads the ARN, name or
+// ID of (aws_iam_role.x.arn, .x[0].arn, .x[each.key].arn, .x[*].arn).
+func declaredReference(e hclsyntax.Expression) (ref reference, ok bool) {
 	var rest hcl.Traversal
 	switch t := e.(type) {
 	case *hclsyntax.ScopeTraversalExpr:
 		if len(t.Traversal) < 3 {
-			return ""
+			return ref, false
 		}
 		rest = t.Traversal
 	case *hclsyntax.RelativeTraversalExpr:
@@ -352,24 +342,24 @@ func declaredRole(e hclsyntax.Expression) string {
 	case *hclsyntax.SplatExpr:
 		each, ok := t.Each.(*hclsyntax.RelativeTraversalExpr)
 		if !ok {
-			return ""
+			return ref, false
 		}
 		rest, e = each.Traversal, t.Source
 	default:
-		return ""
+		return ref, false
 	}
 	if last, ok := rest[len(rest)-1].(hcl.TraverseAttr); !ok || (last.Name != "arn" && last.Name != "name" && last.Name != "id") {
-		return ""
+		return ref, false
 	}
 	if index, ok := e.(*hclsyntax.IndexExpr); ok {
 		e = index.Collection
 	}
 	source, ok := e.(*hclsyntax.ScopeTraversalExpr)
-	if !ok || source.Traversal.RootName() != "aws_iam_role" || len(source.Traversal) < 2 {
-		return ""
+	if !ok || !strings.HasPrefix(source.Traversal.RootName(), "aws_") || len(source.Traversal) < 2 {
+		return ref, false
 	}
-	name, _ := source.Traversal[1].(hcl.TraverseAttr)
-	return name.Name
+	name, ok := source.Traversal[1].(hcl.TraverseAttr)
+	return reference{source.Traversal.RootName(), name.Name}, ok
 }
 
 // ctyValue is a known value in the shape JSON gives it. Only strings matter

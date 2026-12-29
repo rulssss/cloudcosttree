@@ -979,13 +979,13 @@ var Mappings = map[string]ActionSet{
 	"aws_batch_compute_environment": {
 		Create: []string{"batch:CreateComputeEnvironment"},
 		Read:   []string{"batch:DescribeComputeEnvironments"},
-		Update: []string{"batch:UpdateComputeEnvironment"},
+		Update: []string{"batch:UpdateComputeEnvironment", "batch:TagResource", "batch:UntagResource"},
 		Delete: []string{"batch:DeleteComputeEnvironment"},
 	},
 	"aws_batch_job_queue": {
 		Create: []string{"batch:CreateJobQueue"},
 		Read:   []string{"batch:DescribeJobQueues"},
-		Update: []string{"batch:UpdateJobQueue"},
+		Update: []string{"batch:UpdateJobQueue", "batch:TagResource", "batch:UntagResource"},
 		Delete: []string{"batch:DeleteJobQueue"},
 	},
 
@@ -1392,7 +1392,7 @@ var Mappings = map[string]ActionSet{
 	"aws_launch_template": {
 		Create: []string{"ec2:CreateLaunchTemplate"},
 		Read:   []string{"ec2:DescribeLaunchTemplates", "ec2:DescribeLaunchTemplateVersions"},
-		Update: []string{"ec2:CreateLaunchTemplateVersion", "ec2:ModifyLaunchTemplate", "ec2:CreateTags"},
+		Update: []string{"ec2:CreateLaunchTemplateVersion", "ec2:ModifyLaunchTemplate", "ec2:CreateTags", "ec2:DeleteTags"},
 		Delete: []string{"ec2:DeleteLaunchTemplate"},
 	},
 	// Launch configurations are immutable after creation -- there's no
@@ -1510,7 +1510,7 @@ var Mappings = map[string]ActionSet{
 		// The parameters are set by a second call.
 		Create: []string{"rds:CreateDBParameterGroup", "rds:ModifyDBParameterGroup"},
 		Read:   []string{"rds:DescribeDBParameterGroups", "rds:ListTagsForResource"},
-		Update: []string{"rds:ModifyDBParameterGroup", "rds:AddTagsToResource"},
+		Update: []string{"rds:ModifyDBParameterGroup", "rds:ResetDBParameterGroup", "rds:AddTagsToResource"},
 		Delete: []string{"rds:DeleteDBParameterGroup"},
 	},
 	"aws_db_option_group": {
@@ -2188,7 +2188,7 @@ var Mappings = map[string]ActionSet{
 		// The parameters are set by a second call.
 		Create: []string{"rds:CreateDBClusterParameterGroup", "rds:ModifyDBClusterParameterGroup"},
 		Read:   []string{"rds:DescribeDBClusterParameterGroups", "rds:ListTagsForResource"},
-		Update: []string{"rds:ModifyDBClusterParameterGroup", "rds:AddTagsToResource"},
+		Update: []string{"rds:ModifyDBClusterParameterGroup", "rds:ResetDBClusterParameterGroup", "rds:AddTagsToResource"},
 		Delete: []string{"rds:DeleteDBClusterParameterGroup"},
 	},
 	"aws_rds_global_cluster": {
@@ -2649,7 +2649,8 @@ var Mappings = map[string]ActionSet{
 	"aws_batch_job_definition": {
 		Create: []string{"batch:RegisterJobDefinition"},
 		Read:   []string{"batch:DescribeJobDefinitions"},
-		Update: []string{},
+		// An update registers a new revision and deregisters the old one.
+		Update: []string{"batch:RegisterJobDefinition", "batch:DeregisterJobDefinition", "batch:TagResource", "batch:UntagResource"},
 		Delete: []string{"batch:DeregisterJobDefinition"},
 	},
 
@@ -4029,9 +4030,9 @@ var Mappings = map[string]ActionSet{
 
 	// ── Round 17: RDS Proxy, RDS/Aurora cluster sub-resources ────────────────
 	"aws_db_proxy": {
-		Create: []string{"rds:CreateDBProxy", "iam:PassRole"},
+		Create: []string{"rds:CreateDBProxy"},
 		Read:   []string{"rds:DescribeDBProxies", "rds:ListTagsForResource"},
-		Update: []string{"rds:ModifyDBProxy", "iam:PassRole", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
+		Update: []string{"rds:ModifyDBProxy", "rds:AddTagsToResource", "rds:RemoveTagsFromResource"},
 		Delete: []string{"rds:DeleteDBProxy"},
 	},
 	"aws_db_proxy_endpoint": {
@@ -4080,19 +4081,19 @@ var Mappings = map[string]ActionSet{
 	// or Lambda invocation from the DB engine). No update action; confirmed
 	// AddRoleToDBCluster/RemoveRoleFromDBCluster in cluster_role_association.go.
 	"aws_rds_cluster_role_association": {
-		Create: []string{"rds:AddRoleToDBCluster", "iam:PassRole"},
+		Create: []string{"rds:AddRoleToDBCluster"},
 		Read:   []string{"rds:DescribeDBClusters"},
 		Update: []string{},
-		Delete: []string{"rds:RemoveRoleFromDBCluster", "iam:PassRole"},
+		Delete: []string{"rds:RemoveRoleFromDBCluster"},
 	},
 	// Same pattern as the cluster variant above, but for a standalone
 	// instance (e.g. Oracle/SQL Server S3 integration). Confirmed
 	// AddRoleToDBInstance/RemoveRoleFromDBInstance in instance_role_association.go.
 	"aws_db_instance_role_association": {
-		Create: []string{"rds:AddRoleToDBInstance", "iam:PassRole"},
+		Create: []string{"rds:AddRoleToDBInstance"},
 		Read:   []string{"rds:DescribeDBInstances"},
 		Update: []string{},
-		Delete: []string{"rds:RemoveRoleFromDBInstance", "iam:PassRole"},
+		Delete: []string{"rds:RemoveRoleFromDBInstance"},
 	},
 	// A reserved-instance purchase. No delete action -- confirmed
 	// DeleteWithoutTimeout: schema.NoopContext in reserved_instance.go, a
@@ -4302,7 +4303,7 @@ var Mappings = map[string]ActionSet{
 	// CancelExportTask, no Modify* call exists in RDS's service-2.json for
 	// export tasks at all).
 	"aws_rds_export_task": {
-		Create: []string{"rds:StartExportTask", "iam:PassRole"},
+		Create: []string{"rds:StartExportTask"},
 		Read:   []string{"rds:DescribeExportTasks"},
 		Delete: []string{"rds:CancelExportTask"},
 	},
@@ -4395,7 +4396,7 @@ var Mappings = map[string]ActionSet{
 	"aws_neptune_parameter_group": {
 		Create: []string{"rds:CreateDBParameterGroup"},
 		Read:   []string{"rds:DescribeDBParameterGroups", "rds:ListTagsForResource"},
-		Update: []string{"rds:ModifyDBParameterGroup", "rds:AddTagsToResource"},
+		Update: []string{"rds:ModifyDBParameterGroup", "rds:ResetDBParameterGroup", "rds:AddTagsToResource"},
 		Delete: []string{"rds:DeleteDBParameterGroup"},
 	},
 	"aws_neptune_subnet_group": {
@@ -4807,11 +4808,13 @@ var Mappings = map[string]ActionSet{
 	},
 	"aws_dynamodb_table_replica": {
 		// Managed entirely through UpdateTable's ReplicaUpdates -- there is
-		// no dedicated create/delete API call in the provider.
-		Create: []string{"dynamodb:UpdateTable"},
+		// no dedicated create/delete API call in the provider. AWS checks the
+		// rest in the replica's region
+		// (docs.aws.amazon.com/amazondynamodb/latest/developerguide/globaltables-security.html).
+		Create: []string{"dynamodb:UpdateTable", "dynamodb:CreateTable", "dynamodb:CreateTableReplica", "dynamodb:Query", "dynamodb:Scan", "dynamodb:UpdateItem", "dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"},
 		Read:   []string{"dynamodb:DescribeTable", "dynamodb:DescribeContinuousBackups"},
-		Update: []string{"dynamodb:UpdateTable"},
-		Delete: []string{"dynamodb:UpdateTable"},
+		Update: []string{"dynamodb:UpdateTable", "dynamodb:TagResource", "dynamodb:UntagResource"},
+		Delete: []string{"dynamodb:UpdateTable", "dynamodb:DeleteTable", "dynamodb:DeleteTableReplica"},
 	},
 	"aws_dynamodb_global_table": {
 		// Legacy (2017.11.29) global tables: no delete API -- destroy is
@@ -7248,9 +7251,9 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"imagebuilder:DeleteDistributionConfiguration"},
 	},
 	"aws_imagebuilder_infrastructure_configuration": {
-		Create: []string{"imagebuilder:CreateInfrastructureConfiguration"},
+		Create: []string{"imagebuilder:CreateInfrastructureConfiguration", "iam:GetInstanceProfile"},
 		Read:   []string{"imagebuilder:GetInfrastructureConfiguration"},
-		Update: []string{"imagebuilder:UpdateInfrastructureConfiguration"},
+		Update: []string{"imagebuilder:UpdateInfrastructureConfiguration", "iam:GetInstanceProfile"},
 		Delete: []string{"imagebuilder:DeleteInfrastructureConfiguration"},
 	},
 	"aws_imagebuilder_lifecycle_policy": {
@@ -8626,9 +8629,9 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{"ec2:ModifyDefaultCreditSpecification"},
 	},
 	"aws_ec2_fleet": {
-		Create: []string{"ec2:CreateFleet"},
+		Create: []string{"ec2:CreateFleet", "ec2:RunInstances"},
 		Read:   []string{"ec2:DescribeFleets"},
-		Update: []string{"ec2:ModifyFleet"},
+		Update: []string{"ec2:ModifyFleet", "ec2:CreateTags", "ec2:DeleteTags"},
 		Delete: []string{"ec2:DeleteFleets"},
 	},
 	"aws_ec2_instance_state": {
@@ -10353,9 +10356,9 @@ var Mappings = map[string]ActionSet{
 		Delete: []string{},
 	},
 	"aws_spot_fleet_request": {
-		Create: []string{"ec2:RequestSpotFleet", "ec2:CreateTags"},
+		Create: []string{"ec2:RequestSpotFleet", "ec2:RunInstances", "ec2:CreateTags"},
 		Read:   []string{"ec2:DescribeSpotFleetRequests", "ec2:DescribeSpotFleetInstances"},
-		Update: []string{"ec2:ModifySpotFleetRequest"},
+		Update: []string{"ec2:ModifySpotFleetRequest", "ec2:CreateTags", "ec2:DeleteTags"},
 		Delete: []string{"ec2:CancelSpotFleetRequests"},
 	},
 	"aws_spot_instance_request": {

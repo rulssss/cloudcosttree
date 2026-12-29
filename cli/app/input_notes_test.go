@@ -10,6 +10,32 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 )
 
+// A region-scoped discount applies, and isn't noted, when nothing says the
+// region: the prices are the catalog's default region's.
+func TestPriceOverridesWithoutRegion(t *testing.T) {
+	const prices = "../../data/prices.json"
+	infraPath := writeTestFile(t, "i.yaml", "version: \"1.0\"\nname: t\nprovider: aws\nresources:\n  - {type: ec2, name: web, instance_type: m5.4xlarge}\n")
+	price := func(overrides string) (float64, string) {
+		f := mcpFiles{}
+		if overrides != "" {
+			f.PriceOverridesPath = writeTestFile(t, "ov.yaml", overrides)
+		}
+		infra, b, err := loadAndEstimate(infraPath, prices, "", "", f.PriceOverridesPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Monthly, strings.Join(f.inputNotes(prices, infra), "\n")
+	}
+	list, _ := price("")
+	entry := "overrides:\n  - {service: ec2, region: %s, discount_percent: 50}\n"
+	if got, notes := price(strings.Replace(entry, "%s", "us-east-1", 1)); got != list/2 || notes != "" {
+		t.Errorf("us-east-1: %v (list %v), notes %q", got, list, notes)
+	}
+	if got, notes := price(strings.Replace(entry, "%s", "us-esat-1", 1)); got != list || !strings.Contains(notes, "ec2 (us-esat-1)") {
+		t.Errorf("us-esat-1: %v (list %v), notes %q", got, list, notes)
+	}
+}
+
 func TestInputNotes(t *testing.T) {
 	f := mcpFiles{
 		UsagePath:          writeTestFile(t, "usage.yaml", "resources:\n  jobs:\n    monthly_request: 5\n  old:\n    monthly_requests: 5\n"),
@@ -17,7 +43,7 @@ func TestInputNotes(t *testing.T) {
 		ParamsPath:         writeTestFile(t, "p.json", `[{"ParameterKey": "Size", "UsePreviousValue": true}]`),
 	}
 	before := model.Infrastructure{Resources: []model.Resource{{Type: "vpc", Name: "n", Children: []model.Resource{{Type: "ec2", Name: "web"}}}, {Type: "sqs", Name: "jobs"}}}
-	got := strings.Join(f.inputNotes(before), "\n")
+	got := strings.Join(f.inputNotes("", before), "\n")
 	for _, want := range []string{"don't exist, so they changed nothing: jobs: monthly_request.", "match no resource, so they changed nothing: old.", "no resource here has, so they changed nothing: ec22, rds.", "deployed value of Size "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("notes lack %q:\n%s", want, got)
@@ -25,11 +51,11 @@ func TestInputNotes(t *testing.T) {
 	}
 	// What only one side of a comparison has did apply to that side.
 	after := model.Infrastructure{Resources: []model.Resource{{Type: "rds", Name: "old"}}}
-	got = strings.Join(f.inputNotes(before, after), "\n")
+	got = strings.Join(f.inputNotes("", before, after), "\n")
 	if strings.Contains(got, "match no resource") || !strings.Contains(got, "changed nothing: ec22.") {
 		t.Errorf("two sides:\n%s", got)
 	}
-	if got := (mcpFiles{}).inputNotes(before); got != nil {
+	if got := (mcpFiles{}).inputNotes("", before); got != nil {
 		t.Errorf("no files: %q", got)
 	}
 }

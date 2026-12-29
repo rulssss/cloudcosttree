@@ -149,6 +149,12 @@
     "de": "%s braucht ein Terraform Cloud/Enterprise-API-Token in der Umgebungsvariable TFE_TOKEN",
     "ja": "%s には、環境変数 TFE_TOKEN に Terraform Cloud/Enterprise の API トークンが必要です"
   },
+  "%s needs a list of three: the variable, the collection and what to repeat": {
+    "es": "%s necesita una lista de tres: la variable, la colección y lo que se repite",
+    "pt": "%s precisa de uma lista de três: a variável, a coleção e o que repetir",
+    "de": "%s braucht eine Liste aus drei Teilen: die Variable, die Sammlung und das, was wiederholt wird",
+    "ja": "%s には、変数、コレクション、繰り返す内容の 3 つのリストが必要です"
+  },
   "%s not found above %s": {
     "es": "no se encontró %s por encima de %s",
     "pt": "%s não encontrado acima de %s",
@@ -1133,6 +1139,30 @@
     "de": "der Wert, den du nutzt (z. B. default_vcpus = 2)",
     "ja": "使用している仕様（例: default_vcpus = 2）"
   },
+  "the template's Fn::ForEach loops give %q more than once": {
+    "es": "los bucles Fn::ForEach de la plantilla dan %q más de una vez",
+    "pt": "os loops Fn::ForEach do template geram %q mais de uma vez",
+    "de": "die Fn::ForEach-Schleifen der Vorlage ergeben %q mehr als einmal",
+    "ja": "テンプレートの Fn::ForEach ループから %q が複数回生成されます"
+  },
+  "the template's Fn::ForEach loops give more than CloudFormation accepts in a template": {
+    "es": "los bucles Fn::ForEach de la plantilla dan más de lo que CloudFormation acepta en una plantilla",
+    "pt": "os loops Fn::ForEach do template geram mais do que o CloudFormation aceita em um template",
+    "de": "die Fn::ForEach-Schleifen der Vorlage ergeben mehr, als CloudFormation in einer Vorlage annimmt",
+    "ja": "テンプレートの Fn::ForEach ループから、CloudFormation がテンプレートで受け付ける量を超える内容が生成されます"
+  },
+  "these SAM resources of the template (AWS::Serverless::*) are not priced, so their cost is missing: %s.": {
+    "es": "estos recursos SAM de la plantilla (AWS::Serverless::*) no se calculan, así que falta su costo: %s.",
+    "pt": "estes recursos SAM do template (AWS::Serverless::*) não são calculados, então falta o custo deles: %s.",
+    "de": "diese SAM-Ressourcen der Vorlage (AWS::Serverless::*) werden nicht berechnet, ihre Kosten fehlen also: %s.",
+    "ja": "テンプレートの次の SAM リソース（AWS::Serverless::*）は計算対象外のため、そのコストは含まれていません: %s。"
+  },
+  "these loops of the template are not priced, so their cost is missing, because what they repeat over isn't known before the deploy: %s. If it is a parameter, give its value with --params.": {
+    "es": "estos bucles de la plantilla no se calculan, así que falta su costo, porque lo que recorren no se sabe antes del despliegue: %s. Si es un parámetro, indicá su valor con --params.",
+    "pt": "estes loops do template não são calculados, então falta o custo deles, porque o que eles percorrem não é conhecido antes do deploy: %s. Se for um parâmetro, informe o valor com --params.",
+    "de": "diese Schleifen der Vorlage werden nicht berechnet, ihre Kosten fehlen also, weil vor dem Deployment nicht bekannt ist, worüber sie laufen: %s. Wenn es ein Parameter ist, gib seinen Wert mit --params an.",
+    "ja": "テンプレートの次のループは、繰り返しの対象がデプロイ前にはわからないため計算対象外で、そのコストは含まれていません: %s。対象がパラメーターの場合は、--params で値を指定してください。"
+  },
   "this Terraform file needs AWS credentials to be planned.": {
     "es": "este archivo de Terraform necesita credenciales de AWS para planificarse.",
     "pt": "este arquivo do Terraform precisa de credenciais da AWS para ser planejado.",
@@ -1174,12 +1204,6 @@
     "pt": "este plano terminou com um erro (\"errored\": true), então está incompleto: corrija o plano e calcule de novo",
     "de": "dieser Plan endete mit einem Fehler (\"errored\": true) und ist daher unvollständig: Behebe den Fehler und berechne ihn erneut",
     "ja": "このプランはエラー（\"errored\": true）で終わっているため不完全です。プランを修正してから、もう一度計算してください"
-  },
-  "this template's SAM resources (AWS::Serverless::*) are not priced, so their cost is missing: %s.": {
-    "es": "los recursos SAM de esta plantilla (AWS::Serverless::*) no se calculan, así que falta su costo: %s.",
-    "pt": "os recursos SAM deste template (AWS::Serverless::*) não são calculados, então falta o custo deles: %s.",
-    "de": "die SAM-Ressourcen dieser Vorlage (AWS::Serverless::*) werden nicht berechnet, ihre Kosten fehlen also: %s.",
-    "ja": "このテンプレートの SAM リソース（AWS::Serverless::*）は計算対象外のため、そのコストは含まれていません: %s。"
   },
   "unit %s: %v": {
     "es": "unidad %s: %v",

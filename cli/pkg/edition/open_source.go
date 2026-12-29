@@ -62,7 +62,7 @@ func (openUsage) PreEstimateHook(opts PreEstimateOptions) PreEstimateFunc {
 	}
 }
 
-func (openUsage) Recommendations(model.Infrastructure, string, string) ([]finops.Recommendation, map[[2]string]bool) {
+func (openUsage) Recommendations(model.Infrastructure, string, string, string) ([]finops.Recommendation, map[[2]string]bool) {
 	noteWithUsage()
 	return nil, nil
 }

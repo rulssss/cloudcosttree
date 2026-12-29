@@ -50,6 +50,7 @@ var freeResourceTypes = map[string]bool{
 
 	// Lambda wiring (invocations are billed on the function).
 	"lambda_permission": true, "lambda_alias": true, "lambda_layer_version": true, "lambda_layerversion": true,
+	"lambda_version": true, "lambda_eventinvokeconfig": true, "lambda_function_event_invoke_config": true,
 
 	// S3 bucket configuration (storage and requests are billed on the bucket).
 	"s3_bucket_policy": true, "s3_bucketpolicy": true, "s3_bucket_versioning": true,
@@ -61,6 +62,10 @@ var freeResourceTypes = map[string]bool{
 	"cloudfront_origin_access_control": true, "cloudfront_originaccesscontrol": true,
 	"cloudfront_origin_access_identity": true, "cloudfront_cache_policy": true,
 	"cloudfront_origin_request_policy": true, "cloudfront_response_headers_policy": true,
+
+	// REST API deployment (requests and the cache are billed on the API and
+	// its stage).
+	"apigateway_deployment": true, "api_gateway_deployment": true,
 
 	// API Gateway HTTP API wiring (requests are billed on the API). VPC links
 	// for HTTP APIs carry no charge.
@@ -137,6 +142,7 @@ var billedByUsageNotPriced = map[string]string{
 	"redshiftserverless_namespace":        "managed storage GB per month",
 	"redshiftserverless_workgroup":        "RPU-hours used",
 	"ecr_public_repository":               "stored GB",
+	"scheduler_schedule":                  "invocations beyond 14 million a month",
 	"s3_bucket_replication":               "replicated GB (inter-region transfer, and a per-GB fee with Replication Time Control)",
 	"s3_bucket_replication_configuration": "replicated GB (inter-region transfer, and a per-GB fee with Replication Time Control)",
 }

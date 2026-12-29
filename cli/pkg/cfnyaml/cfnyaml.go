@@ -25,9 +25,13 @@ var (
 	brokenType      = regexp.MustCompile(`(?m)^\s+["']?Type["']?\s*:\s*["']?AWS::`)
 )
 
+// LoopPrefix starts the key of a Fn::ForEach loop, which takes the place of
+// a resource or a property.
+const LoopPrefix = "Fn::ForEach::"
+
 // Is reports whether data is a CloudFormation or SAM template in YAML: not
 // JSON, with a top-level "Resources" map (capital R, never this tool's own
-// "resources") that has an "AWS::..." type in it.
+// "resources") that has an "AWS::..." type or a loop in it.
 func Is(data []byte) bool {
 	if !bytes.Contains(data, []byte("Resources")) || !bytes.Contains(data, []byte("AWS::")) || json.Valid(data) {
 		return false
@@ -44,6 +48,9 @@ func Is(data []byte) bool {
 		return false
 	}
 	for i := 1; i < len(resources.Content); i += 2 {
+		if strings.HasPrefix(resources.Content[i-1].Value, LoopPrefix) {
+			return true
+		}
 		if t := child(resources.Content[i], "Type"); t != nil && strings.HasPrefix(t.Value, "AWS::") {
 			return true
 		}

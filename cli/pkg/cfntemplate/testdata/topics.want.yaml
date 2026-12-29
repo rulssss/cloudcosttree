@@ -1,0 +1,22 @@
+AWSTemplateFormatVersion: 2010-09-09
+Resources:
+  SnsTopicSuccess:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: Success.fifo
+      FifoTopic: true
+  SnsTopicFailure:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: Failure.fifo
+      FifoTopic: true
+  SnsTopicTimeout:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: Timeout.fifo
+      FifoTopic: true
+  SnsTopicUnknown:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: Unknown.fifo
+      FifoTopic: true

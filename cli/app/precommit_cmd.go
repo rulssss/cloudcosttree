@@ -211,7 +211,7 @@ type precommitResult struct {
 	// standInAZRegions: regions whose Availability Zone list was the
 	// offline plan's stand-in (parser.StandInData).
 	standInAZRegions []string
-	samNotice        string // parser.TakeSAMNotice
+	leftOut          []string // parser.TakeSAMNotice, TakeLoopNotice
 }
 
 // precommitRefreshPrices is autoRefreshPriceCatalogIfStale; tests replace
@@ -408,8 +408,10 @@ func precommitRun(cfg cliConfig) int {
 		}
 
 		printPrecommitLine(root, cur, base, compared)
-		if cur.samNotice != "" {
-			printNotice(os.Stderr, "note", "%s: %s", root.Path, cur.samNotice)
+		for _, notice := range cur.leftOut {
+			if notice != "" {
+				printNotice(os.Stderr, "note", "%s: %s", root.Path, notice)
+			}
 		}
 		if len(cur.standInAZRegions) > 0 {
 			standInAZRoots = append(standInAZRoots, root.Path)
@@ -528,10 +530,10 @@ func pricePrecommitRoot(cfg cliConfig, root precommit.Root, path string, opts pa
 	}
 	infra, err := parser.LoadInfrastructureWith(path, "", opts)
 	standIns := parser.TakeStandInData()
-	sam := parser.TakeSAMNotice()
+	leftOut := []string{parser.TakeSAMNotice(), parser.TakeLoopNotice()}
 	if errors.Is(err, parser.ErrNoSupportedResources) {
 		// Nothing priceable left (or only free resources): $0.
-		return precommitResult{standInAZRegions: standIns.AvailabilityZoneRegions, samNotice: sam}
+		return precommitResult{standInAZRegions: standIns.AvailabilityZoneRegions, leftOut: leftOut}
 	}
 	if err != nil {
 		return precommitResult{err: inRepoTerms(err, opts.RepoRoot)}
@@ -540,7 +542,7 @@ func pricePrecommitRoot(cfg cliConfig, root precommit.Root, path string, opts pa
 	if err != nil {
 		return precommitResult{err: err}
 	}
-	return precommitResult{totals: budgetTotals(breakdown), standInAZRegions: standIns.AvailabilityZoneRegions, samNotice: sam}
+	return precommitResult{totals: budgetTotals(breakdown), standInAZRegions: standIns.AvailabilityZoneRegions, leftOut: leftOut}
 }
 
 // precommitRootExists reports whether root still holds infrastructure at

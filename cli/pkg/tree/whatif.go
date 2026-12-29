@@ -1177,14 +1177,8 @@ func (p *whatIfPricer) load(regions []string, defaultRegion string) error {
 	// just the base `analyze`. Without this, a --target/--scenario/
 	// --optimize run silently priced every simulated change at list price,
 	// even with --price-overrides on the command line.
-	if p.priceOverridesPath != "" {
-		overrides, err := priceoverrides.Load(p.priceOverridesPath)
-		if err != nil {
-			return err
-		}
-		for r, catalog := range loaded {
-			catalog.ApplyPriceOverrides(overrides.ResolveForRegion(r))
-		}
+	if err := priceoverrides.Apply(p.priceOverridesPath, loaded); err != nil {
+		return err
 	}
 	if p.catalogs == nil {
 		p.catalogs = map[string]*cost.PriceCatalog{}

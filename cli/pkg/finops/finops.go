@@ -49,6 +49,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/priceoverrides"
 )
 
 // Recommendation is a single actionable FinOps suggestion.
@@ -269,14 +270,17 @@ const MaxDisplayed = 15
 // EstimatedSavings descending (ties broken by resource name for stable
 // output). It loads its own price catalog the same way the rest of the tool
 // does (region inferred from infra, falling back to the catalog's default
-// region), so callers just need infra and the same pricesPath they already
-// pass to the cost calculator. Callers almost always want SelectForDisplay's
+// region), so callers just need infra and the same pricesPath and
+// priceOverridesPath ("" for list prices) they already pass to the estimate. Callers almost always want SelectForDisplay's
 // output rather than this raw list directly — see its docs for the display
 // policy (cost first, governance only conditionally).
-func GenerateFinOpsRecommendations(infra model.Infrastructure, pricesPath string) ([]Recommendation, error) {
+func GenerateFinOpsRecommendations(infra model.Infrastructure, pricesPath, priceOverridesPath string) ([]Recommendation, error) {
 	defaultRegion := inferRegion(infra)
 	regionalCatalogs, err := cost.LoadPriceCatalogsForRegions(pricesPath, collectDistinctRegions(infra), defaultRegion)
 	if err != nil {
+		return nil, err
+	}
+	if err := priceoverrides.Apply(priceOverridesPath, regionalCatalogs); err != nil {
 		return nil, err
 	}
 	calc := cost.NewCalculatorWithRegions(regionalCatalogs[defaultRegion], regionalCatalogs)

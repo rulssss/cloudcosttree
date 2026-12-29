@@ -439,6 +439,17 @@ type PriceCatalog struct {
 	// catalog returns is the real, on-demand rate exactly as it always has
 	// been, unless a caller explicitly opts in via ApplyPriceOverrides.
 	discountFraction map[string]float64
+	// region is the one these prices are for, "" when the file doesn't say.
+	region string
+}
+
+// Region is the region these prices are for: the catalog's own default one
+// when it was loaded without any.
+func (p *PriceCatalog) Region() string { return p.region }
+
+// discounted applies resourceType's --price-overrides discount to amount.
+func (p *PriceCatalog) discounted(resourceType string, amount float64) float64 {
+	return amount * (1 - p.discountFraction[strings.ToLower(resourceType)])
 }
 
 // ApplyPriceOverrides sets the flat, per-resource-type discount HourlyRate
@@ -509,6 +520,8 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// noBaseRate is set when no rate table knows this type at all; see the
 	// end of this function.
 	var noBaseRate string
+	// liveSpotHourly is the --with-usage Spot quote in hourly, per instance.
+	var liveSpotHourly float64
 
 	// multiAZDBCluster is the non-Aurora "Multi-AZ DB cluster" (aws_rds_cluster
 	// declaring db_cluster_instance_class — MySQL/PostgreSQL, 1 writer + 2
@@ -561,6 +574,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 				return 0, unpricedf("ec2 resource %q is non-Linux (%s) Spot-market capacity — only the Linux/UNIX Spot rate is fetched by --with-usage; left unpriced", resource.Name, os)
 			}
 			hourly = resource.SpotHourlyRate
+			liveSpotHourly = hourly
 			spotPriced = true
 		}
 
@@ -1723,17 +1737,11 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		}
 		hourly = price
 
-	// lambda_provisioned_concurrency_config's provisioned_concurrent_
-	// executions is a real, already-declared attribute — reused as
-	// resource.Count. The 128MB assumed baseline memory is not: real
-	// memory_size lives on the aws_lambda_function this config resource
-	// references, a different resource this tool can't cross-reference
-	// (see pkg/pricing.lambdaProvisionedConcurrencyGBSecondHourly's doc
-	// comment). Architecture, unlike memory, IS cross-referenced (Terraform/
-	// Pulumi only -- see pkg/parser.lambdaFunctionArchitectureIndex):
-	// resource.LambdaArchitecture is populated from the real declared
-	// function_name/functionName's target aws_lambda_function, same field
-	// (and same EqualFold check) the "lambda_function" case above uses.
+	// lambda_provisioned_concurrency_config: its executions are
+	// resource.Count, and its memory and architecture come from the function
+	// it refers to (pkg/parser.lambdaFunctionSpec). A function that isn't in
+	// the configuration is priced with AWS's default memory, and
+	// assumedSizeInfo says so.
 	case "lambda_provisioned_concurrency_config":
 		rate := p.lambdaProvisionedConcurrencyGBSecondHourly
 		if strings.EqualFold(strings.TrimSpace(resource.LambdaArchitecture), "arm64") && p.lambdaProvisionedConcurrencyARMGBSecondHourly > 0 {
@@ -1742,11 +1750,12 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		if rate <= 0 {
 			return 0, unpricedf("no Lambda provisioned concurrency price available")
 		}
-		const (
-			assumedMemoryGB = 128.0 / 1024.0
-			secondsPerHour  = 3600.0
-		)
-		hourly = assumedMemoryGB * secondsPerHour * rate
+		memoryMB := float64(assumedProvisionedConcurrencyMB)
+		if resource.LambdaMemoryMB > 0 {
+			memoryMB = float64(resource.LambdaMemoryMB)
+		}
+		const secondsPerHour = 3600.0
+		hourly = memoryMB / 1024 * secondsPerHour * rate
 
 	// glue_job: AWS Glue ETL bills per DPU-second, 1-minute minimum, ONLY
 	// while a job run is actually executing — a defined Glue job has zero
@@ -3507,9 +3516,10 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// in this whole switch a discount needs to be threaded through, since
 	// every case already funnels into this single return. See
 	// ApplyPriceOverrides/pkg/priceoverrides.
-	if frac, ok := p.discountFraction[strings.ToLower(resource.Type)]; ok && frac > 0 {
-		hourly *= 1 - frac
-	}
+	// A live Spot quote is already what this account pays: only the rest of
+	// the resource (its volume, its address) takes the discount.
+	spot := liveSpotHourly * float64(resourceCount(resource))
+	hourly = p.discounted(resource.Type, hourly-spot) + spot
 
 	// A type no rate table knows, that nothing above priced either: only a
 	// type confirmed to carry no AWS charge is a real $0. Anything else is
@@ -3961,7 +3971,9 @@ func (p *PriceCatalog) ReservedSavingsHourly(resource model.Resource) (float64, 
 		return 0, false
 	}
 
-	return (onDemand - reserved) * float64(resourceCount(resource)), true
+	// The file has one percentage per service, so both rates take it: what
+	// is saved is the same share of the discounted cost.
+	return p.discounted(resource.Type, onDemand-reserved) * float64(resourceCount(resource)), true
 }
 
 // SpotSavingsHourly returns the estimated hourly USD savings from running
@@ -3989,7 +4001,9 @@ func (p *PriceCatalog) SpotSavingsHourly(resource model.Resource, spotHourly flo
 	if !ok {
 		return 0, false
 	}
-	return (onDemand - spotHourly) * float64(resourceCount(resource)), true
+	// spotHourly is what AWS charges right now, so only on-demand has the
+	// --price-overrides discount.
+	return (p.discounted(resource.Type, onDemand) - spotHourly) * float64(resourceCount(resource)), true
 }
 
 // usageBasedNonLambdaRates lists the resource types (besides lambda_function,
@@ -4384,7 +4398,7 @@ func (p *PriceCatalog) UsageBasedMonthlyRange(resource model.Resource, pointMont
 		if readDollarStdDev <= 0 && writeDollarStdDev <= 0 {
 			return 0, 0, false
 		}
-		dollarStdDev := math.Sqrt(readDollarStdDev*readDollarStdDev + writeDollarStdDev*writeDollarStdDev)
+		dollarStdDev := p.discounted(t, math.Sqrt(readDollarStdDev*readDollarStdDev+writeDollarStdDev*writeDollarStdDev))
 		return clampLow(pointMonthly - dollarStdDev), pointMonthly + dollarStdDev, true
 
 	case "kinesis_video_stream":
@@ -4395,7 +4409,7 @@ func (p *PriceCatalog) UsageBasedMonthlyRange(resource model.Resource, pointMont
 		if !ok {
 			return 0, 0, false
 		}
-		dollarStdDev := resource.MonthlyUsageQuantityStdDev * ingestPerGB
+		dollarStdDev := resource.MonthlyUsageQuantityStdDev * p.discounted(t, ingestPerGB)
 		return clampLow(pointMonthly - dollarStdDev), pointMonthly + dollarStdDev, true
 
 	case "aurora_dsql_cluster":
@@ -4406,7 +4420,7 @@ func (p *PriceCatalog) UsageBasedMonthlyRange(resource model.Resource, pointMont
 		if !ok {
 			return 0, 0, false
 		}
-		dollarStdDev := resource.MonthlyUsageQuantityStdDev * dpuRate
+		dollarStdDev := resource.MonthlyUsageQuantityStdDev * p.discounted(t, dpuRate)
 		return clampLow(pointMonthly - dollarStdDev), pointMonthly + dollarStdDev, true
 
 	case "cloudwatch_log_group":
@@ -4421,7 +4435,7 @@ func (p *PriceCatalog) UsageBasedMonthlyRange(resource model.Resource, pointMont
 		if !ok {
 			return 0, 0, false
 		}
-		dollarStdDev := resource.MonthlyUsageQuantityStdDev * ingestRate
+		dollarStdDev := resource.MonthlyUsageQuantityStdDev * p.discounted(t, ingestRate)
 		return clampLow(pointMonthly - dollarStdDev), pointMonthly + dollarStdDev, true
 
 	default:
@@ -4558,7 +4572,9 @@ func (p *PriceCatalog) InterRegionDataOutRate(dstRegion string) (float64, bool) 
 // fee it would remove against the new cross-AZ charge on traffic that would
 // then route through a single gateway. 0 on a catalog that predates the
 // field.
-func (p *PriceCatalog) CrossAZDataPricePerGB() float64 { return p.crossAZDataPricePerGB }
+func (p *PriceCatalog) CrossAZDataPricePerGB() float64 {
+	return p.discounted("cross_az_data_transfer", p.crossAZDataPricePerGB)
+}
 
 // DataTransferMonthlyStdDev returns the one-sigma dollar standard deviation
 // of resource's measured data-transfer cost — NAT Gateway / Transit Gateway
@@ -4614,7 +4630,7 @@ func (p *PriceCatalog) DataTransferMonthlyStdDev(resource model.Resource) float6
 			variance += d * d
 		}
 	}
-	return math.Sqrt(variance)
+	return p.discounted(resource.Type, math.Sqrt(variance))
 }
 
 // IsLoadBalancerType reports whether a resource type is one of the

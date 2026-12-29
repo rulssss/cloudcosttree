@@ -99,8 +99,8 @@ func budgetTotals(b cost.Breakdown) budget.Totals {
 // flowLogsHook carries what --flow-logs needs from the analyze command:
 // where the price catalog is, and where to write the priced render view.
 type flowLogsHook struct {
-	pricesPath string
-	view       *tree.MeasuredDataTransferView
+	pricesPath, priceOverridesPath string
+	view                           *tree.MeasuredDataTransferView
 }
 
 // withUsagePreEstimateHooks is loadAndEstimate's usageOverride for
@@ -110,6 +110,7 @@ func withUsagePreEstimateHooks(stackName, accountsPath string, flowLogs *flowLog
 	if flowLogs != nil {
 		opts.FlowLogs = true
 		opts.PricesPath = flowLogs.pricesPath
+		opts.PriceOverridesPath = flowLogs.priceOverridesPath
 		opts.View = flowLogs.view
 	}
 	return edition.Current().Usage().PreEstimateHook(opts)
@@ -117,8 +118,8 @@ func withUsagePreEstimateHooks(stackName, accountsPath string, flowLogs *flowLog
 
 // fetchUsageRecommendations is --with-usage's FinOps step, called from
 // computeFinOpsSelection only when cfg.withUsage is set.
-func fetchUsageRecommendations(infra model.Infrastructure, pricesPath, accountsPath string) ([]finops.Recommendation, map[[2]string]bool) {
-	return edition.Current().Usage().Recommendations(infra, pricesPath, accountsPath)
+func fetchUsageRecommendations(infra model.Infrastructure, pricesPath, priceOverridesPath, accountsPath string) ([]finops.Recommendation, map[[2]string]bool) {
+	return edition.Current().Usage().Recommendations(infra, pricesPath, priceOverridesPath, accountsPath)
 }
 
 // fetchDiscountCoverage is --with-usage's Savings Plan / reservation
@@ -179,12 +180,19 @@ var takeStandInNotice = func() string { return parser.TakeStandInData().Notice }
 
 // takeLoadNotices pops the notices the last parser.LoadInfrastructure
 // left (see printCredentialFallbackNotices): the stand-in notice, or the one
-// about SAM resources left out of a template, on every tier, the credential-fallback one only on Roots ("" on Free).
+// about what was left out of a template (SAM resources, loops), on every
+// tier, the credential-fallback one only on Roots ("" on Free).
 func takeLoadNotices() (standIn, fallback string) {
 	standIn = takeStandInNotice()
 	// Never both: one is about a plan, the other about a template.
 	if sam := parser.TakeSAMNotice(); sam != "" {
 		standIn = sam
+	}
+	if loops := parser.TakeLoopNotice(); loops != "" {
+		if standIn != "" {
+			loops = i18n.Join([]string{standIn, loops}, " ")
+		}
+		standIn = loops
 	}
 	fallback = parser.TakeCredentialFallbackNotice()
 	if !isPro() {

@@ -1,4 +1,10 @@
 {
+  "%d MB of memory per execution (Lambda's default): the function it is for isn't in the configuration, or its memory isn't known": {
+    "es": "%d MB de memoria por ejecución (el valor por defecto de Lambda): la función a la que pertenece no está en la configuración, o no se sabe su memoria",
+    "pt": "%d MB de memória por execução (o padrão do Lambda): a função a que pertence não está na configuração, ou não se sabe a memória dela",
+    "de": "%d MB Speicher pro Ausführung (der Standardwert von Lambda): die zugehörige Funktion steht nicht in der Konfiguration, oder ihr Speicher ist nicht bekannt",
+    "ja": "実行あたり %d MB のメモリ（Lambda のデフォルト）：対象の関数が構成にないか、そのメモリがわかりません"
+  },
   "%q is a Spot Fleet / EC2 Fleet spread across multiple weighted instance types — there's no single rate to price a weighted multi-type fleet; see its launch-template overrides for the instance mix": {
     "es": "%q es una Spot Fleet / EC2 Fleet repartida entre varios tipos de instancia con peso: no hay una tarifa única para calcularla; mira los overrides de su plantilla de lanzamiento para ver la mezcla de instancias",
     "pt": "%q é uma Spot Fleet / EC2 Fleet distribuída entre vários tipos de instância com peso: não há uma tarifa única para calculá-la; veja os overrides do modelo de execução para saber a combinação de instâncias",

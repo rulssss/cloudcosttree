@@ -300,15 +300,16 @@ function optimizeEligibleRecs(): FinOpsRecommendation[] {
 }
 
 // optimizeTargets splits the targets of rec's resources (target, then
-// more_targets) into the ones a scenario can name and how many it can't: a
-// target that repeats within the line (a name used twice, the same address
-// in two stacks) doesn't say which resource it is.
+// more_targets) into the ones a scenario can name and how many it can't. The
+// CLI says which (unresolved_targets) and tells the others apart with "#N"; an
+// older one repeats the target within the line, which doesn't say which
+// resource it is.
 export function optimizeTargets(rec: FinOpsRecommendation): { targets: string[]; repeated: number } {
   const all = rec.target ? [rec.target, ...(rec.more_targets ?? [])] : [];
   const key = (t: string) => t.trim().toLowerCase(); // as the CLI matches them
   const times = new Map<string, number>();
   for (const t of all) times.set(key(t), (times.get(key(t)) ?? 0) + 1);
-  const targets = all.filter((t) => times.get(key(t)) === 1);
+  const targets = all.filter((t) => times.get(key(t)) === 1 && !rec.unresolved_targets?.includes(t));
   return { targets, repeated: all.length - targets.length };
 }
 
@@ -1189,7 +1190,7 @@ export function orgStackCost(s: OrgReportStack): string {
   if (s.status !== "ok" || s.monthly === undefined) return tr("not estimated");
   if (s.unpriced_count === undefined) return tr("{0} (unpriced unknown)", usd(s.monthly));
   if (s.unpriced_count > 0) return tr("≥ {0} ({1} unpriced)", usd(s.monthly), s.unpriced_count);
-  return usd(s.monthly);
+  return (s.sam_not_priced || s.loops_not_priced ? "≥ " : "") + usd(s.monthly);
 }
 
 // Where a stack's figure comes from, as the CLI's JSON names it.
@@ -1203,6 +1204,8 @@ export function orgStackSource(s: OrgReportStack): string {
     if (s.assumed_volume) w.push(tr("assumed usage"));
     if (s.stand_in_data) w.push(tr("stand-in data"));
     if (s.sam_not_priced) w.push(tr("SAM not priced"));
+    if (s.loops_not_priced) w.push(tr("loops not priced"));
+    if (s.notes?.length) w.push(tr("see notes"));
     return [tr(s.source), ...w].join(" · ");
   }
   const age = s.age_days === 0 ? tr("snapshot, today") : trn(s.age_days, "snapshot, {0} day old", "snapshot, {0} days old", s.age_days);
@@ -1260,9 +1263,29 @@ export function orgNoticeLines(t: OrgReport["totals"]): string[] {
     lines.push(
       trn(
         t.stacks_sam_not_priced!,
-        "{0} stack has SAM resources (AWS::Serverless::*), which are not priced and are left out of the totals; its card below names them.",
-        "{0} stacks have SAM resources (AWS::Serverless::*), which are not priced and are left out of the totals; each one's card below names them.",
+        "{0} stack has SAM resources (AWS::Serverless::*) that are not priced and are left out of the totals; its card below names them.",
+        "{0} stacks have SAM resources (AWS::Serverless::*) that are not priced and are left out of the totals; each one's card below names them.",
         t.stacks_sam_not_priced!,
+      ),
+    );
+  }
+  if ((t.stacks_loops_not_priced ?? 0) > 0) {
+    lines.push(
+      trn(
+        t.stacks_loops_not_priced!,
+        "{0} stack has template loops (Fn::ForEach) over something not known before the deploy, which are left out of the totals; its card below names them.",
+        "{0} stacks have template loops (Fn::ForEach) over something not known before the deploy, which are left out of the totals; each one's card below names them.",
+        t.stacks_loops_not_priced!,
+      ),
+    );
+  }
+  if ((t.stacks_with_notes ?? 0) > 0) {
+    lines.push(
+      trn(
+        t.stacks_with_notes!,
+        '{0} stack has something in its "usage:" or "params:" file that changed nothing or isn\'t known; its card below says what.',
+        '{0} stacks have something in their "usage:" or "params:" file that changed nothing or isn\'t known; each one\'s card below says what.',
+        t.stacks_with_notes!,
       ),
     );
   }
@@ -1594,7 +1617,7 @@ function buildOrgReportView(rep: OrgReport, savedFile?: string): HTMLElement {
     const budget = orgBudgetText(s.budget, s.budget_status, s.budget_pct);
     if (budget) meta.push(budget);
     card.appendChild(el("div", "cct-card-body", meta.join(" · ")));
-    for (const note of [s.stand_in_data, s.sam_not_priced]) {
+    for (const note of [s.stand_in_data, s.sam_not_priced, s.loops_not_priced, ...(s.notes ?? [])]) {
       if (note) card.appendChild(el("div", "cct-card-body cct-muted", cliText(note)));
     }
     if (failed && s.error) {

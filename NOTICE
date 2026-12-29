@@ -11,6 +11,11 @@ It includes third-party code, each under its own license:
 - examples/terraform/learn-terraform-outputs/: a HashiCorp tutorial
   configuration, Copyright (c) 2020 HashiCorp, Inc., Mozilla Public License
   2.0 (see examples/terraform/learn-terraform-outputs/LICENSE).
+- cli/pkg/cfntemplate/sam_policy_templates.json: the policy templates of
+  AWS's Serverless Application Model translator (aws-sam-translator 1.118.0,
+  https://github.com/aws/serverless-application-model), Copyright 2018
+  Amazon.com, Inc. or its affiliates, Apache License 2.0. Only the
+  definitions are kept, one per line.
 
 CloudCostTree binaries also contain the Go modules listed, with their
 licenses, in THIRD_PARTY_NOTICES.

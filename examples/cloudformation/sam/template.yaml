@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: An orders API written with SAM - 5 resources here, 20 in the estimate.
+Transform: AWS::Serverless-2016-10-31
+
+Parameters:
+  Stage:
+    Type: String
+    Default: prod
+
+Globals:
+  Function:
+    Runtime: python3.13
+    MemorySize: 512
+    Architectures: [arm64]
+    Timeout: 15
+    Tags: {team: orders}
+  Api:
+    CacheClusterEnabled: true
+    CacheClusterSize: "0.5"
+
+Resources:
+  # The Api event names no API, so SAM makes one (ServerlessRestApi) with a
+  # stage called Prod, which takes the cache of Globals.
+  OrdersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/orders/
+      Handler: app.handler
+      MemorySize: 1024
+      AutoPublishAlias: live
+      ProvisionedConcurrencyConfig:
+        ProvisionedConcurrentExecutions: 2
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref OrdersTable}
+      Events:
+        Create:
+          Type: Api
+          Properties: {Path: /orders, Method: post}
+
+  # Its schedule gets a queue for the events that fail, and so does the
+  # function for the invocations that do.
+  CleanupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/cleanup/
+      Handler: app.handler
+      EventInvokeConfig:
+        DestinationConfig:
+          OnFailure: {Type: SQS}
+      Events:
+        Nightly:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 day)
+            DeadLetterConfig: {Type: SQS}
+
+  OrdersTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      ProvisionedThroughput: {ReadCapacityUnits: 10, WriteCapacityUnits: 5}
+
+  Shipping:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: EXPRESS
+      DefinitionUri: src/shipping.asl.json
+
+  PublicApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Stage

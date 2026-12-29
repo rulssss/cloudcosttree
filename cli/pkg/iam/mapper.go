@@ -2,6 +2,7 @@ package iam
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -136,6 +137,9 @@ func LookupInstances(instances []ResourceInstance) Result {
 			perms = merge(entry.Create, entry.Read, entry.Update, entry.Delete)
 		}
 		perms = merge(perms, actionsForAttributes(inst), passRoleActions(inst))
+		if passesNone(inst) {
+			perms = slices.DeleteFunc(perms, func(a string) bool { return a == "iam:PassRole" })
+		}
 
 		var forInst []string
 		for _, p := range perms {

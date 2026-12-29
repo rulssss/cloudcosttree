@@ -38,6 +38,8 @@ inputs=(
   examples/cloudformation/finanzas-b/cdk.out/FinanzasRosa-arq-b.template.json
   examples/cloudformation/finanzas-d/cdk.out/FinanzasRosa-arq-d.template.json
   examples/cloudformation/amplify-waf/template.json
+  examples/cloudformation/loops/template.yaml
+  examples/cloudformation/sam/template.yaml
   examples/pulumi/pulumi-demo/stack-export.json
   examples/pulumi/amplify-waf/stack-export.json
   examples/kubernetes/rendered.yaml

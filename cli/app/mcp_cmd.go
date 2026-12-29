@@ -252,7 +252,7 @@ func (s *mcpServer) estimateCost(_ context.Context, _ *mcp.CallToolRequest, in m
 	doc := tree.BuildTreeDocument(infra, breakdown, false, in.Path, sel, recs, violations, isPro(), false)
 	summary := fmt.Sprintf("Estimated monthly cost of %s: $%.2f (CloudCostTree engine, %s).", in.Path, mcpCents(breakdown.Monthly), in.priceBasis())
 	summary = withCaveats(withVerdicts(summary, verdicts), tree.EstimateCaveats(breakdown), nil)
-	summary = in.withInputNotes(summary, infra)
+	summary = in.withInputNotes(summary, s.pricesPath, infra)
 	return mcpDocumentResult(withStandInNotes(summary, mcpStandIn{notice: standIn}), doc)
 }
 
@@ -320,7 +320,7 @@ func (s *mcpServer) compareCost(_ context.Context, _ *mcp.CallToolRequest, in mc
 	summary := fmt.Sprintf("Monthly cost: $%.2f (baseline) -> $%.2f (current), %s/month.", mcpCents(base.breakdown.Monthly), mcpCents(cur.breakdown.Monthly), formatSignedDollars(delta)) + in.discountNote()
 	baseCaveats := tree.EstimateCaveats(base.breakdown)
 	summary = withCaveats(withVerdicts(summary, verdicts), tree.EstimateCaveats(cur.breakdown), &baseCaveats)
-	summary = in.withInputNotes(summary, base.infra, cur.infra)
+	summary = in.withInputNotes(summary, s.pricesPath, base.infra, cur.infra)
 	return mcpDocumentResult(withStandInNotes(summary, standIns...), doc)
 }
 
@@ -396,7 +396,7 @@ func (s *mcpServer) whatIf(_ context.Context, _ *mcp.CallToolRequest, in mcpWhat
 	}
 	before, after := tree.WhatIfCaveats(report)
 	summary = withCaveats(withVerdicts(summary, verdicts), after, &before)
-	summary = in.withInputNotes(withFreeAdds(summary, report.Changes), infra, report.SimulatedInfra)
+	summary = in.withInputNotes(withFreeAdds(summary, report.Changes), s.pricesPath, infra, report.SimulatedInfra)
 	return mcpDocumentResult(withStandInNotes(summary, mcpStandIn{notice: standIn}), doc)
 }
 

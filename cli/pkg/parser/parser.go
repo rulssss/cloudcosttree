@@ -1175,7 +1175,7 @@ func buildResourceTree(all []terraformResource, providerRegions map[string]strin
 	neptuneClusterStorageTypes := buildClusterStorageTypeIndex(all, "aws_neptune_cluster")
 	taskDefFargate := buildTaskDefinitionFargateIndex(all)
 	referencedTaskDefs := referencedFargateTaskDefinitions(all, taskDefFargate)
-	lambdaFunctionArchitectures := buildLambdaFunctionArchitectureIndex(all)
+	lambdaFunctions := buildLambdaFunctionSpecIndex(all)
 	clientVPNAssociations := buildClientVPNAssociationIndex(all)
 	amplifyWAFARNs := buildAmplifyWAFIndex(all)
 
@@ -1189,7 +1189,7 @@ func buildResourceTree(all []terraformResource, providerRegions map[string]strin
 		if r.Mode == "data" {
 			continue
 		}
-		converted, err := convertTerraformResource(r, launchTemplates, sagemakerEndpointConfigs, s3LifecycleConfigs, clusterServerlessACUs, clusterServerlessNCUs, docdbClusterStorageTypes, neptuneClusterStorageTypes, taskDefFargate, referencedTaskDefs, lambdaFunctionArchitectures, clientVPNAssociations, providerRegions)
+		converted, err := convertTerraformResource(r, launchTemplates, sagemakerEndpointConfigs, s3LifecycleConfigs, clusterServerlessACUs, clusterServerlessNCUs, docdbClusterStorageTypes, neptuneClusterStorageTypes, taskDefFargate, referencedTaskDefs, lambdaFunctions, clientVPNAssociations, providerRegions)
 		if err != nil || converted == nil {
 			continue
 		}
@@ -3838,40 +3838,49 @@ func referencedFargateTaskDefinitions(all []terraformResource, idx taskDefinitio
 	return referenced
 }
 
-// lambdaFunctionArchitectureIndex maps an aws_lambda_function's own real
+// lambdaFunctionSpec is what a function's provisioned concurrency is billed
+// by. memoryMB is 0 when the function declares a memory that isn't known.
+type lambdaFunctionSpec struct {
+	architecture string // see lambdaArchitectureFrom
+	memoryMB     int
+}
+
+// defaultLambdaMemoryMB is what AWS gives a function that declares none.
+const defaultLambdaMemoryMB = 128
+
+func newLambdaFunctionSpec(architectures []string, memoryMB int, declaresMemory bool) lambdaFunctionSpec {
+	if memoryMB <= 0 && !declaresMemory {
+		memoryMB = defaultLambdaMemoryMB
+	}
+	return lambdaFunctionSpec{architecture: lambdaArchitectureFrom(architectures), memoryMB: memoryMB}
+}
+
+// lambdaFunctionSpecIndex maps an aws_lambda_function's own real
 // "function_name", "arn", and "qualified_arn" (all real ways
 // aws_lambda_provisioned_concurrency_config's function_name attribute can
 // reference it -- Terraform's real schema accepts "Name or ARN of the
-// Lambda Function") to its real declared architecture ("x86_64"/"arm64",
-// see lambdaArchitectureFrom) -- same "index by every real reference form,
-// resolve at the referencing resource" pattern as
+// Lambda Function") to its spec -- same "index by every real reference
+// form, resolve at the referencing resource" pattern as
 // taskDefinitionFargateIndex/buildTaskDefinitionFargateIndex above.
-type lambdaFunctionArchitectureIndex map[string]string
+type lambdaFunctionSpecIndex map[string]lambdaFunctionSpec
 
-// buildLambdaFunctionArchitectureIndex scans every aws_lambda_function once
-// before conversion. Used by aws_lambda_provisioned_concurrency_config to
-// resolve its real declared architecture -- unlike memory_size (which lives
-// only on the referenced function and can't be cross-referenced at all, see
-// pkg/pricing.lambdaProvisionedConcurrencyGBSecondHourly's doc comment),
-// architecture only has two real values and is safe to resolve here.
-func buildLambdaFunctionArchitectureIndex(all []terraformResource) lambdaFunctionArchitectureIndex {
-	idx := lambdaFunctionArchitectureIndex{}
+// buildLambdaFunctionSpecIndex scans every aws_lambda_function once before
+// conversion.
+func buildLambdaFunctionSpecIndex(all []terraformResource) lambdaFunctionSpecIndex {
+	idx := lambdaFunctionSpecIndex{}
 	for _, r := range all {
 		if r.Type != "aws_lambda_function" {
 			continue
 		}
-		arch := lambdaArchitectureFrom(getStringList(r.Values, "architectures"))
-		if arch == "" {
-			continue
-		}
+		spec := newLambdaFunctionSpec(getStringList(r.Values, "architectures"), getInt(r.Values, "memory_size"), r.Values["memory_size"] != nil)
 		if functionName := getString(r.Values, "function_name"); functionName != "" {
-			idx[functionName] = arch
+			idx[functionName] = spec
 		}
 		if arn := getStringAttr(r.Values, "arn"); arn != "" {
-			idx[arn] = arch
+			idx[arn] = spec
 		}
 		if qualifiedARN := getStringAttr(r.Values, "qualified_arn"); qualifiedARN != "" {
-			idx[qualifiedARN] = arch
+			idx[qualifiedARN] = spec
 		}
 	}
 	return idx
@@ -3974,7 +3983,7 @@ func bedrockModelCatalogKey(modelArn, commitmentDuration string) (string, bool) 
 	return catalogName + "_" + tier, true
 }
 
-func convertTerraformResource(res terraformResource, launchTemplates launchTemplateIndex, sagemakerEndpointConfigs sagemakerEndpointConfigIndex, s3LifecycleConfigs s3LifecycleConfigIndex, clusterServerlessACUs clusterServerlessACUIndex, clusterServerlessNCUs clusterServerlessACUIndex, docdbClusterStorageTypes map[string]string, neptuneClusterStorageTypes map[string]string, taskDefFargate taskDefinitionFargateIndex, referencedTaskDefs map[string]bool, lambdaFunctionArchitectures lambdaFunctionArchitectureIndex, clientVPNAssociations map[string]int, providerRegions map[string]string) (*model.Resource, error) {
+func convertTerraformResource(res terraformResource, launchTemplates launchTemplateIndex, sagemakerEndpointConfigs sagemakerEndpointConfigIndex, s3LifecycleConfigs s3LifecycleConfigIndex, clusterServerlessACUs clusterServerlessACUIndex, clusterServerlessNCUs clusterServerlessACUIndex, docdbClusterStorageTypes map[string]string, neptuneClusterStorageTypes map[string]string, taskDefFargate taskDefinitionFargateIndex, referencedTaskDefs map[string]bool, lambdaFunctions lambdaFunctionSpecIndex, clientVPNAssociations map[string]int, providerRegions map[string]string) (*model.Resource, error) {
 	name := normalizeTerraformResourceName(res)
 
 	// A resource's own region/availability_zone attribute (when it exposes
@@ -5538,23 +5547,21 @@ func convertTerraformResource(res terraformResource, launchTemplates launchTempl
 			Region:       region,
 		}, nil
 	// aws_lambda_provisioned_concurrency_config reuses Count to carry
-	// provisioned_concurrent_executions — see pkg/cost.HourlyRate's
-	// "lambda_provisioned_concurrency_config" case for the assumed-memory
-	// caveat. LambdaArchitecture, unlike memory, IS cross-referenceable: its
-	// real declared function_name resolves against
-	// lambdaFunctionArchitectures (see buildLambdaFunctionArchitectureIndex)
-	// to the referenced aws_lambda_function's real architecture.
+	// provisioned_concurrent_executions. The memory and architecture it is
+	// billed by are those of the function its function_name refers to.
 	case "aws_lambda_provisioned_concurrency_config":
 		count := getInt(res.Values, "provisioned_concurrent_executions")
 		if count <= 0 {
 			count = 1
 		}
+		function := lambdaFunctions[getString(res.Values, "function_name")]
 		return &model.Resource{
 			Type:               "lambda_provisioned_concurrency_config",
 			Name:               name,
 			Count:              count,
 			Region:             region,
-			LambdaArchitecture: lambdaFunctionArchitectures[getString(res.Values, "function_name")],
+			LambdaArchitecture: function.architecture,
+			LambdaMemoryMB:     function.memoryMB,
 		}, nil
 	case "aws_ebs_snapshot":
 		return &model.Resource{

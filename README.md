@@ -326,10 +326,15 @@ throwaway keys and fails. Answered without credentials:
   asking for credentials.
 - `aws_ami`, only when the filter can only match Linux/UNIX images: a name
   starting with `al2023-ami-`, `amzn2-ami-`, `amzn-ami-` or
-  `bottlerocket-` from Amazon's owners (`amazon`, or their account IDs),
-  or `ubuntu/images/` from Canonical (`099720109477`). Every public image
-  those match was checked to be billed as Linux/UNIX in 28 regions
-  (not yet re-checked in the 7 above).
+  `bottlerocket-` from Amazon (`amazon`, or the account that publishes
+  them in that region), or `ubuntu/images/` from Canonical
+  (`099720109477`). Every public image those match was checked to be
+  billed as Linux/UNIX in 34 regions (all but me-south-1, whose endpoint
+  didn't answer). Amazon's account IDs change per region: `137112412989`
+  finds no Amazon Linux image in opt-in regions such as af-south-1, and
+  Bottlerocket has one account per region. An ID that publishes nothing by
+  that name in the region keeps asking for credentials; `amazon` works in
+  all of them.
   Windows, RHEL, SUSE, SQL Server, Ubuntu Pro, your own or Marketplace
   images, a lookup by image ID, a broader pattern (`amzn2-*`) or an
   unknown filter keep asking for credentials: the EC2 rate comes from the
@@ -532,9 +537,40 @@ Auto-detected regardless of file extension:
   `!GetAtt`...), gives the same result as its JSON form everywhere a template
   is accepted: estimates, `iam`, the MCP server, `precommit --any-format`
   and `org init`. What CloudFormation itself doesn't take (aliases, merge
-  keys) is refused with its line. SAM resources (`AWS::Serverless::*`) are
-  not priced: the rest of the template is, and a note names the ones left
-  out (a template with nothing else is an error that says so). See `examples/cloudformation/yaml/`.
+  keys) is refused with its line. See `examples/cloudformation/yaml/`.
+- A SAM template (`AWS::Serverless::*`): `Function`, `Api`, `HttpApi`,
+  `SimpleTable`, `StateMachine` and `LayerVersion` are priced as the
+  resources AWS makes of them, with the names AWS gives them, so there is no
+  need to run `sam build` or `sam deploy` first. `Globals` (and
+  `IgnoreGlobals`) are applied, and what SAM adds by itself is there too: the
+  alias with its provisioned concurrency, the API of the events that name
+  none (`ServerlessRestApi`, `ServerlessHttpApi`) with its stage and cache,
+  the queues and topics of `DeadLetterConfig`, `SqsSubscription` and
+  `EventInvokeConfig`, and what costs nothing: roles, permissions, event
+  rules, function URLs, custom domains, usage plans and CodeDeploy groups.
+  Where AWS ends a name with a hash of the code or the API (a function's
+  version, an API's deployment), the name has no hash. The other types aren't priced (`Application`, whose
+  template is somewhere else, `WebSocketApi`, `GraphQLApi`, `WebFunction`,
+  `CapacityProvider`...): the rest of the template is, and a note names the
+  ones left out (a template with nothing else is an error that says so).
+  `iam` reads SAM templates the same way: see
+  [its section](#iam-policy-generator). See also
+  `examples/cloudformation/sam/`.
+- What a template says without a deploy is worked out before pricing it:
+  `Fn::ForEach` loops (`AWS::LanguageExtensions`), in resources and in
+  properties, nested, with `${Name}` and `&{Name}`; `Fn::FindInMap`, its
+  `DefaultValue` included; `Fn::Sub`, `Fn::Join`, `Fn::Split`, `Fn::Select`
+  and `Fn::Length` when everything in them is known (literals, `Mappings`
+  and parameters with a default or a `--params` value); and list parameters
+  (`CommaDelimitedList`, `List<...>`) given as text (`"a, b"`), in the
+  template or in `--params`. A loop over something known only at the deploy,
+  such as a parameter with no value, isn't priced, and a note names it.
+  `Conditions` aren't evaluated: a resource with one is priced. A map looked
+  up by `AWS::Region` stays unresolved, because a template doesn't say its
+  region. `iam` reads the same loops, but never narrows a policy to a name
+  that comes from a parameter's default, and a loop it can't resolve still
+  adds the permissions of what it repeats. See
+  `examples/cloudformation/loops/`.
 - A CDK-synthesized template: run `cdk synth`, then point this tool at the
   result (`cdk.out/<StackName>.template.json`). No CDK-specific parsing
   exists or is needed: CDK emits standard CloudFormation, read through the
@@ -545,8 +581,7 @@ Auto-detected regardless of file extension:
   set via `Fn::GetAtt` (common in CDK's L2 constructs for cross-resource
   references, e.g. a security group ID from another construct) isn't
   resolved and reads as empty, the same as any other unresolved
-  CloudFormation intrinsic (only a `{"Ref": "ParamName"}` against
-  `--params`/`Parameters` is).
+  CloudFormation intrinsic (the ones that are resolved are listed above).
 - A Pulumi stack export (`pulumi stack export`).
 - A Terraform Cloud/Enterprise workspace's remote state, fetched live over
   the TFC/TFE API instead of a local file: `tfc://<org>/<workspace>` for
@@ -1083,11 +1118,10 @@ can't be resolved in this same plan/state falls back to one endpoint-hour
 rather than $0; per-connection usage isn't modeled). Standalone EBS snapshots (`aws_ebs_snapshot`'s
 volume_size, a Computed attribute only known post-apply, reuses the
 existing snapshot-size pricing this tool already had for RDS backups, no
-new pricing wiring needed). AWS Lambda Provisioned Concurrency (an assumed
-128MB baseline memory (the real memory_size lives on the
-`aws_lambda_function` this config resource references, a cross-reference
-this tool's per-resource parsers can't make), times the real
-provisioned_concurrent_executions count). Amazon Bedrock Provisioned
+new pricing wiring needed). AWS Lambda Provisioned Concurrency (the
+memory and architecture of the function it refers to, times the real
+provisioned_concurrent_executions count; with a function that isn't in the
+configuration, Lambda's default 128 MB, and a note says so). Amazon Bedrock Provisioned
 Throughput (`aws_bedrock_provisioned_model_throughput`'s model_units (a
 real, already-declared attribute needing no assumed floor, same pattern as
 OpenSearch Ingestion above), times a per-model-unit-hour rate). model_arn is
@@ -1804,13 +1838,22 @@ overrides:
 A region-specific entry wins over a region-omitted (every-region) one for
 the same service, regardless of file order. No file, or no entry for a
 given resource's type, changes nothing: the catalog's real on-demand rate
-applies exactly as it always has. A note names the services no resource in
-the infrastructure has: a misspelled one (`ec22`) discounts nothing.
+applies exactly as it always has. An infrastructure that doesn't say its
+region is priced in the catalog's default one, and takes that region's
+discounts.
+
+A key the file doesn't have (`regoin`) is an error, since ignoring it would
+give the discount to every region. A note names the entries that discount
+nothing: a service no resource has (`ec22`), or a region where that service
+has none (`ec2 (us-esat-1)`).
 
 The discounts apply everywhere the report shows a cost: the total, the
 recommendations, the what-ifs, the budget caps and the costs your
-[policies](#policies) read. `policy check` and `guard` don't take the flag:
-they compare list prices.
+[policies](#policies) read, in `policy check` and `guard` too, and the
+savings `history save` and `org report` keep. A Reserved Instance's rate
+takes the same percentage as the on-demand one. A live Spot price
+(`--with-usage`) and your Savings Plans' rates don't: AWS gives those as
+they are.
 
 This is deliberately an MVP: a flat percentage per service, not a model of
 how a real EDP's discount can vary by purchase type (on-demand vs.
@@ -2575,7 +2618,10 @@ Findings that read the same on several resources (`count` instances, the
 same resource in two stacks) are one line. Its savings are the sum of all
 of them, and it says how many they are: `Estimated savings: $6.00/month (3
 resources)`; `resource_count` in `--export json` and CSV. In the JSON,
-`target` is the first resource of the line and `more_targets` the others.
+`target` is the first resource of the line and `more_targets` the others,
+each with the `#N` a what-if needs when several resources have that name
+(`aws_ebs_volume.data#2`); `unresolved_targets` lists the ones nothing tells
+apart, which `--optimize` leaves out too.
 Its severity is the one each resource has on its own. A diff counts in the
 change only the ones it adds or modifies.
 
@@ -3030,6 +3076,9 @@ and, with `--block`, stops the apply when the total is over the cap:
 cloudcosttree guard --block --max-monthly-cost 3000 -- terraform apply
 ```
 
+`--price-overrides <path>` checks the policies and the cap at your
+[discounted prices](#custom-price-books), as in `policy check`.
+
 Same **CloudCostTree Roots** gate as `policy check`: `guard` is a Roots
 command. The
 wrapped command after `--` must be exactly `terraform apply` or `tofu apply`;
@@ -3387,7 +3436,8 @@ How the numbers are built:
 - **A stack that fails never counts as $0.** Its row shows the error, it
   is left out of every total (which then reads "≥"), and the rest of the
   report is still written. When a team's or stack's total is only a
-  minimum (a failed stack, an unpriced resource, an old snapshot) and
+  minimum (a failed stack, an unpriced resource, part of a template left
+  out, an old snapshot) and
   what is known is under its budget, the budget check reads
   *incomplete*, never under budget.
 - **Unpriced resources and old snapshots are disclosed.** A resource with
@@ -3407,7 +3457,13 @@ How the numbers are built:
   counted in the summary. Give the stack a `usage:` file for real volumes.
   A stack whose `data` lookups were answered with stand-in values is marked
   too, and `stand_in_data` (JSON and CSV) names them. So is one whose
-  template has SAM resources, which aren't priced: `sam_not_priced`.
+  template has SAM resources that aren't priced: `sam_not_priced`; or
+  `Fn::ForEach` loops over something known only at the deploy:
+  `loops_not_priced`. Both make the totals a minimum. `notes` has what a
+  single run says about the stack's `usage:` and `params:` files: a
+  misspelled field, an entry for a resource that isn't there, a parameter
+  with `UsePreviousValue`. A price override that discounts nothing in any
+  stack is in the report's own notes.
 - **Potential savings counts each saving once** (the same de-duplicated
   total `analyze` shows). The top-savings list ranks individual
   recommendations, which can overlap, so it doesn't add up to that total.
@@ -3868,7 +3924,7 @@ cloudcosttree iam ./infra/ --state terraform.tfstate # + an already-deployed sta
 cloudcosttree iam ./infra/ --output json -o policy.json
 cloudcosttree iam ./infra/ --output json -o policy.json --split  # over IAM's size limit: policy-1.json, policy-2.json, ...
 cloudcosttree iam ./infra/ --account-id 111122223333 --region us-east-1  # fill the account/region ARN segments (Roots)
-cloudcosttree iam template.yaml                      # CloudFormation (JSON or YAML)
+cloudcosttree iam template.yaml                      # CloudFormation or SAM (JSON or YAML)
 cloudcosttree iam pulumi-export.json                 # `pulumi stack export > pulumi-export.json`
 cloudcosttree iam ./infra/ --used-by arn:aws:iam::111122223333:role/deployer  # compare with what a role has and used (Roots)
 ```
@@ -3935,27 +3991,68 @@ the three cases it is and whether a `--state` rescan would tighten it.
 
 `iam:PassRole` for an EC2 instance is only included when the instance
 gets a role: an `iam_instance_profile` (or `IamInstanceProfile` /
-`iamInstanceProfile`) or a launch template, which may carry one. AWS asks
+`iamInstanceProfile`) or a launch template that carries one. AWS asks
 for PassRole only to launch an instance with a role, so a stack whose
-instances have none doesn't get it. A reference counts as declared, and
-when a file can't be read the permission stays.
+instances have none doesn't get it. When the profile or the template is in
+the same configuration (or, with `--plan`, already deployed by it), `iam`
+follows it to its role; one it can't find may carry any role, so the
+permission stays. It also stays when a file can't be read.
 
-Every other resource type that takes a role follows the same rule, about 220
+The same goes for everything that launches instances: launch templates and
+configurations, Auto Scaling groups, EC2 and Spot Fleets, Spot Instance
+requests and Image Builder. An Auto Scaling group with a launch template also
+gets `ec2:RunInstances`, and `ec2:CreateTags` when the template tags what it
+launches, on every create and update: AWS makes a trial launch each time.
+
+Every other resource type that takes a role follows the same rule, about 240
 of them: Lambda, ECS, EKS, Glue, Step Functions, EventBridge, API Gateway,
 Cognito, Firehose, CodeBuild, SageMaker, and so on. `iam:PassRole` comes with
 the argument that holds the role (`role`, `task_role_arn`, API Gateway's
 `credentials`, ...), wherever it is in the resource and in every input format,
-so an ECS task definition with no roles doesn't get it. An update gets it too,
+so an ECS task definition with no roles doesn't get it. That includes a Batch
+job definition's JSON and an RDS option group's `IAM_ROLE_ARN` setting. An update gets it too,
 whatever changed, when the update call takes the role: most of them send it
 again each time.
+
+A function brings the actions of where its code is: `s3:GetObject` with
+`s3_bucket`, `ecr:BatchGetImage` and `ecr:GetDownloadUrlForLayer` with
+`image_uri`, `lambda:GetLayerVersion` with `layers`; with `--plan`, only when the code or the layers
+change. `publish = true` brings `lambda:PublishVersion` to every update. A
+role's update brings
+the actions of the policies, the permissions boundary and the description it
+declares. On Roots, an action on another service's resource is limited to that
+one: the bucket or the repository the configuration names, or that kind of
+resource when it doesn't name it.
+
+A CloudFormation or SAM template also gets the actions of what CloudFormation
+puts inside a resource: a rule's `Targets`, a bucket's
+`NotificationConfiguration`, an alias's provisioned concurrency and the
+deployments of its `UpdatePolicy`. An `AWS::Lambda::Version` or an
+`AWS::StepFunctions::StateMachineVersion` brings its actions to its function
+or state machine, which has to be in the same template.
+
+A SAM template (`AWS::Serverless::*`) is read as the resources AWS makes of
+it, so the policy covers them all: the role of each function and state
+machine, with its policy templates (`DynamoDBCrudPolicy`...), managed policies
+and `Policies`, and the roles, permissions, rules, subscriptions, queues,
+aliases, CodeDeploy groups, function URLs, custom domains and usage plans that
+come with the events and the settings. Those policies are in the review of the
+declared policies too. A switch whose value only the deploy knows
+(`Enabled: !Ref Deploy`) counts as on. The types that aren't read
+(`Application`, `Connector`, `GraphQLApi`, `WebSocketApi`, `WebFunction`,
+`CapacityProvider`, `MicrovmImage`, `NetworkConnector`) are listed as
+unmapped, `Connectors` inside a resource included. What `sam deploy` itself
+needs to upload the code to its bucket isn't in the policy.
 
 On Roots, `iam:PassRole` is limited to the roles those arguments name: a
 literal ARN or name, even if the configuration doesn't declare that role, and
 a reference to an `aws_iam_role` (or, in CloudFormation, an `AWS::IAM::Role`)
 of the same configuration. When a role can't be read (a variable, a data
-source, one inside an instance profile), it covers the roles the
-configuration declares, with a note. Not covered yet: a role that only
-arrives through a launch template, a launch configuration or a JSON document.
+source, one inside an instance profile of another configuration), it covers the roles the
+configuration declares, with a note. A plan doesn't show a job definition's
+JSON while one of its values is unknown, and a note says so. Not covered yet:
+the roles in an SSM document, a Service Catalog constraint or an AWS Config
+remediation.
 
 The same goes for other calls the provider makes only for one setting:
 they're included when the resource declares it. On `aws_instance`,
@@ -3984,13 +4081,11 @@ separately.
 The RDS family follows the same rule for roles and Aurora. `iam:PassRole`
 comes with `monitoring_role_arn`, `domain_iam_role_name`, `s3_import` or a
 cluster's `iam_roles` (with `rds:AddRoleToDBCluster` and
-`rds:RemoveRoleFromDBCluster`), and with a DB proxy, an export task and the
+`rds:RemoveRoleFromDBCluster`), RDS Custom's `custom_iam_instance_profile`,
+and with a DB proxy, an export task and the
 role associations, which always take a role. The Data API's
 `rds:EnableHttpEndpoint`, `rds:PromoteReadReplicaDBCluster` and
-`rds:RemoveFromGlobalCluster` come with the settings that need them. On
-Roots, a role given to RDS as a literal ARN is the one `iam:PassRole`
-allows, even if the configuration doesn't declare it; for a reference it's
-the roles the configuration declares, with a note.
+`rds:RemoveFromGlobalCluster` come with the settings that need them.
 
 With `--plan`, a resource created with tags (its own or the provider's
 `default_tags`) also gets its tag action (`rds:AddTagsToResource`,
@@ -4008,7 +4103,17 @@ comes with that setting: `logs:PutRetentionPolicy` with a log group's
 make such a call; they were found by following every type's Create function
 in the source of the AWS provider v6.75. Deleting a
 security group or a subnet also needs `ec2:DescribeNetworkInterfaces`, which
-the provider calls first.
+the provider calls first. When the configuration also has something that
+leaves network interfaces behind (a Lambda function in the VPC, RDS, DMS,
+Comprehend, QuickSight), it also gets `ec2:DetachNetworkInterface` and
+`ec2:DeleteNetworkInterface`: the provider removes them itself.
+
+A DynamoDB table with replicas (`replica`, `aws_dynamodb_table_replica` or an
+`AWS::DynamoDB::GlobalTable`) gets what AWS checks in the other regions:
+`dynamodb:CreateTableReplica`, reading and writing items, and
+`dynamodb:DeleteTableReplica` to remove one. On Roots its ARN covers every
+region. The first global table of an account also needs a service-linked role,
+and `iam` prints a note about it.
 
 An OpenSearch domain in a VPC needs a service-linked role the account may
 not have yet. The policy doesn't grant creating it; `iam` prints the
@@ -4353,8 +4458,9 @@ left unchecked (with a "⚠ REVIEW FIRST" badge) for the ones that still ask
 for your confirmation first (Graviton, Multi-AZ, an inference-based CPU
 resize). "Apply Selected" builds a scenario from exactly what's checked and
 runs it through the same "Run Scenario" pipeline above. A line that stands
-for several resources changes all of them; the ones that share a name can't
-be told apart, so they are left out and the line says so. "Generate File" then
+for several resources changes all of them, the same resource in two stacks
+included; the ones that share a name with nothing to tell them apart are left
+out and the line says so. "Generate File" then
 works on the result exactly as it would for a manually-staged
 scenario.
 

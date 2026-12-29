@@ -402,7 +402,7 @@ func runAnalyze(cfg cliConfig, quiet bool) {
 		if cfg.withUsage {
 			var flowLogs *flowLogsHook
 			if cfg.flowLogs {
-				flowLogs = &flowLogsHook{pricesPath: cfg.pricesPath, view: &crossAZ}
+				flowLogs = &flowLogsHook{pricesPath: cfg.pricesPath, priceOverridesPath: cfg.priceOverridesPath, view: &crossAZ}
 			}
 			usageOverride = withUsagePreEstimateHooks(cfg.stackName, cfg.accountsPath, flowLogs)
 		}
@@ -725,21 +725,15 @@ func selectFinOps(infra model.Infrastructure, pricesPath, priceOverridesPath str
 	if err != nil {
 		return finops.Selection{}, nil, err
 	}
-	if priceOverridesPath != "" {
-		overrides, err := priceoverrides.Load(priceOverridesPath)
-		if err != nil {
-			return finops.Selection{}, nil, err
-		}
-		for region, regionalCatalog := range regionalCatalogs {
-			regionalCatalog.ApplyPriceOverrides(overrides.ResolveForRegion(region))
-		}
+	if err := priceoverrides.Apply(priceOverridesPath, regionalCatalogs); err != nil {
+		return finops.Selection{}, nil, err
 	}
 	calc := cost.NewCalculatorWithRegions(regionalCatalogs[pricingRegion], regionalCatalogs)
 	recs := finops.GenerateFinOpsRecommendationsWithCatalog(infra, calc)
 	scoringRecs := append([]finops.Recommendation(nil), recs...)
 
 	if withUsage {
-		usageRecs, queriedReservedGroups := fetchUsageRecommendations(infra, pricesPath, accountsPath)
+		usageRecs, queriedReservedGroups := fetchUsageRecommendations(infra, pricesPath, priceOverridesPath, accountsPath)
 		// ruleReservedCapacityCandidate always assumes zero RI coverage (it
 		// has no usage data to know better) — once real coverage data
 		// exists for a group, GenerateReservedCoverageRecommendations'
@@ -1089,14 +1083,8 @@ func estimateLoaded(infra model.Infrastructure, pricesPath, usagePath, priceOver
 	}
 	catalog := regionalCatalogs[strings.ToLower(strings.TrimSpace(pricingRegion))]
 
-	if priceOverridesPath != "" {
-		overrides, err := priceoverrides.Load(priceOverridesPath)
-		if err != nil {
-			return model.Infrastructure{}, cost.Breakdown{}, err
-		}
-		for region, regionalCatalog := range regionalCatalogs {
-			regionalCatalog.ApplyPriceOverrides(overrides.ResolveForRegion(region))
-		}
+	if err := priceoverrides.Apply(priceOverridesPath, regionalCatalogs); err != nil {
+		return model.Infrastructure{}, cost.Breakdown{}, err
 	}
 
 	infra, err = parser.ResolveInfrastructure(infra, catalog)

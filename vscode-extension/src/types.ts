@@ -117,6 +117,8 @@ export interface FinOpsRecommendation {
   target?: string;
   /** The fix's target on each of the line's resources after the first. */
   more_targets?: string[];
+  /** The ones of target/more_targets that several resources share and no "#N" tells apart. Absent from older CLI builds. */
+  unresolved_targets?: string[];
   flags?: Record<string, string>;
   remove?: boolean;
   needs_review?: boolean;
@@ -635,6 +637,8 @@ export interface OrgReportTotals {
   // Absent when 0, and from older CLI builds.
   stacks_stand_in_data?: number;
   stacks_sam_not_priced?: number;
+  stacks_loops_not_priced?: number;
+  stacks_with_notes?: number;
   unpriced_resources: number;
   unpriced_unknown_stacks: number;
   lower_bound: boolean;
@@ -673,6 +677,10 @@ export interface OrgReportStack {
   stand_in_data?: string;
   /** The note naming the template's SAM resources, left out of the total. */
   sam_not_priced?: string;
+  /** The same for the template's Fn::ForEach loops. */
+  loops_not_priced?: string;
+  /** What in the stack's usage and params files changed nothing. */
+  notes?: string[];
   status: "ok" | "error";
   error?: string;
   error_summary?: string;

@@ -2,9 +2,11 @@ package app
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
@@ -18,7 +20,7 @@ import (
 // (both sides of a diff, a what-if's before and after), so an entry is
 // reported only when none of them has its resource. A file that doesn't
 // load gives no note: the estimate already failed on it.
-func (f mcpFiles) inputNotes(infras ...model.Infrastructure) []string {
+func (f mcpFiles) inputNotes(pricesPath string, infras ...model.Infrastructure) []string {
 	var notes []string
 	if f.UsagePath != "" {
 		if file, err := usagefile.Load(f.UsagePath); err == nil {
@@ -43,8 +45,19 @@ func (f mcpFiles) inputNotes(infras ...model.Infrastructure) []string {
 	}
 	if f.PriceOverridesPath != "" {
 		if file, err := priceoverrides.Load(f.PriceOverridesPath); err == nil {
-			if services := file.UnusedServices(infras...); len(services) > 0 {
+			// Read only when it decides something: the catalog is big.
+			defaultRegion := ""
+			if file.HasRegions() && slices.ContainsFunc(infras, func(i model.Infrastructure) bool { return i.Region == "" }) {
+				if meta, err := cost.LoadMetadata(pricesPath); err == nil {
+					defaultRegion = meta.Region
+				}
+			}
+			services, regions := file.Unused(defaultRegion, infras...)
+			if len(services) > 0 {
 				notes = append(notes, i18n.N("Price overrides for services no resource here has, so they changed nothing: %s. A service is the resource's type as the report shows it (ec2, rds, ebs).", shortList(services)))
+			}
+			if len(regions) > 0 {
+				notes = append(notes, i18n.N("Price overrides for a region with no resource of that service here, so they changed nothing: %s. Check the region's name if you expected a discount.", shortList(regions)))
 			}
 		}
 	}
@@ -74,14 +87,14 @@ func shortList(names []string) string {
 // printInputNotes prints inputNotes for a CLI run, on stderr.
 func printInputNotes(cfg cliConfig, infras ...model.Infrastructure) {
 	files := mcpFiles{UsagePath: cfg.usagePath, PriceOverridesPath: cfg.priceOverridesPath, ParamsPath: cfg.paramsPath}
-	for _, n := range files.inputNotes(infras...) {
+	for _, n := range files.inputNotes(cfg.pricesPath, infras...) {
 		printNotice(os.Stderr, "note", "%s", n)
 	}
 }
 
 // withInputNotes adds inputNotes to an MCP tool's summary.
-func (f mcpFiles) withInputNotes(summary string, infras ...model.Infrastructure) string {
-	for _, n := range f.inputNotes(infras...) {
+func (f mcpFiles) withInputNotes(summary, pricesPath string, infras ...model.Infrastructure) string {
+	for _, n := range f.inputNotes(pricesPath, infras...) {
 		summary += "\n" + n
 	}
 	return summary

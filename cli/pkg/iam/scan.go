@@ -2,7 +2,6 @@ package iam
 
 import (
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -294,38 +293,6 @@ func holdsTrue(v interface{}) bool {
 		}
 	}
 	return false
-}
-
-// roleListAttr is the one list attribute kept in Attrs: the roles a cluster
-// is given, joined by RoleSeparator.
-const roleListAttr = "iamroles"
-
-// RoleSeparator is a character no role name or ARN has (a comma is valid).
-const RoleSeparator = "\n"
-
-// UnreadRole stands in Attrs' role list for an entry that isn't a literal.
-const UnreadRole = "?"
-
-// putRoles adds a list's roles to m's role list.
-func putRoles(m map[string]string, v interface{}) {
-	list, ok := v.([]interface{})
-	if !ok {
-		return
-	}
-	var out []string
-	if have := m[roleListAttr]; have != "" {
-		out = strings.Split(have, RoleSeparator)
-	}
-	for _, e := range list {
-		s, ok := e.(string)
-		if !ok || s == "" {
-			s = UnreadRole
-		}
-		if !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	putAttr(m, roleListAttr, strings.Join(out, RoleSeparator))
 }
 
 // putAttr stores a non-empty attribute under its normalized key.

@@ -6,6 +6,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
 	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
 // This file converts a finops.Selection — the same data
@@ -37,10 +38,14 @@ type finopsRecommendationJSON struct {
 	// re-parsing Recommendation text — see cmd/cloudcosttree's --optimize
 	// and tree.BuildOptimizeChanges, the CLI's own consumer of the same
 	// finops.Fix data.
-	Target      string            `json:"target,omitempty"`
-	Flags       map[string]string `json:"flags,omitempty"`
-	Remove      bool              `json:"remove,omitempty"`
-	NeedsReview bool              `json:"needs_review,omitempty"`
+	Target string            `json:"target,omitempty"`
+	Flags  map[string]string `json:"flags,omitempty"`
+	Remove bool              `json:"remove,omitempty"`
+	// UnresolvedTargets are the ones above a what-if can't aim: several
+	// resources have that name and nothing says which one it is. The rest
+	// name a single resource, with "#N" when the name alone doesn't.
+	UnresolvedTargets []string `json:"unresolved_targets,omitempty"`
+	NeedsReview       bool     `json:"needs_review,omitempty"`
 	// InChange is set only in a diff's report: whether the recommendation
 	// is on a resource the change adds or modifies (see ChangeScope).
 	InChange *bool `json:"in_change,omitempty"`
@@ -78,14 +83,14 @@ var finopsCSVHeaders = []string{"resource", "recommendation", "estimated_savings
 // this exports the same condensed governance nudge the console shows, as
 // rows with an empty "resource" cell and category "governance"/"info": there
 // is no single resource to attribute a grouped finding to.
-func buildFinOpsSection(sel finops.Selection) (summary export.KV, table export.Table, csvRows [][]string, payload *finopsJSON, ok bool) {
-	return buildFinOpsSectionFor(sel, i18n.N("No significant cost-saving opportunities were detected in this infrastructure."))
+func buildFinOpsSection(infra model.Infrastructure, sel finops.Selection) (summary export.KV, table export.Table, csvRows [][]string, payload *finopsJSON, ok bool) {
+	return buildFinOpsSectionFor(infra, sel, i18n.N("No significant cost-saving opportunities were detected in this infrastructure."))
 }
 
 // buildFinOpsSectionFor is buildFinOpsSection with the fallback's "nothing
 // to save" line given by the caller, for a section about part of the
 // infrastructure (a diff's change) rather than all of it.
-func buildFinOpsSectionFor(sel finops.Selection, noSavingsMessage string) (summary export.KV, table export.Table, csvRows [][]string, payload *finopsJSON, ok bool) {
+func buildFinOpsSectionFor(infra model.Infrastructure, sel finops.Selection, noSavingsMessage string) (summary export.KV, table export.Table, csvRows [][]string, payload *finopsJSON, ok bool) {
 	hasContent := (sel.Fallback && len(sel.GovernanceNudge) > 0) || (!sel.Fallback && len(sel.Entries) > 0)
 	if !hasContent {
 		return export.KV{}, export.Table{}, nil, nil, false
@@ -121,10 +126,18 @@ func buildFinOpsSectionFor(sel finops.Selection, noSavingsMessage string) (summa
 		}
 		if len(fixes) > 0 {
 			fix := fixes[0]
-			for _, f := range fixes[1:] {
-				row.MoreTargets = append(row.MoreTargets, f.Target)
+			for i, f := range fixes {
+				target, ok := optimizeTarget(infra, f)
+				if !ok {
+					target = f.Target
+					row.UnresolvedTargets = append(row.UnresolvedTargets, target)
+				}
+				if i == 0 {
+					row.Target = target
+				} else {
+					row.MoreTargets = append(row.MoreTargets, target)
+				}
 			}
-			row.Target = fix.Target
 			row.Flags = fix.Flags
 			row.Remove = fix.Remove
 			row.NeedsReview = fix.NeedsReview
@@ -176,8 +189,8 @@ type diffFinOps struct {
 // selection) with scope. ok is false when the whole infrastructure has
 // nothing to report, the same case in which buildFinOpsSection adds no
 // section.
-func buildDiffFinOps(sel finops.Selection, scope ChangeScope) (d diffFinOps, ok bool) {
-	_, _, wholeCSV, wholePayload, hasWhole := buildFinOpsSection(sel)
+func buildDiffFinOps(infra model.Infrastructure, sel finops.Selection, scope ChangeScope) (d diffFinOps, ok bool) {
+	_, _, wholeCSV, wholePayload, hasWhole := buildFinOpsSection(infra, sel)
 	if !hasWhole {
 		return d, false
 	}
@@ -192,7 +205,7 @@ func buildDiffFinOps(sel finops.Selection, scope ChangeScope) (d diffFinOps, ok 
 
 	change, rest := finops.SplitSelection(sel, scope.Contains)
 
-	_, changeTable, changeCSV, changePayload, hasChange := buildFinOpsSectionFor(change, i18n.N(finopsChangeNoSavings))
+	_, changeTable, changeCSV, changePayload, hasChange := buildFinOpsSectionFor(infra, change, i18n.N(finopsChangeNoSavings))
 	if hasChange {
 		d.changeTable = changeTable
 		d.changePayload = changePayload
@@ -212,7 +225,7 @@ func buildDiffFinOps(sel finops.Selection, scope ChangeScope) (d diffFinOps, ok 
 		d.summary = append(d.summary, export.KV{Key: i18n.Mark(finopsChangeSummaryKey), Value: i18n.N("%s/month", formatMonthlyUSD(change.Total))})
 	}
 
-	_, restTable, _, _, hasRest := buildFinOpsSectionFor(rest, i18n.N(finopsRestNoSavings))
+	_, restTable, _, _, hasRest := buildFinOpsSectionFor(infra, rest, i18n.N(finopsRestNoSavings))
 	if hasRest {
 		d.hasRest = true
 		d.restTable = restTable

@@ -1,0 +1,69 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::LanguageExtensions",
+  "Mappings": {
+    "InstanceA": {
+      "Properties": {
+        "ImageId": "ami-id1",
+        "InstanceType": "m5.xlarge"
+      }
+    },
+    "InstanceB": {
+      "Properties": {
+        "ImageId": "ami-id2"
+      }
+    },
+    "InstanceC": {
+      "Properties": {
+        "ImageId": "ami-id3",
+        "InstanceType": "m5.2xlarge",
+        "AvailabilityZone": "us-east-1a"
+      }
+    }
+  },
+  "Resources": {
+    "Fn::ForEach::Instances": [
+      "InstanceLogicalId",
+      [ "InstanceA", "InstanceB", "InstanceC" ],
+      {
+        "${InstanceLogicalId}": {
+          "Type": "AWS::EC2::Instance",
+          "Properties": {
+            "DisableApiTermination": true,
+            "UserData": {
+              "Fn::Base64": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "#!/bin/bash\n",
+                    "yum update -y\n",
+                    "yum install -y httpd.x86_64\n",
+                    "systemctl start httpd.service\n",
+                    "systemctl enable httpd.service\n",
+                    "echo \"Hello World from $(hostname -f)\" > /var/www/html/index.html\n"
+                  ]
+                ]
+              }
+            },
+            "Fn::ForEach::Properties": [
+              "PropertyName",
+              [ "ImageId", "InstanceType", "AvailabilityZone" ],
+              {
+                "${PropertyName}": {
+                  "Fn::FindInMap": [
+                    { "Ref": "InstanceLogicalId" },
+                    "Properties",
+                    { "Ref": "PropertyName"},
+                    {
+                      "DefaultValue": { "Ref": "AWS::NoValue" }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

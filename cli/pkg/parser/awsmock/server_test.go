@@ -2,9 +2,12 @@ package awsmock
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -70,6 +73,7 @@ func TestImagesAnswersOnlyLinuxFamilies(t *testing.T) {
 		{"al2023-ami-2023.*-arm64", "amazon", "arm64"},
 		{"amzn2-ami-hvm-*-x86_64-gp2", "amazon", "x86_64"},
 		{"amzn2-ami-kernel-5.10-hvm-*", "137112412989", ""},
+		{"amzn2-ami-ecs-hvm-*", "591542846629", ""},
 		{"amzn-ami-*", "591542846629", ""},
 		{"bottlerocket-aws-k8s-1.31-x86_64-*", "amazon", "x86_64"},
 		{"ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*", "099720109477", "x86_64"},
@@ -114,6 +118,90 @@ func TestImagesAnswersOnlyLinuxFamilies(t *testing.T) {
 		code, body := images(t, s, "us-east-1", c.kv...)
 		if code != 401 || !strings.Contains(body, "AuthFailure") {
 			t.Errorf("%s: status %d, want 401 AuthFailure: %s", c.why, code, body)
+		}
+	}
+}
+
+// Amazon publishes from different accounts per region, so an account ID only
+// finds images in its own ones (read from AWS on 2026-12-29).
+func TestImageOwnersPerRegion(t *testing.T) {
+	s := startTest(t, Config{})
+	for _, c := range []struct {
+		region, name string
+		owners       []string
+		wantOwner    string // "" = left to AWS
+	}{
+		{"us-east-1", "al2023-ami-*", []string{"amazon"}, "ANY"},
+		{"us-east-1", "al2023-ami-2023*", []string{"amazon"}, "137112412989"},
+		{"us-east-1", "amzn-ami-*", []string{"amazon"}, "591542846629"},
+		{"us-east-1", "amzn2-ami-*", []string{"137112412989"}, "137112412989"},
+		{"us-east-1", "amzn2-ami-*", []string{"591542846629"}, "591542846629"},
+		{"us-east-1", "al2023-ami-ecs-hvm-*", []string{"137112412989"}, ""},
+		{"us-east-1", "al2023-ami-2023*", []string{"591542846629"}, ""},
+		{"us-east-1", "amzn-ami-*", []string{"137112412989"}, ""},
+		{"af-south-1", "al2023-ami-2023*", []string{"amazon"}, "210953353124"},
+		{"af-south-1", "al2023-ami-2023*", []string{"210953353124"}, "210953353124"},
+		{"af-south-1", "al2023-ami-ecs-hvm-*", []string{"640558152053"}, "640558152053"},
+		{"af-south-1", "al2023-ami-2023*", []string{"137112412989"}, ""},
+		{"af-south-1", "al2023-ami-2023*", []string{"137112412989", "210953353124"}, "210953353124"},
+		{"af-south-1", "al2023-ami-2023*", []string{"210953353124", "111122223333"}, ""},
+		{"us-east-1", "bottlerocket-aws-k8s-1.31-x86_64-*", []string{"092701018921"}, "092701018921"},
+		{"us-west-2", "bottlerocket-aws-k8s-1.31-x86_64-*", []string{"651937483462"}, "651937483462"},
+		{"us-west-2", "bottlerocket-aws-k8s-1.31-x86_64-*", []string{"092701018921"}, ""},
+		{"us-west-2", "bottlerocket-aws-k8s-1.31-x86_64-*", []string{"137112412989"}, ""},
+		{"sa-west-1", "ubuntu/images/*", []string{"099720109477"}, "099720109477"},
+		// Not read from AWS: only the alias is safe.
+		{"me-south-1", "al2023-ami-2023*", []string{"amazon"}, standInAMIOwner},
+		{"me-south-1", "al2023-ami-2023*", []string{"137112412989"}, ""},
+		{"me-south-1", "al2023-ami-2023*", []string{""}, ""},
+	} {
+		kv := []string{"Filter.1.Name", "name", "Filter.1.Value.1", c.name}
+		for i, o := range c.owners {
+			kv = append(kv, fmt.Sprintf("Owner.%d", i+1), o)
+		}
+		code, body := images(t, s, c.region, kv...)
+		if c.wantOwner == "" {
+			if code != 401 {
+				t.Errorf("%s %s %v: status %d, want 401: %s", c.region, c.name, c.owners, code, body)
+			}
+			continue
+		}
+		if code != 200 || (c.wantOwner != "ANY" && !strings.Contains(body, "<imageOwnerId>"+c.wantOwner+"</imageOwnerId>")) {
+			t.Errorf("%s %s %v: status %d, want owner %s: %s", c.region, c.name, c.owners, code, c.wantOwner, body)
+		}
+	}
+
+	// owners and an owner-id filter narrow each other.
+	if code, _ := images(t, s, "af-south-1", "Owner.1", "amazon", "Filter.1.Name", "name", "Filter.1.Value.1", "al2023-ami-2023*",
+		"Filter.2.Name", "owner-id", "Filter.2.Value.1", "137112412989"); code != 401 {
+		t.Errorf("another region's owner-id: status %d, want 401", code)
+	}
+}
+
+// Every region with a zone list has its accounts, except the one that
+// didn't answer.
+func TestAMIOwnersCoverTheRegions(t *testing.T) {
+	var zones map[string]json.RawMessage
+	b, err := os.ReadFile("availability_zones.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &zones); err != nil {
+		t.Fatal(err)
+	}
+	account := regexp.MustCompile(`^[0-9]{12}$`)
+	for r := range zones {
+		o, ok := amiOwnersByRegion()[r]
+		if r == "me-south-1" {
+			if ok {
+				t.Error("me-south-1 has accounts now: update the comments and the README")
+			}
+			continue
+		}
+		for _, id := range []string{o.amazonLinux, o.ecs, o.bottlerocket} {
+			if !account.MatchString(id) {
+				t.Errorf("%s: account %q", r, id)
+			}
 		}
 	}
 }

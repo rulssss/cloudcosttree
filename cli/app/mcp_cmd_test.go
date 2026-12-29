@@ -399,15 +399,15 @@ func TestMCPFailedLoadDoesNotLeakStandInNotice(t *testing.T) {
 	}
 }
 
-// The assistant is told which SAM resources the total leaves out.
+// The assistant is told what the total leaves out of a template.
 func TestMCPEstimateCostNamesSAMResources(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "template.yaml")
-	body := "Transform: AWS::Serverless-2016-10-31\nResources:\n  Api:\n    Type: AWS::Serverless::Function\n  Web:\n    Type: AWS::EC2::Instance\n    Properties: {InstanceType: m5.large}\n"
+	body := "Transform: AWS::Serverless-2016-10-31\nResources:\n  Api:\n    Type: AWS::Serverless::Application\n  Web:\n    Type: AWS::EC2::Instance\n    Properties: {InstanceType: m5.large}\n  Fn::ForEach::Queues: [N, !Ref Names, {'Q${N}': {Type: AWS::SQS::Queue}}]\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	texts, isError := callMCPTool(t, connectMCPTestClient(t), "estimate_cost", map[string]any{"path": path})
-	if isError || !strings.Contains(texts[0], "Note: This template's SAM resources") || !strings.Contains(texts[0], "Api (Function)") {
+	if isError || !strings.Contains(texts[0], "Note: These SAM resources") || !strings.Contains(texts[0], "Api (Application)") || !strings.Contains(texts[0], "Fn::ForEach::Queues") {
 		t.Errorf("isError=%v %q", isError, texts)
 	}
 }

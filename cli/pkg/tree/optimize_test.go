@@ -1,6 +1,7 @@
 package tree
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
@@ -116,6 +117,14 @@ func TestOptimizeTargetsSharedByResources(t *testing.T) {
 		if got := rep.SimulatedInfra.Resources[i].VolumeType; got != want {
 			t.Errorf("resource %d is %s, want %s", i, got, want)
 		}
+	}
+	// The JSON names the same ones, for whoever builds the scenario from it.
+	line := fix("aws_ebs_volume.data", "live/prod")
+	line.Parts = []finops.Recommendation{fix("aws_ebs_volume.data", "live/prod"), fix("vol", ""), fix("aws_ebs_volume.data", "live/dev"), fix("vol", "")}
+	_, _, _, payload, _ := buildFinOpsSection(infra, finops.Selection{Entries: []finops.Recommendation{line}})
+	got := payload.Recommendations[0]
+	if got.Target != "aws_ebs_volume.data#2" || strings.Join(got.MoreTargets, " ") != "vol aws_ebs_volume.data#1 vol" || strings.Join(got.UnresolvedTargets, " ") != "vol vol" {
+		t.Errorf("JSON targets = %+v", got)
 	}
 	remove := []finops.Recommendation{{Fix: &finops.Fix{Target: "aws_ebs_volume.data", StackPath: "live/dev", Remove: true}}}
 	if applied, _, unresolved := BuildOptimizeChanges(infra, remove); len(applied) != 0 || len(unresolved) != 1 {

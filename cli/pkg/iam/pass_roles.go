@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"encoding/json"
 	"slices"
 	"sort"
 	"strings"
@@ -15,6 +16,9 @@ type passedRoles struct {
 	args []string
 	// profiles are those holding an instance profile: the role is inside it.
 	profiles []string
+	// templates are those naming a launch template: the instance profile is
+	// inside it.
+	templates []string
 	// required marks a type that always has one, at the top level: a scan that
 	// finds none read an incomplete file.
 	required bool
@@ -23,24 +27,61 @@ type passedRoles struct {
 	update bool
 	// remove marks a delete that sends the role too.
 	remove bool
-	// prior marks a call that also names the roles an update takes away.
-	prior bool
+	// prior marks a call that also names the roles an update takes away, and
+	// priorArgs does for these arguments alone.
+	prior     bool
+	priorArgs []string
+	// rules marks a type whose attributeActions say when the roles are
+	// passed; these are only which.
+	rules bool
+}
+
+// old returns the arguments whose previous roles a call may name, or an empty
+// passedRoles.
+func (p passedRoles) old() passedRoles {
+	if p.prior || p.remove {
+		return p
+	}
+	return passedRoles{args: p.priorArgs}
 }
 
 // roleArguments lists every mapped type with a role argument whose calls
 // AWS's Service Reference lists iam:PassRole for
-// (servicereference.us-east-1.amazonaws.com, Operations[].AuthorizedActions),
-// except the RDS family and aws_instance, which have rules of their own in
-// attributeActions. The arguments come from the provider's schema (v6.75.0),
+// (servicereference.us-east-1.amazonaws.com, Operations[].AuthorizedActions).
+// The arguments come from the provider's schema (v6.75.0),
 // and each delete was read in its source.
+//
+// An Auto Scaling group passes the role of its launch template on every
+// create and update, and not its launch configuration's, which is passed when
+// that one is created
+// (docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-launch-template-permissions.html).
+//
+// A path may go into a JSON string (a Batch job definition), and
+// "settings=NAME" is the setting called NAME of a list of names and values.
 //
 // Left out: an argument with "role" in its name that isn't an IAM role of
 // this account passed to the service (pass_roles_test.go lists each one and
 // why). Test and table are checked against testdata/pass_role_reference.json;
 // scripts/gen-pass-role-reference.py rebuilds it for a new provider version.
 var roleArguments = map[string]passedRoles{
-	"aws_api_gateway_authorizer":  {args: []string{"authorizer_credentials"}, update: true},
-	"aws_api_gateway_integration": {args: []string{"credentials"}, update: true},
+	"aws_instance":                                  {profiles: []string{"iam_instance_profile"}, templates: []string{"launch_template.id", "launch_template.name"}, rules: true},
+	"aws_launch_configuration":                      {profiles: []string{"iam_instance_profile"}},
+	"aws_launch_template":                           {profiles: []string{"iam_instance_profile.arn", "iam_instance_profile.name"}, update: true},
+	"aws_spot_instance_request":                     {profiles: []string{"iam_instance_profile"}, templates: []string{"launch_template.id", "launch_template.name"}},
+	"aws_ec2_fleet":                                 {templates: []string{"launch_template_config.launch_template_specification.launch_template_id", "launch_template_config.launch_template_specification.launch_template_name"}},
+	"aws_imagebuilder_infrastructure_configuration": {profiles: []string{"instance_profile_name"}, update: true},
+	"aws_batch_job_definition":                      {args: []string{"container_properties.executionRoleArn", "container_properties.jobRoleArn", "ecs_properties.taskProperties.executionRoleArn", "ecs_properties.taskProperties.taskRoleArn", "node_properties.nodeRangeProperties.container.executionRoleArn", "node_properties.nodeRangeProperties.container.jobRoleArn", "node_properties.nodeRangeProperties.ecsProperties.taskProperties.executionRoleArn", "node_properties.nodeRangeProperties.ecsProperties.taskProperties.taskRoleArn"}, update: true},
+	"aws_db_instance":                               {args: []string{"domain_iam_role_name", "monitoring_role_arn", "s3_import.ingestion_role"}, profiles: []string{"custom_iam_instance_profile"}, rules: true},
+	"aws_rds_cluster":                               {args: []string{"domain_iam_role_name", "iam_roles", "monitoring_role_arn", "s3_import.ingestion_role"}, priorArgs: []string{"iam_roles"}, rules: true},
+	"aws_rds_cluster_instance":                      {args: []string{"monitoring_role_arn"}, profiles: []string{"custom_iam_instance_profile"}, rules: true},
+	"aws_neptune_cluster":                           {args: []string{"iam_roles"}, prior: true, rules: true},
+	"aws_rds_cluster_role_association":              {args: []string{"role_arn"}, required: true, remove: true},
+	"aws_db_instance_role_association":              {args: []string{"role_arn"}, required: true, remove: true},
+	"aws_db_proxy":                                  {args: []string{"role_arn"}, required: true, update: true},
+	"aws_rds_export_task":                           {args: []string{"iam_role_arn"}, required: true},
+	"aws_db_option_group":                           {args: []string{"option.option_settings=IAM_ROLE_ARN.value"}, update: true},
+	"aws_api_gateway_authorizer":                    {args: []string{"authorizer_credentials"}, update: true},
+	"aws_api_gateway_integration":                   {args: []string{"credentials"}, update: true},
 	// CloudFormation only: the integration is part of the method there.
 	"aws_api_gateway_method":                                           {update: true},
 	"aws_apigatewayv2_api":                                             {args: []string{"credentials_arn"}, update: true},
@@ -64,7 +105,7 @@ var roleArguments = map[string]passedRoles{
 	"aws_appsync_graphql_api":                                          {args: []string{"merged_api_execution_role_arn", "log_config.cloudwatch_logs_role_arn"}, update: true},
 	"aws_arcregionswitch_plan":                                         {args: []string{"execution_role"}, update: true, required: true},
 	"aws_athena_workgroup":                                             {args: []string{"configuration.execution_role"}, update: true},
-	"aws_autoscaling_group":                                            {args: []string{"service_linked_role_arn", "initial_lifecycle_hook.role_arn"}, update: true},
+	"aws_autoscaling_group":                                            {args: []string{"service_linked_role_arn", "initial_lifecycle_hook.role_arn"}, templates: []string{"launch_template.id", "launch_template.name", "mixed_instances_policy.launch_template.launch_template_specification.launch_template_id", "mixed_instances_policy.launch_template.launch_template_specification.launch_template_name", "mixed_instances_policy.launch_template.override.launch_template_specification.launch_template_id", "mixed_instances_policy.launch_template.override.launch_template_specification.launch_template_name"}, update: true},
 	"aws_autoscaling_lifecycle_hook":                                   {args: []string{"role_arn"}, update: true},
 	"aws_backup_plan":                                                  {args: []string{"scan_setting.scanner_role_arn"}, update: true},
 	"aws_backup_restore_testing_selection":                             {args: []string{"iam_role_arn"}, update: true, required: true},
@@ -250,7 +291,7 @@ var roleArguments = map[string]passedRoles{
 	"aws_sns_sms_preferences":                                          {args: []string{"delivery_status_iam_role_arn"}, update: true},
 	"aws_sns_topic":                                                    {args: []string{"application_failure_feedback_role_arn", "application_success_feedback_role_arn", "firehose_failure_feedback_role_arn", "firehose_success_feedback_role_arn", "http_failure_feedback_role_arn", "http_success_feedback_role_arn", "lambda_failure_feedback_role_arn", "lambda_success_feedback_role_arn", "sqs_failure_feedback_role_arn", "sqs_success_feedback_role_arn"}, update: true},
 	"aws_sns_topic_subscription":                                       {args: []string{"subscription_role_arn"}, update: true},
-	"aws_spot_fleet_request":                                           {args: []string{"iam_fleet_role"}, profiles: []string{"launch_specification.iam_instance_profile", "launch_specification.iam_instance_profile_arn"}, required: true},
+	"aws_spot_fleet_request":                                           {args: []string{"iam_fleet_role"}, profiles: []string{"launch_specification.iam_instance_profile", "launch_specification.iam_instance_profile_arn"}, templates: []string{"launch_template_config.launch_template_specification.id", "launch_template_config.launch_template_specification.name"}, required: true},
 	"aws_ssm_activation":                                               {args: []string{"iam_role"}, required: true},
 	"aws_ssm_maintenance_window_task":                                  {args: []string{"service_role_arn", "task_invocation_parameters.run_command_parameters.service_role_arn"}, update: true},
 	"aws_ssmincidents_response_plan":                                   {args: []string{"action.ssm_automation.role_arn"}, update: true},
@@ -271,6 +312,17 @@ var roleArguments = map[string]passedRoles{
 // cfnRoleArguments is roleArguments in CloudFormation's spelling, by its type.
 // "*" is any key.
 var cfnRoleArguments = map[string]passedRoles{
+	"AWS::EC2::Instance":                               {profiles: []string{"IamInstanceProfile"}, templates: []string{"LaunchTemplate.LaunchTemplateId", "LaunchTemplate.LaunchTemplateName"}},
+	"AWS::AutoScaling::LaunchConfiguration":            {profiles: []string{"IamInstanceProfile"}},
+	"AWS::EC2::LaunchTemplate":                         {profiles: []string{"LaunchTemplateData.IamInstanceProfile"}},
+	"AWS::EC2::EC2Fleet":                               {profiles: []string{"LaunchTemplateConfigs.Overrides.IamInstanceProfile"}, templates: []string{"LaunchTemplateConfigs.LaunchTemplateSpecification.LaunchTemplateId", "LaunchTemplateConfigs.LaunchTemplateSpecification.LaunchTemplateName"}},
+	"AWS::ImageBuilder::InfrastructureConfiguration":   {profiles: []string{"InstanceProfileName"}},
+	"AWS::Batch::JobDefinition":                        {args: []string{"ContainerProperties.ExecutionRoleArn", "ContainerProperties.JobRoleArn", "EcsProperties.TaskProperties.ExecutionRoleArn", "EcsProperties.TaskProperties.TaskRoleArn", "NodeProperties.NodeRangeProperties.Container.ExecutionRoleArn", "NodeProperties.NodeRangeProperties.Container.JobRoleArn", "NodeProperties.NodeRangeProperties.EcsProperties.TaskProperties.ExecutionRoleArn", "NodeProperties.NodeRangeProperties.EcsProperties.TaskProperties.TaskRoleArn"}},
+	"AWS::RDS::DBInstance":                             {args: []string{"AssociatedRoles.RoleArn", "DomainIAMRoleName", "MonitoringRoleArn"}, profiles: []string{"CustomIAMInstanceProfile"}},
+	"AWS::RDS::DBCluster":                              {args: []string{"AssociatedRoles.RoleArn", "DomainIAMRoleName", "MonitoringRoleArn"}},
+	"AWS::Neptune::DBCluster":                          {args: []string{"AssociatedRoles.RoleArn"}},
+	"AWS::RDS::DBProxy":                                {args: []string{"RoleArn"}},
+	"AWS::RDS::OptionGroup":                            {args: []string{"OptionConfigurations.OptionSettings=IAM_ROLE_ARN.Value"}},
 	"AWS::ApiGateway::Authorizer":                      {args: []string{"AuthorizerCredentials"}},
 	"AWS::ApiGateway::Method":                          {args: []string{"Integration.Credentials"}},
 	"AWS::ApiGatewayV2::Api":                           {args: []string{"CredentialsArn"}},
@@ -294,7 +346,7 @@ var cfnRoleArguments = map[string]passedRoles{
 	"AWS::AppSync::GraphQLApi":                         {args: []string{"LogConfig.CloudWatchLogsRoleArn", "MergedApiExecutionRoleArn"}},
 	"AWS::ApplicationAutoScaling::ScalableTarget":      {args: []string{"RoleARN"}},
 	"AWS::Athena::WorkGroup":                           {args: []string{"WorkGroupConfiguration.ExecutionRole", "WorkGroupConfigurationUpdates.ExecutionRole"}},
-	"AWS::AutoScaling::AutoScalingGroup":               {args: []string{"LifecycleHookSpecificationList.RoleARN", "ServiceLinkedRoleARN"}},
+	"AWS::AutoScaling::AutoScalingGroup":               {args: []string{"LifecycleHookSpecificationList.RoleARN", "ServiceLinkedRoleARN"}, templates: []string{"LaunchTemplate.LaunchTemplateId", "LaunchTemplate.LaunchTemplateName", "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateId", "MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateName", "MixedInstancesPolicy.LaunchTemplate.Overrides.LaunchTemplateSpecification.LaunchTemplateId", "MixedInstancesPolicy.LaunchTemplate.Overrides.LaunchTemplateSpecification.LaunchTemplateName"}},
 	"AWS::AutoScaling::LifecycleHook":                  {args: []string{"RoleARN"}},
 	"AWS::Backup::BackupPlan":                          {args: []string{"BackupPlan.ScanSettings.ScannerRoleArn"}},
 	"AWS::Backup::BackupSelection":                     {args: []string{"BackupSelection.IamRoleArn"}},
@@ -330,7 +382,7 @@ var cfnRoleArguments = map[string]passedRoles{
 	"AWS::DataZone::Domain":                            {args: []string{"DomainExecutionRole", "ServiceRole"}},
 	"AWS::DataZone::EnvironmentBlueprintConfiguration": {args: []string{"ManageAccessRoleArn", "ProvisioningConfigurations.LakeFormationConfiguration.LocationRegistrationRole", "ProvisioningRoleArn"}},
 	"AWS::EC2::FlowLog":                                {args: []string{"DeliverCrossAccountRole", "DeliverLogsPermissionArn"}},
-	"AWS::EC2::SpotFleet":                              {args: []string{"SpotFleetRequestConfigData.IamFleetRole"}, profiles: []string{"SpotFleetRequestConfigData.LaunchSpecifications.IamInstanceProfile"}},
+	"AWS::EC2::SpotFleet":                              {args: []string{"SpotFleetRequestConfigData.IamFleetRole"}, profiles: []string{"SpotFleetRequestConfigData.LaunchSpecifications.IamInstanceProfile"}, templates: []string{"SpotFleetRequestConfigData.LaunchTemplateConfigs.LaunchTemplateSpecification.LaunchTemplateId", "SpotFleetRequestConfigData.LaunchTemplateConfigs.LaunchTemplateSpecification.LaunchTemplateName"}},
 	"AWS::ECR::PullThroughCacheRule":                   {args: []string{"CustomRoleArn"}},
 	"AWS::ECR::RepositoryCreationTemplate":             {args: []string{"CustomRoleArn"}},
 	"AWS::ECS::CapacityProvider":                       {args: []string{"ManagedInstancesProvider.InfrastructureRoleArn"}, profiles: []string{"ManagedInstancesProvider.InstanceLaunchTemplate.Ec2InstanceProfileArn"}},
@@ -450,9 +502,26 @@ var cfnRoleArguments = map[string]passedRoles{
 const (
 	// DeclaredRole comes before the name of an aws_iam_role of the same scan.
 	DeclaredRole = "declared:"
-	// ProfileRole is whatever role an instance profile has.
+	// ProfileRole is whatever role an instance profile has, when the scan
+	// doesn't have the profile.
 	ProfileRole = "profile:"
+	// UnreadRole is a role the scan can't read.
+	UnreadRole = "?"
+
+	// templateRole and ProfileRole come before a launch template's or an
+	// instance profile's name (or DeclaredRole and a name) until
+	// linkProfiles finds its role.
+	templateRole = "template:"
 )
+
+// jsonRoles are the types whose roles are inside a JSON string, which a plan
+// doesn't show at all while any of its values is unknown.
+var jsonRoles = map[string]bool{"aws_batch_job_definition": true}
+
+// HidesRoles reports whether inst's plan may have a role it doesn't show.
+func (inst ResourceInstance) HidesRoles() bool {
+	return jsonRoles[inst.Type] && slices.Contains(inst.PassedRoles(), UnreadRole)
+}
 
 // launchRole is aws_servicecatalog_service_action's "the launch role".
 const launchRole = "LAUNCH_ROLE"
@@ -481,9 +550,7 @@ func (inst ResourceInstance) PassedRoles() []string {
 			out = append(out, UnreadRole)
 		}
 		out = append(out, v.Roles...)
-		if spec.prior || spec.remove {
-			out = append(out, v.PriorRoles...)
-		}
+		out = append(out, v.PriorRoles...)
 	}
 	sort.Strings(out)
 	return slices.Compact(out)
@@ -492,7 +559,7 @@ func (inst ResourceInstance) PassedRoles() []string {
 // passRoleActions returns iam:PassRole when applying inst passes a role.
 func passRoleActions(inst ResourceInstance) []string {
 	spec, ok := roleArguments[inst.Type]
-	if !ok || inst.Action == ActionRead || len(inst.PassedRoles()) == 0 {
+	if !ok || spec.rules || inst.Action == ActionRead || len(inst.PassedRoles()) == 0 {
 		return nil
 	}
 	creates := inst.Action == ActionCreate || inst.Action == ActionAll
@@ -504,8 +571,18 @@ func passRoleActions(inst ResourceInstance) []string {
 	return nil
 }
 
+// passesNone reports whether inst is given no role at all, so whatever
+// attributeActions says of the argument, there's nothing to pass: an instance
+// from a launch template with no instance profile.
+func passesNone(inst ResourceInstance) bool {
+	return PassesRoles(inst.Type) && len(inst.PassedRoles()) == 0
+}
+
 // unreadValue is a value the scan can't work out.
 type unreadValue struct{}
+
+// reference is a value read from another resource of the scan.
+type reference struct{ tfType, name string }
 
 // roleFinder collects the roles set at a type's role arguments.
 type roleFinder struct {
@@ -519,31 +596,41 @@ type roleFinder struct {
 	// config is the plan's code for the resource, when it has it.
 	config map[string]*tfjson.Expression
 
-	profile bool
-	out     []string
+	// ref is the type a reference must be to.
+	ref string
+	out []string
 }
 
 // find returns the roles in obj, whose unknown values, when it's a plan's,
-// unknown marks.
+// unknown marks. The ones in an instance profile or a launch template still
+// need linkProfiles.
 func (f roleFinder) find(spec passedRoles, obj, unknown interface{}) []string {
-	for i, paths := range [][]string{spec.args, spec.profiles} {
-		f.profile = i == 1
-		for _, p := range paths {
+	for _, kind := range []struct {
+		paths       []string
+		ref, prefix string
+	}{
+		{spec.args, "aws_iam_role", ""},
+		{spec.profiles, "aws_iam_instance_profile", ProfileRole},
+		{spec.templates, "aws_launch_template", templateRole},
+	} {
+		for _, p := range kind.paths {
 			path := strings.Split(p, ".")
 			g := f
-			g.out = nil
+			g.out, g.ref = nil, kind.ref
 			g.walk(obj, unknown, path)
 			if f.config != nil && len(g.out) > 0 && !configSets(f.config, path) {
 				// Nobody wrote it: AWS, or the provider, filled it in.
 				g.out = slices.DeleteFunc(g.out, func(r string) bool { return r == UnreadRole || isServiceLinked(r) })
 			}
 			if slices.Contains(g.out, UnreadRole) {
-				if names, ok := configRoles(f.config, path); ok {
+				if names, ok := configRoles(f.config, path, kind.ref); ok {
 					g.out = slices.DeleteFunc(g.out, func(r string) bool { return r == UnreadRole })
 					g.out = append(g.out, names...)
 				}
 			}
-			f.out = append(f.out, g.out...)
+			for _, role := range g.out {
+				f.out = append(f.out, kind.prefix+role)
+			}
 		}
 	}
 	sort.Strings(f.out)
@@ -557,8 +644,6 @@ func (f *roleFinder) add(role string) {
 	case strings.Contains(role, ":user/") || role == "null":
 		// API Gateway: the caller's own identity, or none.
 	case f.filledIn && isServiceLinked(role):
-	case f.profile:
-		f.out = append(f.out, ProfileRole)
 	default:
 		f.out = append(f.out, role)
 	}
@@ -580,6 +665,12 @@ func (f *roleFinder) walk(v, unknown interface{}, path []string) {
 	switch t := v.(type) {
 	case unreadValue:
 		f.add(UnreadRole)
+	case reference:
+		if len(path) == 0 && t.tfType == f.ref {
+			f.add(DeclaredRole + t.name)
+		} else {
+			f.add(UnreadRole)
+		}
 	case []interface{}:
 		marks, _ := unknown.([]interface{})
 		for i, e := range t {
@@ -599,12 +690,19 @@ func (f *roleFinder) walk(v, unknown interface{}, path []string) {
 			case len(path) == 0:
 				f.walk(t[k], marks[k], nil) // a map of roles
 			case f.matches(path[0], k):
-				f.walk(t[k], marks[k], path[1:])
+				if _, setting, ok := strings.Cut(path[0], "="); ok {
+					f.walkSetting(t[k], marks[k], setting, path[1:])
+				} else {
+					f.walk(t[k], marks[k], path[1:])
+				}
 			}
 		}
 	case string:
+		var decoded interface{}
 		if len(path) == 0 {
 			f.add(t)
+		} else if json.Unmarshal([]byte(t), &decoded) == nil {
+			f.walk(decoded, nil, path)
 		}
 	case nil:
 		if marks, ok := unknown.(map[string]interface{}); ok {
@@ -615,6 +713,32 @@ func (f *roleFinder) walk(v, unknown interface{}, path []string) {
 			}
 		}
 	}
+}
+
+// walkSetting walks the settings of a list that may be the one called name.
+func (f *roleFinder) walkSetting(v, unknown interface{}, name string, path []string) {
+	switch t := v.(type) {
+	case []interface{}:
+		marks, _ := unknown.([]interface{})
+		for i, e := range t {
+			var mark interface{}
+			if i < len(marks) {
+				mark = marks[i]
+			}
+			f.walkSetting(e, mark, name, path)
+		}
+		return
+	case map[string]interface{}:
+		if f.value != nil && f.value(t, func(e interface{}) { f.walkSetting(e, nil, name, path) }) {
+			return
+		}
+		for k, e := range t {
+			if s, ok := e.(string); ok && normAttrKey(k) == "name" && s != name {
+				return
+			}
+		}
+	}
+	f.walk(v, unknown, path)
 }
 
 // keysOf returns the keys of both maps, sorted.
@@ -633,6 +757,7 @@ func keysOf(a, b map[string]interface{}) []string {
 }
 
 func (f *roleFinder) matches(name, key string) bool {
+	name, _, _ = strings.Cut(name, "=")
 	name, key = normAttrKey(name), normAttrKey(key)
 	if name == key || name == "*" {
 		return true
@@ -655,7 +780,8 @@ func (f *roleFinder) matches(name, key string) bool {
 // its configuration, so only an argument missing from the resource, or from
 // a block that is there, counts as not set.
 func configSets(exprs map[string]*tfjson.Expression, path []string) bool {
-	e := exprs[path[0]]
+	name, setting, _ := strings.Cut(path[0], "=")
+	e := exprs[name]
 	if len(path) == 1 {
 		return e != nil
 	}
@@ -663,26 +789,40 @@ func configSets(exprs map[string]*tfjson.Expression, path []string) bool {
 		return true
 	}
 	for _, block := range e.NestedBlocks {
-		if configSets(block, path[1:]) {
+		if maybeSetting(block, setting) && configSets(block, path[1:]) {
 			return true
 		}
 	}
 	return false
 }
 
-// configRoles returns, as DeclaredRole, the aws_iam_role the plan's code sets
-// the argument at path to. ok is false when the code may use anything else.
-func configRoles(exprs map[string]*tfjson.Expression, path []string) (names []string, ok bool) {
-	e := exprs[path[0]]
+// maybeSetting reports whether a block of the plan's code may be the setting
+// called name; "" is any block.
+func maybeSetting(block map[string]*tfjson.Expression, name string) bool {
+	e := block["name"]
+	if name == "" || e == nil || e.ExpressionData == nil {
+		return true
+	}
+	s, literal := e.ConstantValue.(string)
+	return !literal || s == name
+}
+
+// configRoles returns, as DeclaredRole, the resources of type ref the plan's
+// code sets the argument at path to. ok is false when the code may use
+// anything else.
+func configRoles(exprs map[string]*tfjson.Expression, path []string, ref string) (names []string, ok bool) {
+	name, setting, _ := strings.Cut(path[0], "=")
+	e := exprs[name]
 	if e == nil || e.ExpressionData == nil {
 		return nil, false
 	}
 	if len(path) > 1 {
 		for _, block := range e.NestedBlocks {
-			if block[path[1]] == nil {
+			next, _, _ := strings.Cut(path[1], "=")
+			if block[next] == nil || !maybeSetting(block, setting) {
 				continue // this one doesn't set it
 			}
-			more, ok := configRoles(block, path[1:])
+			more, ok := configRoles(block, path[1:], ref)
 			if !ok {
 				return nil, false
 			}
@@ -690,9 +830,9 @@ func configRoles(exprs map[string]*tfjson.Expression, path []string) (names []st
 		}
 		return names, len(names) > 0
 	}
-	for _, ref := range e.References {
-		parts := strings.SplitN(ref, ".", 3)
-		if parts[0] != "aws_iam_role" || len(parts) < 2 {
+	for _, from := range e.References {
+		parts := strings.SplitN(from, ".", 3)
+		if parts[0] != ref || len(parts) < 2 {
 			return nil, false
 		}
 		name, _, _ := strings.Cut(parts[1], "[")
