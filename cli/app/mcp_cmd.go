@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
@@ -29,34 +29,36 @@ import (
 // over stdio, so AI assistants (Claude Code/Desktop, Cursor, Copilot agent
 // mode, ...) can ask this tool what a piece of infrastructure-as-code costs
 // instead of guessing. Every number comes from the same engine and price
-// catalog the CLI uses; the assistant only relays it. All four tools are
+// catalog the CLI uses; the assistant only relays it. Every tool is
 // read-only: none writes a file, applies a change, or reads the user's AWS
 // account (no --with-usage / --reconcile / --flow-logs here).
 
 func printMCPHelp() {
-	fmt.Fprintf(os.Stdout, `%sMCP server%s - let AI assistants price your infrastructure with CloudCostTree.
+	writeHelp(os.Stdout, `{B}MCP server{R} - let AI assistants price your infrastructure with CloudCostTree.
 Speaks the Model Context Protocol over stdio. Your assistant starts it; you
 don't run it by hand. Tools: estimate_cost, compare_cost, what_if,
-iam_policy, org_report (Roots). All read-only: nothing is written or
-applied. For a .tf/.tofu input, the terraform/tofu plan it runs uses your
-active AWS credentials only to read data blocks and remote state.
-estimate_cost, compare_cost and what_if also take a budget
+usage_template, iam_policy, org_report (Roots). All read-only: nothing is
+written or applied. For a .tf/.tofu input, the terraform/tofu plan it runs
+uses your active AWS credentials only to read data blocks and remote state.
+estimate_cost, compare_cost and what_if also take a usage file, price
+overrides, CloudFormation parameters and a budget
 (max_monthly_cost, every plan; max_monthly_increase, Roots) and say whether
-the result fits and how much room is left.
+the result fits and how much room is left, and a policies file
+(policies_path, Roots) and say which rules the result breaks.
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree mcp [-prices <path>]
 
-%sSetup:%s
-	Claude Code:     claude mcp add cloudcosttree -- cloudcosttree mcp
-	Cursor:          .cursor/mcp.json
-	VS Code/Copilot: .vscode/mcp.json
-	Claude Desktop:  claude_desktop_config.json
+{B}Setup:{R}
+{=}	Claude Code:     claude mcp add cloudcosttree -- cloudcosttree mcp
+{=}	Cursor:          .cursor/mcp.json
+{=}	VS Code/Copilot: .vscode/mcp.json
+{=}	Claude Desktop:  claude_desktop_config.json
 
 	The JSON configs all take the same entry:
-	  "cloudcosttree": { "command": "cloudcosttree", "args": ["mcp"] }
+{=}	  "cloudcosttree": { "command": "cloudcosttree", "args": ["mcp"] }
 	(VS Code nests it under "servers", the others under "mcpServers".)
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 func parseMCPCLI(args []string) (cfg cliConfig, ok bool) {
@@ -95,6 +97,8 @@ func parseMCPCLI(args []string) (cfg cliConfig, ok bool) {
 func runMCP(cfg cliConfig) {
 	protocolOut := os.Stdout
 	os.Stdout = os.Stderr
+	// An assistant reads the answers and tells them in the user's language.
+	i18n.Set(i18n.English)
 
 	cfg.pricesPath = autoRefreshPriceCatalogIfStale(cfg.pricesPath)
 
@@ -108,11 +112,11 @@ func runMCP(cfg cliConfig) {
 
 const mcpServerInstructions = `CloudCostTree prices AWS infrastructure-as-code (Terraform, Terragrunt, CloudFormation, CDK output, Pulumi stack exports, Terraform state) from its own AWS price catalog, without deploying anything.
 
-Use estimate_cost after writing or editing infrastructure code, compare_cost to show what a change adds or saves, what_if to price a hypothetical change (instance type, count, storage, region...) without editing files, iam_policy for the least-privilege IAM policy needed to deploy it, and org_report for the whole organization's cost by team, account and environment from its cloudcosttree-org.yaml.
+Use estimate_cost after writing or editing infrastructure code, compare_cost to show what a change adds or saves (two versions, or one Terraform plan JSON against what is deployed), what_if to price a hypothetical change (instance type, count, storage, region, a new resource, all the safe savings at once...) without editing files, iam_policy for the least-privilege IAM policy needed to deploy it, and org_report for the whole organization's cost by team, account and environment from its cloudcosttree-org.yaml.
 
-When the user has a monthly budget, pass it as max_monthly_cost (and, to cap what one change may add, max_monthly_increase on compare_cost or what_if). The summary then says whether it fits and how much room is left; if it is over budget, say so and use what_if to look for a version that fits instead of presenting it as done.
+When the user has a monthly budget, pass it as max_monthly_cost (and, to cap what one change may add, max_monthly_increase on compare_cost or what_if). The summary then says whether it fits and how much room is left; if it is over budget, say so and use what_if to look for a version that fits instead of presenting it as done. When the project has a policies file (policies.yaml), pass it as policies_path: a policy violation marked as blocking would fail the CI check, so fix it or tell the user.
 
-Never estimate AWS prices yourself. Report the totals these tools return, and pass along their notes (resources that couldn't be priced, assumed usage volumes, on-demand list prices) instead of presenting the numbers as more exact than they are.`
+Never estimate AWS prices yourself. Report the totals these tools return, and pass along their notes (resources that couldn't be priced, assumed usage volumes, sizes or operating systems, on-demand list prices) instead of presenting the numbers as more exact than they are. When a figure rests on an assumed volume, ask the user for the real one: usage_template returns a usage file to fill in, and the cost tools read it as usage_path. Data transfer (NAT Gateway processing, internet egress, cross-AZ) is not in an EC2, VPC or NAT Gateway figure unless the configuration declares it: what_if's nat-data and data-out price it.`
 
 type mcpServer struct {
 	pricesPath string
@@ -144,16 +148,23 @@ func newMCPServer(pricesPath string) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "compare_cost",
 		Title:       "Compare cost of two versions",
-		Description: "Cost difference between two versions of the same infrastructure (e.g. a copy of the original vs. the edited one), per resource. Use it to show what a change adds or saves per month. Optional max_monthly_cost / max_monthly_increase check the change against the user's budget.",
+		Description: "Cost difference between two versions of the same infrastructure (e.g. a copy of the original vs. the edited one), per resource. With only current_path, a Terraform/OpenTofu plan JSON (terraform show -json <planfile>), it compares what is deployed with what the plan leaves. Use it to show what a change adds or saves per month. Optional max_monthly_cost / max_monthly_increase check the change against the user's budget.",
 		Annotations: readOnly,
 	}, s.compareCost)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "what_if",
 		Title:       "Price a hypothetical change",
-		Description: "Prices a hypothetical change without editing any file: resize, re-count, change storage, move region, or remove resources, and get the before/after monthly cost. Each change is {target, flags} or {target, remove: true}. target is the exact resource name as the report shows it (e.g. aws_instance.web). Flag values are strings; boolean flags take \"true\". Valid flags: " + strings.Join(sortedWhatIfFlags(), ", ") + ". Optional max_monthly_cost / max_monthly_increase check the result against the user's budget, to find a version that fits.",
+		Description: "Prices a hypothetical change without editing any file: resize, re-count, change storage, move region, add or remove resources, and get the before/after monthly cost. Each change is {target, flags}, {target, remove: true} or {add: {type, name, ...}}. optimize: true, instead of changes, applies every savings recommendation that is safe without a decision. target is the resource's address or exact name as the report shows it (e.g. aws_instance.web). " + whatIfFlagGuide() + "Optional max_monthly_cost / max_monthly_increase check the result against the user's budget, to find a version that fits.",
 		Annotations: readOnly,
 	}, s.whatIf)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "usage_template",
+		Title:       "Usage file to fill in",
+		Description: "Returns a usage file (YAML) for an infrastructure: one entry per resource priced from an assumed volume (Lambda invocations, SQS requests, S3 GB...), with the value assumed today, and a commented one per resource that has no price until its volume is declared (Step Functions, Backup vaults...). Use it when a cost rests on assumed volumes or leaves such a resource out: ask the user for the real numbers, edit them in, save the file and pass it as usage_path to the cost tools. It writes nothing itself.",
+		Annotations: readOnly,
+	}, s.usageTemplate)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "iam_policy",
@@ -172,41 +183,34 @@ func newMCPServer(pricesPath string) *mcp.Server {
 	return server
 }
 
-func sortedWhatIfFlags() []string {
-	flags := make([]string, 0, len(whatIfBooleanFlags)+len(whatIfValueFlags))
-	for f := range whatIfBooleanFlags {
-		flags = append(flags, f)
-	}
-	for f := range whatIfValueFlags {
-		flags = append(flags, f)
-	}
-	sort.Strings(flags)
-	return flags
-}
-
 type mcpPathInput struct {
-	Path           string   `json:"path" jsonschema:"Infrastructure to analyze: a Terraform or OpenTofu directory (or a single .tf file), a Terragrunt or Atmos root directory, a .tfstate, a CloudFormation or CDK-synthesized template, a Pulumi stack export, a rendered Kubernetes manifest (helm template / kustomize build output), or a CloudCostTree YAML/JSON file. Relative to the directory the assistant started the server in."`
+	Path           string   `json:"path" jsonschema:"Infrastructure to analyze: a Terraform or OpenTofu directory (or a single .tf file), a Terragrunt or Atmos root directory, a .tfstate, a CloudFormation or CDK-synthesized template (JSON or YAML), a Pulumi stack export, a rendered Kubernetes manifest (helm template / kustomize build output), or a CloudCostTree YAML/JSON file. Relative to the directory the assistant started the server in."`
 	MaxMonthlyCost *float64 `json:"max_monthly_cost,omitempty" jsonschema:"Optional monthly budget for the whole infrastructure, in dollars. Pass it whenever the user has stated a budget: the result says whether the total fits and how much room is left. Free on every plan."`
+	mcpFiles
 }
 
 type mcpCompareInput struct {
-	BaselinePath       string   `json:"baseline_path" jsonschema:"The original version (same kinds of input as estimate_cost's path)."`
+	BaselinePath       string   `json:"baseline_path,omitempty" jsonschema:"The original version (same kinds of input as estimate_cost's path). Omit it only when current_path is a Terraform/OpenTofu plan JSON: the plan's own prior state is the baseline."`
 	CurrentPath        string   `json:"current_path" jsonschema:"The changed version."`
 	MaxMonthlyCost     *float64 `json:"max_monthly_cost,omitempty" jsonschema:"Optional monthly budget for the whole infrastructure, in dollars. Pass it whenever the user has stated a budget: the result says whether the total fits and how much room is left. Free on every plan."`
 	MaxMonthlyIncrease string   `json:"max_monthly_increase,omitempty" jsonschema:"Optional budget for this change alone: dollars (\"200\") or a percentage of the baseline (\"15%\"). The result says whether the change fits and how much room is left. Requires CloudCostTree Roots."`
+	mcpFiles
 }
 
 type mcpWhatIfChange struct {
-	Target string            `json:"target" jsonschema:"Exact resource name as the cost report shows it."`
-	Flags  map[string]string `json:"flags,omitempty" jsonschema:"What-if flags to apply to target, e.g. {\"instance-type\": \"t3.small\"}."`
+	Target string            `json:"target,omitempty" jsonschema:"Resource address or exact name as the cost report shows it. When several share a name, name#2 picks the second. Omit it only for region, which moves the whole infrastructure."`
+	Flags  map[string]string `json:"flags,omitempty" jsonschema:"What-if flags to apply to target, without dashes, e.g. {\"instance-type\": \"t3.small\"}."`
 	Remove bool              `json:"remove,omitempty" jsonschema:"Simulate deleting target instead of changing it."`
+	Add    map[string]any    `json:"add,omitempty" jsonschema:"Simulate a new resource, without target or flags: type and name, plus the fields that price it, named as the report shows them on a resource of that type, e.g. {\"type\": \"rds\", \"name\": \"replica\", \"instance_type\": \"db.r6g.large\", \"size_gb\": 100}. A field that doesn't exist is an error."`
 }
 
 type mcpWhatIfInput struct {
 	Path               string            `json:"path" jsonschema:"Infrastructure to simulate on (same kinds of input as estimate_cost's path)."`
-	Changes            []mcpWhatIfChange `json:"changes" jsonschema:"Changes applied in order against the same evolving infrastructure."`
+	Changes            []mcpWhatIfChange `json:"changes,omitempty" jsonschema:"Changes applied in order against the same evolving infrastructure. Required unless optimize is true."`
+	Optimize           bool              `json:"optimize,omitempty" jsonschema:"Apply every savings recommendation that is safe without a decision (never a Graviton, Multi-AZ or Reserved Instance one), instead of changes."`
 	MaxMonthlyCost     *float64          `json:"max_monthly_cost,omitempty" jsonschema:"Optional monthly budget for the whole infrastructure, in dollars. Pass it whenever the user has stated a budget: the result says whether the total fits and how much room is left. Free on every plan."`
 	MaxMonthlyIncrease string            `json:"max_monthly_increase,omitempty" jsonschema:"Optional budget for this change alone: dollars (\"200\") or a percentage of the baseline (\"15%\"). The result says whether the change fits and how much room is left. Requires CloudCostTree Roots."`
+	mcpFiles
 }
 
 type mcpOrgInput struct {
@@ -215,7 +219,7 @@ type mcpOrgInput struct {
 
 type mcpIAMInput struct {
 	Path      string `json:"path" jsonschema:"Infrastructure to generate the deploy policy for."`
-	PlanPath  string `json:"plan_path,omitempty" jsonschema:"Optional terraform show -json plan file for real resolved values."`
+	PlanPath  string `json:"plan_path,omitempty" jsonschema:"Optional terraform show -json plan file for real resolved values. A resource the plan changes gets only the actions of that change (not enough for a pipeline that keeps deploying) and one it leaves unchanged keeps all of them. For a policy of only what a plan changes, pass the plan as path instead."`
 	StatePath string `json:"state_path,omitempty" jsonschema:"Optional .tfstate overlay for real identifiers (more precise ARNs on Roots)."`
 	UsagePath string `json:"usage_path,omitempty" jsonschema:"Optional usage file (YAML). On Roots, monthly_stored_gb per DynamoDB table prices one full Scan in the cost review, and scan_intended: true silences a Scan the app really needs."`
 }
@@ -228,19 +232,28 @@ func (s *mcpServer) estimateCost(_ context.Context, _ *mcp.CallToolRequest, in m
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := in.mcpFiles.check(); err != nil {
+		return nil, nil, err
+	}
 	if err := validateConfigPath(in.Path); err != nil {
 		return nil, nil, err
 	}
-	infra, breakdown, standIn, err := loadAndEstimateNoted(in.Path, s.pricesPath)
+	infra, breakdown, standIn, err := loadAndEstimateNoted(in.Path, s.pricesPath, in.mcpFiles)
 	if err != nil {
 		return nil, nil, err
 	}
 	budgetLines, violations := caps.check(nil, budgetTotals(breakdown))
-	sel, recs := computeFinOpsSelection(infra, s.pricesPath, "", false, false, "")
+	policyLines, violations, err := in.checkPolicies(infra, s.pricesPath, nil, violations)
+	if err != nil {
+		return nil, nil, err
+	}
+	verdicts := append(budgetLines, policyLines...)
+	sel, recs := computeFinOpsSelection(infra, s.pricesPath, in.PriceOverridesPath, false, false, "")
 	doc := tree.BuildTreeDocument(infra, breakdown, false, in.Path, sel, recs, violations, isPro(), false)
-	summary := fmt.Sprintf("Estimated monthly cost of %s: $%.2f (CloudCostTree engine, AWS on-demand list prices unless noted).", in.Path, mcpCents(breakdown.Monthly))
-	summary = withStandInNotes(summary, mcpStandIn{notice: standIn})
-	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)
+	summary := fmt.Sprintf("Estimated monthly cost of %s: $%.2f (CloudCostTree engine, %s).", in.Path, mcpCents(breakdown.Monthly), in.priceBasis())
+	summary = withCaveats(withVerdicts(summary, verdicts), tree.EstimateCaveats(breakdown), nil)
+	summary = in.withInputNotes(summary, infra)
+	return mcpDocumentResult(withStandInNotes(summary, mcpStandIn{notice: standIn}), doc)
 }
 
 func (s *mcpServer) orgReport(_ context.Context, _ *mcp.CallToolRequest, in mcpOrgInput) (*mcp.CallToolResult, any, error) {
@@ -258,7 +271,7 @@ func (s *mcpServer) orgReport(_ context.Context, _ *mcp.CallToolRequest, in mcpO
 	if err != nil {
 		return nil, nil, err
 	}
-	raw, err := json.MarshalIndent(doc, "", "  ")
+	raw, err := json.Marshal(doc)
 	if err != nil {
 		return nil, nil, fmt.Errorf("rendering the report: %w", err)
 	}
@@ -276,44 +289,54 @@ func (s *mcpServer) compareCost(_ context.Context, _ *mcp.CallToolRequest, in mc
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := validateConfigPath(in.BaselinePath); err != nil {
-		return nil, nil, fmt.Errorf("invalid baseline_path: %w", err)
+	if err := in.mcpFiles.check(); err != nil {
+		return nil, nil, err
+	}
+	if in.BaselinePath != "" {
+		if err := validateConfigPath(in.BaselinePath); err != nil {
+			return nil, nil, fmt.Errorf("invalid baseline_path: %w", err)
+		}
 	}
 	if err := validateConfigPath(in.CurrentPath); err != nil {
 		return nil, nil, fmt.Errorf("invalid current_path: %w", err)
 	}
-	baseInfra, baseBreakdown, baseStandIn, err := loadAndEstimateNoted(in.BaselinePath, s.pricesPath)
-	if err != nil {
-		return nil, nil, fmt.Errorf("could not compute baseline: %w", err)
+	if in.BaselinePath == "" && !parser.IsTerraformPlanJSON(in.CurrentPath) {
+		return nil, nil, fmt.Errorf("baseline_path is required: only a Terraform/OpenTofu plan JSON (terraform show -json <planfile>) carries its own baseline, and %s isn't one", in.CurrentPath)
 	}
-	curInfra, curBreakdown, curStandIn, err := loadAndEstimateNoted(in.CurrentPath, s.pricesPath)
+	base, cur, baseLabel, standIns, err := mcpDiffSides(in, s.pricesPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not compute current: %w", err)
+		return nil, nil, err
 	}
-	baseTotals := budgetTotals(baseBreakdown)
-	budgetLines, violations := caps.check(&baseTotals, budgetTotals(curBreakdown))
-	sel, recs := computeFinOpsSelection(curInfra, s.pricesPath, "", false, false, "")
-	doc := tree.BuildComparisonDocument(baseInfra, baseBreakdown, curInfra, curBreakdown, in.BaselinePath, in.CurrentPath, sel, recs, violations, isPro(), false)
-	delta := curBreakdown.Monthly - baseBreakdown.Monthly
-	summary := fmt.Sprintf("Monthly cost: $%.2f (baseline) -> $%.2f (current), %s/month.", mcpCents(baseBreakdown.Monthly), mcpCents(curBreakdown.Monthly), formatSignedDollars(delta))
-	summary = withStandInNotes(summary, mcpStandIn{label: "baseline", notice: baseStandIn}, mcpStandIn{label: "current", notice: curStandIn})
-	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)
+	baseTotals := budgetTotals(base.breakdown)
+	budgetLines, violations := caps.check(&baseTotals, budgetTotals(cur.breakdown))
+	policyLines, violations, err := in.checkPolicies(cur.infra, s.pricesPath, &base.infra, violations)
+	if err != nil {
+		return nil, nil, err
+	}
+	verdicts := append(budgetLines, policyLines...)
+	sel, recs := computeFinOpsSelection(cur.infra, s.pricesPath, in.PriceOverridesPath, false, false, "")
+	doc := tree.BuildComparisonDocument(base.infra, base.breakdown, cur.infra, cur.breakdown, baseLabel, in.CurrentPath, sel, recs, violations, isPro(), false)
+	delta := cur.breakdown.Monthly - base.breakdown.Monthly
+	summary := fmt.Sprintf("Monthly cost: $%.2f (baseline) -> $%.2f (current), %s/month.", mcpCents(base.breakdown.Monthly), mcpCents(cur.breakdown.Monthly), formatSignedDollars(delta)) + in.discountNote()
+	baseCaveats := tree.EstimateCaveats(base.breakdown)
+	summary = withCaveats(withVerdicts(summary, verdicts), tree.EstimateCaveats(cur.breakdown), &baseCaveats)
+	summary = in.withInputNotes(summary, base.infra, cur.infra)
+	return mcpDocumentResult(withStandInNotes(summary, standIns...), doc)
 }
 
 func (s *mcpServer) whatIf(_ context.Context, _ *mcp.CallToolRequest, in mcpWhatIfInput) (*mcp.CallToolResult, any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if len(in.Changes) == 0 {
-		return nil, nil, fmt.Errorf("what_if needs at least one change")
-	}
-	entries := make([]scenarioEntry, 0, len(in.Changes))
-	for _, c := range in.Changes {
-		entries = append(entries, scenarioEntry{Target: c.Target, Flags: c.Flags, Remove: c.Remove})
+	switch {
+	case in.Optimize && len(in.Changes) > 0:
+		return nil, nil, fmt.Errorf("what_if takes changes or optimize, not both")
+	case !in.Optimize && len(in.Changes) == 0:
+		return nil, nil, fmt.Errorf("what_if needs at least one change, or optimize: true")
 	}
 	// Validated before loading the infrastructure, same as --scenario: a
 	// bad flag fails fast instead of after a possibly slow terraform plan.
-	changes, err := scenarioEntriesToChanges("what_if", entries)
+	changes, err := mcpChanges(in.Changes)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -321,38 +344,73 @@ func (s *mcpServer) whatIf(_ context.Context, _ *mcp.CallToolRequest, in mcpWhat
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := in.mcpFiles.check(); err != nil {
+		return nil, nil, err
+	}
 	if err := validateConfigPath(in.Path); err != nil {
 		return nil, nil, err
 	}
-	infra, err := parser.LoadInfrastructure(in.Path, "")
+	infra, err := parser.LoadInfrastructure(in.Path, in.ParamsPath)
 	standIn := takeStandInNoticeForReply() // popped even on error, see loadAndEstimateNoted
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not read the configuration: %w", err)
 	}
-	report, err := tree.RunWhatIfScenario(infra, changes, s.pricesPath, "")
+	if in.UsagePath != "" {
+		if infra, err = applyUsageFile(infra, in.UsagePath); err != nil {
+			return nil, nil, err
+		}
+	}
+	optimized := ""
+	if in.Optimize {
+		var ok bool
+		if changes, optimized, ok, err = s.optimizeChanges(infra, in.PriceOverridesPath); err != nil {
+			return nil, nil, err
+		} else if !ok {
+			if in.MaxMonthlyCost != nil || in.MaxMonthlyIncrease != "" || in.PoliciesPath != "" {
+				optimized += " So the budget and policies were not checked here: estimate_cost checks them on the infrastructure as it is."
+			}
+			return &mcp.CallToolResult{Content: []mcp.Content{
+				&mcp.TextContent{Text: withStandInNotes(optimized, mcpStandIn{notice: standIn})},
+			}}, nil, nil
+		}
+	}
+	report, err := tree.RunWhatIfScenario(infra, changes, s.pricesPath, in.PriceOverridesPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not run what-if: %w", err)
 	}
 	baseTotals := budget.Totals{Monthly: report.OriginalTotal, SomeUnpriced: report.OriginalHasUnpriced()}
 	budgetLines, violations := caps.check(&baseTotals, budget.Totals{Monthly: report.NewTotal, SomeUnpriced: report.SomeNotAvailable})
-	sel, recs := computeFinOpsSelection(report.SimulatedInfra, s.pricesPath, "", false, false, "")
-	doc := tree.BuildWhatIfDocument(report, in.Path, sel, recs, violations, isPro())
-	summary := fmt.Sprintf("Monthly cost: $%.2f now -> $%.2f with these changes, %s/month.", mcpCents(report.OriginalTotal), mcpCents(report.NewTotal), formatSignedDollars(report.DeltaTotal))
-	if report.SomeNotAvailable {
-		summary += " Some resources couldn't be priced after the change, so the new total is incomplete (see notes)."
+	policyLines, violations, err := in.checkPolicies(report.SimulatedInfra, s.pricesPath, &infra, violations)
+	if err != nil {
+		return nil, nil, err
 	}
-	summary = withStandInNotes(summary, mcpStandIn{notice: standIn})
-	return mcpDocumentResult(withBudgetLines(summary, budgetLines), doc)
+	verdicts := append(budgetLines, policyLines...)
+	sel, recs := computeFinOpsSelection(report.SimulatedInfra, s.pricesPath, in.PriceOverridesPath, false, false, "")
+	doc := tree.BuildWhatIfDocument(report, in.Path, sel, recs, violations, isPro())
+	summary := fmt.Sprintf("Monthly cost: $%.2f now -> $%.2f with these changes, %s/month.", mcpCents(report.OriginalTotal), mcpCents(report.NewTotal), formatSignedDollars(report.DeltaTotal)) + in.discountNote()
+	if report.SomeNotAvailable {
+		summary += " Some resources couldn't be priced after the change, so the new total is incomplete."
+	}
+	if optimized != "" {
+		summary += "\n" + optimized
+	}
+	before, after := tree.WhatIfCaveats(report)
+	summary = withCaveats(withVerdicts(summary, verdicts), after, &before)
+	summary = in.withInputNotes(withFreeAdds(summary, report.Changes), infra, report.SimulatedInfra)
+	return mcpDocumentResult(withStandInNotes(summary, mcpStandIn{notice: standIn}), doc)
 }
 
 func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpIAMInput) (*mcp.CallToolResult, any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	var usageNotes []string
 	if in.UsagePath != "" {
-		if _, err := usagefile.Load(in.UsagePath); err != nil {
+		file, err := usagefile.Load(in.UsagePath)
+		if err != nil {
 			return nil, nil, fmt.Errorf("reading usage_path: %w", err)
 		}
+		usageNotes = unknownUsageFieldsNote(file)
 	}
 	b, err := buildIAMPolicy(in.Path, in.PlanPath, in.StatePath, "", "")
 	if err != nil {
@@ -382,6 +440,9 @@ func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpI
 	}, b.result))
 
 	summary := fmt.Sprintf("Least-privilege deploy policy for %s: %d action(s).", in.Path, len(b.result.Actions))
+	for _, n := range usageNotes {
+		summary += "\n" + n
+	}
 	content := []mcp.Content{
 		&mcp.TextContent{Text: summary},
 		&mcp.TextContent{Text: string(policy)},
@@ -392,23 +453,27 @@ func (s *mcpServer) iamPolicy(_ context.Context, _ *mcp.CallToolRequest, in mcpI
 	return &mcp.CallToolResult{Content: content}, nil, nil
 }
 
-// mcpDocumentResult returns summary plus doc rendered exactly as
-// `--export json` renders it, so an assistant sees the same per-resource
-// breakdown, notes and recommendations the CLI exports.
+// mcpDocumentResult returns summary plus the JSON `--export json` renders,
+// so an assistant sees the same per-resource breakdown and recommendations
+// the CLI exports. Without the indentation: it only spends the assistant's
+// context (about a quarter of the reply).
 func mcpDocumentResult(summary string, doc export.Document) (*mcp.CallToolResult, any, error) {
-	var buf bytes.Buffer
+	var buf, compact bytes.Buffer
 	if err := export.Render(doc, export.FormatJSON, io.Writer(&buf)); err != nil {
+		return nil, nil, fmt.Errorf("rendering the report: %w", err)
+	}
+	if err := json.Compact(&compact, buf.Bytes()); err != nil {
 		return nil, nil, fmt.Errorf("rendering the report: %w", err)
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{
 		&mcp.TextContent{Text: summary},
-		&mcp.TextContent{Text: buf.String()},
+		&mcp.TextContent{Text: strings.TrimSpace(compact.String())},
 	}}, nil, nil
 }
 
-// withBudgetLines appends the budget verdicts to a tool's summary line, the
-// part an assistant reads first.
-func withBudgetLines(summary string, lines []string) string {
+// withVerdicts appends the budget and policy verdicts to a tool's summary
+// line, the part an assistant reads first.
+func withVerdicts(summary string, lines []string) string {
 	if len(lines) == 0 {
 		return summary
 	}
@@ -425,8 +490,8 @@ type mcpStandIn struct {
 // withStandInNotes adds each non-empty stand-in notice to the summary, one
 // "Note:" line per input: the CLI prints it to stderr, which an assistant
 // never sees, so without this it couldn't tell stand-in values from real
-// ones. The summary, not the JSON report: the report is exactly
-// `--export json`, which has no notes.
+// ones. The summary, not the JSON report: the report is `--export json`'s,
+// which has no notes.
 func withStandInNotes(summary string, standIns ...mcpStandIn) string {
 	for _, s := range standIns {
 		if s.notice == "" {

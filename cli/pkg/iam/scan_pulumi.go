@@ -2,10 +2,12 @@ package iam
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // pulumiStackExport is the subset of `pulumi stack export`'s output this
@@ -45,12 +47,12 @@ type pulumiStackExport struct {
 func ScanPulumi(path string) (ScanResult, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return ScanResult{}, fmt.Errorf("reading pulumi stack export: %w", err)
+		return ScanResult{}, i18n.Errorf("reading pulumi stack export: %w", err)
 	}
 
 	var export pulumiStackExport
 	if err := json.Unmarshal(data, &export); err != nil {
-		return ScanResult{}, fmt.Errorf("parsing pulumi stack export: %w", err)
+		return ScanResult{}, i18n.Errorf("parsing pulumi stack export: %w", err)
 	}
 
 	var out ScanResult
@@ -73,6 +75,7 @@ func ScanPulumi(path string) (ScanResult, error) {
 			Action:   ActionAll,
 			Attrs:    pulumiLiteralAttrs(res.ID, res.Inputs, res.Outputs),
 			Declared: unionKeys(declaredKeys(res.Inputs), deployedKeys(res.Outputs)),
+			Roles:    pulumiRoles(tfType, res.Inputs, res.Outputs),
 		})
 	}
 
@@ -114,4 +117,24 @@ func pulumiLiteralAttrs(id string, inputs, outputs map[string]interface{}) map[s
 		return nil
 	}
 	return m
+}
+
+// pulumiSecretKey marks a secret value in a stack export.
+const pulumiSecretKey = "4dabf18193072939515e22adb298388d"
+
+// pulumiRoles returns the roles a resource is given: what the program sets,
+// and the outputs, where a reference is already resolved.
+func pulumiRoles(tfType string, inputs, outputs map[string]interface{}) []string {
+	f := roleFinder{plural: true, value: func(obj map[string]interface{}, walk func(interface{})) bool {
+		if obj[pulumiSecretKey] == nil {
+			return false
+		}
+		walk(unreadValue{})
+		return true
+	}}
+	roles := f.find(roleArguments[tfType], inputs, nil)
+	f.filledIn = true
+	roles = append(roles, f.find(roleArguments[tfType], outputs, nil)...)
+	sort.Strings(roles)
+	return slices.Compact(roles)
 }

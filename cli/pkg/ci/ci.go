@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 )
 
@@ -90,16 +91,16 @@ func AppendStepSummary(markdown string) error {
 
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		return fmt.Errorf("could not open GitHub step summary %s: %w", path, err)
+		return i18n.Errorf("could not open GitHub step summary %s: %w", path, err)
 	}
 	defer f.Close()
 
 	if _, err := io.WriteString(f, markdown); err != nil {
-		return fmt.Errorf("could not write GitHub step summary: %w", err)
+		return i18n.Errorf("could not write GitHub step summary: %w", err)
 	}
 	if !strings.HasSuffix(markdown, "\n") {
 		if _, err := io.WriteString(f, "\n"); err != nil {
-			return fmt.Errorf("could not write GitHub step summary: %w", err)
+			return i18n.Errorf("could not write GitHub step summary: %w", err)
 		}
 	}
 	return nil
@@ -180,7 +181,7 @@ func violationMessage(v policy.Violation) string {
 	if v.ModulePath != "" {
 		label = fmt.Sprintf("%s (%s)", label, v.ModulePath)
 	}
-	return fmt.Sprintf("[%s] %s - %s", strings.ToUpper(v.Policy.Severity), label, v.Detail)
+	return fmt.Sprintf("[%s] %s - %s", strings.ToUpper(v.Policy.Severity), label, forTeam(func() string { return i18n.Tr(v.Detail) }))
 }
 
 // escapeData/escapeProperty apply GitHub's documented workflow-command

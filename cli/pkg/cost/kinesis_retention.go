@@ -1,9 +1,9 @@
 package cost
 
 import (
-	"fmt"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -59,9 +59,9 @@ func kinesisRetentionNote(r model.Resource) string {
 	_, _, derived, known := kinesisRetainedBands(r)
 	switch {
 	case !known:
-		return fmt.Sprintf("no charge for data kept past %d hours (retention is %d hours): declare monthly_gb (GB written) or monthly_retained_gb in a --usage file", billedFrom, r.KinesisRetentionHours)
+		return i18n.N("no charge for data kept past %d hours (retention is %d hours): declare monthly_gb (GB written) or monthly_retained_gb in a --usage file", billedFrom, r.KinesisRetentionHours)
 	case derived:
-		return fmt.Sprintf("a steady write rate: the data kept past %d hours is derived from monthly_gb over the %d-hour retention (declare monthly_retained_gb for the real average)", billedFrom, r.KinesisRetentionHours)
+		return i18n.N("a steady write rate: the data kept past %d hours is derived from monthly_gb over the %d-hour retention (declare monthly_retained_gb for the real average)", billedFrom, r.KinesisRetentionHours)
 	}
 	return ""
 }

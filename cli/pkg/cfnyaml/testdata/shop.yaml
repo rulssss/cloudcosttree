@@ -1,0 +1,95 @@
+# A web shop, with every short tag the readers care about.
+AWSTemplateFormatVersion: 2010-09-09
+Parameters:
+  Size:
+    Type: String
+    Default: m5.large
+  Nodes: {Type: Number, Default: 2}
+Conditions:
+  IsProd: !Equals [!Ref "AWS::StackName", prod]
+  Both: !And [!Condition IsProd, !Not [!Equals [a, b]]]
+Resources:
+  Web:
+    Type: AWS::EC2::Instance
+    DependsOn: Db
+    Properties:
+      InstanceType: !Ref Size
+      IamInstanceProfile: !Ref WebProfile
+      SubnetId: !Select [0, !Split [",", !ImportValue "net-Subnets"]]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          echo ${AWS::Region}
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeType: gp2, VolumeSize: 100}
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-web"}]
+  WebProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref WebRole]
+  WebRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: shop-web
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - {Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: "sts:AssumeRole"}
+      Policies:
+        - PolicyName: orders
+          PolicyDocument:
+            Version: 2012-10-17
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:*
+                Resource: !GetAtt Orders.Arn
+  Worker:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: shop-worker
+      MemorySize: 512
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Role: !GetAtt WebRole.Arn
+      Code: {S3Bucket: code, S3Key: worker.zip}
+  Orders:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: orders
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: {ReadCapacityUnits: 10, WriteCapacityUnits: 5}
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+  Db:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: shop
+      DBInstanceClass: db.t3.medium
+      Engine: postgres
+      EngineVersion: 11.22
+      AllocatedStorage: 50
+      MultiAZ: yes
+  Cluster:
+    Type: AWS::EKS::Cluster
+    Properties:
+      Name: shop
+      Version: 1.30
+      RoleArn: arn:aws:iam::012345678901:role/eks
+      ResourcesVpcConfig: {SubnetIds: [subnet-1, subnet-2]}
+  Asg:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      MinSize: "1"
+      MaxSize: "4"
+      DesiredCapacity: !Ref Nodes
+      LaunchTemplate:
+        LaunchTemplateId: !Ref Lt
+        Version: !GetAtt Lt.LatestVersionNumber
+  Lt:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData: {InstanceType: t3.large}
+Outputs:
+  Url:
+    Value: !Join ["", ["http://", !GetAtt Web.PublicDnsName]]

@@ -9,8 +9,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 
@@ -22,7 +25,7 @@ import (
 // `terraform plan`), it also recognizes, by sniffing the JSON's shape rather
 // than the file extension (all of these are typically ".json"): a raw
 // Terraform state file (schema version 4), a CloudFormation template's
-// Resources section, and a `pulumi stack export` deployment.
+// Resources section (its YAML form too, see pkg/cfnyaml), and a `pulumi stack export` deployment.
 //
 // path may also be a directory: if it contains an atmos.yaml/atmos.yml, it's
 // treated as an Atmos root (see pkg/parser/atmos.go); otherwise it's treated as a Terragrunt root (see
@@ -68,7 +71,7 @@ func LoadInfrastructure(path, paramsPath string) (model.Infrastructure, error) {
 
 	data, err := readInput(path)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("read config file: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("read config file: %w", err)
 	}
 	if bytes.HasPrefix(data, zipMagic) {
 		return model.Infrastructure{}, errSavedPlanFile
@@ -80,6 +83,12 @@ func LoadInfrastructure(path, paramsPath string) (model.Infrastructure, error) {
 	// tool's own YAML/JSON schema, so there's no collision risk either way.
 	if LooksLikeKubernetesManifest(data) {
 		return loadKubernetesInfrastructure(data)
+	}
+
+	if cfnyaml.Is(data) {
+		if data, err = cfnyaml.ToJSON(data); err != nil {
+			return model.Infrastructure{}, err
+		}
 	}
 
 	switch detectFormat(data) {
@@ -153,7 +162,7 @@ func detectFormat(data []byte) sourceFormat {
 func loadInfrastructureFromBytes(data []byte) (model.Infrastructure, error) {
 	var infra model.Infrastructure
 	if err := yaml.Unmarshal(data, &infra); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("parse config file: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("parse config file: %w", err)
 	}
 
 	return finalizeInfrastructure(infra)
@@ -269,7 +278,7 @@ func loadTerraformInfrastructureKeepingPlan(path string, forced *TFBinary, allow
 	// --write-changes would pick it up; two runs never share one.
 	tmpDir, err := os.MkdirTemp("", "cloudcosttree-plan-")
 	if err != nil {
-		return model.Infrastructure{}, "", bin, noop, fmt.Errorf("could not create a temporary directory for the plan: %w", err)
+		return model.Infrastructure{}, "", bin, noop, i18n.Errorf("could not create a temporary directory for the plan: %w", err)
 	}
 	planPath := filepath.Join(tmpDir, "plan.tfplan")
 	planName := planPath
@@ -299,9 +308,20 @@ func runTerraformCommand(dir string, bin TFBinary, args ...string) error {
 	return runTerraformCommandEnv(dir, nil, bin, args...)
 }
 
+// terraformInit lets one init run at a time. The report of an organization
+// plans several stacks at once, and Terraform's provider cache
+// (TF_PLUGIN_CACHE_DIR, plugin_cache_dir in .terraformrc, or this tool's own)
+// can't be written by two of them: the second fails with "Failed to install
+// provider ... file exists". Plans still run in parallel.
+var terraformInit sync.Mutex
+
 // runTerraformCommandEnv is runTerraformCommand with an explicit process
 // environment (nil = inherit this process's environment unchanged).
 func runTerraformCommandEnv(dir string, env []string, bin TFBinary, args ...string) error {
+	if len(args) > 0 && args[0] == "init" {
+		terraformInit.Lock()
+		defer terraformInit.Unlock()
+	}
 	cmd := exec.Command(bin.Path, args...)
 	cmd.Dir = dir
 	cmd.Env = env
@@ -309,9 +329,9 @@ func runTerraformCommandEnv(dir string, env []string, bin TFBinary, args ...stri
 	if err != nil {
 		cleaned := strings.TrimSpace(string(output))
 		if cleaned == "" {
-			return fmt.Errorf("%s %s failed: %w", bin.Name, strings.Join(args, " "), err)
+			return i18n.Errorf("%s %s failed: %w", bin.Name, strings.Join(args, " "), err)
 		}
-		return fmt.Errorf("%s %s failed: %w: %s", bin.Name, strings.Join(args, " "), err, cleaned)
+		return i18n.Errorf("%s %s failed: %w: %s", bin.Name, strings.Join(args, " "), err, cleaned)
 	}
 	return nil
 }
@@ -328,7 +348,7 @@ func ensureTerraformInitialized(dir string, bin TFBinary) error {
 	terraformDir := filepath.Join(dir, ".terraform")
 	if _, err := os.Stat(terraformDir); err != nil {
 		if !os.IsNotExist(err) {
-			return fmt.Errorf("could not read the Terraform directory: %w", err)
+			return i18n.Errorf("could not read the Terraform directory: %w", err)
 		}
 		return runTerraformCommand(dir, bin, "init", "-input=false", "-no-color")
 	}
@@ -541,7 +561,7 @@ func runTerraformPlan(dir string, bin TFBinary, planPath string, allowCredential
 	// same backend/credential checks below.
 	if needsReinit(err) {
 		if initErr := runTerraformCommand(dir, bin, "init", "-input=false", "-no-color"); initErr != nil {
-			return fmt.Errorf("the Terraform modules or providers for %s could not be downloaded (the previous %s init was incomplete or the configuration changed since). Check network/registry access, then run %s init in %s: %w", dir, bin.Name, bin.Name, dir, initErr)
+			return i18n.Errorf("the Terraform modules or providers for %s could not be downloaded (the previous %s init was incomplete or the configuration changed since). Check network/registry access, then run %s init in %s: %w", dir, bin.Name, bin.Name, dir, initErr)
 		}
 		err = runTerraformCommand(dir, bin, "plan", "-out="+planPath, "-input=false", "-no-color")
 		if err == nil {
@@ -550,11 +570,11 @@ func runTerraformPlan(dir string, bin TFBinary, planPath string, allowCredential
 	}
 
 	if strings.Contains(err.Error(), "Backend initialization required") || asksToRunInit(err.Error(), "") {
-		return fmt.Errorf("%s requires HCP/a remote backend. Connect to HCP first, or run %s init in %s: %w", bin.Name, bin.Name, dir, err)
+		return i18n.Errorf("%s requires HCP/a remote backend. Connect to HCP first, or run %s init in %s: %w", bin.Name, bin.Name, dir, err)
 	}
 
 	if asksToRunInit(err.Error(), " -reconfigure") || strings.Contains(err.Error(), "Unsetting the previously set backend") {
-		return fmt.Errorf("%s requires reconfiguring the remote backend. Connect to HCP, or run %s init -reconfigure in %s: %w", bin.Name, bin.Name, dir, err)
+		return i18n.Errorf("%s requires reconfiguring the remote backend. Connect to HCP, or run %s init -reconfigure in %s: %w", bin.Name, bin.Name, dir, err)
 	}
 
 	// Terraform validates the AWS provider's credentials (an STS
@@ -575,7 +595,7 @@ func runTerraformPlan(dir string, bin TFBinary, planPath string, allowCredential
 	// of retrying.
 	if isAWSAuthFailure(err) {
 		if !allowCredentialFreeFallback {
-			return fmt.Errorf(
+			return i18n.Errorf(
 				"could not authenticate to AWS to evaluate this Terraform plan: the credentials this provider \"aws\" block resolves to (env vars, its own `profile`/`region`, SSO, or an instance role) are missing, expired, or invalid. Point AWS_PROFILE/AWS_ACCESS_KEY_ID at valid credentials -- guard gates a real terraform apply, so (unlike analyze/tree/diff) it never falls back to a credential-free preview: %s",
 				awsAPIErrorLine(err),
 			)
@@ -610,7 +630,7 @@ func runTerraformPlan(dir string, bin TFBinary, planPath string, allowCredential
 			if !isAWSAPICallFailure(fallbackErr.Error()) {
 				return &TerraformConfigError{AuthFailure: awsAPIErrorLine(err), Dir: dir, Err: fallbackErr, Binary: bin.Name}
 			}
-			return fmt.Errorf(
+			return i18n.Errorf(
 				"could not authenticate to AWS (%s), and the automatic credential-free fallback also failed: %s — this file likely has a `data` source (e.g. data \"aws_ami\") that needs a real, live AWS lookup no credential override can fake. Your configuration doesn't need any changes: run with your AWS credentials (AWS_PROFILE or AWS_ACCESS_KEY_ID) and it works as-is. Without credentials, analyze the deployed stack's .tfstate instead (needs no AWS account), or, only to analyze with no credentials at all, replace that data source with a fixed value",
 				awsAPIErrorLine(err),
 				awsAPIErrorLine(fallbackErr),
@@ -888,7 +908,7 @@ func buildTerraformInfrastructureInDir(data []byte, dir string) (model.Infrastru
 func buildTerraformInfrastructureInDirs(data []byte, dir, dataDir string) (model.Infrastructure, error) {
 	var show terraformShow
 	if err := json.Unmarshal(data, &show); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("parse terraform json: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("parse terraform json: %w", err)
 	}
 	show.sourceDir = dir
 	show.dataDir = dataDir
@@ -900,15 +920,18 @@ func buildTerraformInfrastructureInDirs(data []byte, dir, dataDir string) (model
 // planned_values are the plan's prior state).
 func buildTerraformInfrastructureFromShow(show terraformShow) (model.Infrastructure, error) {
 	if show.PlannedValues.RootModule == nil {
-		return model.Infrastructure{}, fmt.Errorf("terraform show json: root_module not found")
+		return model.Infrastructure{}, i18n.Errorf("terraform show json: root_module not found")
 	}
 
 	resources := collectTerraformResources(show.PlannedValues.RootModule, buildProviderRegionIndex(show), associationReferenceParents(show))
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("terraform plan contains %w", ErrNoSupportedResources)
+		return model.Infrastructure{}, i18n.Errorf("terraform plan contains %w", ErrNoSupportedResources)
 	}
 	applyAPIGatewayLambdaProxyTargets(resources, apiGatewayLambdaProxyTargets(show))
 	applyKinesisConsumerShardCounts(resources, kinesisConsumerShardCounts(show))
+	applyS3LifecycleConfigs(resources, s3LifecycleBuckets(show))
+	applyLoadBalancerIPv4Counts(resources, loadBalancerIPv4Counts(show))
+	applyScheduledHours(resources, planScheduledHours(show))
 	applyECSTaskDefinitionPlans(resources, buildECSTaskDefPlans(show))
 	applyASGLaunchTemplateInstanceTypes(resources, asgLaunchTemplateInstanceTypes(show))
 	applyEC2AMIPlatforms(resources, buildAMIPlatformIndex(dataSourcesOf(show.PriorState.Values.RootModule)))
@@ -1159,11 +1182,19 @@ func buildResourceTree(all []terraformResource, providerRegions map[string]strin
 	nodes := make(map[string]*terraformNode, len(all))
 	order := make([]string, 0, len(all))
 	for _, r := range all {
+		// A data source Terraform reads only at apply time is listed in
+		// planned_values like a resource. It creates nothing: it has no cost
+		// of its own (what it looks up is billed where it is managed) and
+		// takes no tags.
+		if r.Mode == "data" {
+			continue
+		}
 		converted, err := convertTerraformResource(r, launchTemplates, sagemakerEndpointConfigs, s3LifecycleConfigs, clusterServerlessACUs, clusterServerlessNCUs, docdbClusterStorageTypes, neptuneClusterStorageTypes, taskDefFargate, referencedTaskDefs, lambdaFunctionArchitectures, clientVPNAssociations, providerRegions)
 		if err != nil || converted == nil {
 			continue
 		}
 		converted.Untaggable = untaggableTerraformTypes[r.Type]
+		converted.PublicIPv4Count = terraformPublicIPv4Count(converted.Type, r.Values)
 		// Populate ModulePath from the same address Terraform itself uses
 		// to group resources into modules — "module.vpc.aws_instance.foo"
 		// for a plan, or a state resource's synthetic address built in
@@ -1657,6 +1688,26 @@ var apiGatewayInfraWideAdvancedFeatureTypes = map[string]bool{
 	"aws_wafv2_web_acl_association": true,
 }
 
+// stageThrottles reports whether an HTTP API stage limits its requests, by
+// default or on a route.
+func stageThrottles(values map[string]interface{}) bool {
+	if throttles(getNestedBlock(values, "default_route_settings")) {
+		return true
+	}
+	for _, route := range getBlockList(values, "route_settings") {
+		if throttles(route) {
+			return true
+		}
+	}
+	return false
+}
+
+// throttles reads a settings block's limits. Unset is null or 0 on an HTTP API
+// and -1 on a REST one.
+func throttles(settings map[string]interface{}) bool {
+	return getFloat(settings, "throttling_rate_limit") > 0 || getFloat(settings, "throttling_burst_limit") > 0
+}
+
 // apiGatewayLambdaProxyTargets computes, for every REST/HTTP API Gateway
 // resource in show, its real declared Lambda backend's function_name —
 // but ONLY when every check below positively confirms it, never when a
@@ -1734,6 +1785,15 @@ func apiGatewayLambdaProxyTargets(show terraformShow) map[string]string {
 			if !strings.EqualFold(strings.TrimSpace(auth), "NONE") && strings.TrimSpace(auth) != "" {
 				disqualify(r, authAttr.apiRef, authAttr.apiType)
 			}
+			continue
+		}
+		// A declared request limit: a Function URL has none.
+		if r.Type == "aws_apigatewayv2_stage" && stageThrottles(r.Values) {
+			disqualify(r, "api_id", "aws_apigatewayv2_api")
+			continue
+		}
+		if r.Type == "aws_api_gateway_method_settings" && throttles(getNestedBlock(r.Values, "settings")) {
+			disqualify(r, "rest_api_id", "aws_api_gateway_rest_api")
 			continue
 		}
 		if authorizerAttr, ok := apiGatewayAuthorizerAttrs[r.Type]; ok {
@@ -3276,6 +3336,53 @@ func buildS3LifecycleConfigIndex(all []terraformResource) s3LifecycleConfigIndex
 		}
 	}
 	return idx
+}
+
+// s3LifecycleBuckets returns the planned addresses of the buckets an
+// aws_s3_bucket_lifecycle_configuration names. s3LifecycleConfigIndex joins the
+// two by the bucket's name, which is unknown in the configuration's "bucket"
+// while the plan still has to create the bucket; the reference isn't.
+//
+// A reference that could be any instance of a for_each (through each.key)
+// counts for all of them: the only use is a nudge to add a rule, and it must
+// not go to a bucket that has one.
+func s3LifecycleBuckets(show terraformShow) map[string]bool {
+	configIndex := map[string]terraformConfigResource{}
+	flattenConfigResources(show.Configuration.RootModule, "", configIndex)
+	if len(configIndex) == 0 || show.PlannedValues.RootModule == nil {
+		return nil
+	}
+	flat := flattenTerraformResources(show.PlannedValues.RootModule)
+	buckets := plannedRefIndex{}
+	for _, r := range flat {
+		if r.Type == "aws_s3_bucket" && r.Mode != "data" {
+			buckets.add(r.Address)
+		}
+	}
+	out := map[string]bool{}
+	for _, r := range flat {
+		if r.Type != "aws_s3_bucket_lifecycle_configuration" {
+			continue
+		}
+		ref, ok := referencedResourceAddress(configIndex[stripAllIndexes(r.Address)].Expressions["bucket"], "aws_s3_bucket")
+		if !ok {
+			continue
+		}
+		for _, bucket := range buckets.candidates(r.Address, ref) {
+			out[bucket] = true
+		}
+	}
+	return out
+}
+
+// applyS3LifecycleConfigs marks the buckets s3LifecycleBuckets found.
+func applyS3LifecycleConfigs(resources []model.Resource, buckets map[string]bool) {
+	for i := range resources {
+		if resources[i].Type == "s3_bucket" && buckets[resources[i].Address] {
+			resources[i].LifecycleConfigured = true
+		}
+		applyS3LifecycleConfigs(resources[i].Children, buckets)
+	}
 }
 
 // clusterServerlessACUIndex resolves a Serverless v2 cluster_instance's real
@@ -7248,10 +7355,15 @@ func elasticBeanstalkEnvironmentResource(settings []beanstalkSetting, name, regi
 	case "application":
 		lbType = "alb"
 	}
+	// aws:ec2:vpc ELBScheme defaults to public; ELBSubnets is a comma-separated
+	// list.
+	scheme := strings.TrimSpace(beanstalkSettingValue(settings, "aws:ec2:vpc", "ELBScheme"))
+	subnets := strings.FieldsFunc(beanstalkSettingValue(settings, "aws:ec2:vpc", "ELBSubnets"), func(c rune) bool { return c == ',' || c == ' ' })
 	r.Children = append(r.Children, model.Resource{
-		Type:   lbType,
-		Name:   name + " (load balancer)",
-		Region: region,
+		Type:            lbType,
+		Name:            name + " (load balancer)",
+		Region:          region,
+		PublicIPv4Count: lbAddresses{kind: lbType, internal: strings.EqualFold(scheme, "internal"), zones: len(subnets)}.count(),
 	})
 
 	return r
@@ -7317,13 +7429,13 @@ func isGenericTerraformName(name string) bool {
 
 func validate(infra model.Infrastructure) error {
 	if strings.TrimSpace(infra.Name) == "" {
-		return fmt.Errorf("config validation: name is required")
+		return i18n.Errorf("config validation: name is required")
 	}
 	if strings.TrimSpace(infra.Provider) == "" {
-		return fmt.Errorf("config validation: provider is required")
+		return i18n.Errorf("config validation: provider is required")
 	}
 	if len(infra.Resources) == 0 {
-		return fmt.Errorf("config validation: at least one resource is required")
+		return i18n.Errorf("config validation: at least one resource is required")
 	}
 
 	for _, resource := range infra.Resources {
@@ -7337,20 +7449,20 @@ func validate(infra model.Infrastructure) error {
 
 func validateResource(resource model.Resource) error {
 	if strings.TrimSpace(resource.Type) == "" {
-		return fmt.Errorf("config validation: resource type is required")
+		return i18n.Errorf("config validation: resource type is required")
 	}
 	if strings.TrimSpace(resource.Name) == "" {
-		return fmt.Errorf("config validation: resource name is required for type %q", resource.Type)
+		return i18n.Errorf("config validation: resource name is required for type %q", resource.Type)
 	}
 
 	switch strings.ToLower(strings.TrimSpace(resource.Type)) {
 	case "ec2":
 		if strings.TrimSpace(resource.InstanceType) == "" {
-			return fmt.Errorf("config validation: ec2 resource %q requires instance_type", resource.Name)
+			return i18n.Errorf("config validation: ec2 resource %q requires instance_type", resource.Name)
 		}
 	case "ebs":
 		if resource.SizeGB <= 0 {
-			return fmt.Errorf("config validation: ebs resource %q requires size_gb greater than 0", resource.Name)
+			return i18n.Errorf("config validation: ebs resource %q requires size_gb greater than 0", resource.Name)
 		}
 	}
 

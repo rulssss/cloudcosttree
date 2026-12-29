@@ -1,10 +1,11 @@
 package tree
 
 import (
-	"fmt"
+	"strconv"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // This file converts a finops.Selection — the same data
@@ -18,7 +19,12 @@ type finopsRecommendationJSON struct {
 	Resource            string  `json:"resource,omitempty"`
 	Recommendation      string  `json:"recommendation"`
 	EstimatedSavingsUSD float64 `json:"estimated_savings_usd"`
-	Category            string  `json:"category"`
+	// ResourceCount is how many resources the entry stands for, when more
+	// than one: estimated_savings_usd is the sum of all of them, and
+	// MoreTargets the fix's target on each one after the first.
+	ResourceCount int      `json:"resource_count,omitempty"`
+	MoreTargets   []string `json:"more_targets,omitempty"`
+	Category      string   `json:"category"`
 	// Severity is "high"/"medium"/"low"/"info" (see finops.severityFor) —
 	// the High/Medium/Low prioritization consumers like the VS Code
 	// extension badge each recommendation with.
@@ -58,7 +64,7 @@ type finopsJSON struct {
 	Recommendations         []finopsRecommendationJSON `json:"recommendations"`
 }
 
-var finopsCSVHeaders = []string{"resource", "recommendation", "estimated_savings_usd", "category", "severity"}
+var finopsCSVHeaders = []string{"resource", "recommendation", "estimated_savings_usd", "category", "severity", "resource_count"}
 
 // buildFinOpsSection builds the FinOps recommendations section shared by
 // every export format: a Summary KV ("FinOps Potential Savings"), a display
@@ -73,7 +79,7 @@ var finopsCSVHeaders = []string{"resource", "recommendation", "estimated_savings
 // rows with an empty "resource" cell and category "governance"/"info": there
 // is no single resource to attribute a grouped finding to.
 func buildFinOpsSection(sel finops.Selection) (summary export.KV, table export.Table, csvRows [][]string, payload *finopsJSON, ok bool) {
-	return buildFinOpsSectionFor(sel, "No significant cost-saving opportunities were detected in this infrastructure.")
+	return buildFinOpsSectionFor(sel, i18n.N("No significant cost-saving opportunities were detected in this infrastructure."))
 }
 
 // buildFinOpsSectionFor is buildFinOpsSection with the fallback's "nothing
@@ -85,21 +91,24 @@ func buildFinOpsSectionFor(sel finops.Selection, noSavingsMessage string) (summa
 		return export.KV{}, export.Table{}, nil, nil, false
 	}
 
-	summary = export.KV{Key: "FinOps Potential Savings", Value: formatMonthlyUSD(sel.Total) + "/month"}
-	table = export.Table{Title: "FinOps Recommendations", Headers: []string{"Resource", "Recommendation", "Est. Savings/mo"}}
+	summary = export.KV{Key: i18n.Mark("FinOps Potential Savings"), Value: i18n.N("%s/month", formatMonthlyUSD(sel.Total))}
+	table = export.Table{Title: i18n.Mark("FinOps Recommendations"), Headers: []string{i18n.Mark("Resource"), i18n.Mark("Recommendation"), i18n.Mark("Est. Savings/mo")}}
 	payload = &finopsJSON{PotentialSavingsUSD: round2(sel.Total), OverlapsCombined: sel.Combined}
 	if pct := sel.AddressableSharePercent(); pct >= 0.5 {
 		payload.MonthlyTotalUSD = round2(sel.MonthlyTotal)
 		payload.AddressableSharePercent = round2(pct)
 	}
 
-	addRow := func(resource, message string, savings float64, category, severity string, fix *finops.Fix) {
+	addRow := func(resource, message string, savings float64, category, severity string, count int, fixes []*finops.Fix) {
 		savingsCell := ""
 		if savings > 0 {
 			savingsCell = formatMonthlyUSD(savings)
+			if count > 1 {
+				savingsCell = i18n.N("%s (%d resources)", savingsCell, count)
+			}
 		}
 		table.Rows = append(table.Rows, export.Row{Cells: []string{resource, message, savingsCell}})
-		csvRows = append(csvRows, []string{resource, message, csvFloat(savings), category, severity})
+		csvRows = append(csvRows, []string{resource, message, csvFloat(savings), category, severity, strconv.Itoa(count)})
 		row := finopsRecommendationJSON{
 			Resource:            resource,
 			Recommendation:      message,
@@ -107,7 +116,14 @@ func buildFinOpsSectionFor(sel finops.Selection, noSavingsMessage string) (summa
 			Category:            category,
 			Severity:            severity,
 		}
-		if fix != nil {
+		if count > 1 {
+			row.ResourceCount = count
+		}
+		if len(fixes) > 0 {
+			fix := fixes[0]
+			for _, f := range fixes[1:] {
+				row.MoreTargets = append(row.MoreTargets, f.Target)
+			}
 			row.Target = fix.Target
 			row.Flags = fix.Flags
 			row.Remove = fix.Remove
@@ -117,15 +133,15 @@ func buildFinOpsSectionFor(sel finops.Selection, noSavingsMessage string) (summa
 	}
 
 	if sel.Fallback {
-		addRow("", noSavingsMessage, 0, "info", "info", nil)
+		addRow("", noSavingsMessage, 0, "info", "info", 1, nil)
 		for _, nudge := range sel.GovernanceNudge {
-			addRow("", nudge, 0, finops.CategoryGovernance, "info", nil)
+			addRow("", nudge, 0, finops.CategoryGovernance, "info", 1, nil)
 		}
 		return summary, table, csvRows, payload, true
 	}
 
 	for _, r := range sel.Entries {
-		addRow(r.Resource, r.Message, r.EstimatedSavings, r.Category, r.Severity, r.Fix)
+		addRow(r.Resource, r.Message, r.EstimatedSavings, r.Category, r.Severity, r.ResourceCount(), r.Fixes())
 	}
 	return summary, table, csvRows, payload, true
 }
@@ -176,43 +192,36 @@ func buildDiffFinOps(sel finops.Selection, scope ChangeScope) (d diffFinOps, ok 
 
 	change, rest := finops.SplitSelection(sel, scope.Contains)
 
-	_, changeTable, changeCSV, changePayload, hasChange := buildFinOpsSectionFor(change, finopsChangeNoSavings)
+	_, changeTable, changeCSV, changePayload, hasChange := buildFinOpsSectionFor(change, i18n.N(finopsChangeNoSavings))
 	if hasChange {
 		d.changeTable = changeTable
 		d.changePayload = changePayload
 		d.csvTables = append(d.csvTables, export.CSVTable{Title: finopsChangeCSVTitle, Headers: finopsCSVHeaders, Rows: changeCSV})
 	} else {
 		d.changeTable = export.Table{
-			Headers: []string{"Resource", "Recommendation", "Est. Savings/mo"},
+			Headers: []string{i18n.Mark("Resource"), i18n.Mark("Recommendation"), i18n.Mark("Est. Savings/mo")},
 			Rows:    []export.Row{{Cells: []string{"", noneFoundMessage(scope), ""}}},
 		}
 	}
-	d.changeTable.Title = finopsChangeTitle
+	d.changeTable.Title = i18n.Mark(finopsChangeTitle)
 	d.changeTable.Open = true
 
 	if change.Fallback || !hasChange {
-		d.summary = append(d.summary, export.KV{Key: finopsChangeSummaryKey, Value: "none found"})
+		d.summary = append(d.summary, export.KV{Key: i18n.Mark(finopsChangeSummaryKey), Value: i18n.N("none found")})
 	} else {
-		d.summary = append(d.summary, export.KV{Key: finopsChangeSummaryKey, Value: formatMonthlyUSD(change.Total) + "/month"})
+		d.summary = append(d.summary, export.KV{Key: i18n.Mark(finopsChangeSummaryKey), Value: i18n.N("%s/month", formatMonthlyUSD(change.Total))})
 	}
 
-	_, restTable, _, _, hasRest := buildFinOpsSectionFor(rest, finopsRestNoSavings)
+	_, restTable, _, _, hasRest := buildFinOpsSectionFor(rest, i18n.N(finopsRestNoSavings))
 	if hasRest {
 		d.hasRest = true
 		d.restTable = restTable
-		d.restTable.Title = finopsRestTitle
+		d.restTable.Title = i18n.Mark(finopsRestTitle)
 		if !rest.Fallback {
-			d.summary = append(d.summary, export.KV{Key: finopsRestSummaryKey, Value: fmt.Sprintf("%s/month (%s)", formatMonthlyUSD(rest.Total), pluralCount(rest.CostCount(), "recommendation"))})
+			d.summary = append(d.summary, export.KV{Key: i18n.Mark(finopsRestSummaryKey), Value: i18n.N("%s/month (%s)", formatMonthlyUSD(rest.Total), i18n.NPlural(rest.CostCount(), "%d recommendation", "%d recommendations", rest.CostCount()))})
 		}
 	}
 	return d, true
-}
-
-func pluralCount(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 // noneFoundMessage is the change section's text when nothing in it has a
@@ -220,7 +229,7 @@ func pluralCount(n int, noun string) string {
 // change) says so rather than "nothing on what it touches".
 func noneFoundMessage(scope ChangeScope) string {
 	if scope.Empty() {
-		return finopsChangeNothing
+		return i18n.N(finopsChangeNothing)
 	}
-	return finopsChangeNoneFound
+	return i18n.N(finopsChangeNoneFound)
 }

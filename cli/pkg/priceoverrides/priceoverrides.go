@@ -16,11 +16,14 @@
 package priceoverrides
 
 import (
-	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
 // Override is one entry in a --price-overrides file: a flat discount for
@@ -46,21 +49,21 @@ type File struct {
 func Load(path string) (File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return File{}, fmt.Errorf("could not read price overrides file %s: %w", path, err)
+		return File{}, i18n.Errorf("could not read price overrides file %s: %w", path, err)
 	}
 
 	var f File
 	if err := yaml.Unmarshal(data, &f); err != nil {
-		return File{}, fmt.Errorf("could not parse price overrides file %s: %w", path, err)
+		return File{}, i18n.Errorf("could not parse price overrides file %s: %w", path, err)
 	}
 
 	for i, o := range f.Overrides {
 		label := strings.TrimSpace(o.Service)
 		if label == "" {
-			return File{}, fmt.Errorf("price overrides file %s: entry %d: missing \"service\"", path, i+1)
+			return File{}, i18n.Errorf("price overrides file %s: entry %d: missing \"service\"", path, i+1)
 		}
 		if o.DiscountPercent <= 0 || o.DiscountPercent > 100 {
-			return File{}, fmt.Errorf("price overrides file %s: entry %d (service %q): discount_percent must be > 0 and <= 100, got %v", path, i+1, label, o.DiscountPercent)
+			return File{}, i18n.Errorf("price overrides file %s: entry %d (service %q): discount_percent must be > 0 and <= 100, got %v", path, i+1, label, o.DiscountPercent)
 		}
 	}
 
@@ -93,6 +96,31 @@ func (f File) ResolveForRegion(pricingRegion string) map[string]float64 {
 	}
 
 	return result
+}
+
+// UnusedServices are the services f discounts that no resource of any infra
+// has, sorted: a misspelled one ("ec22") discounts nothing.
+func (f File) UnusedServices(infras ...model.Infrastructure) []string {
+	used := map[string]bool{}
+	var walk func([]model.Resource)
+	walk = func(resources []model.Resource) {
+		for _, r := range resources {
+			used[strings.ToLower(r.Type)] = true
+			walk(r.Children)
+		}
+	}
+	for _, infra := range infras {
+		walk(infra.Resources)
+	}
+	var out []string
+	for _, o := range f.Overrides {
+		if s := normalizeService(o.Service); !used[s] {
+			used[s] = true // listed once
+			out = append(out, s)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func normalizeService(service string) string {

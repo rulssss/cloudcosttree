@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -41,13 +42,15 @@ type terraformStateInstance struct {
 func loadTerraformStateBytes(data []byte) (model.Infrastructure, error) {
 	var state terraformStateFile
 	if err := json.Unmarshal(data, &state); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("parse terraform state: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("parse terraform state: %w", err)
 	}
 
-	resources := buildResourceTree(flattenTerraformStateResources(state), nil, nil)
+	flat := flattenTerraformStateResources(state)
+	resources := buildResourceTree(flat, nil, nil)
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("terraform state contains %w", ErrNoSupportedResources)
+		return model.Infrastructure{}, i18n.Errorf("terraform state contains %w", ErrNoSupportedResources)
 	}
+	applyScheduledHours(resources, scheduledHours(flat, nil))
 	applyEC2AMIPlatforms(resources, buildAMIPlatformIndex(terraformStateDataSources(state)))
 
 	infra := model.Infrastructure{

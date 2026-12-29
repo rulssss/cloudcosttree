@@ -111,7 +111,7 @@ func TestRenderSlackTruncatesLongTable(t *testing.T) {
 	}
 
 	joined := buf.String()
-	wantNote := "…and 5 more row(s)"
+	wantNote := "…and 5 more rows"
 	if !strings.Contains(joined, wantNote) {
 		t.Errorf("expected truncation note %q in output, got:\n%s", wantNote, joined)
 	}

@@ -1,6 +1,6 @@
 package finops
 
-import ()
+import "github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 
 // This file answers a different question from reserved_coverage.go. That one
 // asks "should you buy MORE Reserved Instances" (a forward-looking gap).
@@ -33,7 +33,7 @@ type CoveredResource struct {
 	Declared         int // units declared in the IaC
 	ListMonthly      float64
 	EffectiveMonthly float64
-	Source           string // "Reserved Instance" | "Savings Plan"
+	Source           string // SourceReserved or SourceSavingsPlan
 }
 
 // CoverageResult is what commitment-coverage matching produces: the steady-state EC2/RDS
@@ -67,3 +67,9 @@ func (c CoverageResult) CommitmentSavingsMonthly() float64 {
 func (c CoverageResult) WholeStackEffectiveMonthly() float64 {
 	return c.WholeStackListMonthly - c.CommitmentSavingsMonthly()
 }
+
+// What covers a resource. Its other languages are found with i18n.Text.
+var (
+	SourceReserved    = i18n.Mark("Reserved Instance")
+	SourceSavingsPlan = i18n.Mark("Savings Plan")
+)

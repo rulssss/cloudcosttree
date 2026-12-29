@@ -8,10 +8,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 )
 
 const (
@@ -44,13 +45,13 @@ func Render(w io.Writer, infra model.Infrastructure, breakdown cost.Breakdown, d
 		provider = "AWS"
 	}
 
-	printSectionHeader(w, "INFRASTRUCTURE SUMMARY")
-	fmt.Fprintf(w, "Provider: %s\n", provider)
-	fmt.Fprintf(w, "Environment: %s\n", environment)
-	fmt.Fprintf(w, "Total resources: %d\n", len(allNodes))
-	fmt.Fprintf(w, "Billable resources: %d\n", billableCount)
+	printSectionHeader(w, i18n.T("INFRASTRUCTURE SUMMARY"))
+	fmt.Fprintln(w, i18n.T("Provider: %s", provider))
+	fmt.Fprintln(w, i18n.T("Environment: %s", environment))
+	fmt.Fprintln(w, i18n.T("Total resources: %d", len(allNodes)))
+	fmt.Fprintln(w, i18n.T("Billable resources: %d", billableCount))
 	fmt.Fprintln(w)
-	fmt.Fprintf(w, "Current Total: %s/month\n", formatMonthlyUSD(breakdown.Monthly))
+	totals := []labeledValue{{i18n.T("Current Total:"), perMonth(formatMonthlyUSD(breakdown.Monthly))}}
 	if breakdown.HasMonthlyRange {
 		// The point above stays the headline; this line shows the real
 		// measured spread around it (±1 standard deviation of day-to-day
@@ -58,40 +59,44 @@ func Render(w io.Writer, infra model.Infrastructure, breakdown cost.Breakdown, d
 		// see cost.sumBreakdownStdDev). Only ever printed when --with-usage
 		// produced real CloudWatch measurements; a --usage file or the
 		// assumed default never fabricates a range.
-		fmt.Fprintf(w, "  Range:       %s/month   (±1σ measured usage variance, --with-usage)\n",
-			formatMonthlyRangeUSD(breakdown.MonthlyRangeLow, breakdown.MonthlyRangeHigh))
+		totals = append(totals, labeledValue{"  " + i18n.T("Range:"),
+			perMonth(formatMonthlyRangeUSD(breakdown.MonthlyRangeLow, breakdown.MonthlyRangeHigh)) +
+				"   " + i18n.T("(±1σ measured usage variance, --with-usage)")})
 	}
 	// Daily must be derived from the same cost.HoursPerMonth (730 =
 	// 24*30.42) Hourly uses, not a flat /30 -- otherwise the two adjacent
 	// figures don't reconcile (Hourly*24 != Daily for the same Monthly
 	// total), a real, visible internal inconsistency fixed this session.
 	hourly := breakdown.Monthly / cost.HoursPerMonth
-	fmt.Fprintf(w, "Daily:         %s/day\n", formatSummaryUSD(hourly*24))
-	fmt.Fprintf(w, "Hourly:        %s/hour\n", formatSummaryUSD(hourly))
+	totals = append(totals,
+		labeledValue{i18n.T("Daily:"), i18n.T("%s/day", formatSummaryUSD(hourly*24))},
+		labeledValue{i18n.T("Hourly:"), i18n.T("%s/hour", formatSummaryUSD(hourly))})
+	printLabeledValues(w, totals)
 	printPricingBasisDisclosure(w)
 	if aggregateUnavailable(breakdown) {
-		fmt.Fprintln(w, "⚠ One or more resources could not be priced (see \"[Not available]\" in the tree) —")
-		fmt.Fprintln(w, "  Current Total doesn't include their real cost, don't assume they're free.")
+		printWarning(w,
+			i18n.T("One or more resources could not be priced (see \"[Not available]\" in the tree) —"),
+			i18n.T("Current Total doesn't include their real cost, don't assume they're free."))
 		for _, u := range collectUnavailableReasons(children) {
-			fmt.Fprintf(w, "  • %s\n", u.label)
-			for _, line := range wrapWords(u.reason, maxTreeLineWidth-4) {
+			fmt.Fprintf(w, "  • %s\n", i18n.Tr(u.label))
+			for _, line := range wrapWords(i18n.Tr(u.reason), maxTreeLineWidth-4) {
 				fmt.Fprintf(w, "    %s\n", line)
 			}
 		}
 	}
 	if aggregateAssumedVolume(breakdown) {
-		printAssumedVolumeBlock(w, "Current Total", collectAssumedVolumeReasons(children), isPro, withUsage)
+		printAssumedVolumeBlock(w, i18n.N("Current Total"), collectAssumedVolumeReasons(children), isPro, withUsage)
 	}
 
 	fmt.Fprintln(w)
-	treeTitle := "INFRASTRUCTURE TREE"
+	treeTitle := i18n.T("INFRASTRUCTURE TREE")
 	if detailed {
-		treeTitle = "INFRASTRUCTURE TREE (Detailed)"
+		treeTitle = i18n.T("INFRASTRUCTURE TREE (Detailed)")
 	}
 	printSectionHeader(w, treeTitle)
 	fmt.Fprintln(w)
 
-	header := fmt.Sprintf("%s (%s) [%s/month]", infra.Name, strings.ToUpper(infra.Provider), formatMonthlyUSD(breakdown.Monthly))
+	header := fmt.Sprintf("%s (%s) [%s]", infra.Name, strings.ToUpper(infra.Provider), perMonth(formatMonthlyUSD(breakdown.Monthly)))
 	fmt.Fprintln(w, header)
 	fmt.Fprintln(w, "│")
 
@@ -103,9 +108,9 @@ func Render(w io.Writer, infra model.Infrastructure, breakdown cost.Breakdown, d
 	fmt.Fprintln(w)
 	fmt.Fprintln(w)
 
-	distributionTitle := "COST DISTRIBUTION"
+	distributionTitle := i18n.T("COST DISTRIBUTION")
 	if detailed {
-		distributionTitle = "COST DISTRIBUTION (Full)"
+		distributionTitle = i18n.T("COST DISTRIBUTION (Full)")
 	}
 	printSectionHeader(w, distributionTitle)
 	printTopCostDrivers(w, cost.Breakdown{Monthly: breakdown.Monthly, Children: children}, detailed)
@@ -117,11 +122,11 @@ func Render(w io.Writer, infra model.Infrastructure, breakdown cost.Breakdown, d
 // returned, so Legend only adds its own separator bar when FinOps had no
 // recommendations to print one itself.
 func RenderLegend(w io.Writer, detailed bool, precededByBar bool) {
-	lines := []string{"(free)  = Resource with no direct cost"}
+	lines := []string{i18n.T("(free)") + "  = " + i18n.T("Resource with no direct cost")}
 	if !detailed {
-		lines = append(lines, "Use -d or --detailed to see hourly and weekly prices")
+		lines = append(lines, i18n.T("Use -d or --detailed to see hourly and weekly prices"))
 	}
-	lines = append(lines, "Flags: --help to see all available flags")
+	lines = append(lines, i18n.T("Flags: --help to see all available flags"))
 	printLegend(w, precededByBar, lines...)
 }
 
@@ -204,7 +209,7 @@ func buildModuleGroupedSummaryRows(nodes []cost.Breakdown, detailed bool, module
 		}
 
 		heading := moduleHeading(group.Path, breakdownResourceTypes(group.Nodes))
-		rows = append(rows, summaryTreeRow{left: branch + heading})
+		rows = append(rows, summaryTreeRow{left: branch + i18n.Tr(heading)})
 
 		for _, row := range buildCompactSummaryRows(group.Nodes, detailed) {
 			rows = append(rows, prefixSummaryRow(row, childPrefix))
@@ -239,7 +244,7 @@ func renderStackGroupedSummaryTree(w io.Writer, nodes []cost.Breakdown, detailed
 			childPrefix = "    "
 		}
 
-		rows = append(rows, summaryTreeRow{left: branch + stackHeading(group.Path)})
+		rows = append(rows, summaryTreeRow{left: branch + i18n.Tr(stackHeading(group.Path))})
 
 		innerRows := buildCompactSummaryRows(group.Nodes, detailed)
 		if hasModules(group.Nodes, moduleOf) {
@@ -326,7 +331,7 @@ func buildSummaryNodeRows(branch, childPrefix string, node cost.Breakdown, detai
 	case t == "rds" && strings.EqualFold(strings.TrimSpace(node.Resource.Name), "database"):
 		return renderSummaryNodeWithChildrenRows(branch, childPrefix, node, summarizeDatabaseChildren(node), detailed)
 	case t == "summary_free":
-		return []summaryTreeRow{{left: branch + node.Resource.Name, right: "(free)"}}
+		return []summaryTreeRow{{left: branch + i18n.T("security_group + attachments"), right: i18n.T("(free)")}}
 	case hasCostedChildren(node):
 		// Any other resource type whose children carry their own cost
 		// (e.g. Terraform grouping several count-expanded siblings under
@@ -336,13 +341,13 @@ func buildSummaryNodeRows(branch, childPrefix string, node cost.Breakdown, detai
 		return renderSummaryNodeWithChildrenRows(branch, childPrefix, node, summarizeGenericChildren(node), detailed)
 	default:
 		monthly := aggregateMonthly(node)
-		right := "(free)"
+		right := i18n.T("(free)")
 		if aggregateUnavailable(node) {
-			right = "[Not available]"
+			right = i18n.T("[Not available]")
 		} else if monthly > 0 {
-			right = fmt.Sprintf("%s/month", formatMonthlyUSD(monthly))
+			right = perMonth(formatMonthlyUSD(monthly))
 		}
-		row := summaryTreeRow{left: branch + mergedLabel(node.Resource, node.Merged), right: right}
+		row := summaryTreeRow{left: branch + i18n.Tr(mergedLabel(node.Resource, node.Merged)), right: right}
 		if detailed && monthly > 0 && !node.Unavailable {
 			row.showCost = true
 			row.costPrefix = childPrefix
@@ -399,8 +404,17 @@ func printSummaryRows(w io.Writer, rows []summaryTreeRow) {
 }
 
 func printCostBlockCompact(w io.Writer, prefix string, hourly, weekly, monthly float64) {
-	fmt.Fprintf(w, "%s%-7s%-8s%-8s\n", prefix, "Hour", "Week", "Month")
-	fmt.Fprintf(w, "%s%-7s%-8s%-8s\n", prefix, formatCompactUSD(hourly), formatCompactUSD(weekly), formatCompactUSD(monthly))
+	titles := []string{i18n.T("Hour"), i18n.T("Week"), i18n.T("Month")}
+	values := []string{formatCompactUSD(hourly), formatCompactUSD(weekly), formatCompactUSD(monthly)}
+	head, row := prefix, prefix
+	for i, minimum := range []int{7, 8, 8} {
+		// Always one space between columns, also for a long title or amount.
+		col := max(minimum, displayWidth(titles[i])+1, displayWidth(values[i])+1)
+		head += padRightDisplay(titles[i], col)
+		row += padRightDisplay(values[i], col)
+	}
+	fmt.Fprintln(w, head)
+	fmt.Fprintln(w, row)
 }
 
 func treeSpacerFromPrefix(prefix string) string {
@@ -440,12 +454,12 @@ type summaryTreeRow struct {
 func renderSummaryNodeWithChildrenRows(branch, childPrefix string, node cost.Breakdown, children []summaryChild, detailed bool) []summaryTreeRow {
 	rows := make([]summaryTreeRow, 0, 1+len(children))
 	rootUnavailable := aggregateUnavailable(node)
-	rootRight := fmt.Sprintf("%s/month", formatMonthlyUSD(aggregateMonthly(node)))
+	rootRight := perMonth(formatMonthlyUSD(aggregateMonthly(node)))
 	if rootUnavailable {
-		rootRight = "[Not available]"
+		rootRight = i18n.T("[Not available]")
 	}
 	rootRow := summaryTreeRow{
-		left:  branch + resourceLabel(node.Resource),
+		left:  branch + i18n.Tr(resourceLabel(node.Resource)),
 		right: rootRight,
 	}
 	if detailed && aggregateMonthly(node) > 0 && !rootUnavailable {
@@ -464,11 +478,11 @@ func renderSummaryNodeWithChildrenRows(branch, childPrefix string, node cost.Bre
 			cBranch = "└── "
 		}
 
-		right := "(free)"
+		right := i18n.T("(free)")
 		if child.notAvailable {
-			right = "[Not available]"
+			right = i18n.T("[Not available]")
 		} else if !child.free && child.monthly > 0 {
-			right = fmt.Sprintf("%s/month", formatMonthlyUSD(child.monthly))
+			right = perMonth(formatMonthlyUSD(child.monthly))
 		}
 
 		row := summaryTreeRow{
@@ -499,19 +513,19 @@ func summarizeVPCChildren(node cost.Breakdown) []summaryChild {
 	for _, child := range flat {
 		t := strings.ToLower(strings.TrimSpace(child.Resource.Type))
 		if t == "eip" {
-			children = append(children, summaryChild{label: mergedLabel(child.Resource, child.Merged), monthly: child.Monthly, hourly: child.Hourly, weekly: child.Weekly, notAvailable: child.Unavailable})
+			children = append(children, summaryChild{label: i18n.Tr(mergedLabel(child.Resource, child.Merged)), monthly: child.Monthly, hourly: child.Hourly, weekly: child.Weekly, notAvailable: child.Unavailable})
 			break
 		}
 	}
 	for _, child := range flat {
 		t := strings.ToLower(strings.TrimSpace(child.Resource.Type))
 		if t == "nat_gateway" {
-			children = append(children, summaryChild{label: mergedLabel(child.Resource, child.Merged), monthly: child.Monthly, hourly: child.Hourly, weekly: child.Weekly, notAvailable: child.Unavailable})
+			children = append(children, summaryChild{label: i18n.Tr(mergedLabel(child.Resource, child.Merged)), monthly: child.Monthly, hourly: child.Hourly, weekly: child.Weekly, notAvailable: child.Unavailable})
 			break
 		}
 	}
 
-	children = append(children, summaryChild{label: "subnets + routing", free: true})
+	children = append(children, summaryChild{label: i18n.T("subnets + routing"), free: true})
 	return children
 }
 
@@ -546,7 +560,7 @@ func summarizeDatabaseChildren(node cost.Breakdown) []summaryChild {
 	}
 
 	if len(children) == 0 {
-		children = append(children, summaryChild{label: "other resources", free: true})
+		children = append(children, summaryChild{label: i18n.T("other resources"), free: true})
 	}
 
 	return children
@@ -575,12 +589,12 @@ func summarizeGenericChildren(node cost.Breakdown) []summaryChild {
 
 	if node.Unavailable {
 		children = append(children, summaryChild{
-			label:        mergedLabel(node.Resource, node.Merged) + " (own)",
+			label:        i18n.T("%s (own)", mergedLabel(node.Resource, node.Merged)),
 			notAvailable: true,
 		})
 	} else if node.Monthly > 0 {
 		children = append(children, summaryChild{
-			label:   mergedLabel(node.Resource, node.Merged) + " (own)",
+			label:   i18n.T("%s (own)", mergedLabel(node.Resource, node.Merged)),
 			monthly: node.Monthly,
 			hourly:  node.Hourly,
 			weekly:  node.Weekly,
@@ -591,14 +605,14 @@ func summarizeGenericChildren(node cost.Breakdown) []summaryChild {
 	for _, child := range flattenBreakdowns(node.Children) {
 		if child.Unavailable {
 			children = append(children, summaryChild{
-				label:        mergedLabel(child.Resource, child.Merged),
+				label:        i18n.Tr(mergedLabel(child.Resource, child.Merged)),
 				notAvailable: true,
 			})
 			continue
 		}
 		if child.Monthly > 0 {
 			children = append(children, summaryChild{
-				label:   mergedLabel(child.Resource, child.Merged),
+				label:   i18n.Tr(mergedLabel(child.Resource, child.Merged)),
 				monthly: child.Monthly,
 				hourly:  child.Hourly,
 				weekly:  child.Weekly,
@@ -609,7 +623,7 @@ func summarizeGenericChildren(node cost.Breakdown) []summaryChild {
 	}
 
 	if hasFree || len(children) == 0 {
-		children = append(children, summaryChild{label: "other resources", free: true})
+		children = append(children, summaryChild{label: i18n.T("other resources"), free: true})
 	}
 
 	return children
@@ -635,7 +649,7 @@ func printLegend(w io.Writer, precededByBar bool, lines ...string) {
 	if precededByBar {
 		fmt.Fprintln(w, strings.Repeat("─", sectionWidth))
 	}
-	fmt.Fprintln(w, "Legend:")
+	fmt.Fprintln(w, i18n.T("Legend:"))
 	for _, line := range lines {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
@@ -672,27 +686,62 @@ func alignMonthlyColumns(left, right string, width int) string {
 	return left + strings.Repeat(" ", gap) + right
 }
 
-func displayWidth(value string) int {
-	return utf8.RuneCountInString(value)
+func displayWidth(value string) int { return textwidth.Of(value) }
+
+func truncateDisplay(value string, maxWidth int) string { return textwidth.Truncate(value, maxWidth) }
+
+func padRightDisplay(value string, width int) string { return textwidth.PadRight(value, width) }
+
+func padLeftDisplay(value string, width int) string { return textwidth.PadLeft(value, width) }
+
+func perMonth(amount string) string { return i18n.T("%s/month", amount) }
+
+type labeledValue struct{ label, value string }
+
+// printLabeledValues prints one "label value" line each, the values aligned.
+func printLabeledValues(w io.Writer, rows []labeledValue) {
+	col := 0
+	for _, r := range rows {
+		col = max(col, displayWidth(r.label))
+	}
+	for _, r := range rows {
+		fmt.Fprintf(w, "%s %s\n", padRightDisplay(r.label, col), r.value)
+	}
 }
 
-func truncateDisplay(value string, maxWidth int) string {
-	if maxWidth <= 0 {
-		return ""
+// printValuesAt is printLabeledValues with the values at column col, or
+// further right when a translated label needs it.
+func printValuesAt(w io.Writer, col int, rows []labeledValue) {
+	for _, r := range rows {
+		col = max(col, displayWidth(r.label)+1)
 	}
-	if displayWidth(value) <= maxWidth {
-		return value
+	for _, r := range rows {
+		fmt.Fprintln(w, padRightDisplay(r.label, col)+r.value)
 	}
-	if maxWidth <= 3 {
-		return strings.Repeat(".", maxWidth)
-	}
+}
 
-	keep := maxWidth - 3
-	runes := []rune(value)
-	if len(runes) > keep {
-		runes = runes[:keep]
+// printWarning prints a "⚠" notice of two parts. In English each
+// one is a line; a translation, whose length differs, is wrapped.
+func printWarning(w io.Writer, first, second string) {
+	if i18n.Current() == i18n.English {
+		fmt.Fprintf(w, "⚠ %s\n  %s\n", first, second)
+		return
 	}
-	return string(runes) + "..."
+	gap := " "
+	if i18n.Current() == i18n.Japanese {
+		gap = "" // no space between sentences
+	}
+	printWrapped(w, "⚠ ", "  ", first+gap+second, maxTreeLineWidth)
+}
+
+func printWrapped(w io.Writer, prefix, continuation, text string, width int) {
+	for i, line := range wrapWords(text, width-displayWidth(continuation)) {
+		if i == 0 {
+			fmt.Fprintln(w, prefix+line)
+		} else {
+			fmt.Fprintln(w, continuation+line)
+		}
+	}
 }
 
 func terminalLineWidth(defaultWidth int) int {
@@ -858,11 +907,11 @@ func aggregateAssumedVolume(node cost.Breakdown) bool {
 func assumedVolumeTrailer(isPro, withUsage bool) string {
 	switch {
 	case !isPro:
-		return "Add --with-usage for a real number (CloudCostTree Roots)."
+		return i18n.N("Add --with-usage for a real number (CloudCostTree Roots).")
 	case !withUsage:
-		return "Add --with-usage to this run for a real number."
+		return i18n.N("Add --with-usage to this run for a real number.")
 	default:
-		return "No real usage data was available for this resource this run -- showing the assumed baseline."
+		return i18n.N("No real usage data was available for this resource this run -- showing the assumed baseline.")
 	}
 }
 
@@ -887,14 +936,15 @@ func printAssumedVolumeBlock(w io.Writer, total string, reasons []assumedVolumeR
 	if len(reasons) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "⚠ One or more resources are priced from an assumed usage volume, size or OS, not your real one —")
-	fmt.Fprintf(w, "  treat their %s contribution as a rough placeholder.\n", total)
+	printWarning(w,
+		i18n.T("One or more resources are priced from an assumed usage volume, size or OS, not your real one —"),
+		i18n.T("treat their %s contribution as a rough placeholder.", total))
 	trailer := assumedVolumeTrailer(isPro, withUsage)
 	for _, a := range reasons {
-		fmt.Fprintf(w, "  • %s\n", a.label)
-		text := fmt.Sprintf("assumed %s. %s", a.reason, trailer)
+		fmt.Fprintf(w, "  • %s\n", i18n.Tr(a.label))
+		text := i18n.T("assumed %s. %s", a.reason, trailer)
 		if a.notMeasurable {
-			text = fmt.Sprintf("assumed %s.", a.reason)
+			text = i18n.T("assumed %s.", a.reason)
 		}
 		for _, line := range wrapWords(text, maxTreeLineWidth-4) {
 			fmt.Fprintf(w, "    %s\n", line)
@@ -911,10 +961,10 @@ func assumedVolumeRowNotes(reasons []assumedVolumeRow, isPro, withUsage bool) []
 	notes := make([]string, 0, len(reasons))
 	for _, r := range reasons {
 		if r.notMeasurable {
-			notes = append(notes, fmt.Sprintf("%s — assumed %s.", r.label, r.reason))
+			notes = append(notes, i18n.N("%s — assumed %s.", r.label, r.reason))
 			continue
 		}
-		notes = append(notes, fmt.Sprintf("%s — assumed %s. %s", r.label, r.reason, trailer))
+		notes = append(notes, i18n.N("%s — assumed %s. %s", r.label, r.reason, trailer))
 	}
 	return notes
 }
@@ -1055,8 +1105,13 @@ func resourceOrderKey(resourceType string) int {
 func printTopCostDrivers(w io.Writer, breakdown cost.Breakdown, detailed bool) {
 	rows := computeTopCostDrivers(breakdown, detailed)
 	if len(rows) == 0 {
-		fmt.Fprintln(w, "No cost drivers found.")
+		fmt.Fprintln(w, i18n.T("No cost drivers found."))
 		return
+	}
+	for i := range rows {
+		if rows[i].others {
+			rows[i].label = i18n.T("others")
+		}
 	}
 	printDistributionRows(w, rows)
 }
@@ -1137,9 +1192,10 @@ func computeTopCostDrivers(breakdown cost.Breakdown, detailed bool) []distributi
 	}
 
 	rows = append(rows, distributionRow{
-		label: "others",
-		pct:   fmt.Sprintf("%d%%", othersPct),
-		cost:  formatMonthlyUSD(othersMonthly),
+		label:  "others",
+		others: true,
+		pct:    fmt.Sprintf("%d%%", othersPct),
+		cost:   formatMonthlyUSD(othersMonthly),
 	})
 
 	return rows
@@ -1179,9 +1235,10 @@ func largestRemainderPercents(shares []float64) []int {
 }
 
 type distributionRow struct {
-	label string
-	pct   string
-	cost  string
+	others bool // the "others" rollup, not a resource with that name
+	label  string
+	pct    string
+	cost   string
 }
 
 func printDistributionRows(w io.Writer, rows []distributionRow) {
@@ -1207,22 +1264,6 @@ func printDistributionRows(w io.Writer, rows []distributionRow) {
 			row.cost,
 		)
 	}
-}
-
-func padRightDisplay(value string, width int) string {
-	padding := width - displayWidth(value)
-	if padding <= 0 {
-		return value
-	}
-	return value + strings.Repeat(" ", padding)
-}
-
-func padLeftDisplay(value string, width int) string {
-	padding := width - displayWidth(value)
-	if padding <= 0 {
-		return value
-	}
-	return strings.Repeat(" ", padding) + value
 }
 
 func driverLabel(resource model.Resource) string {
@@ -1305,7 +1346,10 @@ func countBillableResources(nodes []cost.Breakdown) int {
 // (e.g. several ec2 instances that ended up with the same instance type),
 // so the total isn't mistaken for a single resource's cost.
 func mergedLabel(resource model.Resource, merged int) string {
-	return resourceLabel(resource) + mergedSuffix(merged)
+	if merged > 1 {
+		return i18n.N("%s ×%d", resourceLabel(resource), merged)
+	}
+	return resourceLabel(resource)
 }
 
 // mergedSuffix returns " ×N" when N distinct same-label resources were
@@ -1318,7 +1362,21 @@ func mergedSuffix(merged int) string {
 	return ""
 }
 
+// resourceLabel names a resource by name and kind. One the configuration stops
+// on a schedule also says the hours it is priced for: "main [RDS instance, 196
+// h/month]".
 func resourceLabel(resource model.Resource) string {
+	label := kindLabel(resource)
+	if !resource.ScheduledHours || resource.HoursPerMonth <= 0 {
+		return label
+	}
+	if inner, ok := strings.CutSuffix(label, "]"); ok {
+		return i18n.N("%s, %.0f h/month]", inner, resource.HoursPerMonth)
+	}
+	return i18n.N("%s [%.0f h/month]", label, resource.HoursPerMonth)
+}
+
+func kindLabel(resource model.Resource) string {
 	name := strings.TrimSpace(resource.Name)
 	if name == "" {
 		name = strings.ReplaceAll(strings.ToLower(resource.Type), "_", " ")
@@ -1453,7 +1511,7 @@ const pricingBasisDisclosure = "List price · AWS on-demand · before Savings Pl
 // the tree width, so it lines up with the rest of the Current Total block
 // instead of overflowing past it.
 func printPricingBasisDisclosure(w io.Writer) {
-	for _, line := range wrapWords(pricingBasisDisclosure, maxTreeLineWidth) {
+	for _, line := range wrapWords(i18n.T(pricingBasisDisclosure), maxTreeLineWidth) {
 		fmt.Fprintln(w, line)
 	}
 }

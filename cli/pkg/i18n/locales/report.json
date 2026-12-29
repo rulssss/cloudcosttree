@@ -1,0 +1,1640 @@
+{
+  "%q is a Spot Fleet / EC2 Fleet spread across multiple weighted instance types — there's no single rate to price a weighted multi-type fleet; see its launch-template overrides for the instance mix": {
+    "es": "%q es una Spot Fleet / EC2 Fleet repartida entre varios tipos de instancia con peso: no hay una tarifa única para calcularla; mira los overrides de su plantilla de lanzamiento para ver la mezcla de instancias",
+    "pt": "%q é uma Spot Fleet / EC2 Fleet distribuída entre vários tipos de instância com peso: não há uma tarifa única para calculá-la; veja os overrides do modelo de execução para saber a combinação de instâncias",
+    "de": "%q ist eine Spot Fleet / EC2 Fleet aus mehreren gewichteten Instanztypen: Dafür gibt es keinen einheitlichen Preis; die Mischung steht in den Overrides ihrer Startvorlage",
+    "ja": "%q は重み付きの複数のインスタンスタイプにまたがる Spot Fleet / EC2 Fleet で、単一の料金では計算できません。インスタンスの構成は起動テンプレートのオーバーライドをご覧ください"
+  },
+  "%q: its model isn't one with a published Provisioned Throughput price this tool can map (a custom, fine-tuned or imported model, or an unmapped one), so its cost can't be known": {
+    "es": "%q: su modelo no tiene un precio publicado de Provisioned Throughput que esta herramienta reconozca (es un modelo propio, ajustado o importado, o uno sin correspondencia), así que no se puede saber su costo",
+    "pt": "%q: o modelo não tem um preço publicado de Provisioned Throughput que esta ferramenta reconheça (é um modelo próprio, ajustado ou importado, ou um sem correspondência), então não é possível saber o custo",
+    "de": "%q: Für das Modell gibt es keinen veröffentlichten Preis für Provisioned Throughput, den dieses Tool zuordnen kann (eigenes, feinabgestimmtes, importiertes oder nicht zugeordnetes Modell), daher sind die Kosten unbekannt",
+    "ja": "%q: このモデルには、本ツールが対応付けられる Provisioned Throughput の公開料金がないため（カスタム、ファインチューニング済み、インポート済み、または未対応のモデル）、コストが分かりません"
+  },
+  "%q: no instance type is declared for this Elastic Beanstalk environment, so its cost can't be known; declare the aws:autoscaling:launchconfiguration InstanceType (or aws:ec2:instances InstanceTypes) option": {
+    "es": "%q: este entorno de Elastic Beanstalk no declara un tipo de instancia, así que no se puede saber su costo; declara la opción aws:autoscaling:launchconfiguration InstanceType (o aws:ec2:instances InstanceTypes)",
+    "pt": "%q: este ambiente do Elastic Beanstalk não declara um tipo de instância, então não é possível saber o custo; declare a opção aws:autoscaling:launchconfiguration InstanceType (ou aws:ec2:instances InstanceTypes)",
+    "de": "%q: Für diese Elastic-Beanstalk-Umgebung ist kein Instanztyp angegeben, daher sind die Kosten unbekannt; gib die Option aws:autoscaling:launchconfiguration InstanceType (oder aws:ec2:instances InstanceTypes) an",
+    "ja": "%q: この Elastic Beanstalk 環境にはインスタンスタイプの指定がないため、コストが分かりません。aws:autoscaling:launchconfiguration InstanceType（または aws:ec2:instances InstanceTypes）オプションを指定してください"
+  },
+  "%q: which instance type this Auto Scaling group runs can't be known from the configuration (a mixed_instances_policy lets AWS choose among several types, or the launch template isn't in this configuration), so its cost can't be known. Tip: try it in what-if with one of the instance types it can run (one of its mixed_instances_policy overrides) to see that price; --with-usage reads the types actually running in your account": {
+    "es": "%q: la configuración no permite saber qué tipo de instancia usa este Auto Scaling group (una mixed_instances_policy deja que AWS elija entre varios tipos, o la plantilla de lanzamiento no está en esta configuración), así que no se puede saber su costo. Consejo: pruébalo en what-if con uno de los tipos de instancia que puede usar (uno de los overrides de su mixed_instances_policy) para ver ese precio; --with-usage lee los tipos que corren de verdad en tu cuenta",
+    "pt": "%q: a configuração não permite saber qual tipo de instância este Auto Scaling group usa (uma mixed_instances_policy deixa a AWS escolher entre vários tipos, ou o modelo de execução não está nesta configuração), então não é possível saber o custo. Dica: teste no what-if com um dos tipos de instância que ele pode usar (um dos overrides da mixed_instances_policy) para ver esse preço; --with-usage lê os tipos que realmente rodam na sua conta",
+    "de": "%q: Aus der Konfiguration geht nicht hervor, welchen Instanztyp diese Auto Scaling group nutzt (eine mixed_instances_policy lässt AWS zwischen mehreren Typen wählen, oder die Startvorlage ist nicht in dieser Konfiguration), daher sind die Kosten unbekannt. Tipp: Probier in What-if einen der möglichen Instanztypen aus (einen der Overrides ihrer mixed_instances_policy), um dessen Preis zu sehen; --with-usage liest die Typen, die in deinem Konto wirklich laufen",
+    "ja": "%q: この Auto Scaling group が使うインスタンスタイプは設定からは分かりません（mixed_instances_policy により AWS が複数のタイプから選ぶ、または起動テンプレートがこの設定にない）。そのためコストも分かりません。ヒント: what-if で、使用できるインスタンスタイプの一つ（mixed_instances_policy のオーバーライドの一つ）を試すとその料金を確認できます。--with-usage はアカウントで実際に動いているタイプを読み取ります"
+  },
+  "%s (own)": {
+    "es": "%s (propio)",
+    "pt": "%s (próprio)",
+    "de": "%s (selbst)",
+    "ja": "%s（本体）"
+  },
+  "%s (root)": {
+    "es": "%s (raíz)",
+    "pt": "%s (raiz)",
+    "de": "%s (Root)",
+    "ja": "%s（ルート）"
+  },
+  "%s GB ingested/month": {
+    "es": "%s GB ingeridos/mes",
+    "pt": "%s GB ingeridos/mês",
+    "de": "%s GB aufgenommen/Monat",
+    "ja": "%s GB の取り込み/月"
+  },
+  "%s GB of images stored (declare monthly_stored_gb in a --usage file)": {
+    "es": "%s GB de imágenes guardadas (declara monthly_stored_gb en un archivo --usage)",
+    "pt": "%s GB de imagens armazenadas (declare monthly_stored_gb em um arquivo --usage)",
+    "de": "%s GB gespeicherte Images (gib monthly_stored_gb in einer --usage-Datei an)",
+    "ja": "保存イメージ %s GB（--usage ファイルで monthly_stored_gb を指定してください）"
+  },
+  "%s GB of logs ingested/month": {
+    "es": "%s GB de logs ingeridos/mes",
+    "pt": "%s GB de logs ingeridos/mês",
+    "de": "%s GB Logs aufgenommen/Monat",
+    "ja": "%s GB のログ取り込み/月"
+  },
+  "%s GB stored (S3 Standard); the configuration doesn't say how much the bucket holds (declare monthly_stored_gb in a --usage file)": {
+    "es": "%s GB guardados (S3 Standard); la configuración no dice cuánto contiene el bucket (declara monthly_stored_gb en un archivo --usage)",
+    "pt": "%s GB armazenados (S3 Standard); a configuração não diz quanto o bucket contém (declare monthly_stored_gb em um arquivo --usage)",
+    "de": "%s GB gespeichert (S3 Standard); die Konfiguration sagt nicht, wie viel der Bucket enthält (gib monthly_stored_gb in einer --usage-Datei an)",
+    "ja": "保存量 %s GB（S3 Standard）。バケットの容量は設定からは分かりません（--usage ファイルで monthly_stored_gb を指定してください）"
+  },
+  "%s GB stored; the configuration doesn't say how much the file system holds (declare monthly_stored_gb in a --usage file)": {
+    "es": "%s GB guardados; la configuración no dice cuánto contiene el sistema de archivos (declara monthly_stored_gb en un archivo --usage)",
+    "pt": "%s GB armazenados; a configuração não diz quanto o sistema de arquivos contém (declare monthly_stored_gb em um arquivo --usage)",
+    "de": "%s GB gespeichert; die Konfiguration sagt nicht, wie viel das Dateisystem enthält (gib monthly_stored_gb in einer --usage-Datei an)",
+    "ja": "保存量 %s GB。ファイルシステムの容量は設定からは分かりません（--usage ファイルで monthly_stored_gb を指定してください）"
+  },
+  "%s GB transferred/month": {
+    "es": "%s GB transferidos/mes",
+    "pt": "%s GB transferidos/mês",
+    "de": "%s GB übertragen/Monat",
+    "ja": "%s GB の転送/月"
+  },
+  "%s [%.0f h/month]": {
+    "es": "%s [%.0f h/mes]",
+    "pt": "%s [%.0f h/mês]",
+    "de": "%s [%.0f Std./Monat]",
+    "ja": "%s [%.0f 時間/月]"
+  },
+  "%s compliance checks/month (declare monthly_checks in a --usage file)": {
+    "es": "%s comprobaciones de cumplimiento/mes (declara monthly_checks en un archivo --usage)",
+    "pt": "%s verificações de conformidade/mês (declare monthly_checks em um arquivo --usage)",
+    "de": "%s Compliance-Prüfungen/Monat (gib monthly_checks in einer --usage-Datei an)",
+    "ja": "%s 件のコンプライアンスチェック/月（--usage ファイルで monthly_checks を指定してください）"
+  },
+  "%s configuration items/month (declare monthly_config_items in a --usage file)": {
+    "es": "%s elementos de configuración/mes (declara monthly_config_items en un archivo --usage)",
+    "pt": "%s itens de configuração/mês (declare monthly_config_items em um arquivo --usage)",
+    "de": "%s Konfigurationselemente/Monat (gib monthly_config_items in einer --usage-Datei an)",
+    "ja": "%s 件の設定項目/月（--usage ファイルで monthly_config_items を指定してください）"
+  },
+  "%s events/month": {
+    "es": "%s eventos/mes",
+    "pt": "%s eventos/mês",
+    "de": "%s Ereignisse/Monat",
+    "ja": "%s イベント/月"
+  },
+  "%s events/month (declare monthly_events in a --usage file)": {
+    "es": "%s eventos/mes (declara monthly_events en un archivo --usage)",
+    "pt": "%s eventos/mês (declare monthly_events em um arquivo --usage)",
+    "de": "%s Ereignisse/Monat (gib monthly_events in einer --usage-Datei an)",
+    "ja": "%s イベント/月（--usage ファイルで monthly_events を指定してください）"
+  },
+  "%s invocations/month": {
+    "es": "%s invocaciones/mes",
+    "pt": "%s invocações/mês",
+    "de": "%s Aufrufe/Monat",
+    "ja": "%s 回の呼び出し/月"
+  },
+  "%s is billed by real usage, not a fixed capacity — pass --with-usage for a real price": {
+    "es": "%s se cobra por uso real, no por una capacidad fija: usa --with-usage para tener un precio real",
+    "pt": "%s é cobrado pelo uso real, não por uma capacidade fixa: use --with-usage para ter um preço real",
+    "de": "%s wird nach echter Nutzung abgerechnet, nicht nach fester Kapazität: Mit --with-usage bekommst du einen echten Preis",
+    "ja": "%s は固定容量ではなく実際の使用量で課金されます。実際の料金は --with-usage で確認できます"
+  },
+  "%s is in ElastiCache Extended Support (%s), but there is no Extended Support price for %q": {
+    "es": "%s está en Extended Support de ElastiCache (%s), pero no hay precio de Extended Support para %q",
+    "pt": "%s está em Extended Support do ElastiCache (%s), mas não há preço de Extended Support para %q",
+    "de": "%s ist im Extended Support von ElastiCache (%s), aber für %q gibt es keinen Extended-Support-Preis",
+    "ja": "%s は ElastiCache の Extended Support 期間中（%s）ですが、%q の Extended Support 料金がありません"
+  },
+  "%s is in OpenSearch Extended Support (billed at the instance rate), but there is no Extended Support price for %q": {
+    "es": "%s está en Extended Support de OpenSearch (se cobra a la tarifa de la instancia), pero no hay precio de Extended Support para %q",
+    "pt": "%s está em Extended Support do OpenSearch (cobrado pela tarifa da instância), mas não há preço de Extended Support para %q",
+    "de": "%s ist im Extended Support von OpenSearch (zum Instanzpreis abgerechnet), aber für %q gibt es keinen Extended-Support-Preis",
+    "ja": "%s は OpenSearch の Extended Support 期間中（インスタンス料金で課金）ですが、%q の Extended Support 料金がありません"
+  },
+  "%s is in RDS Extended Support (%s), but there is no Extended Support price for it in this region": {
+    "es": "%s está en Extended Support de RDS (%s), pero no hay precio de Extended Support en esta región",
+    "pt": "%s está em Extended Support do RDS (%s), mas não há preço de Extended Support nesta região",
+    "de": "%s ist im Extended Support von RDS (%s), aber in dieser Region gibt es dafür keinen Extended-Support-Preis",
+    "ja": "%s は RDS の Extended Support 期間中（%s）ですが、このリージョンの Extended Support 料金がありません"
+  },
+  "%s is in RDS Extended Support (%s, billed per vCPU), but the vCPU count of %q is unknown": {
+    "es": "%s está en Extended Support de RDS (%s, se cobra por vCPU), pero no se conoce la cantidad de vCPU de %q",
+    "pt": "%s está em Extended Support do RDS (%s, cobrado por vCPU), mas a quantidade de vCPU de %q é desconhecida",
+    "de": "%s ist im Extended Support von RDS (%s, pro vCPU abgerechnet), aber die vCPU-Anzahl von %q ist unbekannt",
+    "ja": "%s は RDS の Extended Support 期間中（%s、vCPU 単位で課金）ですが、%q の vCPU 数が不明です"
+  },
+  "%s on Aurora Serverless v2 is in RDS Extended Support (%s), but AWS publishes no per-ACU Extended Support price for it": {
+    "es": "%s en Aurora Serverless v2 está en Extended Support de RDS (%s), pero AWS no publica un precio de Extended Support por ACU",
+    "pt": "%s no Aurora Serverless v2 está em Extended Support do RDS (%s), mas a AWS não publica um preço de Extended Support por ACU",
+    "de": "%s auf Aurora Serverless v2 ist im Extended Support von RDS (%s), aber AWS veröffentlicht dafür keinen Extended-Support-Preis pro ACU",
+    "ja": "Aurora Serverless v2 の %s は RDS の Extended Support 期間中（%s）ですが、AWS は ACU あたりの Extended Support 料金を公開していません"
+  },
+  "%s read and %s write request units/month (on-demand)": {
+    "es": "%s unidades de solicitud de lectura y %s de escritura/mes (on-demand)",
+    "pt": "%s unidades de requisição de leitura e %s de gravação/mês (on-demand)",
+    "de": "%s Lese- und %s Schreib-Anforderungseinheiten/Monat (On-Demand)",
+    "ja": "読み取り %s・書き込み %s リクエストユニット/月（オンデマンド）"
+  },
+  "%s requests/month": {
+    "es": "%s solicitudes/mes",
+    "pt": "%s requisições/mês",
+    "de": "%s Anfragen/Monat",
+    "ja": "%s リクエスト/月"
+  },
+  "%s, %.0f h/month]": {
+    "es": "%s, %.0f h/mes]",
+    "pt": "%s, %.0f h/mês]",
+    "de": "%s, %.0f Std./Monat]",
+    "ja": "%s, %.0f 時間/月]"
+  },
+  "%s, %s MB memory": {
+    "es": "%s, %s MB de memoria",
+    "pt": "%s, %s MB de memória",
+    "de": "%s, %s MB Arbeitsspeicher",
+    "ja": "%s、メモリ %s MB"
+  },
+  "%s, %s ms avg duration": {
+    "es": "%s, %s ms de duración media",
+    "pt": "%s, %s ms de duração média",
+    "de": "%s, %s ms durchschnittliche Dauer",
+    "ja": "%s、平均実行時間 %s ms"
+  },
+  "%s/day": {
+    "es": "%s/día",
+    "pt": "%s/dia",
+    "de": "%s/Tag",
+    "ja": "%s/日"
+  },
+  "%s/hour": {
+    "es": "%s/hora",
+    "pt": "%s/hora",
+    "de": "%s/Stunde",
+    "ja": "%s/時間"
+  },
+  "%s/month": {
+    "es": "%s/mes",
+    "pt": "%s/mês",
+    "de": "%s/Monat",
+    "ja": "%s/月"
+  },
+  "%s; %s": {
+    "es": "%s; %s",
+    "pt": "%s; %s",
+    "de": "%s; %s",
+    "ja": "%s。%s"
+  },
+  "(free)": {
+    "es": "(gratis)",
+    "pt": "(grátis)",
+    "de": "(kostenlos)",
+    "ja": "（無料）"
+  },
+  "(±1σ measured usage variance, --with-usage)": {
+    "es": "(±1σ de variación del uso medido, --with-usage)",
+    "pt": "(±1σ de variação do uso medido, --with-usage)",
+    "de": "(±1σ Schwankung der gemessenen Nutzung, --with-usage)",
+    "ja": "（測定した使用量のばらつき ±1σ、--with-usage）"
+  },
+  "0 invocations/month: it only runs while CloudFormation deploys the stack (a custom-resource handler)": {
+    "es": "0 invocaciones/mes: solo se ejecuta mientras CloudFormation despliega el stack (atiende un recurso personalizado)",
+    "pt": "0 invocações/mês: só é executada enquanto o CloudFormation implanta o stack (atende um recurso personalizado)",
+    "de": "0 Aufrufe/Monat: Sie läuft nur, während CloudFormation den Stack bereitstellt (Handler einer Custom Resource)",
+    "ja": "0 回の呼び出し/月: CloudFormation がスタックをデプロイする間だけ実行されます（カスタムリソースのハンドラー）"
+  },
+  "2 vCPUs (AWS's per-proxy minimum; the target database isn't in the configuration)": {
+    "es": "2 vCPUs (el mínimo de AWS por proxy; la base de datos de destino no está en la configuración)",
+    "pt": "2 vCPUs (o mínimo da AWS por proxy; o banco de dados de destino não está na configuração)",
+    "de": "2 vCPUs (AWS-Minimum pro Proxy; die Zieldatenbank ist nicht in der Konfiguration)",
+    "ja": "2 vCPUs（AWS のプロキシあたりの最小値。対象のデータベースが設定にありません）"
+  },
+  "AWS does not publish a public-certificate export rate for standard domains in this region": {
+    "es": "AWS no publica una tarifa de exportación de certificados públicos para dominios estándar en esta región",
+    "pt": "A AWS não publica uma tarifa de exportação de certificados públicos para domínios padrão nesta região",
+    "de": "AWS veröffentlicht in dieser Region keinen Exportpreis für öffentliche Zertifikate mit Standard-Domains",
+    "ja": "AWS はこのリージョンで、標準ドメインのパブリック証明書のエクスポート料金を公開していません"
+  },
+  "AWS does not publish a public-certificate export rate for wildcard domains in this region": {
+    "es": "AWS no publica una tarifa de exportación de certificados públicos para dominios wildcard en esta región",
+    "pt": "A AWS não publica uma tarifa de exportação de certificados públicos para domínios wildcard nesta região",
+    "de": "AWS veröffentlicht in dieser Region keinen Exportpreis für öffentliche Zertifikate mit Wildcard-Domains",
+    "ja": "AWS はこのリージョンで、ワイルドカードドメインのパブリック証明書のエクスポート料金を公開していません"
+  },
+  "AWS does not publish a rate for %q in this region (confirmed against the AWS Price List API itself, not a limitation of this tool)": {
+    "es": "AWS no publica una tarifa para %q en esta región (confirmado en la propia AWS Price List API; no es una limitación de esta herramienta)",
+    "pt": "A AWS não publica uma tarifa para %q nesta região (confirmado na própria AWS Price List API; não é uma limitação desta ferramenta)",
+    "de": "AWS veröffentlicht in dieser Region keinen Preis für %q (direkt in der AWS Price List API geprüft, keine Einschränkung dieses Tools)",
+    "ja": "AWS はこのリージョンで %q の料金を公開していません（AWS Price List API で確認済みで、本ツールの制限ではありません）"
+  },
+  "AWS doesn't sell %s on %s with %s tenancy in this region (no on-demand rate in its price list)": {
+    "es": "AWS no vende %s en %s con tenencia %s en esta región (no hay tarifa on-demand en su lista de precios)",
+    "pt": "A AWS não vende %s em %s com locação %s nesta região (não há tarifa on-demand na lista de preços)",
+    "de": "AWS verkauft %s auf %s mit Tenancy %s in dieser Region nicht (kein On-Demand-Preis in der Preisliste)",
+    "ja": "AWS はこのリージョンで %s（%s、テナンシー %s）を販売していません（料金表にオンデマンド料金なし）"
+  },
+  "AWS doesn't sell RDS %q storage in this region (no rate in its price list)": {
+    "es": "AWS no vende almacenamiento RDS %q en esta región (no hay tarifa en su lista de precios)",
+    "pt": "A AWS não vende armazenamento RDS %q nesta região (não há tarifa na lista de preços)",
+    "de": "AWS verkauft RDS-Speicher %q in dieser Region nicht (kein Preis in der Preisliste)",
+    "ja": "AWS はこのリージョンで RDS の %q ストレージを販売していません（料金表に料金なし）"
+  },
+  "Add --with-usage for a real number (CloudCostTree Roots).": {
+    "es": "Agrega --with-usage para tener un número real (CloudCostTree Roots).",
+    "pt": "Adicione --with-usage para ter um número real (CloudCostTree Roots).",
+    "de": "Mit --with-usage bekommst du eine echte Zahl (CloudCostTree Roots).",
+    "ja": "--with-usage を付けると実際の数値になります（CloudCostTree Roots）。"
+  },
+  "Add --with-usage to this run for a real number.": {
+    "es": "Agrega --with-usage a esta ejecución para tener un número real.",
+    "pt": "Adicione --with-usage a esta execução para ter um número real.",
+    "de": "Ergänze diesen Lauf um --with-usage, um eine echte Zahl zu bekommen.",
+    "ja": "この実行に --with-usage を付けると実際の数値になります。"
+  },
+  "Aurora instance %q doesn't say whether it runs Aurora MySQL or Aurora PostgreSQL, and AWS prices %s differently for each; declare the engine (on the instance or its cluster)": {
+    "es": "La instancia de Aurora %q no dice si usa Aurora MySQL o Aurora PostgreSQL, y AWS cobra %s distinto en cada caso; declara el motor (en la instancia o en su clúster)",
+    "pt": "A instância do Aurora %q não diz se usa Aurora MySQL ou Aurora PostgreSQL, e a AWS cobra %s de forma diferente em cada caso; declare o mecanismo (na instância ou no cluster)",
+    "de": "Die Aurora-Instanz %q sagt nicht, ob sie Aurora MySQL oder Aurora PostgreSQL nutzt, und AWS berechnet %s jeweils anders; gib die Engine an (bei der Instanz oder ihrem Cluster)",
+    "ja": "Aurora インスタンス %q が Aurora MySQL と Aurora PostgreSQL のどちらで動くのか分かりません。AWS の %s の料金はそれぞれ異なるため、エンジンを（インスタンスまたはそのクラスターに）指定してください"
+  },
+  "Billable resources: %d": {
+    "es": "Recursos con costo: %d",
+    "pt": "Recursos com custo: %d",
+    "de": "Kostenpflichtige Ressourcen: %d",
+    "ja": "課金対象リソース: %d"
+  },
+  "COST DISTRIBUTION": {
+    "es": "DISTRIBUCIÓN DE COSTOS",
+    "pt": "DISTRIBUIÇÃO DE CUSTOS",
+    "de": "KOSTENVERTEILUNG",
+    "ja": "コスト内訳"
+  },
+  "COST DISTRIBUTION (Full)": {
+    "es": "DISTRIBUCIÓN DE COSTOS (completa)",
+    "pt": "DISTRIBUIÇÃO DE CUSTOS (completa)",
+    "de": "KOSTENVERTEILUNG (vollständig)",
+    "ja": "コスト内訳（全件）"
+  },
+  "COST SCORE: %s (%d/100)": {
+    "es": "COST SCORE: %s (%d/100)",
+    "pt": "COST SCORE: %s (%d/100)",
+    "de": "COST SCORE: %s (%d/100)",
+    "ja": "COST SCORE: %s (%d/100)"
+  },
+  "Current Total": {
+    "es": "Total actual",
+    "pt": "Total atual",
+    "de": "Aktuelle Summe",
+    "ja": "現在の合計"
+  },
+  "Current Total doesn't include their real cost, don't assume they're free.": {
+    "es": "el total actual no incluye su costo real; no des por hecho que son gratis.",
+    "pt": "o total atual não inclui o custo real deles; não presuma que são grátis.",
+    "de": "Die aktuelle Summe enthält ihre echten Kosten nicht; geh nicht davon aus, dass sie kostenlos sind.",
+    "ja": "現在の合計には実際のコストが含まれていません。無料とは限りません。"
+  },
+  "Current Total:": {
+    "es": "Total actual:",
+    "pt": "Total atual:",
+    "de": "Aktuelle Summe:",
+    "ja": "現在の合計:"
+  },
+  "Daily:": {
+    "es": "Por día:",
+    "pt": "Por dia:",
+    "de": "Pro Tag:",
+    "ja": "日あたり:"
+  },
+  "DataSync Enhanced mode isn't priced yet (its per-task-execution charge has no usage input) — only Basic mode's per-GB rate is": {
+    "es": "El modo Enhanced de DataSync todavía no se calcula (su cargo por ejecución de tarea no tiene un dato de uso); solo se calcula la tarifa por GB del modo Basic",
+    "pt": "O modo Enhanced do DataSync ainda não é calculado (a cobrança por execução de tarefa não tem um dado de uso); só a tarifa por GB do modo Basic é calculada",
+    "de": "Der Enhanced-Modus von DataSync wird noch nicht berechnet (für die Kosten pro Task-Ausführung gibt es keine Nutzungsangabe); nur der Preis pro GB des Basic-Modus",
+    "ja": "DataSync の Enhanced モードの料金計算にはまだ対応していません（タスク実行ごとの料金に対応する使用量の入力がないため）。対応しているのは Basic モードの GB 単価のみです"
+  },
+  "Environment: %s": {
+    "es": "Entorno: %s",
+    "pt": "Ambiente: %s",
+    "de": "Umgebung: %s",
+    "ja": "環境: %s"
+  },
+  "FinOps cost findings": {
+    "es": "Hallazgos de costo FinOps",
+    "pt": "Achados de custo FinOps",
+    "de": "FinOps-Kostenbefunde",
+    "ja": "FinOps のコスト指摘"
+  },
+  "FinOps governance findings": {
+    "es": "Hallazgos de gobernanza FinOps",
+    "pt": "Achados de governança FinOps",
+    "de": "FinOps-Governance-Befunde",
+    "ja": "FinOps のガバナンス指摘"
+  },
+  "Flags: --help to see all available flags": {
+    "es": "Opciones: --help para ver todas las disponibles",
+    "pt": "Opções: --help para ver todas as disponíveis",
+    "de": "Optionen: --help zeigt alle verfügbaren an",
+    "ja": "オプション: --help で一覧を表示"
+  },
+  "Gateway Load Balancer endpoint data-processing": {
+    "es": "procesamiento de datos de endpoint de Gateway Load Balancer",
+    "pt": "processamento de dados de endpoint do Gateway Load Balancer",
+    "de": "Datenverarbeitung an Gateway-Load-Balancer-Endpunkten",
+    "ja": "Gateway Load Balancer エンドポイントのデータ処理"
+  },
+  "Hour": {
+    "es": "Hora",
+    "pt": "Hora",
+    "de": "Stunde",
+    "ja": "時間"
+  },
+  "Hourly:": {
+    "es": "Por hora:",
+    "pt": "Por hora:",
+    "de": "Pro Stunde:",
+    "ja": "時間あたり:"
+  },
+  "INFRASTRUCTURE SUMMARY": {
+    "es": "RESUMEN DE INFRAESTRUCTURA",
+    "pt": "RESUMO DA INFRAESTRUTURA",
+    "de": "INFRASTRUKTUR-ÜBERSICHT",
+    "ja": "インフラ概要"
+  },
+  "INFRASTRUCTURE TREE": {
+    "es": "ÁRBOL DE INFRAESTRUCTURA",
+    "pt": "ÁRVORE DA INFRAESTRUTURA",
+    "de": "INFRASTRUKTURBAUM",
+    "ja": "インフラツリー"
+  },
+  "INFRASTRUCTURE TREE (Detailed)": {
+    "es": "ÁRBOL DE INFRAESTRUCTURA (detallado)",
+    "pt": "ÁRVORE DA INFRAESTRUTURA (detalhada)",
+    "de": "INFRASTRUKTURBAUM (detailliert)",
+    "ja": "インフラツリー（詳細）"
+  },
+  "Kinesis Data Streams PUT payload unit": {
+    "es": "PUT payload unit de Kinesis Data Streams",
+    "pt": "PUT payload unit do Kinesis Data Streams",
+    "de": "PUT Payload Units von Kinesis Data Streams",
+    "ja": "Kinesis Data Streams の PUT ペイロードユニット"
+  },
+  "Kinesis Data Streams data-read": {
+    "es": "datos leídos de Kinesis Data Streams",
+    "pt": "dados lidos do Kinesis Data Streams",
+    "de": "gelesene Daten von Kinesis Data Streams",
+    "ja": "Kinesis Data Streams のデータ読み取り"
+  },
+  "Kinesis Data Streams data-written": {
+    "es": "datos escritos en Kinesis Data Streams",
+    "pt": "dados gravados no Kinesis Data Streams",
+    "de": "geschriebene Daten in Kinesis Data Streams",
+    "ja": "Kinesis Data Streams のデータ書き込み"
+  },
+  "Kinesis Data Streams enhanced fan-out read": {
+    "es": "lectura con enhanced fan-out de Kinesis Data Streams",
+    "pt": "leitura com enhanced fan-out do Kinesis Data Streams",
+    "de": "Lesen per Enhanced Fan-Out aus Kinesis Data Streams",
+    "ja": "Kinesis Data Streams の拡張ファンアウト読み取り"
+  },
+  "Kinesis Data Streams long-term data retrieval": {
+    "es": "recuperación de datos de largo plazo de Kinesis Data Streams",
+    "pt": "recuperação de dados de longo prazo do Kinesis Data Streams",
+    "de": "Abruf langfristig aufbewahrter Daten aus Kinesis Data Streams",
+    "ja": "Kinesis Data Streams の長期保持データの取得"
+  },
+  "Kinesis Data Streams long-term retention": {
+    "es": "retención de largo plazo de Kinesis Data Streams",
+    "pt": "retenção de longo prazo do Kinesis Data Streams",
+    "de": "Langzeitaufbewahrung in Kinesis Data Streams",
+    "ja": "Kinesis Data Streams の長期保持"
+  },
+  "Kinesis Data Streams on-demand enhanced fan-out read": {
+    "es": "lectura con enhanced fan-out on-demand de Kinesis Data Streams",
+    "pt": "leitura com enhanced fan-out on-demand do Kinesis Data Streams",
+    "de": "Lesen per Enhanced Fan-Out (On-Demand) aus Kinesis Data Streams",
+    "ja": "Kinesis Data Streams のオンデマンド拡張ファンアウト読み取り"
+  },
+  "Kinesis Data Streams on-demand extended retention": {
+    "es": "retención extendida on-demand de Kinesis Data Streams",
+    "pt": "retenção estendida on-demand do Kinesis Data Streams",
+    "de": "verlängerte Aufbewahrung (On-Demand) in Kinesis Data Streams",
+    "ja": "Kinesis Data Streams のオンデマンド延長保持"
+  },
+  "Kinesis Data Streams on-demand long-term retention": {
+    "es": "retención de largo plazo on-demand de Kinesis Data Streams",
+    "pt": "retenção de longo prazo on-demand do Kinesis Data Streams",
+    "de": "Langzeitaufbewahrung (On-Demand) in Kinesis Data Streams",
+    "ja": "Kinesis Data Streams のオンデマンド長期保持"
+  },
+  "Legend:": {
+    "es": "Referencias:",
+    "pt": "Legenda:",
+    "de": "Legende:",
+    "ja": "凡例:"
+  },
+  "Linux rates: the operating system of its AMI can't be read from the configuration (a literal AMI ID, or an image looked up outside the plan); if it runs Windows, RHEL or SUSE, set it in What-If (OS, or --os)": {
+    "es": "tarifas de Linux: el sistema operativo de su AMI no se puede leer de la configuración (un ID de AMI literal, o una imagen que se busca fuera del plan); si usa Windows, RHEL o SUSE, indícalo en What-If (OS, o --os)",
+    "pt": "tarifas de Linux: o sistema operacional da AMI não pode ser lido da configuração (um ID de AMI literal, ou uma imagem buscada fora do plano); se usa Windows, RHEL ou SUSE, informe-o no What-If (OS, ou --os)",
+    "de": "Linux-Preise: Das Betriebssystem der AMI lässt sich nicht aus der Konfiguration lesen (eine feste AMI-ID oder ein außerhalb des Plans gesuchtes Image); läuft dort Windows, RHEL oder SUSE, stell es in What-If ein (OS oder --os)",
+    "ja": "Linux の料金: AMI のオペレーティングシステムを設定から読み取れません（AMI ID の直接指定、またはプラン外で検索されるイメージ）。Windows、RHEL、SUSE の場合は What-If（OS、または --os）で指定してください"
+  },
+  "List price · AWS on-demand · before Savings Plans / Reserved Instances / free tier / credits / tax.": {
+    "es": "Precio de lista · AWS on-demand · antes de Savings Plans / Reserved Instances / nivel gratuito / créditos / impuestos.",
+    "pt": "Preço de tabela · AWS on-demand · antes de Savings Plans / Reserved Instances / nível gratuito / créditos / impostos.",
+    "de": "Listenpreis · AWS On-Demand · vor Savings Plans / Reserved Instances / kostenlosem Kontingent / Guthaben / Steuern.",
+    "ja": "定価 · AWS オンデマンド · Savings Plans / リザーブドインスタンス / 無料利用枠 / クレジット / 税の適用前。"
+  },
+  "MSK Express (m8g) data-written": {
+    "es": "datos escritos en MSK Express (m8g)",
+    "pt": "dados gravados no MSK Express (m8g)",
+    "de": "geschriebene Daten in MSK Express (m8g)",
+    "ja": "MSK Express (m8g) のデータ書き込み"
+  },
+  "MSK Express data-written": {
+    "es": "datos escritos en MSK Express",
+    "pt": "dados gravados no MSK Express",
+    "de": "geschriebene Daten in MSK Express",
+    "ja": "MSK Express のデータ書き込み"
+  },
+  "MSK Express storage": {
+    "es": "almacenamiento de MSK Express",
+    "pt": "armazenamento do MSK Express",
+    "de": "Speicher von MSK Express",
+    "ja": "MSK Express のストレージ"
+  },
+  "MSK Serverless data-in": {
+    "es": "datos de entrada de MSK Serverless",
+    "pt": "dados de entrada do MSK Serverless",
+    "de": "eingehende Daten von MSK Serverless",
+    "ja": "MSK Serverless のデータ受信"
+  },
+  "MSK Serverless data-out": {
+    "es": "datos de salida de MSK Serverless",
+    "pt": "dados de saída do MSK Serverless",
+    "de": "ausgehende Daten von MSK Serverless",
+    "ja": "MSK Serverless のデータ送信"
+  },
+  "MSK Serverless partition-hour": {
+    "es": "hora de partición de MSK Serverless",
+    "pt": "hora de partição do MSK Serverless",
+    "de": "Partitionsstunden von MSK Serverless",
+    "ja": "MSK Serverless のパーティション時間"
+  },
+  "MSK Serverless storage": {
+    "es": "almacenamiento de MSK Serverless",
+    "pt": "armazenamento do MSK Serverless",
+    "de": "Speicher von MSK Serverless",
+    "ja": "MSK Serverless のストレージ"
+  },
+  "MSK tiered storage": {
+    "es": "almacenamiento por niveles de MSK",
+    "pt": "armazenamento em camadas do MSK",
+    "de": "gestaffelten Speicher von MSK",
+    "ja": "MSK の階層型ストレージ"
+  },
+  "MSK tiered storage data retrieval": {
+    "es": "recuperación de datos del almacenamiento por niveles de MSK",
+    "pt": "recuperação de dados do armazenamento em camadas do MSK",
+    "de": "Datenabruf aus dem gestaffelten Speicher von MSK",
+    "ja": "MSK の階層型ストレージからのデータ取得"
+  },
+  "Month": {
+    "es": "Mes",
+    "pt": "Mês",
+    "de": "Monat",
+    "ja": "月"
+  },
+  "Neptune Analytics has no %d m-NCU graph size in this region": {
+    "es": "Neptune Analytics no tiene un tamaño de grafo de %d m-NCU en esta región",
+    "pt": "O Neptune Analytics não tem um tamanho de grafo de %d m-NCU nesta região",
+    "de": "Neptune Analytics hat in dieser Region keine Graphgröße mit %d m-NCU",
+    "ja": "このリージョンの Neptune Analytics には %d m-NCU のグラフサイズがありません"
+  },
+  "New Total": {
+    "es": "Total nuevo",
+    "pt": "Novo total",
+    "de": "Neue Summe",
+    "ja": "変更後の合計"
+  },
+  "No cost drivers found.": {
+    "es": "No se encontraron recursos con costo.",
+    "pt": "Nenhum recurso com custo encontrado.",
+    "de": "Keine Kostentreiber gefunden.",
+    "ja": "コストの発生するリソースは見つかりませんでした。"
+  },
+  "No real usage data was available for this resource this run -- showing the assumed baseline.": {
+    "es": "En esta ejecución no hubo datos de uso reales de este recurso: se muestra el valor supuesto.",
+    "pt": "Nesta execução não havia dados de uso reais deste recurso: o valor presumido é exibido.",
+    "de": "Für diese Ressource gab es in diesem Lauf keine echten Nutzungsdaten: Gezeigt wird der angenommene Wert.",
+    "ja": "今回の実行ではこのリソースの実際の使用状況データがなかったため、仮定の値を表示しています。"
+  },
+  "One or more resources are priced from an assumed usage volume, size or OS, not your real one —": {
+    "es": "El precio de uno o más recursos parte de un volumen de uso, tamaño o OS supuesto, no del real:",
+    "pt": "O preço de um ou mais recursos parte de um volume de uso, tamanho ou OS presumido, não do real:",
+    "de": "Der Preis einer oder mehrerer Ressourcen beruht auf einer angenommenen Nutzung, Größe oder einem angenommenen OS, nicht auf deinen echten Werten:",
+    "ja": "一部のリソースの料金は、実際の値ではなく、仮定した使用量・サイズ・OS に基づいています。"
+  },
+  "One or more resources could not be priced (see \"[Not available]\" in the tree) —": {
+    "es": "No se pudo calcular el precio de uno o más recursos (mira \"[No disponible]\" en el árbol):",
+    "pt": "Não foi possível calcular o preço de um ou mais recursos (veja \"[Não disponível]\" na árvore):",
+    "de": "Für eine oder mehrere Ressourcen ließ sich kein Preis ermitteln (siehe \"[Nicht verfügbar]\" im Baum):",
+    "ja": "料金を計算できないリソースがあります（ツリーの \"[利用不可]\" を参照）。"
+  },
+  "OpenSearch io1 provisioned IOPS": {
+    "es": "IOPS aprovisionadas io1 de OpenSearch",
+    "pt": "IOPS provisionadas io1 do OpenSearch",
+    "de": "bereitgestellte io1-IOPS von OpenSearch",
+    "ja": "OpenSearch の io1 プロビジョンド IOPS"
+  },
+  "OpenSearch managed storage": {
+    "es": "almacenamiento administrado de OpenSearch",
+    "pt": "armazenamento gerenciado do OpenSearch",
+    "de": "verwalteten Speicher von OpenSearch",
+    "ja": "OpenSearch のマネージドストレージ"
+  },
+  "Please wait...": {
+    "es": "Espera un momento...",
+    "pt": "Aguarde...",
+    "de": "Bitte warten...",
+    "ja": "お待ちください..."
+  },
+  "Policy violations": {
+    "es": "Violaciones de políticas",
+    "pt": "Violações de políticas",
+    "de": "Richtlinienverstöße",
+    "ja": "ポリシー違反"
+  },
+  "Provider: %s": {
+    "es": "Proveedor: %s",
+    "pt": "Provedor: %s",
+    "de": "Anbieter: %s",
+    "ja": "プロバイダー: %s"
+  },
+  "QuickSight user_role %q has no real flat monthly rate published by AWS": {
+    "es": "AWS no publica una tarifa mensual fija para el user_role %q de QuickSight",
+    "pt": "A AWS não publica uma tarifa mensal fixa para o user_role %q do QuickSight",
+    "de": "AWS veröffentlicht keinen festen Monatspreis für user_role %q von QuickSight",
+    "ja": "AWS は QuickSight の user_role %q の月額固定料金を公開していません"
+  },
+  "Range:": {
+    "es": "Rango:",
+    "pt": "Faixa:",
+    "de": "Spanne:",
+    "ja": "範囲:"
+  },
+  "Resource with no direct cost": {
+    "es": "Recurso sin costo directo",
+    "pt": "Recurso sem custo direto",
+    "de": "Ressource ohne direkte Kosten",
+    "ja": "直接のコストがないリソース"
+  },
+  "Total Current": {
+    "es": "Total actual",
+    "pt": "Total atual",
+    "de": "Aktuelle Summe",
+    "ja": "現在の合計"
+  },
+  "Total resources: %d": {
+    "es": "Recursos en total: %d",
+    "pt": "Total de recursos: %d",
+    "de": "Ressourcen gesamt: %d",
+    "ja": "リソース合計: %d"
+  },
+  "Use -d or --detailed to see hourly and weekly prices": {
+    "es": "Usa -d o --detailed para ver los precios por hora y por semana",
+    "pt": "Use -d ou --detailed para ver os preços por hora e por semana",
+    "de": "Mit -d oder --detailed siehst du die Preise pro Stunde und Woche",
+    "ja": "-d または --detailed で時間・週あたりの料金を表示"
+  },
+  "VPC interface endpoint data-processing": {
+    "es": "procesamiento de datos de endpoint de interfaz de VPC",
+    "pt": "processamento de dados de endpoint de interface de VPC",
+    "de": "Datenverarbeitung an VPC-Schnittstellenendpunkten",
+    "ja": "VPC インターフェイスエンドポイントのデータ処理"
+  },
+  "VPC resource endpoint data-processing": {
+    "es": "procesamiento de datos de endpoint de recurso de VPC",
+    "pt": "processamento de dados de endpoint de recurso de VPC",
+    "de": "Datenverarbeitung an VPC-Ressourcenendpunkten",
+    "ja": "VPC リソースエンドポイントのデータ処理"
+  },
+  "Week": {
+    "es": "Semana",
+    "pt": "Semana",
+    "de": "Woche",
+    "ja": "週"
+  },
+  "[Not available]": {
+    "es": "[No disponible]",
+    "pt": "[Não disponível]",
+    "de": "[Nicht verfügbar]",
+    "ja": "[利用不可]"
+  },
+  "a steady write rate: the data kept past %d hours is derived from monthly_gb over the %d-hour retention (declare monthly_retained_gb for the real average)": {
+    "es": "un ritmo de escritura constante: los datos guardados más de %d horas se derivan de monthly_gb a lo largo de la retención de %d horas (declara monthly_retained_gb para el promedio real)",
+    "pt": "um ritmo de gravação constante: os dados mantidos por mais de %d horas são derivados de monthly_gb ao longo da retenção de %d horas (declare monthly_retained_gb para a média real)",
+    "de": "eine gleichmäßige Schreibrate: Die länger als %d Stunden aufbewahrten Daten werden aus monthly_gb über die Aufbewahrung von %d Stunden abgeleitet (gib monthly_retained_gb für den echten Durchschnitt an)",
+    "ja": "一定の書き込み速度: %d 時間を超えて保持するデータは、monthly_gb と %d 時間の保持期間から算出しています（実際の平均は monthly_retained_gb で指定してください）"
+  },
+  "amplify_app %q has a WAF web ACL attached, but Amplify Hosting rates are not in the price catalog for this region": {
+    "es": "amplify_app %q tiene una web ACL de WAF asociada, pero las tarifas de Amplify Hosting no están en el catálogo de precios de esta región",
+    "pt": "amplify_app %q tem uma web ACL do WAF associada, mas as tarifas do Amplify Hosting não estão no catálogo de preços desta região",
+    "de": "amplify_app %q hat eine WAF-Web-ACL, aber die Preise von Amplify Hosting sind nicht im Preiskatalog dieser Region",
+    "ja": "amplify_app %q には WAF の web ACL が関連付けられていますが、Amplify Hosting の料金がこのリージョンの料金カタログにありません"
+  },
+  "amplify_app %q has a WAF web ACL attached, but the Amplify firewall fee is not in the price catalog for this region": {
+    "es": "amplify_app %q tiene una web ACL de WAF asociada, pero el cargo del firewall de Amplify no está en el catálogo de precios de esta región",
+    "pt": "amplify_app %q tem uma web ACL do WAF associada, mas a taxa do firewall do Amplify não está no catálogo de preços desta região",
+    "de": "amplify_app %q hat eine WAF-Web-ACL, aber die Firewall-Gebühr von Amplify ist nicht im Preiskatalog dieser Region",
+    "ja": "amplify_app %q には WAF の web ACL が関連付けられていますが、Amplify のファイアウォール料金がこのリージョンの料金カタログにありません"
+  },
+  "amplify_app %q: %s build rate not in the price catalog for this region": {
+    "es": "amplify_app %q: la tarifa de build %s no está en el catálogo de precios de esta región",
+    "pt": "amplify_app %q: a tarifa de build %s não está no catálogo de preços desta região",
+    "de": "amplify_app %q: Der Build-Preis für %s ist nicht im Preiskatalog dieser Region",
+    "ja": "amplify_app %q: %s のビルド料金がこのリージョンの料金カタログにありません"
+  },
+  "amplify_app %q: SSR compute rate (HostingComputeRequestDuration) not in the price catalog for this region": {
+    "es": "amplify_app %q: la tarifa de cómputo de SSR (HostingComputeRequestDuration) no está en el catálogo de precios de esta región",
+    "pt": "amplify_app %q: a tarifa de computação de SSR (HostingComputeRequestDuration) não está no catálogo de preços desta região",
+    "de": "amplify_app %q: Der SSR-Rechenpreis (HostingComputeRequestDuration) ist nicht im Preiskatalog dieser Region",
+    "ja": "amplify_app %q: SSR のコンピューティング料金（HostingComputeRequestDuration）がこのリージョンの料金カタログにありません"
+  },
+  "amplify_app %q: build_compute_type is set but its value is not known here (computed at apply, an unresolved intrinsic, or a secret), so the build-minute rate is unknown": {
+    "es": "amplify_app %q: build_compute_type está definido, pero aquí no se conoce su valor (se calcula al aplicar, es una función sin resolver o un secreto), así que no se conoce la tarifa por minuto de build",
+    "pt": "amplify_app %q: build_compute_type está definido, mas aqui o valor não é conhecido (é calculado no apply, é uma função não resolvida ou um segredo), então a tarifa por minuto de build é desconhecida",
+    "de": "amplify_app %q: build_compute_type ist gesetzt, der Wert ist hier aber nicht bekannt (erst beim Apply berechnet, eine nicht aufgelöste Funktion oder ein Secret), daher ist der Preis pro Build-Minute unbekannt",
+    "ja": "amplify_app %q: build_compute_type は設定されていますが、ここでは値が分からないため（apply 時に計算される、未解決の組み込み関数、またはシークレット）、ビルドの分単価が不明です"
+  },
+  "amplify_app %q: unknown build_compute_type %q": {
+    "es": "amplify_app %q: build_compute_type %q desconocido",
+    "pt": "amplify_app %q: build_compute_type %q desconhecido",
+    "de": "amplify_app %q: unbekannter build_compute_type %q",
+    "ja": "amplify_app %q: 不明な build_compute_type %q"
+  },
+  "an endpoint in AWS; one outside AWS costs more (declare endpoint: non_aws in a --usage file)": {
+    "es": "un endpoint en AWS; uno fuera de AWS cuesta más (declara endpoint: non_aws en un archivo --usage)",
+    "pt": "um endpoint na AWS; um fora da AWS custa mais (declare endpoint: non_aws em um arquivo --usage)",
+    "de": "ein Endpunkt in AWS; einer außerhalb von AWS kostet mehr (gib endpoint: non_aws in einer --usage-Datei an)",
+    "ja": "AWS 内のエンドポイント。AWS 外のものはより高くなります（--usage ファイルで endpoint: non_aws を指定してください）"
+  },
+  "assumed %s.": {
+    "es": "se supone: %s.",
+    "pt": "presumido: %s.",
+    "de": "angenommen: %s.",
+    "ja": "仮定: %s。"
+  },
+  "assumed %s. %s": {
+    "es": "se supone: %s. %s",
+    "pt": "presumido: %s. %s",
+    "de": "angenommen: %s. %s",
+    "ja": "仮定: %s。%s"
+  },
+  "backup_vault monthly_gb needs a backup_resource_type in the --usage file": {
+    "es": "monthly_gb de backup_vault necesita un backup_resource_type en el archivo --usage",
+    "pt": "monthly_gb de backup_vault precisa de um backup_resource_type no arquivo --usage",
+    "de": "monthly_gb von backup_vault braucht einen backup_resource_type in der --usage-Datei",
+    "ja": "backup_vault の monthly_gb には、--usage ファイルに backup_resource_type が必要です"
+  },
+  "baseline read/write capacity (no declared RCU/WCU, and no real on-demand usage)": {
+    "es": "capacidad base de lectura/escritura (sin RCU/WCU declaradas ni uso on-demand real)",
+    "pt": "capacidade base de leitura/gravação (sem RCU/WCU declaradas nem uso on-demand real)",
+    "de": "Basis-Lese-/Schreibkapazität (keine RCU/WCU angegeben und keine echte On-Demand-Nutzung)",
+    "ja": "基準の読み取り/書き込みキャパシティ（RCU/WCU の指定も実際のオンデマンド使用量もなし）"
+  },
+  "batch compute environment %q declares instance_type \"optimal\" or none — real instance selection is a live Batch decision, not resolvable from Terraform": {
+    "es": "el entorno de cómputo de Batch %q declara instance_type \"optimal\" o ninguno: Batch elige la instancia al ejecutar, y eso no se puede saber desde Terraform",
+    "pt": "o ambiente de computação do Batch %q declara instance_type \"optimal\" ou nenhum: o Batch escolhe a instância na execução, e isso não pode ser sabido pelo Terraform",
+    "de": "Die Batch-Rechenumgebung %q gibt instance_type \"optimal\" oder keinen an: Batch wählt die Instanz erst zur Laufzeit, aus Terraform lässt sich das nicht ableiten",
+    "ja": "Batch コンピューティング環境 %q の instance_type は \"optimal\" か未指定です。実際のインスタンスは Batch が実行時に選ぶため、Terraform からは分かりません"
+  },
+  "batch compute environment type %q is not priceable (needs a live Spot price or Fargate has no per-task sizing to resolve)": {
+    "es": "no se puede calcular el precio de un entorno de cómputo de Batch de tipo %q (necesita un precio Spot en vivo, o Fargate no indica el tamaño por tarea)",
+    "pt": "não é possível calcular o preço de um ambiente de computação do Batch do tipo %q (precisa de um preço Spot ao vivo, ou o Fargate não informa o tamanho por tarefa)",
+    "de": "Für eine Batch-Rechenumgebung vom Typ %q lässt sich kein Preis berechnen (sie braucht einen Live-Preis für Spot, oder Fargate gibt keine Größe pro Task an)",
+    "ja": "タイプ %q の Batch コンピューティング環境は料金を計算できません（リアルタイムの Spot 料金が必要、または Fargate のタスクサイズが不明）"
+  },
+  "bedrock_provisioned_throughput resource %q: model/commitment could not be resolved": {
+    "es": "recurso bedrock_provisioned_throughput %q: no se pudo determinar el modelo o el compromiso",
+    "pt": "recurso bedrock_provisioned_throughput %q: não foi possível determinar o modelo ou o compromisso",
+    "de": "Ressource bedrock_provisioned_throughput %q: Modell oder Laufzeitbindung ließ sich nicht ermitteln",
+    "ja": "bedrock_provisioned_throughput リソース %q: モデルまたはコミットメントを特定できませんでした"
+  },
+  "compute": {
+    "es": "cómputo",
+    "pt": "computação",
+    "de": "Rechenleistung",
+    "ja": "コンピューティング"
+  },
+  "could not resolve %q's owning stream shard count": {
+    "es": "no se pudo determinar la cantidad de shards del stream al que pertenece %q",
+    "pt": "não foi possível determinar a quantidade de shards do stream ao qual %q pertence",
+    "de": "Die Shard-Anzahl des Streams, zu dem %q gehört, ließ sich nicht ermitteln",
+    "ja": "%q が属するストリームのシャード数を特定できませんでした"
+  },
+  "database": {
+    "es": "base de datos",
+    "pt": "banco de dados",
+    "de": "Datenbank",
+    "ja": "データベース"
+  },
+  "declared pod request (%.2f vCPU, %.2fGB memory) exceeds every real Fargate task size": {
+    "es": "lo que pide el pod (%.2f vCPU, %.2fGB de memoria) supera todos los tamaños de tarea de Fargate",
+    "pt": "o que o pod solicita (%.2f vCPU, %.2fGB de memória) excede todos os tamanhos de tarefa do Fargate",
+    "de": "Die Pod-Anforderung (%.2f vCPU, %.2fGB Speicher) übersteigt jede Fargate-Task-Größe",
+    "ja": "Pod の要求（%.2f vCPU、メモリ %.2fGB）は Fargate のどのタスクサイズも超えています"
+  },
+  "declared task cpu/memory (%.2f vCPU, %.2fGB memory) exceeds every real Fargate task size": {
+    "es": "la cpu/memory declarada de la tarea (%.2f vCPU, %.2fGB de memoria) supera todos los tamaños de tarea de Fargate",
+    "pt": "a cpu/memory declarada da tarefa (%.2f vCPU, %.2fGB de memória) excede todos os tamanhos de tarefa do Fargate",
+    "de": "Die angegebene cpu/memory des Tasks (%.2f vCPU, %.2fGB Speicher) übersteigt jede Fargate-Task-Größe",
+    "ja": "指定されたタスクの cpu/memory（%.2f vCPU、メモリ %.2fGB）は Fargate のどのタスクサイズも超えています"
+  },
+  "ec2 resource %q is Spot-market capacity — the real Spot price is per-AZ, time-varying, and not in the price catalog; left unpriced rather than billed at the ~2-3x-higher on-demand rate (run --with-usage for a live Spot quote)": {
+    "es": "el recurso ec2 %q es capacidad Spot: el precio Spot real depende de la AZ, cambia con el tiempo y no está en el catálogo de precios; se deja sin precio en vez de cobrarlo a la tarifa on-demand, ~2-3x más alta (usa --with-usage para ver el precio Spot en vivo)",
+    "pt": "o recurso ec2 %q é capacidade Spot: o preço Spot real depende da AZ, muda com o tempo e não está no catálogo de preços; fica sem preço em vez de ser cobrado pela tarifa on-demand, ~2-3x mais alta (use --with-usage para ver o preço Spot ao vivo)",
+    "de": "Die ec2-Ressource %q ist Spot-Kapazität: Der echte Spot-Preis hängt von der AZ ab, schwankt und steht nicht im Preiskatalog; sie bleibt ohne Preis, statt zum ~2-3x höheren On-Demand-Preis berechnet zu werden (--with-usage zeigt den aktuellen Spot-Preis)",
+    "ja": "ec2 リソース %q は Spot キャパシティです。実際の Spot 料金は AZ ごとに異なり、時間とともに変わり、料金カタログにはありません。~2-3x 高いオンデマンド料金で計算せず、料金なしとしています（現在の Spot 料金は --with-usage で確認できます）"
+  },
+  "ec2 resource %q is non-Linux (%s) Spot-market capacity — only the Linux/UNIX Spot rate is fetched by --with-usage; left unpriced": {
+    "es": "el recurso ec2 %q es capacidad Spot que no es Linux (%s): --with-usage solo consulta la tarifa Spot de Linux/UNIX; se deja sin precio",
+    "pt": "o recurso ec2 %q é capacidade Spot que não é Linux (%s): --with-usage só consulta a tarifa Spot de Linux/UNIX; fica sem preço",
+    "de": "Die ec2-Ressource %q ist Spot-Kapazität ohne Linux (%s): --with-usage ruft nur den Spot-Preis für Linux/UNIX ab; sie bleibt ohne Preis",
+    "ja": "ec2 リソース %q は Linux 以外（%s）の Spot キャパシティです。--with-usage が取得するのは Linux/UNIX の Spot 料金だけなので、料金なしとしています"
+  },
+  "ec2 resource %q runs %s (its AMI's billing code): the price catalog has Linux, Windows, RHEL and SUSE rates only, so it's left unpriced rather than billed at a base OS rate (What-If's OS field, or --os, would price it at that base rate, without the license)": {
+    "es": "el recurso ec2 %q usa %s (el código de facturación de su AMI): el catálogo de precios solo tiene tarifas de Linux, Windows, RHEL y SUSE, así que se deja sin precio en vez de cobrarlo a la tarifa de un OS base (el campo OS de What-If, o --os, lo calcularía a esa tarifa base, sin la licencia)",
+    "pt": "o recurso ec2 %q usa %s (o código de cobrança da AMI): o catálogo de preços só tem tarifas de Linux, Windows, RHEL e SUSE, então fica sem preço em vez de ser cobrado pela tarifa de um OS base (o campo OS do What-If, ou --os, o calcularia por essa tarifa base, sem a licença)",
+    "de": "Auf der ec2-Ressource %q läuft %s (Abrechnungscode der AMI): Der Preiskatalog enthält nur Preise für Linux, Windows, RHEL und SUSE, daher bleibt sie ohne Preis, statt zum Preis eines Basis-OS berechnet zu werden (das Feld OS in What-If oder --os würde diesen Basispreis nehmen, ohne die Lizenz)",
+    "ja": "ec2 リソース %q は %s（AMI の課金コード）で動きます。料金カタログには Linux、Windows、RHEL、SUSE の料金しかないため、基本 OS の料金で計算せず、料金なしとしています（What-If の OS 欄、または --os を使うと、ライセンスを除いたその基本料金で計算します）"
+  },
+  "ecs task %q: declared ARM64 + Windows runtime_platform is not a supported Fargate combination": {
+    "es": "tarea ecs %q: la runtime_platform declarada, ARM64 + Windows, no es una combinación que admita Fargate",
+    "pt": "tarefa ecs %q: a runtime_platform declarada, ARM64 + Windows, não é uma combinação aceita pelo Fargate",
+    "de": "ecs-Task %q: Die angegebene runtime_platform ARM64 + Windows ist keine von Fargate unterstützte Kombination",
+    "ja": "ecs タスク %q: 指定された runtime_platform の ARM64 + Windows は Fargate が対応していない組み合わせです"
+  },
+  "eks_capability type %q has no confirmed real AWS rate (allowed: ACK|KRO|ARGOCD)": {
+    "es": "el tipo %q de eks_capability no tiene una tarifa de AWS confirmada (valores posibles: ACK|KRO|ARGOCD)",
+    "pt": "o tipo %q de eks_capability não tem uma tarifa da AWS confirmada (valores possíveis: ACK|KRO|ARGOCD)",
+    "de": "Für den eks_capability-Typ %q gibt es keinen bestätigten AWS-Preis (erlaubt: ACK|KRO|ARGOCD)",
+    "ja": "eks_capability のタイプ %q には確認済みの AWS 料金がありません（指定可能: ACK|KRO|ARGOCD）"
+  },
+  "glue_job %q is usage-metered — AWS Glue bills DPU-seconds only while a job run executes (idle = $0), not a fixed hourly capacity": {
+    "es": "glue_job %q se cobra por uso: AWS Glue cobra DPU-segundos solo mientras se ejecuta un trabajo (inactivo = $0), no una capacidad fija por hora",
+    "pt": "glue_job %q é cobrado por uso: o AWS Glue cobra DPU-segundos só enquanto um job é executado (ocioso = $0), não uma capacidade fixa por hora",
+    "de": "glue_job %q wird nach Nutzung abgerechnet: AWS Glue berechnet DPU-Sekunden nur, während ein Job läuft (Leerlauf = $0), keine feste Stundenkapazität",
+    "ja": "glue_job %q は従量課金です。AWS Glue はジョブの実行中だけ DPU 秒単位で課金し（アイドル時 = $0）、時間あたりの固定容量ではありません"
+  },
+  "its cpu/memory aren't declared, or it isn't FARGATE-only": {
+    "es": "no declara cpu/memory, o no es exclusiva de FARGATE",
+    "pt": "não declara cpu/memory, ou não é exclusiva de FARGATE",
+    "de": "cpu/memory sind nicht angegeben, oder sie ist nicht nur für FARGATE",
+    "ja": "cpu/memory の指定がないか、FARGATE 専用ではありません"
+  },
+  "load-balancing": {
+    "es": "balanceo de carga",
+    "pt": "balanceamento de carga",
+    "de": "Lastverteilung",
+    "ja": "ロードバランシング"
+  },
+  "media_convert_queue pricing_plan %q not priced (only RESERVED queues have a flat rate)": {
+    "es": "no se calcula el pricing_plan %q de media_convert_queue (solo las colas RESERVED tienen una tarifa fija)",
+    "pt": "o pricing_plan %q de media_convert_queue não é calculado (só as filas RESERVED têm uma tarifa fixa)",
+    "de": "Der pricing_plan %q von media_convert_queue wird nicht berechnet (nur RESERVED-Warteschlangen haben einen Festpreis)",
+    "ja": "media_convert_queue の pricing_plan %q は計算していません（固定料金があるのは RESERVED キューだけです）"
+  },
+  "medialive_channel_output resource %q h264_settings.bitrate %d bps has no confirmed real rate": {
+    "es": "recurso medialive_channel_output %q: h264_settings.bitrate de %d bps no tiene una tarifa confirmada",
+    "pt": "recurso medialive_channel_output %q: h264_settings.bitrate de %d bps não tem uma tarifa confirmada",
+    "de": "Ressource medialive_channel_output %q: Für h264_settings.bitrate mit %d bps gibt es keinen bestätigten Preis",
+    "ja": "medialive_channel_output リソース %q: h264_settings.bitrate %d bps には確認済みの料金がありません"
+  },
+  "medialive_channel_output resource %q missing a resolvable framerate (h264_settings' framerate fields are optional in Terraform's schema; declare framerate_numerator/framerate_denominator explicitly)": {
+    "es": "recurso medialive_channel_output %q: no se pudo determinar los cuadros por segundo (en Terraform los campos de framerate de h264_settings son opcionales; declara framerate_numerator/framerate_denominator)",
+    "pt": "recurso medialive_channel_output %q: não foi possível determinar os quadros por segundo (no Terraform os campos de framerate de h264_settings são opcionais; declare framerate_numerator/framerate_denominator)",
+    "de": "Ressource medialive_channel_output %q: Die Bildrate ließ sich nicht ermitteln (die framerate-Felder von h264_settings sind in Terraform optional; gib framerate_numerator/framerate_denominator ausdrücklich an)",
+    "ja": "medialive_channel_output リソース %q: フレームレートを特定できません（Terraform では h264_settings の framerate 項目は任意です。framerate_numerator/framerate_denominator を明示してください）"
+  },
+  "medialive_channel_output resource %q missing video_descriptions height (both height and width are optional in Terraform's schema, but a real resolution tier can't be classified without one)": {
+    "es": "recurso medialive_channel_output %q: falta height en video_descriptions (en Terraform height y width son opcionales, pero sin height no se puede saber el nivel de resolución)",
+    "pt": "recurso medialive_channel_output %q: falta height em video_descriptions (no Terraform height e width são opcionais, mas sem height não é possível saber o nível de resolução)",
+    "de": "Ressource medialive_channel_output %q: height fehlt in video_descriptions (height und width sind in Terraform optional, aber ohne height lässt sich die Auflösungsstufe nicht bestimmen)",
+    "ja": "medialive_channel_output リソース %q: video_descriptions に height がありません（Terraform では height と width は任意ですが、height がないと解像度の区分を判定できません）"
+  },
+  "medialive_channel_output resource %q missing/unsupported h264_settings.quality_level %q": {
+    "es": "recurso medialive_channel_output %q: h264_settings.quality_level %q falta o no tiene soporte",
+    "pt": "recurso medialive_channel_output %q: h264_settings.quality_level %q ausente ou sem suporte",
+    "de": "Ressource medialive_channel_output %q: h264_settings.quality_level %q fehlt oder wird nicht unterstützt",
+    "ja": "medialive_channel_output リソース %q: h264_settings.quality_level %q が未指定か未対応です"
+  },
+  "networking": {
+    "es": "redes",
+    "pt": "rede",
+    "de": "Netzwerk",
+    "ja": "ネットワーク"
+  },
+  "no %s rate available in this region": {
+    "es": "no hay tarifa de %s en esta región",
+    "pt": "não há tarifa de %s nesta região",
+    "de": "In dieser Region gibt es keinen Preis für %s",
+    "ja": "このリージョンには %s の料金がありません"
+  },
+  "no AWS Backup %s storage rate for backup_resource_type %q in this region's price catalog": {
+    "es": "no hay tarifa de almacenamiento %s de AWS Backup para backup_resource_type %q en el catálogo de precios de esta región",
+    "pt": "não há tarifa de armazenamento %s do AWS Backup para backup_resource_type %q no catálogo de preços desta região",
+    "de": "Kein AWS Backup-Speicherpreis (%s) für backup_resource_type %q im Preiskatalog dieser Region",
+    "ja": "このリージョンの料金カタログに、AWS Backup の %s ストレージ料金（backup_resource_type %q）がありません"
+  },
+  "no AWS Backup appliance node rate in this region's price catalog": {
+    "es": "no hay tarifa por nodo de appliance de AWS Backup en el catálogo de precios de esta región",
+    "pt": "não há tarifa por nó de appliance do AWS Backup no catálogo de preços desta região",
+    "de": "Kein Preis für AWS Backup-Appliance-Knoten im Preiskatalog dieser Region",
+    "ja": "このリージョンの料金カタログに、AWS Backup アプライアンスノードの料金がありません"
+  },
+  "no AWS Backup appliance snapshot fee for backup_resource_type %q in this region's price catalog (only the appliance types have one)": {
+    "es": "no hay tarifa por snapshot de appliance de AWS Backup para backup_resource_type %q en el catálogo de precios de esta región (solo la tienen los tipos de appliance)",
+    "pt": "não há tarifa por snapshot de appliance do AWS Backup para backup_resource_type %q no catálogo de preços desta região (só os tipos de appliance têm uma)",
+    "de": "Kein AWS Backup-Preis für Appliance-Snapshots mit backup_resource_type %q im Preiskatalog dieser Region (nur die Appliance-Typen haben einen)",
+    "ja": "このリージョンの料金カタログに、backup_resource_type %q の AWS Backup アプライアンススナップショット料金がありません（アプライアンス系のタイプにのみ設定されています）"
+  },
+  "no AWS Backup copy-to-appliance rate for backup_resource_type %q in this region's price catalog (only the appliance types have one)": {
+    "es": "no hay tarifa de copia a appliance de AWS Backup para backup_resource_type %q en el catálogo de precios de esta región (solo la tienen los tipos de appliance)",
+    "pt": "não há tarifa de cópia para appliance do AWS Backup para backup_resource_type %q no catálogo de preços desta região (só os tipos de appliance têm uma)",
+    "de": "Kein AWS Backup-Preis für Kopien auf die Appliance mit backup_resource_type %q im Preiskatalog dieser Region (nur die Appliance-Typen haben einen)",
+    "ja": "このリージョンの料金カタログに、backup_resource_type %q の AWS Backup アプライアンスへのコピー料金がありません（アプライアンス系のタイプにのみ設定されています）"
+  },
+  "no AWS Backup log-backup rate for backup_resource_type %q in this region's price catalog (AWS bills log backups for mssql_database and oracledb_database only)": {
+    "es": "no hay tarifa de copia de logs de AWS Backup para backup_resource_type %q en el catálogo de precios de esta región (AWS solo cobra las copias de logs de mssql_database y oracledb_database)",
+    "pt": "não há tarifa de backup de logs do AWS Backup para backup_resource_type %q no catálogo de preços desta região (a AWS só cobra backups de logs de mssql_database e oracledb_database)",
+    "de": "Kein AWS Backup-Preis für Log-Backups mit backup_resource_type %q im Preiskatalog dieser Region (AWS berechnet Log-Backups nur für mssql_database und oracledb_database)",
+    "ja": "このリージョンの料金カタログに、backup_resource_type %q の AWS Backup ログバックアップ料金がありません（AWS がログバックアップに課金するのは mssql_database と oracledb_database だけです）"
+  },
+  "no Aurora Serverless v1 ACU price available": {
+    "es": "no hay precio disponible de ACU de Aurora Serverless v1",
+    "pt": "não há preço disponível de ACU de Aurora Serverless v1",
+    "de": "Kein Preis verfügbar für Aurora Serverless v1 ACU",
+    "ja": "Aurora Serverless v1 ACU の料金がありません"
+  },
+  "no Aurora Serverless v2 ACU price available": {
+    "es": "no hay precio disponible de ACU de Aurora Serverless v2",
+    "pt": "não há preço disponível de ACU de Aurora Serverless v2",
+    "de": "Kein Preis verfügbar für Aurora Serverless v2 ACU",
+    "ja": "Aurora Serverless v2 ACU の料金がありません"
+  },
+  "no Classic ELB data processing price available": {
+    "es": "no hay precio disponible de procesamiento de datos de Classic ELB",
+    "pt": "não há preço disponível de processamento de dados do Classic ELB",
+    "de": "Kein Preis verfügbar für Datenverarbeitung mit Classic ELB",
+    "ja": "Classic ELB のデータ処理の料金がありません"
+  },
+  "no CloudWatch Synthetics canary run price available": {
+    "es": "no hay precio disponible de ejecución de canary de CloudWatch Synthetics",
+    "pt": "não há preço disponível de execução de canary do CloudWatch Synthetics",
+    "de": "Kein Preis verfügbar für Canary-Läufe von CloudWatch Synthetics",
+    "ja": "CloudWatch Synthetics の canary 実行の料金がありません"
+  },
+  "no DMS Serverless DCU price available": {
+    "es": "no hay precio disponible de DCU de DMS Serverless",
+    "pt": "não há preço disponível de DCU de DMS Serverless",
+    "de": "Kein Preis verfügbar für DMS Serverless DCU",
+    "ja": "DMS Serverless DCU の料金がありません"
+  },
+  "no EMR Serverless worker capacity price available": {
+    "es": "no hay precio disponible de capacidad de workers de EMR Serverless",
+    "pt": "não há preço disponível de capacidade de workers do EMR Serverless",
+    "de": "Kein Preis verfügbar für Worker-Kapazität von EMR Serverless",
+    "ja": "EMR Serverless のワーカーキャパシティの料金がありません"
+  },
+  "no Extended Support charge for %s: AWS bills it per Normalized Instance Hour and doesn't publish OpenSearch's normalization factors": {
+    "es": "ningún cargo de Extended Support por %s: AWS lo cobra por Normalized Instance Hour y no publica los factores de normalización de OpenSearch",
+    "pt": "nenhuma cobrança de Extended Support por %s: a AWS cobra por Normalized Instance Hour e não publica os fatores de normalização do OpenSearch",
+    "de": "keine Extended-Support-Kosten für %s: AWS rechnet pro Normalized Instance Hour ab und veröffentlicht die Normalisierungsfaktoren von OpenSearch nicht",
+    "ja": "%s の Extended Support 料金は含まれていません: AWS は Normalized Instance Hour 単位で課金し、OpenSearch の正規化係数を公開していません"
+  },
+  "no Extended Support charge for %s: its Extended Support ended on %s and AWS upgrades it to a supported version": {
+    "es": "ningún cargo de Extended Support por %s: su Extended Support terminó el %s y AWS lo actualiza a una versión con soporte",
+    "pt": "nenhuma cobrança de Extended Support por %s: o Extended Support terminou em %s e a AWS o atualiza para uma versão com suporte",
+    "de": "keine Extended-Support-Kosten für %s: Der Extended Support endete am %s, und AWS aktualisiert auf eine unterstützte Version",
+    "ja": "%s の Extended Support 料金は含まれていません: Extended Support は %s に終了し、AWS がサポート対象のバージョンにアップグレードします"
+  },
+  "no Extended Support charge for %s: the Extended Support period AWS published for it has ended, check its current terms": {
+    "es": "ningún cargo de Extended Support por %s: el período de Extended Support que publicó AWS ya terminó; revisa sus condiciones actuales",
+    "pt": "nenhuma cobrança de Extended Support por %s: o período de Extended Support publicado pela AWS já terminou; confira as condições atuais",
+    "de": "keine Extended-Support-Kosten für %s: Der von AWS veröffentlichte Extended-Support-Zeitraum ist abgelaufen; prüf die aktuellen Bedingungen",
+    "ja": "%s の Extended Support 料金は含まれていません: AWS が公開した Extended Support 期間は終了しています。現在の条件をご確認ください"
+  },
+  "no Extended Support charge: it is disabled, so AWS upgrades this %s database to a supported major version": {
+    "es": "ningún cargo de Extended Support: está desactivado, así que AWS actualiza esta base de datos %s a una versión principal con soporte",
+    "pt": "nenhuma cobrança de Extended Support: está desativado, então a AWS atualiza este banco de dados %s para uma versão principal com suporte",
+    "de": "keine Extended-Support-Kosten: Er ist deaktiviert, daher aktualisiert AWS diese %s-Datenbank auf eine unterstützte Hauptversion",
+    "ja": "Extended Support 料金は含まれていません: 無効になっているため、AWS がこの %s データベースをサポート対象のメジャーバージョンにアップグレードします"
+  },
+  "no FSx for Lustre Persistent storage rate in the price catalog for this region for storage type %q at %d MB/s/TiB": {
+    "es": "no hay tarifa de almacenamiento Persistent de FSx for Lustre en el catálogo de precios de esta región para el tipo %q a %d MB/s/TiB",
+    "pt": "não há tarifa de armazenamento Persistent do FSx for Lustre no catálogo de preços desta região para o tipo %q a %d MB/s/TiB",
+    "de": "Im Preiskatalog dieser Region gibt es keinen Preis für Persistent-Speicher von FSx for Lustre mit Speichertyp %q bei %d MB/s/TiB",
+    "ja": "このリージョンの料金カタログに、FSx for Lustre の Persistent ストレージ料金（ストレージタイプ %q、%d MB/s/TiB）がありません"
+  },
+  "no FSx for Lustre Scratch storage rate in the price catalog for this region (AWS publishes none there, or the catalog predates it)": {
+    "es": "no hay tarifa de almacenamiento Scratch de FSx for Lustre en el catálogo de precios de esta región (AWS no la publica allí, o el catálogo es anterior)",
+    "pt": "não há tarifa de armazenamento Scratch do FSx for Lustre no catálogo de preços desta região (a AWS não a publica lá, ou o catálogo é anterior)",
+    "de": "Im Preiskatalog dieser Region gibt es keinen Preis für Scratch-Speicher von FSx for Lustre (AWS veröffentlicht dort keinen, oder der Katalog ist älter)",
+    "ja": "このリージョンの料金カタログに、FSx for Lustre の Scratch ストレージ料金がありません（AWS が公開していないか、カタログが古いためです）"
+  },
+  "no Fargate vCPU/GB price available": {
+    "es": "no hay precio disponible de vCPU/GB de Fargate",
+    "pt": "não há preço disponível de vCPU/GB do Fargate",
+    "de": "Kein Preis verfügbar für Fargate vCPU/GB",
+    "ja": "Fargate vCPU/GB の料金がありません"
+  },
+  "no Kinesis enhanced fan-out consumer price available": {
+    "es": "no hay precio disponible de consumidor de enhanced fan-out de Kinesis",
+    "pt": "não há preço disponível de consumidor de enhanced fan-out do Kinesis",
+    "de": "Kein Preis verfügbar für Kinesis-Consumer mit Enhanced Fan-Out",
+    "ja": "Kinesis の拡張ファンアウトコンシューマーの料金がありません"
+  },
+  "no Kinesis extended-retention shard-hour price available in this region": {
+    "es": "no hay precio disponible de hora de shard con retención extendida de Kinesis en esta región",
+    "pt": "não há preço disponível de hora de shard com retenção estendida do Kinesis nesta região",
+    "de": "Kein Preis verfügbar für Kinesis-Shard-Stunden mit verlängerter Aufbewahrung in dieser Region",
+    "ja": "このリージョンには Kinesis の延長保持シャード時間の料金がありません"
+  },
+  "no LCU price available for %q": {
+    "es": "no hay precio disponible de LCU para %q",
+    "pt": "não há preço disponível de LCU para %q",
+    "de": "Kein Preis verfügbar für LCU bei %q",
+    "ja": "%q の LCU の料金がありません"
+  },
+  "no Lambda provisioned concurrency price available": {
+    "es": "no hay precio disponible de concurrencia aprovisionada de Lambda",
+    "pt": "não há preço disponível de simultaneidade provisionada do Lambda",
+    "de": "Kein Preis verfügbar für Provisioned Concurrency von Lambda",
+    "ja": "Lambda のプロビジョニング済み同時実行の料金がありません"
+  },
+  "no MSK Serverless cluster-hour price available": {
+    "es": "no hay precio disponible de hora de clúster de MSK Serverless",
+    "pt": "não há preço disponível de hora de cluster do MSK Serverless",
+    "de": "Kein Preis verfügbar für Cluster-Stunden von MSK Serverless",
+    "ja": "MSK Serverless のクラスター時間の料金がありません"
+  },
+  "no MSK provisioned storage throughput price available": {
+    "es": "no hay precio disponible de throughput de almacenamiento aprovisionado de MSK",
+    "pt": "não há preço disponível de throughput de armazenamento provisionado do MSK",
+    "de": "Kein Preis verfügbar für bereitgestellten Speicherdurchsatz von MSK",
+    "ja": "MSK のプロビジョンドストレージスループットの料金がありません"
+  },
+  "no MSK storage price available": {
+    "es": "no hay precio disponible de almacenamiento de MSK",
+    "pt": "não há preço disponível de armazenamento do MSK",
+    "de": "Kein Preis verfügbar für MSK-Speicher",
+    "ja": "MSK ストレージの料金がありません"
+  },
+  "no Neptune Analytics NCU price available": {
+    "es": "no hay precio disponible de NCU de Neptune Analytics",
+    "pt": "não há preço disponível de NCU de Neptune Analytics",
+    "de": "Kein Preis verfügbar für Neptune Analytics NCU",
+    "ja": "Neptune Analytics NCU の料金がありません"
+  },
+  "no Neptune Serverless NCU price available": {
+    "es": "no hay precio disponible de NCU de Neptune Serverless",
+    "pt": "não há preço disponível de NCU de Neptune Serverless",
+    "de": "Kein Preis verfügbar für Neptune Serverless NCU",
+    "ja": "Neptune Serverless NCU の料金がありません"
+  },
+  "no OpenSearch OCU price available": {
+    "es": "no hay precio disponible de OCU de OpenSearch",
+    "pt": "não há preço disponível de OCU de OpenSearch",
+    "de": "Kein Preis verfügbar für OpenSearch OCU",
+    "ja": "OpenSearch OCU の料金がありません"
+  },
+  "no OpenSearch Serverless OCU price available": {
+    "es": "no hay precio disponible de OCU de OpenSearch Serverless",
+    "pt": "não há preço disponível de OCU de OpenSearch Serverless",
+    "de": "Kein Preis verfügbar für OpenSearch Serverless OCU",
+    "ja": "OpenSearch Serverless OCU の料金がありません"
+  },
+  "no RDS Multi-AZ DB cluster provisioned IOPS price available for %q": {
+    "es": "no hay precio disponible de IOPS aprovisionadas de clúster de base de datos Multi-AZ de RDS para %q",
+    "pt": "não há preço disponível de IOPS provisionadas de cluster de banco de dados Multi-AZ do RDS para %q",
+    "de": "Kein Preis verfügbar für bereitgestellte IOPS von Multi-AZ-DB-Clustern in RDS bei %q",
+    "ja": "RDS Multi-AZ DB クラスターのプロビジョンド IOPS（%q）の料金がありません"
+  },
+  "no RDS provisioned IOPS price available for %q (%s)": {
+    "es": "no hay precio disponible de IOPS aprovisionadas de RDS para %q (%s)",
+    "pt": "não há preço disponível de IOPS provisionadas do RDS para %q (%s)",
+    "de": "Kein Preis verfügbar für bereitgestellte IOPS in RDS bei %q (%s)",
+    "ja": "RDS のプロビジョンド IOPS（%q、%s）の料金がありません"
+  },
+  "no RDS provisioned throughput price available for %q (%s)": {
+    "es": "no hay precio disponible de throughput aprovisionado de RDS para %q (%s)",
+    "pt": "não há preço disponível de throughput provisionado do RDS para %q (%s)",
+    "de": "Kein Preis verfügbar für bereitgestellten Durchsatz in RDS bei %q (%s)",
+    "ja": "RDS のプロビジョンドスループット（%q、%s）の料金がありません"
+  },
+  "no Route 53 health check optional-feature price available": {
+    "es": "no hay precio disponible de funciones opcionales de health check de Route 53",
+    "pt": "não há preço disponível de recursos opcionais de health check do Route 53",
+    "de": "Kein Preis verfügbar für optionale Funktionen von Route 53-Health-Checks",
+    "ja": "Route 53 ヘルスチェックのオプション機能の料金がありません"
+  },
+  "no Route 53 non-AWS-endpoint health check price available": {
+    "es": "no hay precio disponible de health check de Route 53 para endpoints fuera de AWS",
+    "pt": "não há preço disponível de health check do Route 53 para endpoints fora da AWS",
+    "de": "Kein Preis verfügbar für Route 53-Health-Checks für Endpunkte außerhalb von AWS",
+    "ja": "AWS 外エンドポイント向け Route 53 ヘルスチェックの料金がありません"
+  },
+  "no Standard-Infrequent-Access capacity rate for DynamoDB in this region": {
+    "es": "no hay tarifa de capacidad Standard-Infrequent-Access de DynamoDB en esta región",
+    "pt": "não há tarifa de capacidade Standard-Infrequent-Access do DynamoDB nesta região",
+    "de": "In dieser Region gibt es keinen Kapazitätspreis für DynamoDB Standard-Infrequent-Access",
+    "ja": "このリージョンには DynamoDB の Standard-Infrequent-Access キャパシティ料金がありません"
+  },
+  "no Standard-Infrequent-Access replicated write rate for DynamoDB in this region": {
+    "es": "no hay tarifa de escritura replicada Standard-Infrequent-Access de DynamoDB en esta región",
+    "pt": "não há tarifa de gravação replicada Standard-Infrequent-Access do DynamoDB nesta região",
+    "de": "In dieser Region gibt es keinen Preis für replizierte Schreibvorgänge mit DynamoDB Standard-Infrequent-Access",
+    "ja": "このリージョンには DynamoDB の Standard-Infrequent-Access レプリケート書き込み料金がありません"
+  },
+  "no charge for data kept past %d hours (retention is %d hours): declare monthly_gb (GB written) or monthly_retained_gb in a --usage file": {
+    "es": "ningún cargo por los datos guardados más de %d horas (la retención es de %d horas): declara monthly_gb (GB escritos) o monthly_retained_gb en un archivo --usage",
+    "pt": "nenhuma cobrança pelos dados mantidos por mais de %d horas (a retenção é de %d horas): declare monthly_gb (GB gravados) ou monthly_retained_gb em um arquivo --usage",
+    "de": "keine Kosten für Daten, die länger als %d Stunden aufbewahrt werden (Aufbewahrung: %d Stunden): gib monthly_gb (geschriebene GB) oder monthly_retained_gb in einer --usage-Datei an",
+    "ja": "%d 時間を超えて保持するデータの料金は含まれていません（保持期間は %d 時間）: --usage ファイルで monthly_gb（書き込んだ GB）または monthly_retained_gb を指定してください"
+  },
+  "no charge for the declared gp3 IOPS/throughput: AWS bills what exceeds the amount included with storage but doesn't publish how much OpenSearch includes": {
+    "es": "ningún cargo por las IOPS/throughput de gp3 declaradas: AWS cobra lo que supera lo incluido con el almacenamiento, pero no publica cuánto incluye OpenSearch",
+    "pt": "nenhuma cobrança pelas IOPS/throughput de gp3 declaradas: a AWS cobra o que excede o incluído no armazenamento, mas não publica quanto o OpenSearch inclui",
+    "de": "keine Kosten für die angegebenen gp3-IOPS/-Durchsatz: AWS berechnet, was über die im Speicher enthaltene Menge hinausgeht, veröffentlicht aber nicht, wie viel OpenSearch enthält",
+    "ja": "指定された gp3 の IOPS/スループットの料金は含まれていません: AWS はストレージに含まれる量を超えた分に課金しますが、OpenSearch に含まれる量を公開していません"
+  },
+  "no charge for tiered storage: AWS bills the GB kept in the low-cost tier and the GB read back from it (declare monthly_tiered_stored_gb and monthly_tiered_read_gb in a --usage file)": {
+    "es": "ningún cargo por almacenamiento por niveles: AWS cobra los GB guardados en el nivel de bajo costo y los GB que se leen de él (declara monthly_tiered_stored_gb y monthly_tiered_read_gb en un archivo --usage)",
+    "pt": "nenhuma cobrança por armazenamento em camadas: a AWS cobra os GB mantidos na camada de baixo custo e os GB lidos dela (declare monthly_tiered_stored_gb e monthly_tiered_read_gb em um arquivo --usage)",
+    "de": "keine Kosten für gestaffelten Speicher: AWS berechnet die GB in der günstigen Stufe und die daraus gelesenen GB (gib monthly_tiered_stored_gb und monthly_tiered_read_gb in einer --usage-Datei an)",
+    "ja": "階層型ストレージの料金は含まれていません: AWS は低コスト階層に保存した GB と、そこから読み出した GB に課金します（--usage ファイルで monthly_tiered_stored_gb と monthly_tiered_read_gb を指定してください）"
+  },
+  "no codebuild fleet shape satisfies vcpu=%d memory=%dGiB machine_type=%q for environment_type %q": {
+    "es": "ninguna configuración de flota de codebuild cumple vcpu=%d memory=%dGiB machine_type=%q para environment_type %q",
+    "pt": "nenhuma configuração de frota do codebuild atende vcpu=%d memory=%dGiB machine_type=%q para environment_type %q",
+    "de": "Keine codebuild-Flottenkonfiguration erfüllt vcpu=%d memory=%dGiB machine_type=%q für environment_type %q",
+    "ja": "vcpu=%d memory=%dGiB machine_type=%q を満たす codebuild フリートの構成がありません（environment_type %q）"
+  },
+  "no efs %q storage class price available": {
+    "es": "no hay precio disponible de clase de almacenamiento %q de efs",
+    "pt": "não há preço disponível de classe de armazenamento %q do efs",
+    "de": "Kein Preis verfügbar für die efs-Speicherklasse %q",
+    "ja": "efs の %q ストレージクラスの料金がありません"
+  },
+  "no elasticache serverless storage price available for engine %q": {
+    "es": "no hay precio disponible de almacenamiento de elasticache serverless para el motor %q",
+    "pt": "não há preço disponível de armazenamento do elasticache serverless para o mecanismo %q",
+    "de": "Kein Preis verfügbar für elasticache-serverless-Speicher mit der Engine %q",
+    "ja": "elasticache serverless のストレージ（エンジン %q）の料金がありません"
+  },
+  "no single Fargate cpu/memory could be read for the task definition it runs (it's outside this configuration, its task_definition can pick more than one, or it allows EC2 too and the service doesn't declare Fargate with its launch type or capacity provider strategy)": {
+    "es": "no se pudo leer un único valor de cpu/memory de Fargate para la definición de tarea que ejecuta (está fuera de esta configuración, su task_definition puede elegir más de una, o también permite EC2 y el servicio no declara Fargate en su tipo de lanzamiento ni en su estrategia de proveedores de capacidad)",
+    "pt": "não foi possível ler um único valor de cpu/memory do Fargate para a definição de tarefa que ele executa (está fora desta configuração, a task_definition pode escolher mais de uma, ou também permite EC2 e o serviço não declara Fargate no tipo de execução nem na estratégia de provedores de capacidade)",
+    "de": "für die ausgeführte Task-Definition ließ sich kein eindeutiger Fargate-Wert für cpu/memory lesen (sie liegt außerhalb dieser Konfiguration, ihre task_definition kann mehrere wählen, oder sie erlaubt auch EC2 und der Service gibt Fargate weder als Starttyp noch in der Kapazitätsanbieter-Strategie an)",
+    "ja": "実行するタスク定義の Fargate の cpu/memory を一つに特定できませんでした（この設定の外にある、task_definition が複数を選べる、または EC2 も許可していて、サービスが起動タイプやキャパシティプロバイダー戦略で Fargate を指定していない）"
+  },
+  "on-demand Fargate rates for its FARGATE_SPOT tasks: AWS's price list publishes no Fargate Spot rate, and Spot tasks are billed at a discount that varies, so they cost less than shown": {
+    "es": "tarifas on-demand de Fargate para sus tareas FARGATE_SPOT: la lista de precios de AWS no publica una tarifa de Fargate Spot, y las tareas Spot se cobran con un descuento variable, así que cuestan menos de lo que se muestra",
+    "pt": "tarifas on-demand do Fargate para as tarefas FARGATE_SPOT: a lista de preços da AWS não publica uma tarifa de Fargate Spot, e as tarefas Spot são cobradas com um desconto variável, então custam menos do que o exibido",
+    "de": "On-Demand-Preise von Fargate für die FARGATE_SPOT-Tasks: Die AWS-Preisliste veröffentlicht keinen Preis für Fargate Spot, und Spot-Tasks werden mit schwankendem Rabatt abgerechnet, kosten also weniger als angezeigt",
+    "ja": "FARGATE_SPOT タスクに Fargate のオンデマンド料金を適用: AWS の料金表には Fargate Spot の料金がなく、Spot タスクは変動する割引で請求されるため、実際は表示より安くなります"
+  },
+  "opensearch_domain resource %q declares ebs_options.volume_size but no volume_type": {
+    "es": "el recurso opensearch_domain %q declara ebs_options.volume_size pero no volume_type",
+    "pt": "o recurso opensearch_domain %q declara ebs_options.volume_size mas não volume_type",
+    "de": "Die Ressource opensearch_domain %q gibt ebs_options.volume_size an, aber keinen volume_type",
+    "ja": "opensearch_domain リソース %q には ebs_options.volume_size がありますが、volume_type がありません"
+  },
+  "other resources": {
+    "es": "otros recursos",
+    "pt": "outros recursos",
+    "de": "weitere Ressourcen",
+    "ja": "その他のリソース"
+  },
+  "others": {
+    "es": "otros",
+    "pt": "outros",
+    "de": "weitere",
+    "ja": "その他"
+  },
+  "rds resource %q is a cross-region read replica — its storage size and engine are set by a source DB in another region, not in this configuration; left unpriced rather than billed at $0 storage + a generic instance rate. Declare allocated_storage/engine on the replica, or point CloudCostTree at the source region too": {
+    "es": "el recurso rds %q es una réplica de lectura entre regiones: su almacenamiento y su motor los define una base de datos de origen en otra región, que no está en esta configuración; se deja sin precio en vez de cobrarlo con $0 de almacenamiento y una tarifa de instancia genérica. Declara allocated_storage/engine en la réplica, o analiza con CloudCostTree también la región de origen",
+    "pt": "o recurso rds %q é uma réplica de leitura entre regiões: o armazenamento e o mecanismo são definidos por um banco de origem em outra região, que não está nesta configuração; fica sem preço em vez de ser cobrado com $0 de armazenamento e uma tarifa de instância genérica. Declare allocated_storage/engine na réplica, ou analise com o CloudCostTree também a região de origem",
+    "de": "Die rds-Ressource %q ist ein regionsübergreifendes Lesereplikat: Speichergröße und Engine bestimmt eine Quelldatenbank in einer anderen Region, die nicht in dieser Konfiguration steht; sie bleibt ohne Preis, statt mit $0 Speicher und einem allgemeinen Instanzpreis berechnet zu werden. Gib allocated_storage/engine beim Replikat an, oder lass CloudCostTree auch die Quellregion lesen",
+    "ja": "rds リソース %q はクロスリージョンのリードレプリカです。ストレージサイズとエンジンは別リージョンのソース DB で決まり、この設定にはありません。ストレージ $0 と汎用インスタンス料金で計算せず、料金なしとしています。レプリカに allocated_storage/engine を指定するか、CloudCostTree でソースリージョンも分析してください"
+  },
+  "redshiftserverless_workgroup %q is usage-metered — Redshift Serverless bills RPU-seconds only while queries run (idle = $0), so base_capacity is not a billing floor; left unpriced rather than billed as if saturated 24/7 (run --with-usage for a real RPU figure)": {
+    "es": "redshiftserverless_workgroup %q se cobra por uso: Redshift Serverless cobra RPU-segundos solo mientras se ejecutan consultas (inactivo = $0), así que base_capacity no es un mínimo facturado; se deja sin precio en vez de cobrarlo como si estuviera saturado 24/7 (usa --with-usage para ver las RPU reales)",
+    "pt": "redshiftserverless_workgroup %q é cobrado por uso: o Redshift Serverless cobra RPU-segundos só enquanto há consultas em execução (ocioso = $0), então base_capacity não é um mínimo faturado; fica sem preço em vez de ser cobrado como se estivesse saturado 24/7 (use --with-usage para ver as RPU reais)",
+    "de": "redshiftserverless_workgroup %q wird nach Nutzung abgerechnet: Redshift Serverless berechnet RPU-Sekunden nur, während Abfragen laufen (Leerlauf = $0), base_capacity ist also kein Mindestbetrag; sie bleibt ohne Preis, statt wie 24/7 ausgelastet berechnet zu werden (--with-usage liefert den echten RPU-Wert)",
+    "ja": "redshiftserverless_workgroup %q は従量課金です。Redshift Serverless はクエリの実行中だけ RPU 秒単位で課金するため（アイドル時 = $0）、base_capacity は最低請求額ではありません。24/7 フル稼働とみなして計算せず、料金なしとしています（実際の RPU は --with-usage で確認できます）"
+  },
+  "root": {
+    "es": "raíz",
+    "pt": "raiz",
+    "de": "Root",
+    "ja": "ルート"
+  },
+  "security": {
+    "es": "seguridad",
+    "pt": "segurança",
+    "de": "Sicherheit",
+    "ja": "セキュリティ"
+  },
+  "security_group + attachments": {
+    "es": "security_group + asociaciones",
+    "pt": "security_group + associações",
+    "de": "security_group + Zuordnungen",
+    "ja": "security_group + アタッチメント"
+  },
+  "stack: %s": {
+    "es": "stack: %s",
+    "pt": "stack: %s",
+    "de": "Stack: %s",
+    "ja": "スタック: %s"
+  },
+  "storage": {
+    "es": "almacenamiento",
+    "pt": "armazenamento",
+    "de": "Speicher",
+    "ja": "ストレージ"
+  },
+  "subnets + routing": {
+    "es": "subredes + enrutamiento",
+    "pt": "sub-redes + roteamento",
+    "de": "Subnetze + Routing",
+    "ja": "サブネット + ルーティング"
+  },
+  "synthetics_canary resource missing schedule.expression": {
+    "es": "al recurso synthetics_canary le falta schedule.expression",
+    "pt": "falta schedule.expression no recurso synthetics_canary",
+    "de": "Der Ressource synthetics_canary fehlt schedule.expression",
+    "ja": "synthetics_canary リソースに schedule.expression がありません"
+  },
+  "synthetics_canary schedule expression %q has an invalid rate value": {
+    "es": "la expresión de schedule de synthetics_canary %q tiene un valor de rate no válido",
+    "pt": "a expressão de schedule de synthetics_canary %q tem um valor de rate inválido",
+    "de": "Der schedule-Ausdruck %q von synthetics_canary hat einen ungültigen rate-Wert",
+    "ja": "synthetics_canary の schedule 式 %q の rate の値が無効です"
+  },
+  "synthetics_canary schedule expression %q has an unsupported rate unit %q": {
+    "es": "la expresión de schedule de synthetics_canary %q usa una unidad de rate sin soporte: %q",
+    "pt": "a expressão de schedule de synthetics_canary %q usa uma unidade de rate sem suporte: %q",
+    "de": "Der schedule-Ausdruck %q von synthetics_canary nutzt eine nicht unterstützte rate-Einheit: %q",
+    "ja": "synthetics_canary の schedule 式 %q の rate の単位 %q には対応していません"
+  },
+  "synthetics_canary schedule expression %q is not a recognized rate(...) or cron(...) expression": {
+    "es": "la expresión de schedule de synthetics_canary %q no es una expresión rate(...) o cron(...) reconocida",
+    "pt": "a expressão de schedule de synthetics_canary %q não é uma expressão rate(...) ou cron(...) reconhecida",
+    "de": "Der schedule-Ausdruck %q von synthetics_canary ist kein erkannter rate(...)- oder cron(...)-Ausdruck",
+    "ja": "synthetics_canary の schedule 式 %q は rate(...) または cron(...) 式として認識できません"
+  },
+  "synthetics_canary schedule expression %q uses cron(...), which has no derivable fixed run frequency -- not estimated": {
+    "es": "la expresión de schedule de synthetics_canary %q usa cron(...), del que no se puede deducir una frecuencia fija: no se estima",
+    "pt": "a expressão de schedule de synthetics_canary %q usa cron(...), do qual não é possível deduzir uma frequência fixa: não é estimada",
+    "de": "Der schedule-Ausdruck %q von synthetics_canary nutzt cron(...), woraus sich keine feste Häufigkeit ableiten lässt: keine Schätzung",
+    "ja": "synthetics_canary の schedule 式 %q は cron(...) を使っており、固定の実行頻度を求められないため、見積もっていません"
+  },
+  "the Extended Support year-3 rate AWS's Price List API publishes for Aurora MySQL 2, the same as its years 1-2 rate (every other engine doubles in year 3)": {
+    "es": "la tarifa de Extended Support del año 3 que publica la Price List API de AWS para Aurora MySQL 2, igual a la de los años 1-2 (en los demás motores se duplica en el año 3)",
+    "pt": "a tarifa de Extended Support do ano 3 que a Price List API da AWS publica para o Aurora MySQL 2, igual à dos anos 1-2 (nos demais mecanismos ela dobra no ano 3)",
+    "de": "der Extended-Support-Preis für Jahr 3, den die Price List API von AWS für Aurora MySQL 2 veröffentlicht, gleich dem der Jahre 1-2 (bei allen anderen Engines verdoppelt er sich in Jahr 3)",
+    "ja": "AWS の Price List API が公開する Aurora MySQL 2 の Extended Support 3 年目の料金で、1-2 年目と同額です（他のエンジンは 3 年目に倍になります）"
+  },
+  "the price catalog has no %s-tenancy %s rates (run update-prices for a newer catalog)": {
+    "es": "el catálogo de precios no tiene tarifas con tenencia %s para %s (ejecuta update-prices para tener un catálogo más nuevo)",
+    "pt": "o catálogo de preços não tem tarifas com locação %s para %s (execute update-prices para ter um catálogo mais novo)",
+    "de": "Der Preiskatalog hat keine Preise mit Tenancy %s für %s (mit update-prices bekommst du einen neueren Katalog)",
+    "ja": "料金カタログに、テナンシー %s の %s 料金がありません（update-prices で新しいカタログを取得してください）"
+  },
+  "the smallest Fargate task size (0.25 vCPU / 0.5 GB per task): %s; set the real size in What-If (Task vCPU / Task memory, or --ecs-vcpu / --ecs-memory)": {
+    "es": "el tamaño de tarea de Fargate más chico (0.25 vCPU / 0.5 GB por tarea): %s; indica el tamaño real en What-If (Task vCPU / Task memory, o --ecs-vcpu / --ecs-memory)",
+    "pt": "o menor tamanho de tarefa do Fargate (0.25 vCPU / 0.5 GB por tarefa): %s; informe o tamanho real no What-If (Task vCPU / Task memory, ou --ecs-vcpu / --ecs-memory)",
+    "de": "die kleinste Fargate-Task-Größe (0.25 vCPU / 0.5 GB pro Task): %s; stell die echte Größe in What-If ein (Task vCPU / Task memory oder --ecs-vcpu / --ecs-memory)",
+    "ja": "Fargate の最小タスクサイズ（タスクあたり 0.25 vCPU / 0.5 GB）: %s。実際のサイズは What-If（Task vCPU / Task memory、または --ecs-vcpu / --ecs-memory）で指定してください"
+  },
+  "treat their %s contribution as a rough placeholder.": {
+    "es": "toma lo que aportan a «%s» como una aproximación.",
+    "pt": "considere o que eles somam em «%s» como uma aproximação.",
+    "de": "Betrachte ihren Anteil an „%s“ als groben Platzhalter.",
+    "ja": "「%s」に占めるその分は、おおよその目安と考えてください。"
+  },
+  "unknown ebs volume type %q": {
+    "es": "tipo de volumen de ebs desconocido: %q",
+    "pt": "tipo de volume do ebs desconhecido: %q",
+    "de": "Unbekannter ebs-Volumetyp: %q",
+    "ja": "不明な ebs ボリュームタイプ: %q"
+  },
+  "unknown rds Multi-AZ DB cluster storage type %q": {
+    "es": "tipo de almacenamiento de clúster de base de datos Multi-AZ de rds desconocido: %q",
+    "pt": "tipo de armazenamento de cluster de banco de dados Multi-AZ do rds desconhecido: %q",
+    "de": "Unbekannter Speichertyp für rds Multi-AZ-DB-Cluster: %q",
+    "ja": "不明な rds Multi-AZ DB クラスターのストレージタイプ: %q"
+  },
+  "unknown rds storage type %q": {
+    "es": "tipo de almacenamiento de rds desconocido: %q",
+    "pt": "tipo de armazenamento do rds desconhecido: %q",
+    "de": "Unbekannter rds-Speichertyp: %q",
+    "ja": "不明な rds ストレージタイプ: %q"
+  },
+  "unknown real vCPU count for ec2 instance type %q": {
+    "es": "no se conoce la cantidad de vCPU del tipo de instancia ec2 %q",
+    "pt": "a quantidade de vCPU do tipo de instância ec2 %q é desconhecida",
+    "de": "Unbekannte vCPU-Anzahl für den ec2-Instanztyp %q",
+    "ja": "ec2 インスタンスタイプ %q の vCPU 数が不明です"
+  },
+  "unknown root volume type %q": {
+    "es": "tipo de volumen raíz desconocido: %q",
+    "pt": "tipo de volume raiz desconhecido: %q",
+    "de": "Unbekannter Root-Volumetyp: %q",
+    "ja": "不明なルートボリュームタイプ: %q"
+  },
+  "unsupported AWS M2 instance_type/engine_type combination %q": {
+    "es": "sin soporte para combinación de instance_type/engine_type de AWS M2: %q",
+    "pt": "sem suporte para combinação de instance_type/engine_type do AWS M2: %q",
+    "de": "Nicht unterstützt: Kombination aus instance_type/engine_type von AWS M2 %q",
+    "ja": "未対応の AWS M2 の instance_type/engine_type の組み合わせ: %q"
+  },
+  "unsupported Bedrock model/commitment combination %q": {
+    "es": "sin soporte para combinación de modelo y compromiso de Bedrock: %q",
+    "pt": "sem suporte para combinação de modelo e compromisso do Bedrock: %q",
+    "de": "Nicht unterstützt: Kombination aus Modell und Laufzeitbindung von Bedrock %q",
+    "ja": "未対応の Bedrock のモデル/コミットメントの組み合わせ: %q"
+  },
+  "unsupported DocumentDB instance class %q": {
+    "es": "sin soporte para tipo de instancia de DocumentDB: %q",
+    "pt": "sem suporte para tipo de instância do DocumentDB: %q",
+    "de": "Nicht unterstützt: Instanztyp von DocumentDB %q",
+    "ja": "未対応の DocumentDB インスタンスタイプ: %q"
+  },
+  "unsupported Neptune instance class %q": {
+    "es": "sin soporte para tipo de instancia de Neptune: %q",
+    "pt": "sem suporte para tipo de instância do Neptune: %q",
+    "de": "Nicht unterstützt: Instanztyp von Neptune %q",
+    "ja": "未対応の Neptune インスタンスタイプ: %q"
+  },
+  "unsupported api gateway stage cache_cluster_size %q": {
+    "es": "sin soporte para cache_cluster_size de api gateway: %q",
+    "pt": "sem suporte para cache_cluster_size do api gateway: %q",
+    "de": "Nicht unterstützt: cache_cluster_size von api gateway %q",
+    "ja": "未対応の api gateway の cache_cluster_size: %q"
+  },
+  "unsupported appstream image builder instance_type %q": {
+    "es": "sin soporte para instance_type de appstream image builder: %q",
+    "pt": "sem suporte para instance_type do appstream image builder: %q",
+    "de": "Nicht unterstützt: instance_type von appstream image builder %q",
+    "ja": "未対応の appstream image builder の instance_type: %q"
+  },
+  "unsupported appstream instance type %q": {
+    "es": "sin soporte para tipo de instancia de appstream: %q",
+    "pt": "sem suporte para tipo de instância do appstream: %q",
+    "de": "Nicht unterstützt: Instanztyp von appstream %q",
+    "ja": "未対応の appstream インスタンスタイプ: %q"
+  },
+  "unsupported cloudsearch instance_type %q": {
+    "es": "sin soporte para instance_type de cloudsearch: %q",
+    "pt": "sem suporte para instance_type do cloudsearch: %q",
+    "de": "Nicht unterstützt: instance_type von cloudsearch %q",
+    "ja": "未対応の cloudsearch の instance_type: %q"
+  },
+  "unsupported codebuild fleet compute_type %q": {
+    "es": "sin soporte para compute_type de codebuild fleet: %q",
+    "pt": "sem suporte para compute_type do codebuild fleet: %q",
+    "de": "Nicht unterstützt: compute_type von codebuild fleet %q",
+    "ja": "未対応の codebuild fleet の compute_type: %q"
+  },
+  "unsupported codebuild fleet compute_type %q for environment_type %q": {
+    "es": "sin soporte para compute_type de codebuild fleet: %q con environment_type %q",
+    "pt": "sem suporte para compute_type do codebuild fleet: %q com environment_type %q",
+    "de": "Nicht unterstützt: compute_type von codebuild fleet %q mit environment_type %q",
+    "ja": "未対応の codebuild fleet の compute_type: %q（environment_type %q）"
+  },
+  "unsupported codebuild fleet environment_type %q": {
+    "es": "sin soporte para environment_type de codebuild fleet: %q",
+    "pt": "sem suporte para environment_type do codebuild fleet: %q",
+    "de": "Nicht unterstützt: environment_type von codebuild fleet %q",
+    "ja": "未対応の codebuild fleet の environment_type: %q"
+  },
+  "unsupported codebuild fleet instance_type %q": {
+    "es": "sin soporte para instance_type de codebuild fleet: %q",
+    "pt": "sem suporte para instance_type do codebuild fleet: %q",
+    "de": "Nicht unterstützt: instance_type von codebuild fleet %q",
+    "ja": "未対応の codebuild fleet の instance_type: %q"
+  },
+  "unsupported dax node type %q": {
+    "es": "sin soporte para tipo de nodo de dax: %q",
+    "pt": "sem suporte para tipo de nó do dax: %q",
+    "de": "Nicht unterstützt: Knotentyp von dax %q",
+    "ja": "未対応の dax ノードタイプ: %q"
+  },
+  "unsupported direct connect bandwidth %q": {
+    "es": "sin soporte para ancho de banda de direct connect: %q",
+    "pt": "sem suporte para largura de banda do direct connect: %q",
+    "de": "Nicht unterstützt: Bandbreite von Direct Connect %q",
+    "ja": "未対応の direct connect 帯域幅: %q"
+  },
+  "unsupported directory_service type/size/edition %q/%q/%q": {
+    "es": "sin soporte para type/size/edition de directory_service: %q/%q/%q",
+    "pt": "sem suporte para type/size/edition de directory_service: %q/%q/%q",
+    "de": "Nicht unterstützt: type/size/edition von directory_service %q/%q/%q",
+    "ja": "未対応の directory_service の type/size/edition: %q/%q/%q"
+  },
+  "unsupported dms replication_instance_class %q": {
+    "es": "sin soporte para replication_instance_class de dms: %q",
+    "pt": "sem suporte para replication_instance_class do dms: %q",
+    "de": "Nicht unterstützt: replication_instance_class von dms %q",
+    "ja": "未対応の dms の replication_instance_class: %q"
+  },
+  "unsupported dynamo table-class %q": {
+    "es": "sin soporte para clase de tabla (table-class) de dynamo: %q",
+    "pt": "sem suporte para classe de tabela (table-class) do dynamo: %q",
+    "de": "Nicht unterstützt: Tabellenklasse (table-class) von dynamo %q",
+    "ja": "未対応の dynamo テーブルクラス（table-class）: %q"
+  },
+  "unsupported ec2 dedicated host instance family %q": {
+    "es": "sin soporte para familia de instancias de host dedicado de ec2: %q",
+    "pt": "sem suporte para família de instâncias de host dedicado do ec2: %q",
+    "de": "Nicht unterstützt: Instanzfamilie für Dedicated Hosts von ec2 %q",
+    "ja": "未対応の ec2 専有ホストのインスタンスファミリー: %q"
+  },
+  "unsupported ec2 instance type %q": {
+    "es": "sin soporte para tipo de instancia de ec2: %q",
+    "pt": "sem suporte para tipo de instância do ec2: %q",
+    "de": "Nicht unterstützt: Instanztyp von ec2 %q",
+    "ja": "未対応の ec2 インスタンスタイプ: %q"
+  },
+  "unsupported ec2 instance type %q (tenancy %q)": {
+    "es": "sin soporte para tipo de instancia de ec2: %q (tenencia %q)",
+    "pt": "sem suporte para tipo de instância do ec2: %q (locação %q)",
+    "de": "Nicht unterstützt: Instanztyp von ec2 %q (Tenancy %q)",
+    "ja": "未対応の ec2 インスタンスタイプ: %q（テナンシー %q）"
+  },
+  "unsupported efs storage class %q": {
+    "es": "sin soporte para clase de almacenamiento de efs: %q",
+    "pt": "sem suporte para classe de armazenamento do efs: %q",
+    "de": "Nicht unterstützt: Speicherklasse von efs %q",
+    "ja": "未対応の efs ストレージクラス: %q"
+  },
+  "unsupported elasticache node_type/engine combination %q": {
+    "es": "sin soporte para combinación de node_type/engine de elasticache: %q",
+    "pt": "sem suporte para combinação de node_type/engine do elasticache: %q",
+    "de": "Nicht unterstützt: Kombination aus node_type/engine von elasticache %q",
+    "ja": "未対応の elasticache の node_type/engine の組み合わせ: %q"
+  },
+  "unsupported elasticache serverless engine %q": {
+    "es": "sin soporte para motor de elasticache serverless: %q",
+    "pt": "sem suporte para mecanismo do elasticache serverless: %q",
+    "de": "Nicht unterstützt: Engine von elasticache serverless %q",
+    "ja": "未対応の elasticache serverless エンジン: %q"
+  },
+  "unsupported emr core instance type %q": {
+    "es": "sin soporte para tipo de instancia de nodos core de emr: %q",
+    "pt": "sem suporte para tipo de instância de nós core do emr: %q",
+    "de": "Nicht unterstützt: Instanztyp für emr-Core-Knoten %q",
+    "ja": "未対応の emr コアノードのインスタンスタイプ: %q"
+  },
+  "unsupported emr master instance type %q": {
+    "es": "sin soporte para tipo de instancia de nodo master de emr: %q",
+    "pt": "sem suporte para tipo de instância de nó master do emr: %q",
+    "de": "Nicht unterstützt: Instanztyp für emr-Master-Knoten %q",
+    "ja": "未対応の emr マスターノードのインスタンスタイプ: %q"
+  },
+  "unsupported emr task instance type %q": {
+    "es": "sin soporte para tipo de instancia de nodos task de emr: %q",
+    "pt": "sem suporte para tipo de instância de nós task do emr: %q",
+    "de": "Nicht unterstützt: Instanztyp für emr-Task-Knoten %q",
+    "ja": "未対応の emr タスクノードのインスタンスタイプ: %q"
+  },
+  "unsupported finspace kx cluster node_type %q": {
+    "es": "sin soporte para node_type de finspace kx cluster: %q",
+    "pt": "sem suporte para node_type do finspace kx cluster: %q",
+    "de": "Nicht unterstützt: node_type von finspace kx cluster %q",
+    "ja": "未対応の finspace kx cluster の node_type: %q"
+  },
+  "unsupported gamelift instance type %q": {
+    "es": "sin soporte para tipo de instancia de gamelift: %q",
+    "pt": "sem suporte para tipo de instância do gamelift: %q",
+    "de": "Nicht unterstützt: Instanztyp von gamelift %q",
+    "ja": "未対応の gamelift インスタンスタイプ: %q"
+  },
+  "unsupported kendra index edition %q": {
+    "es": "sin soporte para edición de índice de kendra: %q",
+    "pt": "sem suporte para edição de índice do kendra: %q",
+    "de": "Nicht unterstützt: Index-Edition von Kendra %q",
+    "ja": "未対応の kendra インデックスのエディション: %q"
+  },
+  "unsupported lightsail bundle_id %q": {
+    "es": "sin soporte para bundle_id de lightsail: %q",
+    "pt": "sem suporte para bundle_id do lightsail: %q",
+    "de": "Nicht unterstützt: bundle_id von lightsail %q",
+    "ja": "未対応の lightsail の bundle_id: %q"
+  },
+  "unsupported lightsail container service power %q": {
+    "es": "sin soporte para potencia (power) del servicio de contenedores de lightsail: %q",
+    "pt": "sem suporte para potência (power) do serviço de contêineres do lightsail: %q",
+    "de": "Nicht unterstützt: Leistungsstufe (power) des Containerdienstes von lightsail %q",
+    "ja": "未対応の lightsail コンテナサービスの power: %q"
+  },
+  "unsupported lightsail database bundle_id %q": {
+    "es": "sin soporte para bundle_id de lightsail database: %q",
+    "pt": "sem suporte para bundle_id do lightsail database: %q",
+    "de": "Nicht unterstützt: bundle_id von lightsail database %q",
+    "ja": "未対応の lightsail database の bundle_id: %q"
+  },
+  "unsupported managed blockchain instance type %q": {
+    "es": "sin soporte para tipo de instancia de managed blockchain: %q",
+    "pt": "sem suporte para tipo de instância do managed blockchain: %q",
+    "de": "Nicht unterstützt: Instanztyp von managed blockchain %q",
+    "ja": "未対応の managed blockchain インスタンスタイプ: %q"
+  },
+  "unsupported medialive channel_class %q": {
+    "es": "sin soporte para channel_class de medialive: %q",
+    "pt": "sem suporte para channel_class do medialive: %q",
+    "de": "Nicht unterstützt: channel_class von medialive %q",
+    "ja": "未対応の medialive の channel_class: %q"
+  },
+  "unsupported medialive input codec %q": {
+    "es": "sin soporte para códec de entrada de medialive: %q",
+    "pt": "sem suporte para codec de entrada do medialive: %q",
+    "de": "Nicht unterstützt: Eingabe-Codec von medialive %q",
+    "ja": "未対応の medialive 入力コーデック: %q"
+  },
+  "unsupported medialive input maximum_bitrate %q": {
+    "es": "sin soporte para maximum_bitrate de medialive input: %q",
+    "pt": "sem suporte para maximum_bitrate do medialive input: %q",
+    "de": "Nicht unterstützt: maximum_bitrate von medialive input %q",
+    "ja": "未対応の medialive input の maximum_bitrate: %q"
+  },
+  "unsupported medialive input specification %q/%q/%q/%q": {
+    "es": "sin soporte para especificación de entrada de medialive: %q/%q/%q/%q",
+    "pt": "sem suporte para especificação de entrada do medialive: %q/%q/%q/%q",
+    "de": "Nicht unterstützt: Eingabespezifikation von medialive %q/%q/%q/%q",
+    "ja": "未対応の medialive 入力仕様: %q/%q/%q/%q"
+  },
+  "unsupported medialive output codec %q (only h264_settings/h265_settings are reachable via aws_medialive_channel)": {
+    "es": "sin soporte para códec de salida de medialive: %q (con aws_medialive_channel solo se llega a h264_settings/h265_settings)",
+    "pt": "sem suporte para codec de saída do medialive: %q (com aws_medialive_channel só h264_settings/h265_settings são possíveis)",
+    "de": "Nicht unterstützt: Ausgabe-Codec von medialive %q (über aws_medialive_channel sind nur h264_settings/h265_settings möglich)",
+    "ja": "未対応の medialive 出力コーデック: %q（aws_medialive_channel で使えるのは h264_settings/h265_settings だけです）"
+  },
+  "unsupported medialive output specification %q": {
+    "es": "sin soporte para especificación de salida de medialive: %q",
+    "pt": "sem suporte para especificação de saída do medialive: %q",
+    "de": "Nicht unterstützt: Ausgabespezifikation von medialive %q",
+    "ja": "未対応の medialive 出力仕様: %q"
+  },
+  "unsupported memorydb node_type/engine combination %q": {
+    "es": "sin soporte para combinación de node_type/engine de memorydb: %q",
+    "pt": "sem suporte para combinação de node_type/engine do memorydb: %q",
+    "de": "Nicht unterstützt: Kombination aus node_type/engine von memorydb %q",
+    "ja": "未対応の memorydb の node_type/engine の組み合わせ: %q"
+  },
+  "unsupported mq broker engine_type %q": {
+    "es": "sin soporte para engine_type de mq broker: %q",
+    "pt": "sem suporte para engine_type do mq broker: %q",
+    "de": "Nicht unterstützt: engine_type von mq broker %q",
+    "ja": "未対応の mq broker の engine_type: %q"
+  },
+  "unsupported mq broker instance_type %q": {
+    "es": "sin soporte para instance_type de mq broker: %q",
+    "pt": "sem suporte para instance_type do mq broker: %q",
+    "de": "Nicht unterstützt: instance_type von mq broker %q",
+    "ja": "未対応の mq broker の instance_type: %q"
+  },
+  "unsupported msk broker instance type %q": {
+    "es": "sin soporte para tipo de instancia de msk broker: %q",
+    "pt": "sem suporte para tipo de instância do msk broker: %q",
+    "de": "Nicht unterstützt: Instanztyp von msk broker %q",
+    "ja": "未対応の msk broker インスタンスタイプ: %q"
+  },
+  "unsupported mwaa environment_class %q": {
+    "es": "sin soporte para environment_class de mwaa: %q",
+    "pt": "sem suporte para environment_class do mwaa: %q",
+    "de": "Nicht unterstützt: environment_class von mwaa %q",
+    "ja": "未対応の mwaa の environment_class: %q"
+  },
+  "unsupported opensearch ebs_options volume_type %q": {
+    "es": "sin soporte para volume_type de opensearch ebs_options: %q",
+    "pt": "sem suporte para volume_type do opensearch ebs_options: %q",
+    "de": "Nicht unterstützt: volume_type von opensearch ebs_options %q",
+    "ja": "未対応の opensearch ebs_options の volume_type: %q"
+  },
+  "unsupported opensearch instance type %q": {
+    "es": "sin soporte para tipo de instancia de opensearch: %q",
+    "pt": "sem suporte para tipo de instância do opensearch: %q",
+    "de": "Nicht unterstützt: Instanztyp von opensearch %q",
+    "ja": "未対応の opensearch インスタンスタイプ: %q"
+  },
+  "unsupported os %q": {
+    "es": "sin soporte para OS: %q",
+    "pt": "sem suporte para OS: %q",
+    "de": "Nicht unterstützt: OS %q",
+    "ja": "未対応の OS: %q"
+  },
+  "unsupported qbusiness index edition %q": {
+    "es": "sin soporte para edición de índice de qbusiness: %q",
+    "pt": "sem suporte para edição de índice do qbusiness: %q",
+    "de": "Nicht unterstützt: Index-Edition von qbusiness %q",
+    "ja": "未対応の qbusiness インデックスのエディション: %q"
+  },
+  "unsupported rds Multi-AZ DB cluster instance class %q": {
+    "es": "sin soporte para clase de instancia de clúster de base de datos Multi-AZ de rds: %q",
+    "pt": "sem suporte para classe de instância de cluster de banco de dados Multi-AZ do rds: %q",
+    "de": "Nicht unterstützt: Instanzklasse für rds Multi-AZ-DB-Cluster %q",
+    "ja": "未対応の rds Multi-AZ DB クラスターのインスタンスクラス: %q"
+  },
+  "unsupported rds instance class %q": {
+    "es": "sin soporte para tipo de instancia de rds: %q",
+    "pt": "sem suporte para tipo de instância do rds: %q",
+    "de": "Nicht unterstützt: Instanztyp von rds %q",
+    "ja": "未対応の rds インスタンスタイプ: %q"
+  },
+  "unsupported redshift node_type %q": {
+    "es": "sin soporte para node_type de redshift: %q",
+    "pt": "sem suporte para node_type do redshift: %q",
+    "de": "Nicht unterstützt: node_type von redshift %q",
+    "ja": "未対応の redshift の node_type: %q"
+  },
+  "unsupported s3 storage class %q": {
+    "es": "sin soporte para clase de almacenamiento de s3: %q",
+    "pt": "sem suporte para classe de armazenamento do s3: %q",
+    "de": "Nicht unterstützt: Speicherklasse von s3 %q",
+    "ja": "未対応の s3 ストレージクラス: %q"
+  },
+  "unsupported sagemaker app %q instance_type %q": {
+    "es": "sin soporte en sagemaker para la app %q con instance_type %q",
+    "pt": "sem suporte no sagemaker para o app %q com instance_type %q",
+    "de": "Nicht unterstützt: sagemaker-App %q mit instance_type %q",
+    "ja": "未対応の sagemaker アプリ %q の instance_type: %q"
+  },
+  "unsupported sagemaker app_type %q": {
+    "es": "sin soporte para app_type de sagemaker: %q",
+    "pt": "sem suporte para app_type do sagemaker: %q",
+    "de": "Nicht unterstützt: app_type von sagemaker %q",
+    "ja": "未対応の sagemaker の app_type: %q"
+  },
+  "unsupported sagemaker endpoint instance_type %q": {
+    "es": "sin soporte para instance_type de sagemaker endpoint: %q",
+    "pt": "sem suporte para instance_type do sagemaker endpoint: %q",
+    "de": "Nicht unterstützt: instance_type von sagemaker endpoint %q",
+    "ja": "未対応の sagemaker endpoint の instance_type: %q"
+  },
+  "unsupported sagemaker notebook instance_type %q": {
+    "es": "sin soporte para instance_type de sagemaker notebook: %q",
+    "pt": "sem suporte para instance_type do sagemaker notebook: %q",
+    "de": "Nicht unterstützt: instance_type von sagemaker notebook %q",
+    "ja": "未対応の sagemaker notebook の instance_type: %q"
+  },
+  "unsupported timestream influxdb instance type %q": {
+    "es": "sin soporte para tipo de instancia de timestream influxdb: %q",
+    "pt": "sem suporte para tipo de instância do timestream influxdb: %q",
+    "de": "Nicht unterstützt: Instanztyp von timestream influxdb %q",
+    "ja": "未対応の timestream influxdb インスタンスタイプ: %q"
+  },
+  "unsupported workspaces compute_type_name %q": {
+    "es": "sin soporte para compute_type_name de workspaces: %q",
+    "pt": "sem suporte para compute_type_name do workspaces: %q",
+    "de": "Nicht unterstützt: compute_type_name von workspaces %q",
+    "ja": "未対応の workspaces の compute_type_name: %q"
+  },
+  "unsupported workspaces running_mode %q": {
+    "es": "sin soporte para running_mode de workspaces: %q",
+    "pt": "sem suporte para running_mode do workspaces: %q",
+    "de": "Nicht unterstützt: running_mode von workspaces %q",
+    "ja": "未対応の workspaces の running_mode: %q"
+  },
+  "vpc_endpoint_type %q has no confirmed real AWS rate yet": {
+    "es": "vpc_endpoint_type %q todavía no tiene una tarifa de AWS confirmada",
+    "pt": "vpc_endpoint_type %q ainda não tem uma tarifa da AWS confirmada",
+    "de": "Für vpc_endpoint_type %q gibt es noch keinen bestätigten AWS-Preis",
+    "ja": "vpc_endpoint_type %q には確認済みの AWS 料金がまだありません"
+  },
+  "year 1-2": {
+    "es": "años 1-2",
+    "pt": "anos 1-2",
+    "de": "Jahr 1-2",
+    "ja": "1-2 年目"
+  },
+  "year 3": {
+    "es": "año 3",
+    "pt": "ano 3",
+    "de": "Jahr 3",
+    "ja": "3 年目"
+  }
+}

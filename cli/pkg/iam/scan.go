@@ -66,6 +66,12 @@ type ResourceInstance struct {
 	// block) from a plan, and from code every module path the block is
 	// reached through, without instance keys. Empty when a scan has none.
 	Addresses []string
+	// Roles are the IAM roles the resource hands to AWS (see roleArguments),
+	// for the types listed there: literal ARNs and names as written, and
+	// UnreadRole, DeclaredRole or ProfileRole for the rest.
+	Roles []string
+	// PriorRoles is the same for a plan's old values.
+	PriorRoles []string
 	// Region is the resource's AWS region when a scan can determine it (a
 	// provider alias, an explicit attribute, or parsed from a resolved ARN);
 	// usually "". Overrides ARNOptions.Region for this instance.

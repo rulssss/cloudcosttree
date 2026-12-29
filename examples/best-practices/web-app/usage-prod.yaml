@@ -1,0 +1,7 @@
+# A site with steady traffic. Change it to yours.
+version: "1.0"
+resources:
+  aws_lb.app:
+    avg_lcus: 2
+  aws_cloudwatch_log_group.app:
+    monthly_gb: 10

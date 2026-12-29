@@ -4,10 +4,11 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"math"
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 )
 
 // RenderCIText writes the "ci ... -format text" report: a few plain lines,
@@ -26,7 +27,7 @@ func RenderCIText(doc export.Document, w io.Writer) error {
 	case treeJSON:
 		writeTreeText(bw, j)
 	default:
-		return fmt.Errorf("text format: unsupported report")
+		return i18n.Errorf("text format: unsupported report")
 	}
 	return bw.Flush()
 }
@@ -36,7 +37,7 @@ func RenderCIText(doc export.Document, w io.Writer) error {
 const textTopResources = 5
 
 func writeTreeText(bw *bufio.Writer, j treeJSON) {
-	fmt.Fprintf(bw, "CloudCostTree: %s (%d resources, %d billable)\n", textMonthly(j.MonthlyUSD), j.TotalResources, j.BillableResources)
+	fmt.Fprintln(bw, i18n.Plural(j.TotalResources, "CloudCostTree: %s (%d resource, %d billable)", "CloudCostTree: %s (%d resources, %d billable)", textMonthly(j.MonthlyUSD), j.TotalResources, j.BillableResources))
 
 	top := j.CostDistribution
 	if len(top) > textTopResources {
@@ -44,13 +45,13 @@ func writeTreeText(bw *bufio.Writer, j treeJSON) {
 	}
 	width := 0
 	for _, e := range top {
-		width = max(width, textWidth(e.Resource))
+		width = max(width, textwidth.Of(i18n.Tr(e.Resource)))
 	}
 	for _, e := range top {
-		fmt.Fprintf(bw, "  %s  %s (%.0f%%)\n", textPad(e.Resource, width), textMonthly(e.MonthlyUSD), e.PctOfTotal)
+		fmt.Fprintf(bw, "  %s  %s (%.0f%%)\n", textwidth.PadRight(i18n.Tr(e.Resource), width), textMonthly(e.MonthlyUSD), e.PctOfTotal)
 	}
 	if more := len(j.CostDistribution) - len(top); more > 0 {
-		fmt.Fprintf(bw, "  … and %d more\n", more)
+		fmt.Fprintln(bw, "  "+i18n.T("… and %d more", more))
 	}
 
 	writeUnpricedText(bw, unpricedCostNodes(j.Resources))
@@ -67,23 +68,23 @@ func writeComparisonText(bw *bufio.Writer, j comparisonJSON) {
 	}
 	var lines []line
 	for _, c := range j.Added {
-		lines = append(lines, line{"+", c.Resource, c.DeltaMonthlyUSD})
+		lines = append(lines, line{"+", i18n.Tr(c.Resource), c.DeltaMonthlyUSD})
 	}
 	for _, c := range j.Modified {
-		lines = append(lines, line{"!", c.Resource, c.DeltaMonthlyUSD})
+		lines = append(lines, line{"!", i18n.Tr(c.Resource), c.DeltaMonthlyUSD})
 	}
 	for _, c := range j.Removed {
-		lines = append(lines, line{"-", c.Resource, c.DeltaMonthlyUSD})
+		lines = append(lines, line{"-", i18n.Tr(c.Resource), c.DeltaMonthlyUSD})
 	}
 	width := 0
 	for _, l := range lines {
-		width = max(width, textWidth(l.label))
+		width = max(width, textwidth.Of(l.label))
 	}
 	for _, l := range lines {
-		fmt.Fprintf(bw, "%s %s  %s\n", l.marker, textPad(l.label, width), textSignedMonthly(l.delta))
+		fmt.Fprintf(bw, "%s %s  %s\n", l.marker, textwidth.PadRight(l.label, width), textSignedMonthly(l.delta))
 	}
 	if len(lines) == 0 {
-		fmt.Fprintln(bw, "  No resource changes the cost.")
+		fmt.Fprintln(bw, "  "+i18n.T("No resource changes the cost."))
 	}
 
 	writeUnpricedText(bw, unpricedDiffNodes(j.CurrentTree))
@@ -95,26 +96,22 @@ func writeUnpricedText(bw *bufio.Writer, names []string) {
 	if len(names) == 0 {
 		return
 	}
-	noun := "resources"
-	if len(names) == 1 {
-		noun = "resource"
-	}
-	fmt.Fprintf(bw, "Not priced (no rate in the catalog, counted as $0): %d %s: %s\n", len(names), noun, strings.Join(names, ", "))
+	fmt.Fprintln(bw, i18n.Plural(len(names), "Not priced (no rate in the catalog, counted as $0): %d resource: %s", "Not priced (no rate in the catalog, counted as $0): %d resources: %s", len(names), strings.Join(names, ", ")))
 }
 
 func writeViolationsText(bw *bufio.Writer, violations []policyViolationJSON) {
 	for _, v := range violations {
-		verdict := "WARNING"
+		verdict := i18n.T("WARNING")
 		switch strings.ToLower(v.Action) {
 		case "error", "deny":
-			verdict = "BLOCKED"
+			verdict = i18n.T("BLOCKED")
 		}
-		fmt.Fprintf(bw, "%s (%s): %s\n", verdict, v.Policy, v.Detail)
+		fmt.Fprintf(bw, "%s (%s): %s\n", verdict, v.Policy, i18n.Tr(v.Detail))
 	}
 }
 
 func writeBasisText(bw *bufio.Writer) {
-	fmt.Fprintln(bw, "Prices: AWS on-demand list price, before discounts, credits and tax.")
+	fmt.Fprintln(bw, i18n.T("Prices: AWS on-demand list price, before discounts, credits and tax."))
 }
 
 func unpricedCostNodes(nodes []resourceCostNode) []string {
@@ -139,18 +136,9 @@ func unpricedDiffNodes(nodes []resourceDiffNode) []string {
 	return out
 }
 
-func textMonthly(v float64) string { return fmt.Sprintf("$%.2f/month", v) }
+func textMonthly(v float64) string { return i18n.T("%s/month", formatMonthlyUSD(v)) }
 
-func textSignedMonthly(v float64) string {
-	switch {
-	case v > 0:
-		return fmt.Sprintf("+$%.2f/month", v)
-	case v < 0:
-		return fmt.Sprintf("-$%.2f/month", math.Abs(v))
-	default:
-		return "$0.00/month"
-	}
-}
+func textSignedMonthly(v float64) string { return i18n.T("%s/month", formatDeltaUSD(v)) }
 
 // textDelta is the headline change; no percentage when there was nothing
 // before (any increase from $0 is not a percentage of anything).
@@ -159,14 +147,4 @@ func textDelta(delta, baseline, pct float64) string {
 		return textSignedMonthly(delta)
 	}
 	return fmt.Sprintf("%s, %+.1f%%", textSignedMonthly(delta), pct)
-}
-
-// textWidth is a label's width in runes (labels hold "→").
-func textWidth(s string) int { return len([]rune(s)) }
-
-func textPad(s string, width int) string {
-	if n := width - textWidth(s); n > 0 {
-		return s + strings.Repeat(" ", n)
-	}
-	return s
 }

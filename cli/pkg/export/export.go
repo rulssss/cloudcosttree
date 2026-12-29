@@ -11,8 +11,12 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 )
 
 // Format identifies one of the supported export targets.
@@ -57,7 +61,7 @@ func ParseFormat(raw string) (Format, error) {
 	case "slack":
 		return FormatSlack, nil
 	default:
-		return "", fmt.Errorf("unknown export format: %q (use: md, csv, json, html, pr-comment, slack)", raw)
+		return "", i18n.Errorf("unknown export format: %q (use: md, csv, json, html, pr-comment, slack)", raw)
 	}
 }
 
@@ -83,6 +87,8 @@ func Extension(f Format) string {
 type KV struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
+	// Name marks a Value that is the user's own word, never translated.
+	Name bool `json:"-"`
 }
 
 // Row is one row of a Table. Depth indicates hierarchy nesting (0 = root)
@@ -90,6 +96,12 @@ type KV struct {
 type Row struct {
 	Depth int      `json:"depth,omitempty"`
 	Cells []string `json:"cells"`
+	// Severity is a policy violation's ("critical", "high", ...), which the
+	// renderers color. "" for any other row.
+	Severity string `json:"-"`
+	// Names are the cells that hold the user's own names (a resource, a
+	// file), never translated even when one matches a word of ours.
+	Names []int `json:"-"`
 }
 
 // Table is a titled, headered block of rows (e.g. "Changes Applied",
@@ -133,24 +145,80 @@ type Document struct {
 	CSV         []CSVTable `json:"-"`
 }
 
-// Render writes doc to w in the given format.
+// Render writes doc to w in the given format. The texts of doc are in
+// English (made by i18n.N, or i18n.Mark for a title, header or key). JSON and
+// CSV keep them so; the formats for people say them in the current language.
+// The two a whole team reads, the PR comment and Slack, do so only when that
+// language was asked for (i18n.ForTeam).
 func Render(doc Document, format Format, w io.Writer) error {
 	switch format {
 	case FormatMarkdown:
-		return renderMarkdown(doc, w)
+		return renderMarkdown(localized(doc), w)
 	case FormatCSV:
 		return renderCSV(doc, w)
 	case FormatJSON:
 		return renderJSON(doc, w)
 	case FormatHTML:
-		return renderHTML(doc, w)
+		return renderHTML(localized(doc), w)
 	case FormatPRComment:
-		return renderPRComment(doc, w)
+		return i18n.ForTeam(func() error { return renderPRComment(localized(doc), w) })
 	case FormatSlack:
-		return renderSlack(doc, w)
+		return i18n.ForTeam(func() error { return renderSlack(localized(doc), w) })
 	default:
-		return fmt.Errorf("unsupported export format: %q", format)
+		return i18n.Errorf("unsupported export format: %q", format)
 	}
+}
+
+// localized is doc with its texts in the current language.
+func localized(doc Document) Document {
+	if i18n.Current() == i18n.English {
+		return doc
+	}
+	doc.Title = ours(doc.Title)
+	doc.Summary = slices.Clone(doc.Summary)
+	for i, kv := range doc.Summary {
+		doc.Summary[i].Key = ours(kv.Key)
+		if !kv.Name {
+			doc.Summary[i].Value = i18n.Tr(kv.Value)
+		}
+	}
+	doc.Tables = slices.Clone(doc.Tables)
+	for i, t := range doc.Tables {
+		t.Title, t.Headers, t.Rows = ours(t.Title), trAll(t.Headers), slices.Clone(t.Rows)
+		for j, row := range t.Rows {
+			cells := slices.Clone(row.Cells)
+			for c := range cells {
+				if !slices.Contains(row.Names, c) {
+					cells[c] = i18n.Tr(cells[c])
+				}
+			}
+			t.Rows[j].Cells = cells
+		}
+		doc.Tables[i] = t
+	}
+	doc.Notes = trAll(doc.Notes)
+	return doc
+}
+
+// ours says a text that is always CloudCostTree's own (a title, a header):
+// one made by i18n.N, or a constant given as it is (i18n.Mark).
+func ours(s string) string {
+	if tr := i18n.Tr(s); tr != s {
+		return tr
+	}
+	return i18n.Text(s)
+}
+
+func trAll(texts []string) []string {
+	out := slices.Clone(texts)
+	for i, s := range out {
+		out[i] = ours(s)
+	}
+	return out
+}
+
+func generatedAt(doc Document) string {
+	return i18n.T("Generated: %s", doc.GeneratedAt.Format("2006-01-02 3:04 PM"))
 }
 
 // renderJSON writes doc.JSON directly: it's the typed, numbers-and-lowercase
@@ -161,7 +229,7 @@ func renderJSON(doc Document, w io.Writer) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if doc.JSON == nil {
-		return fmt.Errorf("this document has no structured JSON representation")
+		return i18n.Errorf("this document has no structured JSON representation")
 	}
 	return enc.Encode(doc.JSON)
 }
@@ -170,7 +238,7 @@ func renderMarkdown(doc Document, w io.Writer) error {
 	bw := bufio.NewWriter(w)
 
 	fmt.Fprintf(bw, "# %s\n\n", doc.Title)
-	fmt.Fprintf(bw, "_Generated: %s_\n\n", doc.GeneratedAt.Format("2006-01-02 3:04 PM"))
+	fmt.Fprintf(bw, "_%s_\n\n", generatedAt(doc))
 
 	writeMarkdownSummary(bw, doc.Summary)
 
@@ -191,7 +259,7 @@ func renderPRComment(doc Document, w io.Writer) error {
 
 	fmt.Fprintf(bw, "%s\n", PRCommentMarker)
 	fmt.Fprintf(bw, "### %s\n\n", doc.Title)
-	fmt.Fprintf(bw, "<sub>Generated: %s</sub>\n\n", doc.GeneratedAt.Format("2006-01-02 3:04 PM"))
+	fmt.Fprintf(bw, "<sub>%s</sub>\n\n", generatedAt(doc))
 
 	for _, kv := range doc.Summary {
 		fmt.Fprintf(bw, "**%s:** %s  \n", escapeMD(kv.Key), escapeMD(kv.Value))
@@ -215,7 +283,7 @@ func renderPRComment(doc Document, w io.Writer) error {
 	}
 
 	writeMarkdownNotes(bw, doc.Notes)
-	fmt.Fprintln(bw, "<sub>Generated by CloudCostTree</sub>")
+	fmt.Fprintf(bw, "<sub>%s</sub>\n", i18n.T("Generated by CloudCostTree"))
 
 	return bw.Flush()
 }
@@ -320,7 +388,7 @@ func escapeAll(ss []string) []string {
 // data rows, blank line between blocks.
 func renderCSV(doc Document, w io.Writer) error {
 	if len(doc.CSV) == 0 {
-		return fmt.Errorf("this document has no structured CSV representation")
+		return i18n.Errorf("this document has no structured CSV representation")
 	}
 
 	cw := csv.NewWriter(w)
@@ -345,13 +413,13 @@ func renderCSV(doc Document, w io.Writer) error {
 func renderHTML(doc Document, w io.Writer) error {
 	bw := bufio.NewWriter(w)
 
-	fmt.Fprintf(bw, "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>%s</title>\n<style>%s</style>\n</head><body>\n", html.EscapeString(doc.Title), htmlCSS)
+	fmt.Fprintf(bw, "<!doctype html>\n<html lang=\"%s\"><head><meta charset=\"utf-8\">\n<title>%s</title>\n<style>%s</style>\n</head><body>\n", i18n.Current(), html.EscapeString(doc.Title), htmlCSS)
 
 	fmt.Fprintln(bw, "<div class=\"toolbar\">")
-	fmt.Fprintln(bw, "<button onclick=\"window.print()\">🖨 Print</button>")
+	fmt.Fprintf(bw, "<button onclick=\"window.print()\">🖨 %s</button>\n", html.EscapeString(i18n.T("Print")))
 	fmt.Fprintln(bw, "</div>")
 
-	fmt.Fprintf(bw, "<h1>%s</h1>\n<p class=\"muted\">Generated: %s</p>\n", html.EscapeString(doc.Title), doc.GeneratedAt.Format("2006-01-02 3:04 PM"))
+	fmt.Fprintf(bw, "<h1>%s</h1>\n<p class=\"muted\">%s</p>\n", html.EscapeString(doc.Title), html.EscapeString(generatedAt(doc)))
 
 	if len(doc.Summary) > 0 {
 		fmt.Fprintln(bw, "<table class=\"summary\">")
@@ -381,6 +449,7 @@ func renderHTML(doc Document, w io.Writer) error {
 // applies the "wrap" CSS class — long enough that short cells (prices,
 // resource names, instance types) never trigger it, but a FinOps
 // recommendation's full sentence always does.
+// Measured in columns: a Japanese character takes two.
 const longCellTextThreshold = 40
 
 func writeHTMLTable(bw *bufio.Writer, t Table) {
@@ -402,7 +471,7 @@ func writeHTMLTable(bw *bufio.Writer, t Table) {
 	fmt.Fprintln(bw, "</tr>")
 
 	for _, row := range t.Rows {
-		if class := severityRowClass(t, row); class != "" {
+		if class := severityRowClass(row); class != "" {
 			fmt.Fprintf(bw, "<tr class=\"%s\">", class)
 		} else {
 			fmt.Fprint(bw, "<tr>")
@@ -432,7 +501,7 @@ func writeHTMLTable(bw *bufio.Writer, t Table) {
 			// default "white-space: nowrap" (kept for short cells like
 			// prices and resource names, where it reads better) would
 			// otherwise do.
-			if len(c) > longCellTextThreshold {
+			if textwidth.Of(c) > longCellTextThreshold {
 				classes = append(classes, "wrap")
 			}
 			if len(classes) > 0 {
@@ -462,27 +531,12 @@ func deltaCellClass(cell string) string {
 	}
 }
 
-// severityRowClass flags a Policy Violations row (see
-// pkg/tree.buildPolicySection, whose table always leads with a "Severity"
-// column) with a CSS class based on that row's own severity, so critical/
-// high violations stand out in the HTML export the same way the console
-// renderer's severity icons (❌/⚠️/🔶/ℹ️) do — instead of rendering as plain
-// text indistinguishable from a clean report. Returns "" for any other
-// table (identified generically by its header shape, like deltaCellClass
-// above, so this package still doesn't need to import pkg/policy).
-func severityRowClass(t Table, row Row) string {
-	if len(t.Headers) == 0 || t.Headers[0] != "Severity" || len(row.Cells) == 0 {
-		return ""
-	}
-	switch strings.ToUpper(strings.TrimSpace(row.Cells[0])) {
-	case "CRITICAL":
-		return "sev-critical"
-	case "HIGH":
-		return "sev-high"
-	case "MEDIUM":
-		return "sev-medium"
-	case "LOW":
-		return "sev-low"
+// severityRowClass is the CSS class of a policy violation's row, by its
+// severity, so critical/high ones stand out as they do in the console.
+func severityRowClass(row Row) string {
+	switch strings.ToLower(row.Severity) {
+	case "critical", "high", "medium", "low":
+		return "sev-" + strings.ToLower(row.Severity)
 	default:
 		return ""
 	}

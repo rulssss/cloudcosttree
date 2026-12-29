@@ -1,3 +1,4 @@
+import { tr } from "./l10n";
 import { AnalysisResult, ResourceCostNode } from "./types";
 
 // Pure matching/formatting logic behind the inline cost CodeLens (see
@@ -70,13 +71,13 @@ function findMatch(terraformType: string, terraformName: string, result: Analysi
 // panel and the inline lens never disagree on how to describe the same
 // resource.
 export function matchCostLabel(terraformType: string, terraformName: string, result: AnalysisResult | undefined): string {
-  if (!result) return "💰 Analyze cost";
+  if (!result) return `💰 ${tr("Analyze cost")}`;
 
   const node = findMatch(terraformType, terraformName, result);
-  if (!node) return "💰 Analyze cost";
+  if (!node) return `💰 ${tr("Analyze cost")}`;
 
   const suffix = node.merged_count && node.merged_count > 1 ? ` ×${node.merged_count}` : "";
-  if (node.not_available) return `💰 [Not available]${suffix}`;
-  if (node.monthly_usd > 0) return `💰 ${usd(node.monthly_usd)}/mo${suffix}`;
-  return `💰 (free)${suffix}`;
+  if (node.not_available) return `💰 ${tr("[Not available]")}${suffix}`;
+  if (node.monthly_usd > 0) return `💰 ${tr("{0}/mo", usd(node.monthly_usd))}${suffix}`;
+  return `💰 ${tr("(free)")}${suffix}`;
 }

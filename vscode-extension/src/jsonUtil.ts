@@ -2,6 +2,8 @@
 // both import "vscode", which only resolves inside the extension host, not
 // a plain vitest run.
 import * as path from "path";
+import { errorLabel, noticeLabel, snapshotExists, unreadableConfig, usageHeading } from "./cliMessages";
+import { tr } from "./l10n";
 import { OrgReport, OrgReportRootsRequired, ScenarioEntry, WhatIfFlag } from "./types";
 
 export function looksLikeJSON(stdout: string): boolean {
@@ -48,7 +50,9 @@ export function decideWritebackOutcome(
   // eslint-disable-next-line no-control-regex
   const output = stderr.replace(/\x1b\[[0-9;]*m/g, "").trim();
   const lines = output.split("\n");
-  const summaryLine = lines.find((line) => line.includes("--write-changes:"));
+  // "--write-changes: 2 change(s) written, ..." is the summary; the same words
+  // after a warning label say that nothing could be written.
+  const summaryLine = lines.find((line) => line.startsWith("--write-changes:"));
 
   const proNoteIndex = lines.findIndex((line) => /--write-changes requires CloudCostTree (Pro|Roots)\b/.test(line));
   if (proNoteIndex !== -1) {
@@ -59,17 +63,44 @@ export function decideWritebackOutcome(
     const message = noteLines
       .map((line) => line.trim())
       .join(" ")
-      .replace(/^note:\s*/i, "")
+      .replace(noticeLabel, "")
       .trim();
     return { ok: false, requiresPro: true, message };
   }
   if (summaryLine) {
     return { ok: true, message: summaryLine.trim() };
   }
+  const failure = extractNotices(output)
+    .map((notice) => notice.replace(noticeLabel, ""))
+    .find((notice) => notice.startsWith("--write-changes:"));
+  if (failure) {
+    return { ok: false, message: failure };
+  }
   if (hadError) {
     return { ok: false, message: output || errMessage };
   }
   return { ok: true, message: "" };
+}
+
+/**
+ * Turns a CliError's message (cliRunner.ts: "cloudcosttree <args>\n<stderr>")
+ * into what the error banner should actually show: ANSI color codes
+ * stripped, and everything before the CLI's own "Error:" line dropped (the
+ * echoed command line with its absolute paths and flags, "Please wait...",
+ * "✓ Prices refreshed ..."), with the "Error: " label itself removed since
+ * the banner is already an error. Line breaks are kept so a structured
+ * multi-line error (e.g. the list of data blocks that need AWS credentials)
+ * stays readable. A message with no "Error:" line is returned ANSI-stripped
+ * but otherwise unchanged, so nothing is ever hidden.
+ */
+export function cliErrorForDisplay(message: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = message.replace(/\x1b\[[0-9;]*m/g, "");
+  const lines = clean.split("\n");
+  const start = lines.findIndex((line) => errorLabel.test(line));
+  if (start === -1) return clean.trim();
+  lines[start] = lines[start].replace(errorLabel, "").replace(unreadableConfig, "");
+  return lines.slice(start).join("\n").trim();
 }
 
 /**
@@ -88,27 +119,6 @@ export function decideWritebackOutcome(
  * "warning:" label with an ANSI escape sequence), generalized to fold every
  * such block found in stderr, not just one specific marker.
  */
-/**
- * Turns a CliError's message (cliRunner.ts: "cloudcosttree <args>\n<stderr>")
- * into what the error banner should actually show: ANSI color codes
- * stripped, and everything before the CLI's own "Error:" line dropped (the
- * echoed command line with its absolute paths and flags, "Please wait...",
- * "✓ Prices refreshed ..."), with the "Error: " label itself removed since
- * the banner is already an error. Line breaks are kept so a structured
- * multi-line error (e.g. the list of data blocks that need AWS credentials)
- * stays readable. A message with no "Error:" line is returned ANSI-stripped
- * but otherwise unchanged, so nothing is ever hidden.
- */
-export function cliErrorForDisplay(message: string): string {
-  // eslint-disable-next-line no-control-regex
-  const clean = message.replace(/\x1b\[[0-9;]*m/g, "");
-  const lines = clean.split("\n");
-  const start = lines.findIndex((line) => /^Error:\s/.test(line));
-  if (start === -1) return clean.trim();
-  lines[start] = lines[start].replace(/^Error:\s*/, "").replace(/^could not read the configuration:\s*/, "");
-  return lines.slice(start).join("\n").trim();
-}
-
 export function extractNotices(stderr: string): string[] {
   // eslint-disable-next-line no-control-regex
   const output = stderr.replace(/\x1b\[[0-9;]*m/g, "").trim();
@@ -117,7 +127,7 @@ export function extractNotices(stderr: string): string[] {
   const notices: string[] = [];
 
   for (let i = 0; i < lines.length; i++) {
-    if (!/^(note|warning):/i.test(lines[i].trim())) continue;
+    if (!noticeLabel.test(lines[i].trim())) continue;
     const noticeLines = [lines[i]];
     let j = i + 1;
     for (; j < lines.length && /^\s/.test(lines[j]); j++) {
@@ -174,7 +184,7 @@ export function historySnapshotName(inputPath: string): string {
  * substring match would miss a wrapped instance of this exact phrase.
  */
 export function isSnapshotCollisionError(message: string): boolean {
-  return /already exists;\s*use\s*-force\s*to overwrite/i.test(message.replace(/\s+/g, " "));
+  return snapshotExists.test(message.replace(/\s+/g, " "));
 }
 
 /**
@@ -306,11 +316,6 @@ export function buildScenarioPayload(
 }
 
 /**
- * Reads `org report --export json:-` output: either the report, or, on the
- * Free plan (exit status 3), the CLI's {"error":"roots_required"} document
- * with its own explanation.
- */
-/**
  * The org report's file name for "Save HTML report…", the same name the
  * HTML page's own Download link uses (pro/orgreport DownloadName):
  * "<org-name>-org-report-<YYYY-MM-DD>.html".
@@ -345,10 +350,15 @@ export function orgSaveFormat(filePath: string): OrgSaveFormat | undefined {
   }
 }
 
+/**
+ * Reads `org report --export json:-` output: either the report, or, on the
+ * Free plan (exit status 3), the CLI's {"error":"roots_required"} document
+ * with its own explanation.
+ */
 export function parseOrgReportOutput(stdout: string): { kind: "report"; report: OrgReport } | { kind: "rootsRequired"; message: string } {
   const parsed = JSON.parse(stdout) as OrgReport | OrgReportRootsRequired;
   if ("error" in parsed && parsed.error === "roots_required") {
-    return { kind: "rootsRequired", message: parsed.message };
+    return { kind: "rootsRequired", message: parsed.translations?.[parsed.message] ?? parsed.message };
   }
   return { kind: "report", report: parsed as OrgReport };
 }
@@ -366,14 +376,14 @@ export function parseOrgReportFile(text: string): OrgReport {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error("This file is not JSON. Choose the org-report.json that `cloudcosttree org report` wrote next to index.html.");
+    throw new Error(tr("This file is not JSON. Choose the org-report.json that `cloudcosttree org report` wrote next to index.html."));
   }
   const r = parsed as Partial<OrgReport> | null;
   if (!r || typeof r !== "object" || typeof r.schema_version !== "number" || !r.totals || !Array.isArray(r.stacks) || !Array.isArray(r.by_team)) {
-    throw new Error("This file is not an organization report. Choose the org-report.json that `cloudcosttree org report` wrote next to index.html.");
+    throw new Error(tr("This file is not an organization report. Choose the org-report.json that `cloudcosttree org report` wrote next to index.html."));
   }
   if (r.schema_version > ORG_REPORT_SCHEMA_MAX) {
-    throw new Error(`This report was written by a newer CloudCostTree (schema ${r.schema_version}); update the extension to open it.`);
+    throw new Error(tr("This report was written by a newer CloudCostTree (schema {0}); update the extension to open it.", r.schema_version));
   }
   return r as OrgReport;
 }
@@ -384,10 +394,11 @@ export function parseOrgReportFile(text: string): OrgReport {
 // name and prints its general usage text on stdout, with nothing on stderr.
 export function outdatedBinaryMessage(bin: string, args: string[], stdout: string): string | undefined {
   const plain = stdout.replace(new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g"), "");
-  if (!/^\s*Usage:/m.test(plain) || args.length < 2 || args[0].includes("/") || args[0].startsWith("-")) return undefined;
-  return (
-    `This CloudCostTree binary doesn't have the "${args[0]} ${args[1]}" command: it is older than this extension. ` +
-    `Update CloudCostTree, or point the cloudcosttree.binaryPath setting at a newer build (now: ${bin}).`
+  if (!usageHeading.test(plain) || args.length < 2 || args[0].includes("/") || args[0].startsWith("-")) return undefined;
+  return tr(
+    'This CloudCostTree binary doesn\'t have the "{0}" command: it is older than this extension. Update CloudCostTree, or point the cloudcosttree.binaryPath setting at a newer build (now: {1}).',
+    `${args[0]} ${args[1]}`,
+    bin,
   );
 }
 

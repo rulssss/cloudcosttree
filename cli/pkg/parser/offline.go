@@ -2,13 +2,13 @@ package parser
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"gopkg.in/yaml.v3"
@@ -52,7 +52,7 @@ type LoadOptions struct {
 // the input holds nothing it can price (a root emptied by a change, only
 // free or unsupported resources): a cost of $0, not a failure, to a caller
 // comparing two versions.
-var ErrNoSupportedResources = errors.New("no supported resources")
+var ErrNoSupportedResources = i18n.Errorf("no supported resources")
 
 // LoadInfrastructureWith is LoadInfrastructure with options.
 func LoadInfrastructureWith(path, paramsPath string, opts LoadOptions) (model.Infrastructure, error) {
@@ -68,7 +68,7 @@ func LoadInfrastructureWith(path, paramsPath string, opts LoadOptions) (model.In
 	case "atmos":
 		return loadAtmosInfrastructureMode(path, opts.Offline)
 	default:
-		return model.Infrastructure{}, fmt.Errorf("unknown kind %q", opts.Kind)
+		return model.Infrastructure{}, i18n.Errorf("unknown kind %q", opts.Kind)
 	}
 	if !opts.Offline {
 		return LoadInfrastructure(path, paramsPath)
@@ -335,7 +335,7 @@ func loadTerraformInfrastructureOffline(path string) (model.Infrastructure, erro
 
 	dataDir, err := os.MkdirTemp("", "cloudcosttree-tfdata-")
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("could not create a temporary Terraform data directory: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("could not create a temporary Terraform data directory: %w", err)
 	}
 	defer os.RemoveAll(dataDir)
 
@@ -349,7 +349,7 @@ func loadTerraformInfrastructureOffline(path string) (model.Infrastructure, erro
 		defer mock.Close()
 	}
 	if err := os.WriteFile(overridePath, []byte(offlineOverrideFor(dir, mockEndpoints(mock))), 0o600); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("could not write the offline override: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("could not write the offline override: %w", err)
 	}
 	defer os.Remove(overridePath)
 
@@ -380,7 +380,7 @@ func loadTerraformInfrastructureOffline(path string) (model.Infrastructure, erro
 
 	if err := runTerraformCommandEnv(dir, env, bin, "init", "-input=false", "-no-color"); err != nil {
 		if isInitDownloadFailure(err.Error()) || !isTerraformConfigFailure(err.Error()) {
-			return model.Infrastructure{}, fmt.Errorf("the modules or providers for %s could not be downloaded (%s init). Check network/registry access: %s", dir, bin.Name, terraformDiagnostics(err.Error()))
+			return model.Infrastructure{}, i18n.Errorf("the modules or providers for %s could not be downloaded (%s init). Check network/registry access: %s", dir, bin.Name, terraformDiagnostics(err.Error()))
 		}
 		return model.Infrastructure{}, &TerraformConfigError{Dir: dir, Err: err, Binary: bin.Name}
 	}
@@ -395,7 +395,7 @@ func loadTerraformInfrastructureOffline(path string) (model.Infrastructure, erro
 		if !isAWSAPICallFailure(err.Error()) {
 			return model.Infrastructure{}, &TerraformConfigError{Dir: dir, Err: err, Binary: bin.Name}
 		}
-		return model.Infrastructure{}, fmt.Errorf("%s plan without AWS credentials failed in %s (an AWS lookup needs real credentials): %s", bin.Name, dir, awsAPIErrorLine(err))
+		return model.Infrastructure{}, i18n.Errorf("%s plan without AWS credentials failed in %s (an AWS lookup needs real credentials): %s", bin.Name, dir, awsAPIErrorLine(err))
 	}
 
 	setStandInData(mock)
@@ -518,9 +518,9 @@ func runTerraformOutputEnv(dir string, env []string, bin TFBinary, args ...strin
 	output, diag, err := stdoutAndDiagnostics(cmd)
 	if err != nil {
 		if diag == "" {
-			return nil, fmt.Errorf("%s %s failed: %w", bin.Name, strings.Join(args, " "), err)
+			return nil, i18n.Errorf("%s %s failed: %w", bin.Name, strings.Join(args, " "), err)
 		}
-		return nil, fmt.Errorf("%s %s failed: %w: %s", bin.Name, strings.Join(args, " "), err, diag)
+		return nil, i18n.Errorf("%s %s failed: %w: %s", bin.Name, strings.Join(args, " "), err, diag)
 	}
 	return output, nil
 }
@@ -539,7 +539,7 @@ func RecognizedInfrastructureFile(path string) bool {
 	if LooksLikeKubernetesManifest(data) {
 		return true
 	}
-	if detectFormat(data) != formatNative {
+	if detectFormat(data) != formatNative || cfnyaml.Is(data) {
 		return true
 	}
 	var probe struct {

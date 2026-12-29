@@ -135,7 +135,7 @@ func LookupInstances(instances []ResourceInstance) Result {
 		case ActionAll:
 			perms = merge(entry.Create, entry.Read, entry.Update, entry.Delete)
 		}
-		perms = merge(perms, actionsForAttributes(inst))
+		perms = merge(perms, actionsForAttributes(inst), passRoleActions(inst))
 
 		var forInst []string
 		for _, p := range perms {

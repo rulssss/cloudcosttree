@@ -1,13 +1,13 @@
 package parser
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser/awsmock"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
@@ -69,7 +69,7 @@ func retryTerragruntCredentialFree(rootDir string, units []terragruntUnit, cli t
 		return nil, err
 	}
 	if len(live) == 0 {
-		return nil, errors.New("the credential-free terragrunt plan produced no resources for any unit")
+		return nil, i18n.Errorf("the credential-free terragrunt plan produced no resources for any unit")
 	}
 	setStandInData(mock)
 	return live, nil

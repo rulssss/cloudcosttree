@@ -1,0 +1,326 @@
+{
+  " That is more than the %d managed policies a role takes by default (the quota can be raised to 25).": {
+    "es": " Son más de las %d políticas administradas que admite un rol por defecto (la cuota se puede subir a 25).",
+    "pt": " São mais do que as %d políticas gerenciadas que um papel aceita por padrão (a cota pode ser aumentada para 25).",
+    "de": " Das sind mehr als die %d verwalteten Richtlinien, die eine Rolle standardmäßig aufnimmt (das Kontingent lässt sich auf 25 erhöhen).",
+    "ja": " これは、ロールに既定でアタッチできる管理ポリシー %d 個を超えています（クォータは 25 まで引き上げられます）。"
+  },
+  "%s (%d characters)": {
+    "es": "%s (%d caracteres)",
+    "pt": "%s (%d caracteres)",
+    "de": "%s (%d Zeichen)",
+    "ja": "%s（%d 文字）"
+  },
+  "%s is in a VPC, so the account needs the role AWSServiceRoleForAmazonOpenSearchService (once per account). This policy doesn't grant iam:CreateServiceLinkedRole. If the role isn't there: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com": {
+    "es": "%s está en una VPC, así que la cuenta necesita el rol AWSServiceRoleForAmazonOpenSearchService (una vez por cuenta). Esta política no otorga iam:CreateServiceLinkedRole. Si el rol no existe: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com",
+    "pt": "%s está em uma VPC, então a conta precisa do papel AWSServiceRoleForAmazonOpenSearchService (uma vez por conta). Esta política não concede iam:CreateServiceLinkedRole. Se o papel não existir: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com",
+    "de": "%s liegt in einer VPC, das Konto braucht also die Rolle AWSServiceRoleForAmazonOpenSearchService (einmal pro Konto). Diese Richtlinie gewährt iam:CreateServiceLinkedRole nicht. Falls die Rolle fehlt: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com",
+    "ja": "%s は VPC 内にあるため、アカウントにロール AWSServiceRoleForAmazonOpenSearchService が必要です（アカウントごとに 1 回）。このポリシーは iam:CreateServiceLinkedRole を付与しません。ロールがない場合: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com"
+  },
+  "--split (with --output json -o <file>) writes it as %d managed policies that each fit, granting exactly the same.": {
+    "es": "--split (con --output json -o <file>) la escribe como %d políticas administradas que entran cada una y otorgan exactamente lo mismo.",
+    "pt": "--split (com --output json -o <file>) a escreve como %d políticas gerenciadas que cabem cada uma e concedem exatamente o mesmo.",
+    "de": "--split (mit --output json -o <file>) schreibt sie als %d verwaltete Richtlinien, die einzeln passen und genau dasselbe gewähren.",
+    "ja": "--split（--output json -o <file> と併用）を使うと、それぞれ上限に収まり、まったく同じ権限を付与する %d 個の管理ポリシーとして書き出します。"
+  },
+  "A role takes %d managed policies by default; the quota can be raised to 25.": {
+    "es": "Un rol admite %d políticas administradas por defecto; la cuota se puede subir a 25.",
+    "pt": "Um papel aceita %d políticas gerenciadas por padrão; a cota pode ser aumentada para 25.",
+    "de": "Eine Rolle nimmt standardmäßig %d verwaltete Richtlinien auf; das Kontingent lässt sich auf 25 erhöhen.",
+    "ja": "ロールにアタッチできる管理ポリシーは既定で %d 個です。クォータは 25 まで引き上げられます。"
+  },
+  "ARN scoping notes — these resources didn't get a full, specific ARN (see each reason; some are scoped to the resource TYPE only, some stay \"*\"):": {
+    "es": "Notas sobre los ARN: estos recursos no obtuvieron un ARN completo y específico (cada uno dice por qué; algunos quedan acotados solo al TYPE de recurso y otros siguen en \"*\"):",
+    "pt": "Notas sobre os ARNs: estes recursos não receberam um ARN completo e específico (veja o motivo de cada um; alguns ficam restritos só ao TYPE de recurso e outros continuam em \"*\"):",
+    "de": "Hinweise zur ARN-Eingrenzung: Diese Ressourcen haben keine vollständige, konkrete ARN bekommen (siehe jeweils den Grund; manche sind nur auf den TYPE der Ressource eingegrenzt, manche bleiben \"*\"):",
+    "ja": "ARN の絞り込みに関する注記: 次のリソースには完全で具体的な ARN を設定できませんでした（理由は各項目を参照。リソースの TYPE までの絞り込みにとどまるものと、\"*\" のままのものがあります）:"
+  },
+  "ARN-scoping notes (%d) written to %s": {
+    "es": "notas sobre los ARN (%d) escritas en %s",
+    "pt": "notas sobre os ARNs (%d) escritas em %s",
+    "de": "Hinweise zur ARN-Eingrenzung (%d) nach %s geschrieben",
+    "ja": "ARN の絞り込みに関する注記（%d 件）を %s に書き込みました"
+  },
+  "ARN-scoping notes for the IAM policy in %s": {
+    "es": "Notas sobre los ARN de la política de IAM en %s",
+    "pt": "Notas sobre os ARNs da política do IAM em %s",
+    "de": "Hinweise zur ARN-Eingrenzung der IAM-Richtlinie in %s",
+    "ja": "%s の IAM ポリシーの ARN 絞り込みに関する注記"
+  },
+  "Before the first deploy:": {
+    "es": "Antes del primer despliegue:",
+    "pt": "Antes da primeira implantação:",
+    "de": "Vor dem ersten Deployment:",
+    "ja": "最初のデプロイの前に:"
+  },
+  "Cost review of the IAM policies this configuration declares (CloudCostTree Roots):": {
+    "es": "Revisión de costos de las políticas de IAM que declara esta configuración (CloudCostTree Roots):",
+    "pt": "Revisão de custos das políticas do IAM que esta configuração declara (CloudCostTree Roots):",
+    "de": "Kostenprüfung der IAM-Richtlinien, die diese Konfiguration deklariert (CloudCostTree Roots):",
+    "ja": "この設定で宣言されている IAM ポリシーのコストレビュー（CloudCostTree Roots）:"
+  },
+  "HIGH": {
+    "es": "ALTO",
+    "pt": "ALTO",
+    "de": "HOCH",
+    "ja": "高"
+  },
+  "IAM permissions required for: %s": {
+    "es": "Permisos de IAM necesarios para: %s",
+    "pt": "Permissões do IAM necessárias para: %s",
+    "de": "Benötigte IAM-Berechtigungen für: %s",
+    "ja": "必要な IAM 権限: %s"
+  },
+  "It can't be split into managed policies: %v.": {
+    "es": "No se puede dividir en políticas administradas: %v.",
+    "pt": "Não é possível dividi-la em políticas gerenciadas: %v.",
+    "de": "Sie lässt sich nicht in verwaltete Richtlinien aufteilen: %v.",
+    "ja": "管理ポリシーに分割できません: %v。"
+  },
+  "Mark a full-table read the app really needs with scan_intended: true on the table or the policy in the usage file.": {
+    "es": "Si la aplicación de verdad necesita leer una tabla completa, márcalo con scan_intended: true en la tabla o en la política del archivo de uso.",
+    "pt": "Se a aplicação realmente precisa ler uma tabela inteira, marque isso com scan_intended: true na tabela ou na política do arquivo de uso.",
+    "de": "Muss die App eine Tabelle wirklich ganz lesen, markiere das mit scan_intended: true an der Tabelle oder der Richtlinie in der Nutzungsdatei.",
+    "ja": "アプリに本当に必要なテーブル全体の読み取りは、使用量ファイルのテーブルまたはポリシーに scan_intended: true と書いて示してください。"
+  },
+  "NOTABLE": {
+    "es": "NOTABLE",
+    "pt": "NOTÁVEL",
+    "de": "BEACHTENSWERT",
+    "ja": "要注意"
+  },
+  "No mapped resource types found — nothing to report.": {
+    "es": "No se encontraron tipos de recurso conocidos: nada que informar.",
+    "pt": "Nenhum tipo de recurso conhecido encontrado: nada a informar.",
+    "de": "Keine zugeordneten Ressourcentypen gefunden: nichts zu berichten.",
+    "ja": "対応するリソースタイプが見つかりませんでした。報告する内容はありません。"
+  },
+  "Policy size: %d characters, not counting whitespace. AWS rejects a managed policy over %d, and all inline policies of one role together over %d.": {
+    "es": "Tamaño de la política: %d caracteres, sin contar espacios. AWS rechaza una política administrada de más de %d, y todas las políticas inline de un rol si juntas superan %d.",
+    "pt": "Tamanho da política: %d caracteres, sem contar espaços. A AWS rejeita uma política gerenciada com mais de %d, e todas as políticas inline de um papel se juntas passarem de %d.",
+    "de": "Größe der Richtlinie: %d Zeichen ohne Leerraum. AWS lehnt eine verwaltete Richtlinie über %d ab, ebenso alle Inline-Richtlinien einer Rolle zusammen über %d.",
+    "ja": "ポリシーのサイズ: 空白を除いて %d 文字。AWS は、%d 文字を超える管理ポリシーと、合計で %d 文字を超える 1 つのロールのインラインポリシーを拒否します。"
+  },
+  "Privilege-escalation review": {
+    "es": "Revisión de escalada de privilegios",
+    "pt": "Revisão de escalonamento de privilégios",
+    "de": "Prüfung auf Rechteausweitung",
+    "ja": "権限昇格のレビュー"
+  },
+  "Privilege-escalation review for the IAM policy in %s": {
+    "es": "Revisión de escalada de privilegios de la política de IAM en %s",
+    "pt": "Revisão de escalonamento de privilégios da política do IAM em %s",
+    "de": "Prüfung auf Rechteausweitung für die IAM-Richtlinie in %s",
+    "ja": "%s の IAM ポリシーの権限昇格レビュー"
+  },
+  "The Action list below includes combinations that let whoever holds this policy escalate privilege. This is about the actions themselves, not the Resource scoping, and it is expected for a deployer that manages IAM or passes roles to compute. Before attaching this policy, restrict who/what can assume the deployer identity. On Roots, Resource is already scoped to the ARNs this deployment declares; on Free it is \"*\", so narrow it too.": {
+    "es": "La lista Action de abajo incluye combinaciones que permiten escalar privilegios a quien tenga esta política. Se trata de las acciones en sí, no del alcance de Resource, y es esperable en un rol de despliegue que administra IAM o pasa roles a cómputo. Antes de asociar esta política, limita quién o qué puede asumir la identidad de despliegue. En Roots, Resource ya está acotado a los ARN que declara este despliegue; en Free es \"*\", así que acótalo también.",
+    "pt": "A lista Action abaixo inclui combinações que permitem escalar privilégios a quem tiver esta política. Trata-se das ações em si, não do escopo de Resource, e é esperado em um papel de implantação que gerencia IAM ou passa papéis para computação. Antes de associar esta política, limite quem ou o que pode assumir a identidade de implantação. No Roots, Resource já está restrito aos ARNs que esta implantação declara; no Free é \"*\", então restrinja-o também.",
+    "de": "Die Action-Liste unten enthält Kombinationen, mit denen jeder Inhaber dieser Richtlinie seine Rechte ausweiten kann. Es geht um die Aktionen selbst, nicht um den Umfang von Resource, und bei einer Deployment-Rolle, die IAM verwaltet oder Rollen an Rechendienste übergibt, ist das zu erwarten. Schränke vor dem Zuordnen ein, wer oder was die Deployment-Identität übernehmen kann. In Roots ist Resource bereits auf die ARNs dieses Deployments eingegrenzt; in Free ist es \"*\", grenze es also ebenfalls ein.",
+    "ja": "下の Action のリストには、このポリシーを持つ人が権限を昇格できる組み合わせが含まれています。これはアクションそのものの話で、Resource の範囲とは別です。IAM を管理したり、コンピューティングにロールを渡したりするデプロイ用ロールでは想定内です。このポリシーをアタッチする前に、デプロイ用の ID を誰が、何が引き受けられるかを制限してください。Roots では Resource はこのデプロイで宣言された ARN に絞り込み済みです。Free では \"*\" なので、こちらも絞り込んでください。"
+  },
+  "The policy fits in one managed policy (%d of %d characters): not split.": {
+    "es": "La política entra en una sola política administrada (%d de %d caracteres): no se dividió.",
+    "pt": "A política cabe em uma única política gerenciada (%d de %d caracteres): não foi dividida.",
+    "de": "Die Richtlinie passt in eine verwaltete Richtlinie (%d von %d Zeichen): nicht aufgeteilt.",
+    "ja": "ポリシーは管理ポリシー 1 つに収まります（%d / %d 文字）。分割しませんでした。"
+  },
+  "The policy is %d characters, over IAM's %d for one managed policy: written as %d managed policies, granting exactly the same:": {
+    "es": "La política tiene %d caracteres, más que los %d de IAM para una política administrada: se escribió como %d políticas administradas, que otorgan exactamente lo mismo:",
+    "pt": "A política tem %d caracteres, mais que os %d do IAM para uma política gerenciada: foi escrita como %d políticas gerenciadas, que concedem exatamente o mesmo:",
+    "de": "Die Richtlinie hat %d Zeichen, mehr als die %d, die IAM für eine verwaltete Richtlinie erlaubt: geschrieben als %d verwaltete Richtlinien, die genau dasselbe gewähren:",
+    "ja": "ポリシーは %d 文字で、IAM の管理ポリシー 1 つの上限 %d 文字を超えています。まったく同じ権限を付与する %d 個の管理ポリシーとして書き出しました:"
+  },
+  "These resources didn't get a full, instance-specific ARN — an identifier AWS only assigns on create, a computed value, or a resource type whose ARN format isn't confirmed. Some are scoped to the resource TYPE only (still narrower than \"*\"); for the exact ARN on an already-deployed resource, generate from its terraform.tfstate or a Pulumi stack export instead of source. Detail per resource:": {
+    "es": "Estos recursos no obtuvieron un ARN completo de esa instancia: es un identificador que AWS asigna recién al crearla, un valor calculado, o un tipo de recurso cuyo formato de ARN no está confirmado. Algunos quedan acotados solo al TYPE de recurso (que sigue siendo menos amplio que \"*\"); para obtener el ARN exacto de un recurso ya desplegado, genera la política desde su terraform.tfstate o desde la exportación de un stack de Pulumi en lugar del código. Detalle por recurso:",
+    "pt": "Estes recursos não receberam um ARN completo daquela instância: é um identificador que a AWS só atribui na criação, um valor calculado, ou um tipo de recurso cujo formato de ARN não está confirmado. Alguns ficam restritos só ao TYPE de recurso (ainda menos amplo que \"*\"); para obter o ARN exato de um recurso já implantado, gere a política a partir do terraform.tfstate dele ou da exportação de um stack do Pulumi, em vez do código. Detalhe por recurso:",
+    "de": "Diese Ressourcen haben keine vollständige ARN der einzelnen Instanz bekommen: eine Kennung, die AWS erst beim Anlegen vergibt, ein berechneter Wert oder ein Ressourcentyp, dessen ARN-Format nicht bestätigt ist. Manche sind nur auf den TYPE der Ressource eingegrenzt (immer noch enger als \"*\"); für die genaue ARN einer bereits bereitgestellten Ressource erzeuge die Richtlinie aus ihrer terraform.tfstate oder dem Export eines Pulumi-Stacks statt aus dem Quellcode. Details je Ressource:",
+    "ja": "次のリソースには、そのインスタンス固有の完全な ARN を設定できませんでした。AWS が作成時に初めて割り当てる識別子、計算で決まる値、または ARN の形式を確認できていないリソースタイプのためです。一部はリソースの TYPE までの絞り込みです（それでも \"*\" より限定的です）。デプロイ済みリソースの正確な ARN が必要な場合は、ソースではなく terraform.tfstate または Pulumi スタックのエクスポートから生成してください。リソースごとの詳細:"
+  },
+  "Unmapped resource and data source types (no known IAM actions — review manually):": {
+    "es": "Tipos de recurso y de data source sin acciones de IAM conocidas (revísalos a mano):",
+    "pt": "Tipos de recurso e de data source sem ações do IAM conhecidas (revise-os manualmente):",
+    "de": "Ressourcen- und Datenquellentypen ohne bekannte IAM-Aktionen (bitte von Hand prüfen):",
+    "ja": "対応する IAM アクションが不明なリソースタイプとデータソースタイプ（手動で確認してください）:"
+  },
+  "actions:": {
+    "es": "acciones:",
+    "pt": "ações:",
+    "de": "Aktionen:",
+    "ja": "アクション:"
+  },
+  "cost review (%d finding(s)) written to %s": {
+    "es": "revisión de costos (%d hallazgo(s)) escrita en %s",
+    "pt": "revisão de custos (%d achado(s)) escrita em %s",
+    "de": "Kostenprüfung (%d Befund(e)) nach %s geschrieben",
+    "ja": "コストのレビュー（検出 %d 件）を %s に書き込みました"
+  },
+  "ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances: stop an instance, replace its user data and start it again, running code on it with the role it already has.": {
+    "es": "ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances: detener una instancia, reemplazar su user data y volver a iniciarla, con lo que se ejecuta código en ella con el rol que ya tiene.",
+    "pt": "ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances: parar uma instância, trocar o user data dela e iniciá-la de novo, executando código nela com o papel que ela já tem.",
+    "de": "ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances: eine Instanz stoppen, ihre User Data austauschen und sie wieder starten, sodass Code auf ihr mit der vorhandenen Rolle läuft.",
+    "ja": "ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances: インスタンスを停止し、ユーザーデータを差し替えて再起動することで、そのインスタンスの既存のロールでコードを実行できます。"
+  },
+  "from:": {
+    "es": "de:",
+    "pt": "de:",
+    "de": "aus:",
+    "ja": "対象:"
+  },
+  "glue:UpdateDevEndpoint: change the SSH key on an existing Glue dev endpoint and connect to it as the endpoint's role.": {
+    "es": "glue:UpdateDevEndpoint: cambiar la clave SSH de un endpoint de desarrollo de Glue existente y conectarse con el rol del endpoint.",
+    "pt": "glue:UpdateDevEndpoint: trocar a chave SSH de um endpoint de desenvolvimento do Glue existente e conectar-se com o papel do endpoint.",
+    "de": "glue:UpdateDevEndpoint: den SSH-Schlüssel eines vorhandenen Glue-Entwicklungsendpunkts ändern und sich mit dessen Rolle verbinden.",
+    "ja": "glue:UpdateDevEndpoint: 既存の Glue 開発エンドポイントの SSH キーを変更し、そのエンドポイントのロールで接続できます。"
+  },
+  "iam:AddUserToGroup: add the caller (or a controlled user) to a more privileged group.": {
+    "es": "iam:AddUserToGroup: agregar a quien llama (o a un usuario que controla) a un grupo con más privilegios.",
+    "pt": "iam:AddUserToGroup: adicionar quem chama (ou um usuário que controla) a um grupo com mais privilégios.",
+    "de": "iam:AddUserToGroup: den Aufrufer (oder einen kontrollierten Benutzer) in eine Gruppe mit mehr Rechten aufnehmen.",
+    "ja": "iam:AddUserToGroup: 呼び出し元（または支配下のユーザー）を、より強い権限のグループに追加できます。"
+  },
+  "iam:AttachGroupPolicy: attach a managed policy to a group the caller belongs to.": {
+    "es": "iam:AttachGroupPolicy: asociar una política administrada a un grupo al que pertenece quien llama.",
+    "pt": "iam:AttachGroupPolicy: associar uma política gerenciada a um grupo ao qual quem chama pertence.",
+    "de": "iam:AttachGroupPolicy: eine verwaltete Richtlinie einer Gruppe zuordnen, zu der der Aufrufer gehört.",
+    "ja": "iam:AttachGroupPolicy: 呼び出し元が所属するグループに管理ポリシーをアタッチできます。"
+  },
+  "iam:AttachRolePolicy: attach a managed policy to any role the caller can assume.": {
+    "es": "iam:AttachRolePolicy: asociar una política administrada a cualquier rol que quien llama pueda asumir.",
+    "pt": "iam:AttachRolePolicy: associar uma política gerenciada a qualquer papel que quem chama possa assumir.",
+    "de": "iam:AttachRolePolicy: eine verwaltete Richtlinie jeder Rolle zuordnen, die der Aufrufer übernehmen kann.",
+    "ja": "iam:AttachRolePolicy: 呼び出し元が引き受けられる任意のロールに管理ポリシーをアタッチできます。"
+  },
+  "iam:AttachUserPolicy: attach a managed policy (e.g. AdministratorAccess) to any IAM user, including the caller.": {
+    "es": "iam:AttachUserPolicy: asociar una política administrada (p. ej. AdministratorAccess) a cualquier usuario de IAM, incluido quien llama.",
+    "pt": "iam:AttachUserPolicy: associar uma política gerenciada (p. ex. AdministratorAccess) a qualquer usuário do IAM, inclusive quem chama.",
+    "de": "iam:AttachUserPolicy: eine verwaltete Richtlinie (z. B. AdministratorAccess) jedem IAM-Benutzer zuordnen, auch dem Aufrufer.",
+    "ja": "iam:AttachUserPolicy: 呼び出し元を含む任意の IAM ユーザーに管理ポリシー（例: AdministratorAccess）をアタッチできます。"
+  },
+  "iam:CreateAccessKey: mint long-lived access keys for any other IAM user, gaining that user's permissions.": {
+    "es": "iam:CreateAccessKey: crear claves de acceso de larga duración para cualquier otro usuario de IAM y obtener sus permisos.",
+    "pt": "iam:CreateAccessKey: criar chaves de acesso de longa duração para qualquer outro usuário do IAM e obter as permissões dele.",
+    "de": "iam:CreateAccessKey: langlebige Zugriffsschlüssel für jeden anderen IAM-Benutzer erstellen und so dessen Rechte erhalten.",
+    "ja": "iam:CreateAccessKey: ほかの IAM ユーザーの長期アクセスキーを発行し、そのユーザーの権限を得られます。"
+  },
+  "iam:CreateLoginProfile: set a console password on an IAM user that has none, gaining console access as that user.": {
+    "es": "iam:CreateLoginProfile: poner una contraseña de consola a un usuario de IAM que no tiene y entrar a la consola como ese usuario.",
+    "pt": "iam:CreateLoginProfile: definir uma senha de console para um usuário do IAM que não tem uma e entrar no console como ele.",
+    "de": "iam:CreateLoginProfile: einem IAM-Benutzer ohne Konsolenpasswort eines setzen und sich als dieser Benutzer an der Konsole anmelden.",
+    "ja": "iam:CreateLoginProfile: コンソールのパスワードがない IAM ユーザーにパスワードを設定し、そのユーザーとしてコンソールに入れます。"
+  },
+  "iam:CreatePolicyVersion: set a new default version on a customer-managed policy — e.g. a permissive \"*\"/\"*\" version on a policy already attached to the caller.": {
+    "es": "iam:CreatePolicyVersion: poner una nueva versión por defecto en una política administrada por el cliente, p. ej. una versión permisiva \"*\"/\"*\" en una política que quien llama ya tiene asociada.",
+    "pt": "iam:CreatePolicyVersion: definir uma nova versão padrão em uma política gerenciada pelo cliente, p. ex. uma versão permissiva \"*\"/\"*\" em uma política que quem chama já tem associada.",
+    "de": "iam:CreatePolicyVersion: eine neue Standardversion einer kundenverwalteten Richtlinie setzen, z. B. eine freizügige Version \"*\"/\"*\" einer Richtlinie, die dem Aufrufer schon zugeordnet ist.",
+    "ja": "iam:CreatePolicyVersion: カスタマー管理ポリシーに新しい既定バージョンを設定できます（例: 呼び出し元にすでにアタッチされているポリシーを、何でも許可する \"*\"/\"*\" にする）。"
+  },
+  "iam:PassRole + cloudformation:CreateStack: create a CloudFormation stack that runs with an arbitrary role, letting the template make any API call that role permits.": {
+    "es": "iam:PassRole + cloudformation:CreateStack: crear un stack de CloudFormation que se ejecuta con cualquier rol, de modo que la plantilla puede hacer toda llamada a la API que ese rol permita.",
+    "pt": "iam:PassRole + cloudformation:CreateStack: criar um stack do CloudFormation que roda com qualquer papel, de modo que o template pode fazer toda chamada de API que esse papel permita.",
+    "de": "iam:PassRole + cloudformation:CreateStack: einen CloudFormation-Stack mit beliebiger Rolle anlegen, dessen Vorlage dann jeden API-Aufruf ausführen kann, den die Rolle erlaubt.",
+    "ja": "iam:PassRole + cloudformation:CreateStack: 任意のロールで動く CloudFormation スタックを作成し、そのロールで許可されたあらゆる API 呼び出しをテンプレートから実行できます。"
+  },
+  "iam:PassRole + codebuild:CreateProject: create a CodeBuild project that runs as an arbitrary role — starting a build (codebuild:StartBuild) then executes attacker buildspec commands with that role's credentials.": {
+    "es": "iam:PassRole + codebuild:CreateProject: crear un proyecto de CodeBuild que se ejecuta con cualquier rol; al iniciar un build (codebuild:StartBuild) se ejecutan los comandos de buildspec del atacante con las credenciales de ese rol.",
+    "pt": "iam:PassRole + codebuild:CreateProject: criar um projeto do CodeBuild que roda com qualquer papel; ao iniciar um build (codebuild:StartBuild), os comandos de buildspec do atacante são executados com as credenciais desse papel.",
+    "de": "iam:PassRole + codebuild:CreateProject: ein CodeBuild-Projekt mit beliebiger Rolle anlegen; der Start eines Builds (codebuild:StartBuild) führt dann buildspec-Befehle des Angreifers mit den Zugangsdaten dieser Rolle aus.",
+    "ja": "iam:PassRole + codebuild:CreateProject: 任意のロールで動く CodeBuild プロジェクトを作成できます。ビルドを開始すると（codebuild:StartBuild）、攻撃者の buildspec コマンドがそのロールの認証情報で実行されます。"
+  },
+  "iam:PassRole + ec2:AssociateIamInstanceProfile: attach an arbitrary instance-profile role to an instance and retrieve that role's credentials from its metadata service.": {
+    "es": "iam:PassRole + ec2:AssociateIamInstanceProfile: asociar cualquier rol de instance profile a una instancia y obtener las credenciales de ese rol desde su servicio de metadatos.",
+    "pt": "iam:PassRole + ec2:AssociateIamInstanceProfile: associar qualquer papel de instance profile a uma instância e obter as credenciais dele pelo serviço de metadados.",
+    "de": "iam:PassRole + ec2:AssociateIamInstanceProfile: einer Instanz eine beliebige Instanzprofil-Rolle zuordnen und deren Zugangsdaten über den Metadatendienst abrufen.",
+    "ja": "iam:PassRole + ec2:AssociateIamInstanceProfile: 任意のインスタンスプロファイルのロールをインスタンスに関連付け、メタデータサービスからそのロールの認証情報を取得できます。"
+  },
+  "iam:PassRole + ec2:RunInstances: launch an EC2 instance with an arbitrary instance-profile role and retrieve that role's credentials from the instance metadata service.": {
+    "es": "iam:PassRole + ec2:RunInstances: lanzar una instancia EC2 con cualquier rol de instance profile y obtener las credenciales de ese rol desde el servicio de metadatos.",
+    "pt": "iam:PassRole + ec2:RunInstances: lançar uma instância EC2 com qualquer papel de instance profile e obter as credenciais dele pelo serviço de metadados.",
+    "de": "iam:PassRole + ec2:RunInstances: eine EC2-Instanz mit beliebiger Instanzprofil-Rolle starten und deren Zugangsdaten über den Metadatendienst abrufen.",
+    "ja": "iam:PassRole + ec2:RunInstances: 任意のインスタンスプロファイルのロールで EC2 インスタンスを起動し、メタデータサービスからそのロールの認証情報を取得できます。"
+  },
+  "iam:PassRole + glue:CreateDevEndpoint: create a Glue development endpoint with an arbitrary role and use its shell to obtain that role's credentials.": {
+    "es": "iam:PassRole + glue:CreateDevEndpoint: crear un endpoint de desarrollo de Glue con cualquier rol y usar su shell para obtener las credenciales de ese rol.",
+    "pt": "iam:PassRole + glue:CreateDevEndpoint: criar um endpoint de desenvolvimento do Glue com qualquer papel e usar o shell do endpoint para obter as credenciais desse papel.",
+    "de": "iam:PassRole + glue:CreateDevEndpoint: einen Glue-Entwicklungsendpunkt mit beliebiger Rolle anlegen und über dessen Shell an ihre Zugangsdaten kommen.",
+    "ja": "iam:PassRole + glue:CreateDevEndpoint: 任意のロールで Glue の開発エンドポイントを作成し、そのシェルからロールの認証情報を取得できます。"
+  },
+  "iam:PassRole + lambda:CreateFunction: create a Lambda function that runs as any role that can be passed (any role in the account under \"Resource\": \"*\") — invoking it (lambda:InvokeFunction, or an event source) then runs code with that role's permissions.": {
+    "es": "iam:PassRole + lambda:CreateFunction: crear una función Lambda que se ejecuta con cualquier rol que se pueda pasar (todos los de la cuenta con \"Resource\": \"*\"); al invocarla (lambda:InvokeFunction o un origen de eventos) se ejecuta código con los permisos de ese rol.",
+    "pt": "iam:PassRole + lambda:CreateFunction: criar uma função Lambda que roda com qualquer papel que possa ser passado (todos os da conta com \"Resource\": \"*\"); ao invocá-la (lambda:InvokeFunction ou uma origem de eventos), o código roda com as permissões desse papel.",
+    "de": "iam:PassRole + lambda:CreateFunction: eine Lambda-Funktion mit jeder übergebbaren Rolle anlegen (bei \"Resource\": \"*\" jede Rolle des Kontos); ihr Aufruf (lambda:InvokeFunction oder eine Ereignisquelle) führt dann Code mit den Rechten dieser Rolle aus.",
+    "ja": "iam:PassRole + lambda:CreateFunction: 渡すことのできる任意のロール（\"Resource\": \"*\" ではアカウント内のすべてのロール）で動く Lambda 関数を作成できます。呼び出すと（lambda:InvokeFunction またはイベントソース）、そのロールの権限でコードが実行されます。"
+  },
+  "iam:PassRole + sagemaker:CreateNotebookInstance: attach an arbitrary role to a notebook instance, then (with a presigned URL) run code inside it as that role.": {
+    "es": "iam:PassRole + sagemaker:CreateNotebookInstance: asociar cualquier rol a una instancia de notebook y luego (con una URL prefirmada) ejecutar código en ella con ese rol.",
+    "pt": "iam:PassRole + sagemaker:CreateNotebookInstance: associar qualquer papel a uma instância de notebook e depois (com uma URL pré-assinada) executar código nela com esse papel.",
+    "de": "iam:PassRole + sagemaker:CreateNotebookInstance: einer Notebook-Instanz eine beliebige Rolle geben und dann (über eine vorsignierte URL) darin Code mit dieser Rolle ausführen.",
+    "ja": "iam:PassRole + sagemaker:CreateNotebookInstance: 任意のロールをノートブックインスタンスに割り当て、（署名付き URL で）その中でそのロールとしてコードを実行できます。"
+  },
+  "iam:PassRole + sagemaker:CreateTrainingJob: run a training job with an arbitrary role and exfiltrate that role's credentials from the training container.": {
+    "es": "iam:PassRole + sagemaker:CreateTrainingJob: ejecutar un trabajo de entrenamiento con cualquier rol y extraer las credenciales de ese rol desde el contenedor.",
+    "pt": "iam:PassRole + sagemaker:CreateTrainingJob: rodar um job de treinamento com qualquer papel e extrair as credenciais dele a partir do contêiner.",
+    "de": "iam:PassRole + sagemaker:CreateTrainingJob: einen Trainingsjob mit beliebiger Rolle ausführen und deren Zugangsdaten aus dem Trainingscontainer abziehen.",
+    "ja": "iam:PassRole + sagemaker:CreateTrainingJob: 任意のロールでトレーニングジョブを実行し、コンテナからそのロールの認証情報を持ち出せます。"
+  },
+  "iam:PutGroupPolicy: add an inline admin policy to a group the caller belongs to.": {
+    "es": "iam:PutGroupPolicy: agregar una política inline de administrador a un grupo al que pertenece quien llama.",
+    "pt": "iam:PutGroupPolicy: adicionar uma política inline de administrador a um grupo ao qual quem chama pertence.",
+    "de": "iam:PutGroupPolicy: einer Gruppe, zu der der Aufrufer gehört, eine Inline-Admin-Richtlinie hinzufügen.",
+    "ja": "iam:PutGroupPolicy: 呼び出し元が所属するグループに、管理者権限のインラインポリシーを追加できます。"
+  },
+  "iam:PutRolePolicy: add an inline admin policy to any role the caller can assume.": {
+    "es": "iam:PutRolePolicy: agregar una política inline de administrador a cualquier rol que quien llama pueda asumir.",
+    "pt": "iam:PutRolePolicy: adicionar uma política inline de administrador a qualquer papel que quem chama possa assumir.",
+    "de": "iam:PutRolePolicy: jeder Rolle, die der Aufrufer übernehmen kann, eine Inline-Admin-Richtlinie hinzufügen.",
+    "ja": "iam:PutRolePolicy: 呼び出し元が引き受けられる任意のロールに、管理者権限のインラインポリシーを追加できます。"
+  },
+  "iam:PutUserPolicy: add an inline admin policy to any IAM user, including the caller.": {
+    "es": "iam:PutUserPolicy: agregar una política inline de administrador a cualquier usuario de IAM, incluido quien llama.",
+    "pt": "iam:PutUserPolicy: adicionar uma política inline de administrador a qualquer usuário do IAM, inclusive quem chama.",
+    "de": "iam:PutUserPolicy: jedem IAM-Benutzer, auch dem Aufrufer, eine Inline-Admin-Richtlinie hinzufügen.",
+    "ja": "iam:PutUserPolicy: 呼び出し元を含む任意の IAM ユーザーに、管理者権限のインラインポリシーを追加できます。"
+  },
+  "iam:UpdateAssumeRolePolicy: rewrite a role's trust policy to allow the caller to assume it (sts:AssumeRole), then take on its permissions.": {
+    "es": "iam:UpdateAssumeRolePolicy: reescribir la política de confianza de un rol para que quien llama pueda asumirlo (sts:AssumeRole) y así tomar sus permisos.",
+    "pt": "iam:UpdateAssumeRolePolicy: reescrever a política de confiança de um papel para que quem chama possa assumi-lo (sts:AssumeRole) e assim tomar as permissões dele.",
+    "de": "iam:UpdateAssumeRolePolicy: die Vertrauensrichtlinie einer Rolle umschreiben, damit der Aufrufer sie übernehmen kann (sts:AssumeRole), und so ihre Rechte erhalten.",
+    "ja": "iam:UpdateAssumeRolePolicy: ロールの信頼ポリシーを書き換えて呼び出し元が引き受けられるようにし（sts:AssumeRole）、その権限を得られます。"
+  },
+  "iam:UpdateLoginProfile: reset the console password of another IAM user and sign in as them.": {
+    "es": "iam:UpdateLoginProfile: restablecer la contraseña de consola de otro usuario de IAM e iniciar sesión como él.",
+    "pt": "iam:UpdateLoginProfile: redefinir a senha de console de outro usuário do IAM e entrar como ele.",
+    "de": "iam:UpdateLoginProfile: das Konsolenpasswort eines anderen IAM-Benutzers zurücksetzen und sich als dieser anmelden.",
+    "ja": "iam:UpdateLoginProfile: ほかの IAM ユーザーのコンソールパスワードをリセットし、そのユーザーとしてサインインできます。"
+  },
+  "lambda:UpdateFunctionCode: overwrite the code of an existing Lambda function, which then runs the new code with that function's already-attached execution role.": {
+    "es": "lambda:UpdateFunctionCode: sobrescribir el código de una función Lambda existente, que luego ejecuta el código nuevo con el rol de ejecución que ya tiene.",
+    "pt": "lambda:UpdateFunctionCode: sobrescrever o código de uma função Lambda existente, que passa a rodar o código novo com o papel de execução que já tem.",
+    "de": "lambda:UpdateFunctionCode: den Code einer vorhandenen Lambda-Funktion überschreiben, die den neuen Code dann mit ihrer bestehenden Ausführungsrolle ausführt.",
+    "ja": "lambda:UpdateFunctionCode: 既存の Lambda 関数のコードを上書きし、すでに割り当てられた実行ロールで新しいコードを実行させられます。"
+  },
+  "note: Resource is \"*\" in this build. CloudCostTree Roots narrows it to the resources this deployment declares (official build) — %s": {
+    "es": "nota: Resource es \"*\" en esta versión. CloudCostTree Roots lo acota a los recursos que declara este despliegue (versión oficial): %s",
+    "pt": "nota: Resource é \"*\" nesta versão. O CloudCostTree Roots o restringe aos recursos que esta implantação declara (versão oficial): %s",
+    "de": "Hinweis: Resource ist in diesem Build \"*\". CloudCostTree Roots grenzt es auf die Ressourcen ein, die dieses Deployment deklariert (offizieller Build): %s",
+    "ja": "注: このビルドでは Resource は \"*\" です。CloudCostTree Roots は、このデプロイで宣言されたリソースに絞り込みます（公式ビルド）: %s"
+  },
+  "note: Resource is \"*\" on Free. Roots narrows it to the %d resource(s) this deployment declares — https://cloudcosttree.com/roots": {
+    "es": "nota: Resource es \"*\" en Free. Roots lo acota a los %d recurso(s) que declara este despliegue: https://cloudcosttree.com/roots",
+    "pt": "nota: Resource é \"*\" no Free. O Roots o restringe ao(s) %d recurso(s) que esta implantação declara: https://cloudcosttree.com/roots",
+    "de": "Hinweis: Resource ist in Free \"*\". Roots grenzt es auf die %d Ressource(n) ein, die dieses Deployment deklariert: https://cloudcosttree.com/roots",
+    "ja": "注: Free では Resource は \"*\" です。Roots は、このデプロイで宣言された %d 個のリソースに絞り込みます: https://cloudcosttree.com/roots"
+  },
+  "privilege-escalation review (%d finding(s)) written to %s": {
+    "es": "revisión de escalada de privilegios (%d hallazgo(s)) escrita en %s",
+    "pt": "revisão de escalonamento de privilégios (%d achado(s)) escrita em %s",
+    "de": "Prüfung auf Rechteausweitung (%d Befund(e)) nach %s geschrieben",
+    "ja": "権限昇格のレビュー（検出 %d 件）を %s に書き込みました"
+  },
+  "reference:": {
+    "es": "referencia:",
+    "pt": "referência:",
+    "de": "Referenz:",
+    "ja": "参照:"
+  }
+}

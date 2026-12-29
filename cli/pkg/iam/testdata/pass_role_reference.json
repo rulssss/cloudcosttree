@@ -1,0 +1,3308 @@
+{
+"operations": [
+"access-analyzer:StartPolicyGeneration",
+"agent-registry:CreateRegistryRecord",
+"agent-registry:UpdateRegistryRecord",
+"aidevops:AssociateService",
+"aidevops:EnableOperatorApp",
+"aidevops:RegisterService",
+"aidevops:UpdateAssociation",
+"aiops:CreateInvestigationGroup",
+"aiops:UpdateInvestigationGroup",
+"airflow-serverless:CreateWorkflow",
+"airflow-serverless:UpdateWorkflow",
+"airflow:CreateEnvironment",
+"airflow:UpdateEnvironment",
+"amplify:CreateApp",
+"amplify:CreateBranch",
+"amplify:CreateDomainAssociation",
+"amplify:UpdateApp",
+"amplify:UpdateBranch",
+"amplify:UpdateDomainAssociation",
+"amplifygen3:CreateApp",
+"amplifygen3:CreateEnvironment",
+"amplifygen3:CreateNetworkConnector",
+"amplifygen3:UpdateEnvironment",
+"amplifygen3:UpdateNetworkConnector",
+"aoss:CreateIngestionStream",
+"apigateway:DELETE",
+"apigateway:PATCH",
+"apigateway:POST",
+"apigateway:PUT",
+"apigateway:UpdateRestApiPolicy",
+"appconfig:CreateConfigurationProfile",
+"appconfig:CreateEnvironment",
+"appconfig:CreateExtension",
+"appconfig:UpdateConfigurationProfile",
+"appconfig:UpdateEnvironment",
+"appconfig:UpdateExtension",
+"appflow:CreateConnectorProfile",
+"appflow:CreateFlow",
+"appflow:UpdateConnectorProfile",
+"appflow:UpdateFlow",
+"application-autoscaling:RegisterScalableTarget",
+"appmesh:CreateVirtualNode",
+"appmonetization:CreateApp",
+"appmonetization:UpdateApp",
+"apprunner:CreateService",
+"apprunner:UpdateService",
+"appstream:CreateAppBlockBuilder",
+"appstream:CreateExportImageTask",
+"appstream:CreateFleet",
+"appstream:CreateImageBuilder",
+"appstream:CreateImportedImage",
+"appstream:UpdateAppBlockBuilder",
+"appstream:UpdateFleet",
+"appsync:CreateApi",
+"appsync:CreateDataSource",
+"appsync:CreateGraphqlApi",
+"appsync:UpdateApi",
+"appsync:UpdateDataSource",
+"appsync:UpdateGraphqlApi",
+"aps:CreateScraper",
+"aps:UpdateScraper",
+"arc-region-switch:CreatePlan",
+"arc-region-switch:UpdatePlan",
+"assurance:AcceptInvitation",
+"assurance:CreateEnvironment",
+"assurance:UpdateEnvironment",
+"athena:CreateWorkGroup",
+"athena:StartSession",
+"athena:UpdateWorkGroup",
+"autoscaling:CreateAutoScalingGroup",
+"autoscaling:CreateLaunchConfiguration",
+"autoscaling:PutLifecycleHook",
+"autoscaling:UpdateAutoScalingGroup",
+"aws-marketplace:StartChangeSet",
+"backup-external:CreateAppliance",
+"backup-external:UpdateAppliance",
+"backup-gateway:PutHypervisorPropertyMappings",
+"backup-gateway:StartVirtualMachinesMetadataSync",
+"backup-search:StartSearchResultExportJob",
+"backup:CreateBackupPlan",
+"backup:CreateBackupSelection",
+"backup:CreateRestoreTestingSelection",
+"backup:StartBackupJob",
+"backup:StartCopyJob",
+"backup:StartRestoreJob",
+"backup:StartScanJob",
+"backup:UpdateBackupPlan",
+"backup:UpdateRecoveryPointIndexSettings",
+"backup:UpdateRestoreTestingSelection",
+"batch:CreateComputeEnvironment",
+"batch:RegisterJobDefinition",
+"batch:SubmitServiceJob",
+"batch:UpdateComputeEnvironment",
+"bcm-dashboards:CreateScheduledReport",
+"bcm-dashboards:UpdateScheduledReport",
+"bedrock-agentcore:CreateABTest",
+"bedrock-agentcore:CreateAgentRuntime",
+"bedrock-agentcore:CreateBrowser",
+"bedrock-agentcore:CreateCapacityProvider",
+"bedrock-agentcore:CreateCodeInterpreter",
+"bedrock-agentcore:CreateConsentPortal",
+"bedrock-agentcore:CreateGateway",
+"bedrock-agentcore:CreateHarness",
+"bedrock-agentcore:CreateMemory",
+"bedrock-agentcore:CreateOnlineEvaluationConfig",
+"bedrock-agentcore:CreatePaymentManager",
+"bedrock-agentcore:CreateRegistryRecord",
+"bedrock-agentcore:UpdateABTest",
+"bedrock-agentcore:UpdateAgentRuntime",
+"bedrock-agentcore:UpdateGateway",
+"bedrock-agentcore:UpdateHarness",
+"bedrock-agentcore:UpdateMemory",
+"bedrock-agentcore:UpdateOnlineEvaluationConfig",
+"bedrock-agentcore:UpdatePaymentManager",
+"bedrock-agentcore:UpdateRegistryRecord",
+"bedrock:CreateAgent",
+"bedrock:CreateCustomModel",
+"bedrock:CreateEvaluationJob",
+"bedrock:CreateFlow",
+"bedrock:CreateKnowledgeBase",
+"bedrock:CreateMarketplaceModelEndpoint",
+"bedrock:CreateModelCustomizationJob",
+"bedrock:CreateModelImportJob",
+"bedrock:CreateModelInvocationJob",
+"bedrock:PutModelInvocationLoggingConfiguration",
+"bedrock:UpdateAgent",
+"bedrock:UpdateFlow",
+"bedrock:UpdateKnowledgeBase",
+"bedrock:UpdateMarketplaceModelEndpoint",
+"braket:CreateJob",
+"budgets:CreateBudgetAction",
+"budgets:UpdateBudgetAction",
+"chatbot:CreateChimeWebhookConfiguration",
+"chatbot:CreateMicrosoftTeamsChannelConfiguration",
+"chatbot:CreateSlackChannelConfiguration",
+"chatbot:UpdateChimeWebhookConfiguration",
+"chatbot:UpdateMicrosoftTeamsChannelConfiguration",
+"chatbot:UpdateSlackChannelConfiguration",
+"chime:CreateMediaCapturePipeline",
+"chime:CreateMediaInsightsPipelineConfiguration",
+"chime:UpdateMediaInsightsPipelineConfiguration",
+"cleanrooms-ml:CreateConfiguredAudienceModel",
+"cleanrooms-ml:CreateConfiguredModelAlgorithm",
+"cleanrooms-ml:CreateMLInputChannel",
+"cleanrooms-ml:CreateTrainingDataset",
+"cleanrooms-ml:PutMLConfiguration",
+"cleanrooms-ml:StartAudienceGenerationJob",
+"cleanrooms-ml:UpdateConfiguredAudienceModel",
+"cleanrooms:CreateAnalysisTemplate",
+"cleanrooms:CreateConfiguredTableAssociation",
+"cleanrooms:CreateMembership",
+"cleanrooms:UpdateConfiguredTableAssociation",
+"cleanrooms:UpdateMembership",
+"cloudextensions:CreateProfile",
+"cloudextensions:CreateProfileEntry",
+"cloudextensions:UpdateProfile",
+"cloudextensions:UpdateProfileEntry",
+"cloudformation:ActivateType",
+"cloudformation:ContinueUpdateRollback",
+"cloudformation:CreateChangeSet",
+"cloudformation:CreateResource",
+"cloudformation:CreateStack",
+"cloudformation:CreateStackSet",
+"cloudformation:DeleteResource",
+"cloudformation:DeleteStack",
+"cloudformation:GetResource",
+"cloudformation:ListResources",
+"cloudformation:RegisterType",
+"cloudformation:RollbackStack",
+"cloudformation:UpdateResource",
+"cloudformation:UpdateStack",
+"cloudformation:UpdateStackSet",
+"cloudfront:CreateRealtimeLogConfig",
+"cloudfront:UpdateRealtimeLogConfig",
+"cloudtrail:CreateTrail",
+"cloudtrail:EnableFederation",
+"cloudtrail:StartImport",
+"cloudtrail:UpdateTrail",
+"cloudwatch:CreateDomainForOrganization",
+"cloudwatch:CreateExperiment",
+"cloudwatch:CreateIntegration",
+"cloudwatch:CreateSpace",
+"cloudwatch:PutLogAlarm",
+"cloudwatch:PutMetricStream",
+"cloudwatch:UpdateExperiment",
+"cloudwatch:UpdateIntegration",
+"cloudwatch:UpdateSpace",
+"codebuild:CreateFleet",
+"codebuild:CreateProject",
+"codebuild:StartBuild",
+"codebuild:StartBuildBatch",
+"codebuild:UpdateFleet",
+"codebuild:UpdateProject",
+"codebuild:UpdateProjectVisibility",
+"codeconnections:CreateSyncConfiguration",
+"codeconnections:UpdateSyncConfiguration",
+"codedeploy:CreateDeploymentGroup",
+"codedeploy:UpdateDeploymentGroup",
+"codepipeline:CreatePipeline",
+"codepipeline:UpdatePipeline",
+"codestar-connections:CreateSyncConfiguration",
+"codestar-connections:UpdateSyncConfiguration",
+"cognito-identity:SetIdentityPoolRoles",
+"cognito-idp:CreateGroup",
+"cognito-idp:CreateUserImportJob",
+"cognito-idp:CreateUserPool",
+"cognito-idp:CreateUserPoolClient",
+"cognito-idp:SetUserPoolMfaConfig",
+"cognito-idp:UpdateGroup",
+"cognito-idp:UpdateUserPool",
+"cognito-idp:UpdateUserPoolClient",
+"cognito-sync:SetIdentityPoolConfiguration",
+"comprehend:CreateDocumentClassifier",
+"comprehend:CreateEndpoint",
+"comprehend:CreateEntityRecognizer",
+"comprehend:CreateFlywheel",
+"comprehend:ImportModel",
+"comprehend:StartDocumentClassificationJob",
+"comprehend:StartDominantLanguageDetectionJob",
+"comprehend:StartEntitiesDetectionJob",
+"comprehend:StartEventsDetectionJob",
+"comprehend:StartKeyPhrasesDetectionJob",
+"comprehend:StartPiiEntitiesDetectionJob",
+"comprehend:StartSentimentDetectionJob",
+"comprehend:StartTargetedSentimentDetectionJob",
+"comprehend:StartTopicsDetectionJob",
+"comprehend:UpdateEndpoint",
+"comprehend:UpdateFlywheel",
+"comprehendmedical:StartEntitiesDetectionV2Job",
+"comprehendmedical:StartICD10CMInferenceJob",
+"comprehendmedical:StartPHIDetectionJob",
+"comprehendmedical:StartRxNormInferenceJob",
+"comprehendmedical:StartSNOMEDCTInferenceJob",
+"config:PutConfigurationAggregator",
+"config:PutConfigurationRecorder",
+"config:PutConformancePack",
+"config:PutOrganizationConformancePack",
+"config:PutRemediationConfigurations",
+"context:CreateAgentContext",
+"context:CreateConnection",
+"context:UpdateAgentContext",
+"context:UpdateConnection",
+"continuum:AssociateCollector",
+"continuum:CreateCollector",
+"continuum:CreateEnvironment",
+"continuum:CreateIntegration",
+"continuum:UpdateCollector",
+"continuum:UpdateEnvironment",
+"continuum:UpdateIntegration",
+"databrew:CreateProfileJob",
+"databrew:CreateProject",
+"databrew:CreateRecipeJob",
+"databrew:UpdateProfileJob",
+"databrew:UpdateProject",
+"databrew:UpdateRecipeJob",
+"dataexchange:CreateJob",
+"datapipeline:ActivatePipeline",
+"datapipeline:PutPipelineDefinition",
+"datapipeline:ValidatePipelineDefinition",
+"datasync:CreateLocationAzureBlob",
+"datasync:CreateLocationEfs",
+"datasync:CreateLocationFsxOntap",
+"datasync:CreateLocationFsxWindows",
+"datasync:CreateLocationHdfs",
+"datasync:CreateLocationObjectStorage",
+"datasync:CreateLocationS3",
+"datasync:CreateLocationSmb",
+"datasync:CreateTask",
+"datasync:StartTaskExecution",
+"datasync:UpdateLocationAzureBlob",
+"datasync:UpdateLocationEfs",
+"datasync:UpdateLocationFsxOntap",
+"datasync:UpdateLocationFsxWindows",
+"datasync:UpdateLocationHdfs",
+"datasync:UpdateLocationObjectStorage",
+"datasync:UpdateLocationS3",
+"datasync:UpdateLocationSmb",
+"datasync:UpdateTask",
+"datazone:AssociateEnvironmentRole",
+"datazone:CreateAccountPool",
+"datazone:CreateConnection",
+"datazone:CreateDataSource",
+"datazone:CreateDomain",
+"datazone:CreateProject",
+"datazone:CreateSubscriptionTarget",
+"datazone:PutEnvironmentBlueprintConfiguration",
+"datazone:UpdateAccountPool",
+"datazone:UpdateConnection",
+"datazone:UpdateDataSource",
+"datazone:UpdateDomain",
+"datazone:UpdateSubscriptionTarget",
+"dax:CreateCluster",
+"deadline:CreateFleet",
+"deadline:CreateMonitor",
+"deadline:CreateQueue",
+"deadline:UpdateFleet",
+"deadline:UpdateMonitor",
+"deadline:UpdateQueue",
+"devicefarm:CreateProject",
+"devicefarm:ScheduleRun",
+"devicefarm:UpdateProject",
+"dlm:CreateLifecyclePolicy",
+"dlm:UpdateLifecyclePolicy",
+"dms:CreateDataMigration",
+"dms:CreateDataProvider",
+"dms:CreateEndpoint",
+"dms:CreateFleetAdvisorCollector",
+"dms:CreateInstanceProfile",
+"dms:CreateMigrationProject",
+"dms:CreateReplicationInstance",
+"dms:CreateReplicationTask",
+"dms:ModifyDataMigration",
+"dms:ModifyEndpoint",
+"dms:ModifyReplicationInstance",
+"dms:ModifyReplicationTask",
+"dms:StartReplicationTaskAssessmentRun",
+"dms:UpdateDataProvider",
+"dms:UpdateInstanceProfile",
+"dms:UpdateMigrationProject",
+"dsql:CreateStream",
+"ec2:AssociateIamInstanceProfile",
+"ec2:CreateFlowLogs",
+"ec2:CreateLaunchTemplate",
+"ec2:CreateLaunchTemplateVersion",
+"ec2:ReplaceIamInstanceProfileAssociation",
+"ec2:RequestSpotFleet",
+"ec2:RequestSpotInstances",
+"ec2:RunInstances",
+"ecr:CreatePullThroughCacheRule",
+"ecr:CreateRepositoryCreationTemplate",
+"ecr:UpdatePullThroughCacheRule",
+"ecr:UpdateRepositoryCreationTemplate",
+"ecs:CreateCapacityProvider",
+"ecs:CreateDaemon",
+"ecs:CreateExpressGatewayService",
+"ecs:CreateGateway",
+"ecs:CreateService",
+"ecs:CreateTaskSet",
+"ecs:RegisterDaemonTaskDefinition",
+"ecs:RegisterTaskDefinition",
+"ecs:RunTask",
+"ecs:StartTask",
+"ecs:UpdateCapacityProvider",
+"ecs:UpdateDaemon",
+"ecs:UpdateExpressGatewayService",
+"ecs:UpdateGateway",
+"ecs:UpdateService",
+"eks:CreateAccessEntry",
+"eks:CreateAddon",
+"eks:CreateCapability",
+"eks:CreateCluster",
+"eks:CreateFargateProfile",
+"eks:CreateNodegroup",
+"eks:CreatePodIdentityAssociation",
+"eks:RegisterCluster",
+"eks:UpdateAddon",
+"eks:UpdateCapability",
+"eks:UpdateClusterConfig",
+"eks:UpdatePodIdentityAssociation",
+"elasticfilesystem:CreateReplicationConfiguration",
+"elasticloadbalancing:CreateProxy",
+"elasticmapreduce:CreateStudio",
+"elasticmapreduce:RunJobFlow",
+"elasticmapreduce:StartNotebookExecution",
+"elasticmapreduce:StartSession",
+"elasticmapreduce:UpdateStudio",
+"elemental-inference:CreateFeed",
+"elemental-inference:UpdateFeed",
+"emr-containers:CreateManagedEndpoint",
+"emr-containers:StartJobRun",
+"emr-serverless:StartJobRun",
+"emr-serverless:StartSession",
+"entityresolution:CreateIdMappingWorkflow",
+"entityresolution:CreateIdNamespace",
+"entityresolution:CreateMatchingWorkflow",
+"entityresolution:StartIdMappingJob",
+"entityresolution:UpdateIdMappingWorkflow",
+"entityresolution:UpdateIdNamespace",
+"entityresolution:UpdateMatchingWorkflow",
+"es:AddDataSource",
+"es:AddDirectQueryDataSource",
+"es:AssociatePackage",
+"es:CreateApplication",
+"es:CreateDomain",
+"es:CreateElasticsearchDomain",
+"es:CreateIngestionStream",
+"es:UpdateDataSource",
+"es:UpdateDirectQueryDataSource",
+"es:UpdateDomainConfig",
+"es:UpdateElasticsearchDomainConfig",
+"events:CreateEndpoint",
+"events:CreateEventSource",
+"events:CreateSubscriber",
+"events:PutRule",
+"events:PutTargets",
+"events:UpdateEndpoint",
+"events:UpdateEventSource",
+"events:UpdateSubscriber",
+"firehose:CreateDeliveryStream",
+"firehose:UpdateDestination",
+"fis:CreateExperimentTemplate",
+"fis:UpdateExperimentTemplate",
+"fms:PutNotificationChannel",
+"forecast:CreateAutoPredictor",
+"forecast:CreateDataset",
+"forecast:CreateDatasetImportJob",
+"forecast:CreateExplainabilityExport",
+"forecast:CreateForecastExportJob",
+"forecast:CreatePredictor",
+"forecast:CreatePredictorBacktestExportJob",
+"frauddetector:CreateBatchImportJob",
+"frauddetector:CreateBatchPredictionJob",
+"frauddetector:CreateModelVersion",
+"frauddetector:PutExternalModel",
+"gamelift:CreateBuild",
+"gamelift:CreateContainerFleet",
+"gamelift:CreateFleet",
+"gamelift:CreateGameServerGroup",
+"gamelift:CreateScript",
+"gamelift:UpdateGameServerGroup",
+"gamelift:UpdateScript",
+"gameliftstreams:CreateStreamUrl",
+"gameliftstreams:StartStreamSession",
+"geo:StartJob",
+"glue:CreateCatalog",
+"glue:CreateColumnStatisticsTaskSettings",
+"glue:CreateConnection",
+"glue:CreateCrawler",
+"glue:CreateDataQualityEvaluationConfig",
+"glue:CreateDevEndpoint",
+"glue:CreateIntegrationResourceProperty",
+"glue:CreateJob",
+"glue:CreateMLTransform",
+"glue:CreateSession",
+"glue:CreateTable",
+"glue:CreateTableOptimizer",
+"glue:GetJob",
+"glue:GetJobs",
+"glue:PutDataCatalogEncryptionSettings",
+"glue:StartBlueprintRun",
+"glue:StartColumnStatisticsTaskRun",
+"glue:StartDataQualityRuleRecommendationRun",
+"glue:StartDataQualityRulesetEvaluationRun",
+"glue:TestConnection",
+"glue:UpdateCatalog",
+"glue:UpdateColumnStatisticsTaskSettings",
+"glue:UpdateConnection",
+"glue:UpdateCrawler",
+"glue:UpdateDataQualityEvaluationConfig",
+"glue:UpdateIntegrationResourceProperty",
+"glue:UpdateJob",
+"glue:UpdateMLTransform",
+"glue:UpdateTable",
+"glue:UpdateTableOptimizer",
+"grafana:CreateWorkspace",
+"grafana:UpdateWorkspace",
+"greengrass:AssociateRoleToGroup",
+"greengrass:AssociateServiceRoleToAccount",
+"greengrass:CreateSoftwareUpdateJob",
+"greengrass:StartBulkDeployment",
+"groundstation:CreateConfig",
+"groundstation:CreateDataflowEndpointGroup",
+"groundstation:CreateMissionProfile",
+"groundstation:UpdateConfig",
+"groundstation:UpdateMissionProfile",
+"guardduty:CreateMalwareProtectionPlan",
+"guardduty:StartMalwareScan",
+"guardduty:UpdateMalwareProtectionPlan",
+"health-agent:CreateDomain",
+"healthlake:StartDataTransformationJob",
+"healthlake:StartFHIRExportJob",
+"healthlake:StartFHIRImportJob",
+"iam:AddRoleToInstanceProfile",
+"imagebuilder:CreateDistributionConfiguration",
+"imagebuilder:CreateImage",
+"imagebuilder:CreateImagePipeline",
+"imagebuilder:CreateInfrastructureConfiguration",
+"imagebuilder:CreateLifecyclePolicy",
+"imagebuilder:DistributeImage",
+"imagebuilder:ImportDiskImage",
+"imagebuilder:StartResourceStateUpdate",
+"imagebuilder:UpdateDistributionConfiguration",
+"imagebuilder:UpdateImagePipeline",
+"imagebuilder:UpdateInfrastructureConfiguration",
+"imagebuilder:UpdateLifecyclePolicy",
+"iot:CreateCommand",
+"iot:CreateJob",
+"iot:CreateJobTemplate",
+"iot:CreateMitigationAction",
+"iot:CreateOTAUpdate",
+"iot:CreateProvisioningTemplate",
+"iot:CreateRoleAlias",
+"iot:CreateSecurityProfile",
+"iot:CreateStream",
+"iot:CreateTopicRule",
+"iot:CreateTopicRuleDestination",
+"iot:RegisterCACertificate",
+"iot:ReplaceTopicRule",
+"iot:SetLoggingOptions",
+"iot:SetV2LoggingOptions",
+"iot:StartThingRegistrationTask",
+"iot:UpdateAccountAuditConfiguration",
+"iot:UpdateCACertificate",
+"iot:UpdateEncryptionConfiguration",
+"iot:UpdateJob",
+"iot:UpdateMitigationAction",
+"iot:UpdatePackageConfiguration",
+"iot:UpdateProvisioningTemplate",
+"iot:UpdateRoleAlias",
+"iot:UpdateSecurityProfile",
+"iot:UpdateStream",
+"iotdeviceadvisor:CreateSuiteDefinition",
+"iotdeviceadvisor:GetEndpoint",
+"iotdeviceadvisor:StartSuiteRun",
+"iotdeviceadvisor:UpdateSuiteDefinition",
+"iotfleetwise:CreateCampaign",
+"iotmanagedintegrations:CreateDestination",
+"iotsitewise:CreateAssetModelCompositeModel",
+"iotsitewise:CreateBulkImportJob",
+"iotsitewise:CreateDataset",
+"iotsitewise:CreateGateway",
+"iotsitewise:CreatePortal",
+"iotsitewise:CreateTask",
+"iotsitewise:PutStorageConfiguration",
+"iotsitewise:UpdateAssetModelCompositeModel",
+"iotsitewise:UpdateDataset",
+"iotsitewise:UpdatePortal",
+"iotsitewise:UpdateTask",
+"iottwinmaker:CreateSyncJob",
+"iottwinmaker:CreateWorkspace",
+"iottwinmaker:UpdateWorkspace",
+"iotwireless:CreateDestination",
+"iotwireless:CreateFuotaTask",
+"iotwireless:CreateWirelessGatewayTaskDefinition",
+"iotwireless:StartWirelessDeviceImportTask",
+"iotwireless:UpdateDestination",
+"iotwireless:UpdateFuotaTask",
+"kafka:CreateChannel",
+"kafka:CreateReplicator",
+"kafkaconnect:CreateConnector",
+"kendra:BatchPutDocument",
+"kendra:CreateDataSource",
+"kendra:CreateExperience",
+"kendra:CreateFaq",
+"kendra:CreateIndex",
+"kendra:CreateQuerySuggestionsBlockList",
+"kendra:CreateThesaurus",
+"kendra:PutPrincipalMapping",
+"kendra:UpdateDataSource",
+"kendra:UpdateExperience",
+"kendra:UpdateIndex",
+"kendra:UpdateQuerySuggestionsBlockList",
+"kendra:UpdateThesaurus",
+"kinesis:CreateChannel",
+"kinesisanalytics:AddApplicationCloudWatchLoggingOption",
+"kinesisanalytics:AddApplicationInput",
+"kinesisanalytics:AddApplicationOutput",
+"kinesisanalytics:CreateApplication",
+"kinesisanalytics:DiscoverInputSchema",
+"kinesisanalytics:ExportSnapshot",
+"kinesisanalytics:ImportSnapshot",
+"kinesisanalytics:UpdateApplication",
+"lambda:CreateCapacityProvider",
+"lambda:CreateFunction",
+"lambda:CreateMicrovmImage",
+"lambda:CreateNetworkConnector",
+"lambda:CreateWebFunction",
+"lambda:CreateWebFunctionRevision",
+"lambda:RunMicrovm",
+"lambda:UpdateFunctionConfiguration",
+"lambda:UpdateMicrovmImage",
+"lambda:UpdateNetworkConnector",
+"lex:CreateBot",
+"lex:StartImport",
+"lex:StartTestSetGeneration",
+"lex:UpdateBot",
+"logs:CreateImportTask",
+"logs:CreateScheduledQuery",
+"logs:PutAccountPolicy",
+"logs:PutDestination",
+"logs:PutIntegration",
+"logs:PutSubscriptionFilter",
+"logs:StartQuery",
+"logs:UpdateScheduledQuery",
+"m2:CreateApplication",
+"machinelearning:CreateDataSourceFromRedshift",
+"macie2:UpdateRevealConfiguration",
+"mediaconnect:AddFlowOutputs",
+"mediaconnect:AddFlowSources",
+"mediaconnect:AddFlowVpcInterfaces",
+"mediaconnect:CreateFlow",
+"mediaconnect:CreateRouterInput",
+"mediaconnect:CreateRouterOutput",
+"mediaconnect:GrantFlowEntitlements",
+"mediaconnect:UpdateFlowEntitlement",
+"mediaconnect:UpdateFlowOutput",
+"mediaconnect:UpdateFlowSource",
+"mediaconnect:UpdateRouterInput",
+"mediaconnect:UpdateRouterOutput",
+"mediaconvert:CreateJob",
+"medialive:CreateChannel",
+"medialive:CreateCluster",
+"medialive:CreateInput",
+"medialive:UpdateChannel",
+"medialive:UpdateInput",
+"medialive:UpdateInputDevice",
+"mediapackage-vod:CreateAsset",
+"mediapackage-vod:CreatePackagingConfiguration",
+"mediapackage-vod:CreatePackagingGroup",
+"mediapackage-vod:UpdatePackagingGroup",
+"mediapackage:CreateHarvestJob",
+"mediapackage:CreateOriginEndpoint",
+"mediapackage:UpdateOriginEndpoint",
+"mediapackagev2:CreateOriginEndpoint",
+"mediapackagev2:PutOriginEndpointPolicy",
+"mediapackagev2:UpdateOriginEndpoint",
+"mediastore:StartAccessLogging",
+"medical-imaging:StartDICOMImportJob",
+"mobiletargeting:CreateExportJob",
+"mobiletargeting:CreateImportJob",
+"mobiletargeting:CreateJourney",
+"mobiletargeting:CreateRecommenderConfiguration",
+"mobiletargeting:PutEventStream",
+"mobiletargeting:UpdateEmailChannel",
+"mobiletargeting:UpdateJourney",
+"mobiletargeting:UpdateRecommenderConfiguration",
+"mq:CreateBroker",
+"mq:UpdateBroker",
+"neptune-graph:CreateGraphUsingImportTask",
+"neptune-graph:StartExportTask",
+"neptune-graph:StartImportTask",
+"observabilityadmin:CreateConnector",
+"observabilityadmin:CreateDatasetIntegration",
+"observabilityadmin:CreateS3TableIntegration",
+"observabilityadmin:CreateTelemetryPipeline",
+"observabilityadmin:UpdateDatasetIntegration",
+"observabilityadmin:UpdateTelemetryPipeline",
+"odb:AssociateIamRoleToResource",
+"odb:CreateAutonomousDatabaseWallet",
+"omics:CreateConfiguration",
+"omics:StartAnnotationImportJob",
+"omics:StartReadSetExportJob",
+"omics:StartReadSetImportJob",
+"omics:StartReferenceImportJob",
+"omics:StartRun",
+"omics:StartRunBatch",
+"omics:StartVariantImportJob",
+"osis:CreatePipeline",
+"osis:UpdatePipeline",
+"partnercentral:PutSellingSystemSettings",
+"pcs:CreateComputeNodeGroup",
+"pcs:UpdateComputeNodeGroup",
+"personalize:CreateBatchInferenceJob",
+"personalize:CreateBatchSegmentJob",
+"personalize:CreateDataDeletionJob",
+"personalize:CreateDatasetExportJob",
+"personalize:CreateDatasetGroup",
+"personalize:CreateDatasetImportJob",
+"personalize:CreateMetricAttribution",
+"personalize:UpdateMetricAttribution",
+"pipes:CreatePipe",
+"pipes:UpdatePipe",
+"profile:CreateIntegrationWorkflow",
+"profile:CreateSegmentSnapshot",
+"qbusiness:BatchPutDocument",
+"qbusiness:CreateApplication",
+"qbusiness:CreateDataSource",
+"qbusiness:CreatePlugin",
+"qbusiness:CreateRetriever",
+"qbusiness:CreateWebExperience",
+"qbusiness:PutGroup",
+"qbusiness:UpdateApplication",
+"qbusiness:UpdateDataSource",
+"qbusiness:UpdatePlugin",
+"qbusiness:UpdateRetriever",
+"qbusiness:UpdateWebExperience",
+"quicksight:CreateAccessControlApplication",
+"quicksight:CreateActionConnector",
+"quicksight:CreateDataSource",
+"quicksight:CreateVPCConnection",
+"quicksight:DeleteVPCConnection",
+"quicksight:UpdateActionConnector",
+"quicksight:UpdateDataSource",
+"quicksight:UpdateResourcePermissions",
+"quicksight:UpdateVPCConnection",
+"rds:AddRoleToDBCluster",
+"rds:AddRoleToDBInstance",
+"rds:CreateBlueGreenDeployment",
+"rds:CreateDBCluster",
+"rds:CreateDBInstance",
+"rds:CreateDBInstanceReadReplica",
+"rds:CreateDBProxy",
+"rds:ModifyDBCluster",
+"rds:ModifyDBInstance",
+"rds:ModifyDBProxy",
+"rds:ModifyOptionGroup",
+"rds:RemoveRoleFromDBCluster",
+"rds:RemoveRoleFromDBInstance",
+"rds:RestoreDBClusterFromS3",
+"rds:RestoreDBClusterFromSnapshot",
+"rds:RestoreDBClusterToPointInTime",
+"rds:RestoreDBInstanceFromDBSnapshot",
+"rds:RestoreDBInstanceFromS3",
+"rds:RestoreDBInstanceToPointInTime",
+"rds:StartExportTask",
+"redshift-serverless:CreateNamespace",
+"redshift-serverless:CreateScheduledAction",
+"redshift-serverless:UpdateLakehouseConfiguration",
+"redshift-serverless:UpdateNamespace",
+"redshift-serverless:UpdateScheduledAction",
+"redshift:CreateCluster",
+"redshift:CreateScheduledAction",
+"redshift:ModifyClusterIamRoles",
+"redshift:ModifyLakehouseConfiguration",
+"redshift:ModifyScheduledAction",
+"redshift:RestoreFromClusterSnapshot",
+"rekognition:CreateStreamProcessor",
+"rekognition:StartCelebrityRecognition",
+"rekognition:StartContentModeration",
+"rekognition:StartFaceDetection",
+"rekognition:StartFaceSearch",
+"rekognition:StartLabelDetection",
+"rekognition:StartSegmentDetection",
+"rekognition:StartTextDetection",
+"repostspace:CreateSpace",
+"repostspace:UpdateSpace",
+"resiliencehub:CreateApp",
+"resiliencehub:CreateService",
+"resiliencehub:CreateTest",
+"resiliencehub:UpdateApp",
+"resiliencehub:UpdateService",
+"resiliencehub:UpdateTest",
+"rolesanywhere:CreateProfile",
+"rolesanywhere:EnableProfile",
+"rolesanywhere:UpdateProfile",
+"rum:PutRumMetricsDestination",
+"s3:CreateAccessGrantsLocation",
+"s3:PutReplicationConfiguration",
+"s3files:CreateFileSystem",
+"s3tables:PutTableBucketReplication",
+"s3tables:PutTableReplication",
+"s3tables:StartTableMigration",
+"s3tables:SyncTableMigration",
+"sagemaker-geospatial:ExportEarthObservationJob",
+"sagemaker-geospatial:ExportVectorEnrichmentJob",
+"sagemaker-geospatial:GetTile",
+"sagemaker-geospatial:StartEarthObservationJob",
+"sagemaker-geospatial:StartVectorEnrichmentJob",
+"sagemaker:CreateAIBenchmarkJob",
+"sagemaker:CreateAIRecommendationJob",
+"sagemaker:CreateAlgorithm",
+"sagemaker:CreateAutoMLJob",
+"sagemaker:CreateAutoMLJobV2",
+"sagemaker:CreateCluster",
+"sagemaker:CreateCompilationJob",
+"sagemaker:CreateDataQualityJobDefinition",
+"sagemaker:CreateDomain",
+"sagemaker:CreateEndpointConfig",
+"sagemaker:CreateFeatureGroup",
+"sagemaker:CreateFlowDefinition",
+"sagemaker:CreateGlobalInferenceGateway",
+"sagemaker:CreateHyperParameterTuningJob",
+"sagemaker:CreateImage",
+"sagemaker:CreateInferenceExperiment",
+"sagemaker:CreateInferenceRecommendationsJob",
+"sagemaker:CreateJob",
+"sagemaker:CreateLabelingJob",
+"sagemaker:CreateMlflowApp",
+"sagemaker:CreateMlflowTrackingServer",
+"sagemaker:CreateModel",
+"sagemaker:CreateModelBiasJobDefinition",
+"sagemaker:CreateModelExplainabilityJobDefinition",
+"sagemaker:CreateModelMonitorConfig",
+"sagemaker:CreateModelPackage",
+"sagemaker:CreateModelQualityJobDefinition",
+"sagemaker:CreateMonitoringSchedule",
+"sagemaker:CreateNotebookInstance",
+"sagemaker:CreateOptimizationJob",
+"sagemaker:CreatePartnerApp",
+"sagemaker:CreatePipeline",
+"sagemaker:CreateProcessingJob",
+"sagemaker:CreateProject",
+"sagemaker:CreateTrainingJob",
+"sagemaker:CreateTrainingSession",
+"sagemaker:CreateTransformJob",
+"sagemaker:CreateUserProfile",
+"sagemaker:ImportHubContent",
+"sagemaker:RenderUiTemplate",
+"sagemaker:UpdateCluster",
+"sagemaker:UpdateDomain",
+"sagemaker:UpdateImage",
+"sagemaker:UpdateModelMonitorConfig",
+"sagemaker:UpdateMonitoringSchedule",
+"sagemaker:UpdateNotebookInstance",
+"sagemaker:UpdatePipeline",
+"sagemaker:UpdateUserProfile",
+"scheduler:CreateSchedule",
+"scheduler:UpdateSchedule",
+"secretsmanager:AssociateCrossAccountReplica",
+"secretsmanager:RotateSecret",
+"securityagent:CreateAgentSpace",
+"securityagent:CreateApplication",
+"securityagent:UpdateAgentSpace",
+"securityagent:UpdateApplication",
+"securityagent:UpdateFinding",
+"securitylake:CreateCustomLogSource",
+"securitylake:CreateDataLake",
+"securitylake:CreateSubscriberNotification",
+"securitylake:UpdateDataLake",
+"securitylake:UpdateSubscriberNotification",
+"servicecatalog:CreateConstraint",
+"servicecatalog:CreateServiceAction",
+"servicecatalog:UpdateConstraint",
+"servicecatalog:UpdateProvisionedProductProperties",
+"servicecatalog:UpdateServiceAction",
+"ses:CreateConfigurationSetEventDestination",
+"ses:CreateReceiptRule",
+"ses:CreateRuleSet",
+"ses:UpdateConfigurationSetEventDestination",
+"ses:UpdateReceiptRule",
+"ses:UpdateRuleSet",
+"shield:AssociateDRTRole",
+"sms-voice:CreateConfigurationSetEventDestination",
+"sms-voice:CreateEventDestination",
+"sms-voice:UpdateEventDestination",
+"sms-voice:UpdatePhoneNumber",
+"sms-voice:UpdatePool",
+"sms-voice:UpdateRcsAgent",
+"snowball:CreateCluster",
+"snowball:CreateJob",
+"snowball:UpdateCluster",
+"snowball:UpdateJob",
+"sns:CreatePlatformApplication",
+"sns:CreateTopic",
+"sns:SetPlatformApplicationAttributes",
+"sns:SetSMSAttributes",
+"sns:SetSubscriptionAttributes",
+"sns:SetTopicAttributes",
+"sns:Subscribe",
+"social-messaging:AssociateWhatsAppBusinessAccount",
+"social-messaging:PutWhatsAppBusinessAccountEventDestinations",
+"ssm-incidents:CreateResponsePlan",
+"ssm-incidents:UpdateResponsePlan",
+"ssm-quicksetup:CreateConfigurationManager",
+"ssm-quicksetup:DeleteConfigurationManager",
+"ssm-quicksetup:UntagResource",
+"ssm-quicksetup:UpdateConfigurationDefinition",
+"ssm-quicksetup:UpdateServiceSettings",
+"ssm:CreateActivation",
+"ssm:CreateAssociation",
+"ssm:CreateAssociationBatch",
+"ssm:CreateCloudConnector",
+"ssm:CreateDocument",
+"ssm:DescribeAutomationStepExecutions",
+"ssm:GetAutomationExecution",
+"ssm:RegisterDefaultHostManagementConfiguration",
+"ssm:RegisterTaskWithMaintenanceWindow",
+"ssm:SendCommand",
+"ssm:StartAutomationExecution",
+"ssm:StartChangeRequestExecution",
+"ssm:UpdateAssociation",
+"ssm:UpdateDocument",
+"ssm:UpdateMaintenanceWindowTask",
+"ssm:UpdateManagedInstanceRole",
+"ssm:UpdateServiceSetting",
+"states:CreateStateMachine",
+"states:TestState",
+"states:UpdateStateMachine",
+"storagegateway:CreateNFSFileShare",
+"storagegateway:CreateSMBFileShare",
+"storagegateway:StartCacheReport",
+"supportapp:CreateSlackChannelConfiguration",
+"supportapp:UpdateSlackChannelConfiguration",
+"swf:RegisterWorkflowType",
+"swf:RespondDecisionTaskCompleted",
+"swf:StartWorkflowExecution",
+"synthetics:CreateCanary",
+"synthetics:StartCanaryDryRun",
+"synthetics:UpdateCanary",
+"textract:StartDocumentAnalysis",
+"textract:StartDocumentTextDetection",
+"textract:StartExpenseAnalysis",
+"textract:StartLendingAnalysis",
+"timestream:CreateScheduledQuery",
+"timestream:UpdateAccountSettings",
+"transcribe:CreateLanguageModel",
+"transcribe:CreateVocabulary",
+"transcribe:CreateVocabularyFilter",
+"transcribe:StartCallAnalyticsJob",
+"transcribe:StartMedicalScribeJob",
+"transcribe:StartTranscriptionJob",
+"transcribe:UpdateLanguageModel",
+"transcribe:UpdateVocabulary",
+"transcribe:UpdateVocabularyFilter",
+"transfer:CreateAccess",
+"transfer:CreateAgreement",
+"transfer:CreateConnector",
+"transfer:CreateServer",
+"transfer:CreateUser",
+"transfer:CreateWebApp",
+"transfer:UpdateAccess",
+"transfer:UpdateAgreement",
+"transfer:UpdateConnector",
+"transfer:UpdateServer",
+"transfer:UpdateUser",
+"transfer:UpdateWebApp",
+"translate:StartTextTranslationJob",
+"voiceid:StartFraudsterRegistrationJob",
+"voiceid:StartSpeakerEnrollmentJob",
+"wafv2:CreateWebACL",
+"wafv2:UpdateWebACL",
+"wellarchitected:CreateAgentProfile",
+"wellarchitected:UpdateAgentProfile",
+"wisdom:CreateAssistantAssociation",
+"workmail:PutEmailMonitoringConfiguration",
+"workmail:StartMailboxExportJob",
+"workspaces:CreateWorkspaces",
+"workspaces:ModifyWorkspaceCreationProperties"
+],
+"arguments": {
+"aws_amplify_app": [
+"compute_role_arn",
+"iam_service_role_arn"
+],
+"aws_api_gateway_account": [
+"cloudwatch_role_arn"
+],
+"aws_api_gateway_authorizer": [
+"authorizer_credentials"
+],
+"aws_api_gateway_integration": [
+"credentials"
+],
+"aws_apigatewayv2_api": [
+"credentials_arn"
+],
+"aws_apigatewayv2_authorizer": [
+"authorizer_credentials_arn"
+],
+"aws_apigatewayv2_integration": [
+"credentials_arn"
+],
+"aws_appautoscaling_target": [
+"role_arn"
+],
+"aws_appconfig_configuration_profile": [
+"retrieval_role_arn"
+],
+"aws_appconfig_environment": [
+"monitor.alarm_role_arn"
+],
+"aws_appconfig_extension": [
+"action_point.action.role_arn"
+],
+"aws_appflow_connector_profile": [
+"connector_profile_config.connector_profile_properties.redshift.data_api_role_arn",
+"connector_profile_config.connector_profile_properties.redshift.role_arn"
+],
+"aws_appflow_flow": [
+"metadata_catalog_config.glue_data_catalog.role_arn"
+],
+"aws_apprunner_service": [
+"instance_configuration.instance_role_arn",
+"source_configuration.authentication_configuration.access_role_arn"
+],
+"aws_appstream_fleet": [
+"iam_role_arn"
+],
+"aws_appstream_image_builder": [
+"iam_role_arn"
+],
+"aws_appsync_api": [
+"event_config.log_config.cloudwatch_logs_role_arn"
+],
+"aws_appsync_datasource": [
+"service_role_arn"
+],
+"aws_appsync_graphql_api": [
+"log_config.cloudwatch_logs_role_arn",
+"merged_api_execution_role_arn"
+],
+"aws_arcregionswitch_plan": [
+"associated_alarms.cross_account_role",
+"execution_role",
+"workflow.step.arc_routing_control_config.cross_account_role",
+"workflow.step.aurora_provisioned_scaling_config.cross_account_role",
+"workflow.step.aurora_serverless_scaling_config.cross_account_role",
+"workflow.step.custom_action_lambda_config.lambda.cross_account_role",
+"workflow.step.document_db_config.cross_account_role",
+"workflow.step.ec2_asg_capacity_increase_config.asg.cross_account_role",
+"workflow.step.ecs_capacity_increase_config.service.cross_account_role",
+"workflow.step.eks_resource_scaling_config.eks_clusters.cross_account_role",
+"workflow.step.execution_approval_config.approval_role",
+"workflow.step.global_aurora_config.cross_account_role",
+"workflow.step.lambda_event_source_mapping_config.region_event_source_mapping.cross_account_role",
+"workflow.step.neptune_global_database_config.cross_account_role",
+"workflow.step.parallel_config.step.arc_routing_control_config.cross_account_role",
+"workflow.step.parallel_config.step.aurora_provisioned_scaling_config.cross_account_role",
+"workflow.step.parallel_config.step.aurora_serverless_scaling_config.cross_account_role",
+"workflow.step.parallel_config.step.custom_action_lambda_config.lambda.cross_account_role",
+"workflow.step.parallel_config.step.document_db_config.cross_account_role",
+"workflow.step.parallel_config.step.ec2_asg_capacity_increase_config.asg.cross_account_role",
+"workflow.step.parallel_config.step.ecs_capacity_increase_config.service.cross_account_role",
+"workflow.step.parallel_config.step.eks_resource_scaling_config.eks_clusters.cross_account_role",
+"workflow.step.parallel_config.step.execution_approval_config.approval_role",
+"workflow.step.parallel_config.step.global_aurora_config.cross_account_role",
+"workflow.step.parallel_config.step.lambda_event_source_mapping_config.region_event_source_mapping.cross_account_role",
+"workflow.step.parallel_config.step.neptune_global_database_config.cross_account_role",
+"workflow.step.parallel_config.step.rds_create_cross_region_read_replica_config.cross_account_role",
+"workflow.step.parallel_config.step.rds_promote_read_replica_config.cross_account_role",
+"workflow.step.parallel_config.step.rds_switchover_read_replica_config.cross_account_role",
+"workflow.step.parallel_config.step.region_switch_plan_config.cross_account_role",
+"workflow.step.parallel_config.step.route53_health_check_config.cross_account_role",
+"workflow.step.rds_create_cross_region_read_replica_config.cross_account_role",
+"workflow.step.rds_promote_read_replica_config.cross_account_role",
+"workflow.step.rds_switchover_read_replica_config.cross_account_role",
+"workflow.step.region_switch_plan_config.cross_account_role",
+"workflow.step.route53_health_check_config.cross_account_role"
+],
+"aws_athena_workgroup": [
+"configuration.execution_role"
+],
+"aws_auditmanager_assessment": [
+"roles.role_arn",
+"roles.role_type"
+],
+"aws_auditmanager_assessment_delegation": [
+"role_arn",
+"role_type"
+],
+"aws_autoscaling_group": [
+"initial_lifecycle_hook.role_arn",
+"service_linked_role_arn"
+],
+"aws_autoscaling_lifecycle_hook": [
+"role_arn"
+],
+"aws_backup_plan": [
+"scan_setting.scanner_role_arn"
+],
+"aws_backup_restore_testing_selection": [
+"iam_role_arn"
+],
+"aws_backup_selection": [
+"iam_role_arn"
+],
+"aws_batch_compute_environment": [
+"compute_resources.instance_role",
+"compute_resources.spot_iam_fleet_role",
+"service_role"
+],
+"aws_bedrock_custom_model": [
+"role_arn"
+],
+"aws_bedrock_evaluation_job": [
+"role_arn"
+],
+"aws_bedrock_model_invocation_logging_configuration": [
+"logging_config.cloudwatch_config.role_arn"
+],
+"aws_bedrockagent_agent": [
+"agent_resource_role_arn"
+],
+"aws_bedrockagent_flow": [
+"definition.node.configuration.prompt.source_configuration.inline.template_configuration.chat.message.role",
+"execution_role_arn"
+],
+"aws_bedrockagent_knowledge_base": [
+"role_arn"
+],
+"aws_bedrockagent_prompt": [
+"variant.template_configuration.chat.message.role"
+],
+"aws_bedrockagentcore_agent_runtime": [
+"role_arn"
+],
+"aws_bedrockagentcore_browser": [
+"execution_role_arn"
+],
+"aws_bedrockagentcore_code_interpreter": [
+"execution_role_arn"
+],
+"aws_bedrockagentcore_gateway": [
+"role_arn"
+],
+"aws_bedrockagentcore_harness": [
+"execution_role_arn"
+],
+"aws_bedrockagentcore_memory": [
+"memory_execution_role_arn"
+],
+"aws_bedrockagentcore_memory_strategy": [
+"memory_execution_role_arn"
+],
+"aws_bedrockagentcore_online_evaluation_config": [
+"evaluation_execution_role_arn"
+],
+"aws_budgets_budget_action": [
+"definition.iam_action_definition.roles",
+"execution_role_arn"
+],
+"aws_chatbot_slack_channel_configuration": [
+"iam_role_arn"
+],
+"aws_chatbot_teams_channel_configuration": [
+"iam_role_arn"
+],
+"aws_chimesdkmediapipelines_media_insights_pipeline_configuration": [
+"elements.amazon_transcribe_call_analytics_processor_configuration.post_call_analytics_settings.data_access_role_arn",
+"resource_access_role_arn"
+],
+"aws_cleanrooms_membership": [
+"default_result_configuration.role_arn"
+],
+"aws_cloudcontrolapi_resource": [
+"role_arn"
+],
+"aws_cloudformation_stack": [
+"iam_role_arn"
+],
+"aws_cloudformation_stack_set": [
+"administration_role_arn",
+"execution_role_name"
+],
+"aws_cloudformation_type": [
+"execution_role_arn",
+"logging_config.log_role_arn"
+],
+"aws_cloudfront_realtime_log_config": [
+"endpoint.kinesis_stream_config.role_arn"
+],
+"aws_cloudtrail": [
+"cloud_watch_logs_role_arn"
+],
+"aws_cloudwatch_event_endpoint": [
+"role_arn"
+],
+"aws_cloudwatch_event_rule": [
+"role_arn"
+],
+"aws_cloudwatch_event_target": [
+"role_arn"
+],
+"aws_cloudwatch_log_destination": [
+"role_arn"
+],
+"aws_cloudwatch_log_subscription_filter": [
+"role_arn"
+],
+"aws_cloudwatch_metric_stream": [
+"role_arn"
+],
+"aws_codebuild_fleet": [
+"fleet_service_role"
+],
+"aws_codebuild_project": [
+"build_batch_config.service_role",
+"resource_access_role",
+"service_role"
+],
+"aws_codebuild_webhook": [
+"pull_request_build_policy.approver_roles"
+],
+"aws_codedeploy_deployment_group": [
+"service_role_arn"
+],
+"aws_codepipeline": [
+"role_arn",
+"stage.action.role_arn",
+"stage.before_entry.condition.rule.role_arn",
+"stage.on_failure.condition.rule.role_arn",
+"stage.on_success.condition.rule.role_arn"
+],
+"aws_cognito_identity_pool_roles_attachment": [
+"role_mapping.ambiguous_role_resolution",
+"role_mapping.mapping_rule.role_arn",
+"roles"
+],
+"aws_cognito_managed_user_pool_client": [
+"analytics_configuration.role_arn"
+],
+"aws_cognito_user_group": [
+"role_arn"
+],
+"aws_cognito_user_pool": [
+"sms_configuration.sns_caller_arn"
+],
+"aws_cognito_user_pool_client": [
+"analytics_configuration.role_arn"
+],
+"aws_comprehend_document_classifier": [
+"data_access_role_arn"
+],
+"aws_comprehend_entity_recognizer": [
+"data_access_role_arn"
+],
+"aws_config_configuration_aggregator": [
+"organization_aggregation_source.role_arn"
+],
+"aws_config_configuration_recorder": [
+"role_arn"
+],
+"aws_datasync_location_efs": [
+"file_system_access_role_arn"
+],
+"aws_datasync_location_s3": [
+"s3_config.bucket_access_role_arn"
+],
+"aws_datasync_task": [
+"task_report_config.s3_destination.bucket_access_role_arn"
+],
+"aws_datazone_domain": [
+"domain_execution_role",
+"service_role"
+],
+"aws_datazone_environment_blueprint_configuration": [
+"manage_access_role_arn",
+"provisioning_role_arn"
+],
+"aws_dax_cluster": [
+"iam_role_arn"
+],
+"aws_db_instance": [
+"custom_iam_instance_profile",
+"domain_iam_role_name",
+"monitoring_role_arn",
+"s3_import.ingestion_role"
+],
+"aws_db_instance_role_association": [
+"role_arn"
+],
+"aws_db_proxy": [
+"role_arn"
+],
+"aws_db_proxy_endpoint": [
+"target_role"
+],
+"aws_dlm_lifecycle_policy": [
+"execution_role_arn"
+],
+"aws_dms_endpoint": [
+"elasticsearch_settings.service_access_role_arn",
+"kinesis_settings.service_access_role_arn",
+"mysql_settings.service_access_role_arn",
+"oracle_settings.secrets_manager_oracle_asm_access_role_arn",
+"postgres_settings.service_access_role_arn",
+"redshift_settings.service_access_role_arn",
+"secrets_manager_access_role_arn",
+"service_access_role"
+],
+"aws_dms_replication_instance": [
+"kerberos_authentication_settings.key_cache_secret_iam_arn"
+],
+"aws_dms_s3_endpoint": [
+"service_access_role_arn"
+],
+"aws_ebs_snapshot_import": [
+"role_name"
+],
+"aws_ecr_pull_through_cache_rule": [
+"custom_role_arn"
+],
+"aws_ecr_repository_creation_template": [
+"custom_role_arn"
+],
+"aws_ecs_capacity_provider": [
+"managed_instances_provider.infrastructure_role_arn",
+"managed_instances_provider.instance_launch_template.ec2_instance_profile_arn"
+],
+"aws_ecs_daemon_task_definition": [
+"execution_role_arn",
+"task_role_arn"
+],
+"aws_ecs_express_gateway_service": [
+"execution_role_arn",
+"infrastructure_role_arn",
+"task_role_arn"
+],
+"aws_ecs_service": [
+"deployment_configuration.lifecycle_hook.role_arn",
+"iam_role",
+"load_balancer.advanced_configuration.role_arn",
+"service_connect_configuration.service.tls.role_arn",
+"volume_configuration.managed_ebs_volume.role_arn",
+"vpc_lattice_configurations.role_arn"
+],
+"aws_ecs_task_definition": [
+"execution_role_arn",
+"task_role_arn"
+],
+"aws_eks_addon": [
+"pod_identity_association.role_arn",
+"service_account_role_arn"
+],
+"aws_eks_capability": [
+"configuration.argo_cd.rbac_role_mapping.role",
+"role_arn"
+],
+"aws_eks_cluster": [
+"compute_config.node_role_arn",
+"role_arn"
+],
+"aws_eks_fargate_profile": [
+"pod_execution_role_arn"
+],
+"aws_eks_node_group": [
+"node_role_arn"
+],
+"aws_eks_pod_identity_association": [
+"role_arn",
+"target_role_arn"
+],
+"aws_elastic_beanstalk_application": [
+"appversion_lifecycle.service_role"
+],
+"aws_elasticsearch_domain": [
+"cognito_options.role_arn"
+],
+"aws_elasticsearch_domain_saml_options": [
+"saml_options.master_backend_role",
+"saml_options.roles_key"
+],
+"aws_elastictranscoder_pipeline": [
+"role"
+],
+"aws_emr_cluster": [
+"autoscaling_role",
+"ec2_attributes.instance_profile",
+"service_role"
+],
+"aws_emr_studio": [
+"service_role",
+"user_role"
+],
+"aws_emrcontainers_job_template": [
+"job_template_data.execution_role_arn"
+],
+"aws_finspace_kx_cluster": [
+"execution_role"
+],
+"aws_finspace_kx_user": [
+"iam_role"
+],
+"aws_fis_experiment_template": [
+"role_arn"
+],
+"aws_fis_target_account_configuration": [
+"role_arn"
+],
+"aws_flow_log": [
+"deliver_cross_account_role",
+"iam_role_arn"
+],
+"aws_gamelift_build": [
+"storage_location.role_arn"
+],
+"aws_gamelift_fleet": [
+"instance_role_arn"
+],
+"aws_gamelift_game_server_group": [
+"role_arn"
+],
+"aws_gamelift_script": [
+"storage_location.role_arn"
+],
+"aws_glue_catalog": [
+"catalog_properties.data_lake_access_properties.data_transfer_role",
+"catalog_properties.iceberg_optimization_properties.role_arn"
+],
+"aws_glue_catalog_table_optimizer": [
+"configuration.role_arn"
+],
+"aws_glue_crawler": [
+"role"
+],
+"aws_glue_data_catalog_encryption_settings": [
+"data_catalog_encryption_settings.encryption_at_rest.catalog_encryption_service_role"
+],
+"aws_glue_dev_endpoint": [
+"role_arn"
+],
+"aws_glue_job": [
+"role_arn"
+],
+"aws_glue_ml_transform": [
+"role_arn"
+],
+"aws_grafana_role_association": [
+"role"
+],
+"aws_grafana_workspace": [
+"organization_role_name",
+"role_arn"
+],
+"aws_grafana_workspace_api_key": [
+"key_role"
+],
+"aws_grafana_workspace_saml_configuration": [
+"admin_role_values",
+"editor_role_values",
+"role_assertion"
+],
+"aws_grafana_workspace_service_account": [
+"grafana_role"
+],
+"aws_guardduty_malware_protection_plan": [
+"role"
+],
+"aws_iam_instance_profile": [
+"role"
+],
+"aws_iam_policy_attachment": [
+"roles"
+],
+"aws_iam_role": [
+"assume_role_policy"
+],
+"aws_iam_role_policies_exclusive": [
+"role_name"
+],
+"aws_iam_role_policy": [
+"role"
+],
+"aws_iam_role_policy_attachment": [
+"role"
+],
+"aws_iam_role_policy_attachments_exclusive": [
+"role_name"
+],
+"aws_imagebuilder_distribution_configuration": [
+"distribution.s3_export_configuration.role_name"
+],
+"aws_imagebuilder_image": [
+"execution_role"
+],
+"aws_imagebuilder_image_pipeline": [
+"execution_role"
+],
+"aws_imagebuilder_infrastructure_configuration": [
+"instance_profile_name"
+],
+"aws_imagebuilder_lifecycle_policy": [
+"execution_role"
+],
+"aws_instance": [
+"iam_instance_profile"
+],
+"aws_iot_ca_certificate": [
+"registration_config.role_arn"
+],
+"aws_iot_logging_options": [
+"role_arn"
+],
+"aws_iot_provisioning_template": [
+"provisioning_role_arn"
+],
+"aws_iot_role_alias": [
+"role_arn"
+],
+"aws_iot_topic_rule": [
+"cloudwatch_alarm.role_arn",
+"cloudwatch_logs.role_arn",
+"cloudwatch_metric.role_arn",
+"dynamodb.role_arn",
+"dynamodbv2.role_arn",
+"elasticsearch.role_arn",
+"error_action.cloudwatch_alarm.role_arn",
+"error_action.cloudwatch_logs.role_arn",
+"error_action.cloudwatch_metric.role_arn",
+"error_action.dynamodb.role_arn",
+"error_action.dynamodbv2.role_arn",
+"error_action.elasticsearch.role_arn",
+"error_action.firehose.role_arn",
+"error_action.iot_analytics.role_arn",
+"error_action.iot_events.role_arn",
+"error_action.kinesis.role_arn",
+"error_action.republish.role_arn",
+"error_action.s3.role_arn",
+"error_action.sns.role_arn",
+"error_action.sqs.role_arn",
+"error_action.step_functions.role_arn",
+"error_action.timestream.role_arn",
+"firehose.role_arn",
+"iot_analytics.role_arn",
+"iot_events.role_arn",
+"kinesis.role_arn",
+"republish.role_arn",
+"s3.role_arn",
+"sns.role_arn",
+"sqs.role_arn",
+"step_functions.role_arn",
+"timestream.role_arn"
+],
+"aws_iot_topic_rule_destination": [
+"vpc_configuration.role_arn"
+],
+"aws_kendra_data_source": [
+"configuration.web_crawler_configuration.authentication_configuration.basic_authentication.credentials",
+"configuration.web_crawler_configuration.proxy_configuration.credentials",
+"custom_document_enrichment_configuration.role_arn",
+"role_arn"
+],
+"aws_kendra_experience": [
+"role_arn"
+],
+"aws_kendra_faq": [
+"role_arn"
+],
+"aws_kendra_index": [
+"role_arn"
+],
+"aws_kendra_query_suggestions_block_list": [
+"role_arn"
+],
+"aws_kendra_thesaurus": [
+"role_arn"
+],
+"aws_kinesis_analytics_application": [
+"cloudwatch_logging_options.role_arn",
+"inputs.kinesis_firehose.role_arn",
+"inputs.kinesis_stream.role_arn",
+"inputs.processing_configuration.lambda.role_arn",
+"outputs.kinesis_firehose.role_arn",
+"outputs.kinesis_stream.role_arn",
+"outputs.lambda.role_arn",
+"reference_data_sources.s3.role_arn"
+],
+"aws_kinesis_firehose_delivery_stream": [
+"elasticsearch_configuration.role_arn",
+"elasticsearch_configuration.s3_configuration.role_arn",
+"elasticsearch_configuration.vpc_config.role_arn",
+"extended_s3_configuration.data_format_conversion_configuration.schema_configuration.role_arn",
+"extended_s3_configuration.role_arn",
+"extended_s3_configuration.s3_backup_configuration.role_arn",
+"http_endpoint_configuration.role_arn",
+"http_endpoint_configuration.s3_configuration.role_arn",
+"http_endpoint_configuration.secrets_manager_configuration.role_arn",
+"iceberg_configuration.role_arn",
+"iceberg_configuration.s3_configuration.role_arn",
+"kinesis_source_configuration.role_arn",
+"msk_source_configuration.authentication_configuration.role_arn",
+"opensearch_configuration.role_arn",
+"opensearch_configuration.s3_configuration.role_arn",
+"opensearch_configuration.vpc_config.role_arn",
+"opensearchserverless_configuration.role_arn",
+"opensearchserverless_configuration.s3_configuration.role_arn",
+"opensearchserverless_configuration.vpc_config.role_arn",
+"redshift_configuration.role_arn",
+"redshift_configuration.s3_backup_configuration.role_arn",
+"redshift_configuration.s3_configuration.role_arn",
+"redshift_configuration.secrets_manager_configuration.role_arn",
+"snowflake_configuration.role_arn",
+"snowflake_configuration.s3_configuration.role_arn",
+"snowflake_configuration.secrets_manager_configuration.role_arn",
+"snowflake_configuration.snowflake_role_configuration.snowflake_role",
+"splunk_configuration.s3_configuration.role_arn",
+"splunk_configuration.secrets_manager_configuration.role_arn"
+],
+"aws_kinesisanalyticsv2_application": [
+"service_execution_role"
+],
+"aws_lakeformation_resource": [
+"role_arn",
+"use_service_linked_role"
+],
+"aws_lambda_capacity_provider": [
+"permissions_config.capacity_provider_operator_role_arn"
+],
+"aws_lambda_function": [
+"role"
+],
+"aws_lambdacore_network_connector": [
+"operator_role"
+],
+"aws_lambdamicrovms_image": [
+"build_role_arn"
+],
+"aws_lambdamicrovms_microvm": [
+"execution_role_arn"
+],
+"aws_launch_configuration": [
+"iam_instance_profile"
+],
+"aws_lex_bot_alias": [
+"conversation_logs.iam_role_arn"
+],
+"aws_lexv2models_bot": [
+"role_arn"
+],
+"aws_m2_application": [
+"role_arn"
+],
+"aws_mailmanager_rule_set": [
+"rule.action.bounce.role_arn",
+"rule.action.deliver_to_mailbox.role_arn",
+"rule.action.deliver_to_q_business.role_arn",
+"rule.action.invoke_lambda.role_arn",
+"rule.action.publish_to_sns.role_arn",
+"rule.action.send.role_arn",
+"rule.action.write_to_s3.role_arn"
+],
+"aws_medialive_channel": [
+"role_arn"
+],
+"aws_medialive_input": [
+"role_arn"
+],
+"aws_mq_broker": [
+"ldap_server_metadata.role_base",
+"ldap_server_metadata.role_name",
+"ldap_server_metadata.role_search_matching",
+"ldap_server_metadata.role_search_subtree",
+"ldap_server_metadata.user_role_name"
+],
+"aws_msk_replicator": [
+"service_execution_role_arn"
+],
+"aws_mskconnect_connector": [
+"service_execution_role_arn"
+],
+"aws_mwaa_environment": [
+"execution_role_arn"
+],
+"aws_neptune_cluster": [
+"iam_roles"
+],
+"aws_observabilityadmin_centralization_rule_for_organization": [
+"rule.destination.destination_logs_configuration.tag_propagation_configuration.destination_role_arn"
+],
+"aws_observabilityadmin_s3_table_integration": [
+"role_arn"
+],
+"aws_odb_iam_role_association": [
+"iam_role_arn"
+],
+"aws_opensearch_application": [
+"iam_identity_center_options.iam_role_for_identity_center_application_arn"
+],
+"aws_opensearch_domain": [
+"advanced_security_options.jwt_options.roles_key",
+"cognito_options.role_arn",
+"identity_center_options.roles_key"
+],
+"aws_opensearch_domain_saml_options": [
+"saml_options.master_backend_role",
+"saml_options.roles_key"
+],
+"aws_organizations_account": [
+"role_name"
+],
+"aws_osis_pipeline": [
+"pipeline_role_arn"
+],
+"aws_pinpoint_email_channel": [
+"orchestration_sending_role_arn",
+"role_arn"
+],
+"aws_pinpoint_event_stream": [
+"role_arn"
+],
+"aws_pinpointsmsvoicev2_event_destination": [
+"cloudwatch_logs_destination.iam_role_arn",
+"kinesis_firehose_destination.iam_role_arn"
+],
+"aws_pinpointsmsvoicev2_phone_number": [
+"two_way_channel_role"
+],
+"aws_pinpointsmsvoicev2_pool": [
+"two_way_channel_role"
+],
+"aws_pipes_pipe": [
+"role_arn",
+"target_parameters.ecs_task_parameters.overrides.execution_role_arn",
+"target_parameters.ecs_task_parameters.overrides.task_role_arn"
+],
+"aws_prometheus_scraper": [
+"role_configuration.source_role_arn",
+"role_configuration.target_role_arn"
+],
+"aws_qbusiness_application": [
+"iam_service_role_arn"
+],
+"aws_qldb_stream": [
+"role_arn"
+],
+"aws_quicksight_analysis": [
+"definition.column_configurations.role",
+"definition.sheets.visuals.pivot_table_visual.conditional_formatting.conditional_formatting_options.cell.scope.role"
+],
+"aws_quicksight_dashboard": [
+"definition.column_configurations.role",
+"definition.sheets.visuals.pivot_table_visual.conditional_formatting.conditional_formatting_options.cell.scope.role"
+],
+"aws_quicksight_data_set": [
+"logical_table_map.data_transforms.tag_column_operation.tags.column_geographic_role"
+],
+"aws_quicksight_data_source": [
+"parameters.athena.role_arn",
+"parameters.s3.role_arn"
+],
+"aws_quicksight_role_custom_permission": [
+"role"
+],
+"aws_quicksight_role_membership": [
+"role"
+],
+"aws_quicksight_template": [
+"definition.column_configurations.role",
+"definition.data_set_configuration.data_set_schema.column_schema_list.geographic_role",
+"definition.sheets.visuals.pivot_table_visual.conditional_formatting.conditional_formatting_options.cell.scope.role"
+],
+"aws_quicksight_user": [
+"iam_arn",
+"user_role"
+],
+"aws_quicksight_vpc_connection": [
+"role_arn"
+],
+"aws_rds_cluster": [
+"domain_iam_role_name",
+"iam_roles",
+"monitoring_role_arn",
+"s3_import.ingestion_role"
+],
+"aws_rds_cluster_instance": [
+"custom_iam_instance_profile",
+"monitoring_role_arn"
+],
+"aws_rds_cluster_role_association": [
+"role_arn"
+],
+"aws_rds_export_task": [
+"iam_role_arn"
+],
+"aws_redshift_cluster": [
+"default_iam_role_arn",
+"iam_roles"
+],
+"aws_redshift_cluster_iam_roles": [
+"default_iam_role_arn",
+"iam_role_arns"
+],
+"aws_redshift_idc_application": [
+"iam_role_arn"
+],
+"aws_redshift_scheduled_action": [
+"iam_role"
+],
+"aws_redshiftserverless_namespace": [
+"default_iam_role_arn",
+"iam_roles"
+],
+"aws_rekognition_stream_processor": [
+"role_arn"
+],
+"aws_resiliencehubv2_service": [
+"permission_model.cross_account_role.cross_account_role_arn",
+"permission_model.invoker_role_name"
+],
+"aws_rolesanywhere_profile": [
+"accept_role_session_name",
+"role_arns"
+],
+"aws_rum_app_monitor": [
+"app_monitor_configuration.guest_role_arn"
+],
+"aws_rum_metrics_destination": [
+"iam_role_arn"
+],
+"aws_s3_bucket": [
+"replication_configuration.role"
+],
+"aws_s3_bucket_replication_configuration": [
+"role"
+],
+"aws_s3control_access_grants_location": [
+"iam_role_arn"
+],
+"aws_s3files_file_system": [
+"role_arn"
+],
+"aws_s3tables_table_bucket_replication": [
+"role"
+],
+"aws_s3tables_table_replication": [
+"role"
+],
+"aws_sagemaker_algorithm": [
+"validation_specification.validation_role"
+],
+"aws_sagemaker_data_quality_job_definition": [
+"role_arn"
+],
+"aws_sagemaker_device_fleet": [
+"enable_iot_role_alias",
+"role_arn"
+],
+"aws_sagemaker_domain": [
+"default_space_settings.execution_role",
+"default_space_settings.jupyter_lab_app_settings.emr_settings.assumable_role_arns",
+"default_space_settings.jupyter_lab_app_settings.emr_settings.execution_role_arns",
+"default_user_settings.canvas_app_settings.emr_serverless_settings.execution_role_arn",
+"default_user_settings.canvas_app_settings.generative_ai_settings.amazon_bedrock_role_arn",
+"default_user_settings.canvas_app_settings.model_register_settings.cross_account_model_register_role_arn",
+"default_user_settings.canvas_app_settings.time_series_forecasting_settings.amazon_forecast_role_arn",
+"default_user_settings.execution_role",
+"default_user_settings.jupyter_lab_app_settings.emr_settings.assumable_role_arns",
+"default_user_settings.jupyter_lab_app_settings.emr_settings.execution_role_arns",
+"domain_settings.execution_role_identity_config",
+"domain_settings.r_studio_server_pro_domain_settings.domain_execution_role_arn"
+],
+"aws_sagemaker_endpoint_configuration": [
+"execution_role_arn"
+],
+"aws_sagemaker_feature_group": [
+"role_arn"
+],
+"aws_sagemaker_flow_definition": [
+"role_arn"
+],
+"aws_sagemaker_hyper_parameter_tuning_job": [
+"training_job_definition.role_arn",
+"training_job_definitions.role_arn"
+],
+"aws_sagemaker_image": [
+"role_arn"
+],
+"aws_sagemaker_labeling_job": [
+"role_arn"
+],
+"aws_sagemaker_mlflow_app": [
+"role_arn"
+],
+"aws_sagemaker_mlflow_tracking_server": [
+"role_arn"
+],
+"aws_sagemaker_model": [
+"execution_role_arn"
+],
+"aws_sagemaker_monitoring_schedule": [
+"monitoring_schedule_config.monitoring_job_definition.role_arn"
+],
+"aws_sagemaker_notebook_instance": [
+"role_arn"
+],
+"aws_sagemaker_pipeline": [
+"role_arn"
+],
+"aws_sagemaker_training_job": [
+"role_arn"
+],
+"aws_sagemaker_user_profile": [
+"user_settings.canvas_app_settings.emr_serverless_settings.execution_role_arn",
+"user_settings.canvas_app_settings.generative_ai_settings.amazon_bedrock_role_arn",
+"user_settings.canvas_app_settings.model_register_settings.cross_account_model_register_role_arn",
+"user_settings.canvas_app_settings.time_series_forecasting_settings.amazon_forecast_role_arn",
+"user_settings.execution_role",
+"user_settings.jupyter_lab_app_settings.emr_settings.assumable_role_arns",
+"user_settings.jupyter_lab_app_settings.emr_settings.execution_role_arns"
+],
+"aws_scheduler_schedule": [
+"target.role_arn"
+],
+"aws_secretsmanager_secret_rotation": [
+"external_secret_rotation_role_arn"
+],
+"aws_securitylake_custom_log_source": [
+"configuration.crawler_configuration.role_arn"
+],
+"aws_securitylake_data_lake": [
+"configuration.replication_configuration.role_arn",
+"meta_store_manager_role_arn"
+],
+"aws_securitylake_subscriber_notification": [
+"configuration.https_notification_configuration.target_role_arn"
+],
+"aws_servicecatalog_service_action": [
+"definition.assume_role"
+],
+"aws_ses_event_destination": [
+"kinesis_destination.role_arn"
+],
+"aws_ses_receipt_rule": [
+"s3_action.iam_role_arn"
+],
+"aws_sesv2_configuration_set_event_destination": [
+"event_destination.kinesis_firehose_destination.iam_role_arn"
+],
+"aws_sfn_state_machine": [
+"role_arn"
+],
+"aws_shield_drt_access_log_bucket_association": [
+"role_arn_association_id"
+],
+"aws_shield_drt_access_role_arn_association": [
+"role_arn"
+],
+"aws_sns_platform_application": [
+"failure_feedback_role_arn",
+"success_feedback_role_arn"
+],
+"aws_sns_sms_preferences": [
+"delivery_status_iam_role_arn"
+],
+"aws_sns_topic": [
+"application_failure_feedback_role_arn",
+"application_success_feedback_role_arn",
+"firehose_failure_feedback_role_arn",
+"firehose_success_feedback_role_arn",
+"http_failure_feedback_role_arn",
+"http_success_feedback_role_arn",
+"lambda_failure_feedback_role_arn",
+"lambda_success_feedback_role_arn",
+"sqs_failure_feedback_role_arn",
+"sqs_success_feedback_role_arn"
+],
+"aws_sns_topic_subscription": [
+"subscription_role_arn"
+],
+"aws_spot_fleet_request": [
+"iam_fleet_role",
+"launch_specification.iam_instance_profile",
+"launch_specification.iam_instance_profile_arn"
+],
+"aws_spot_instance_request": [
+"iam_instance_profile"
+],
+"aws_ssm_activation": [
+"iam_role"
+],
+"aws_ssm_maintenance_window_task": [
+"service_role_arn",
+"task_invocation_parameters.run_command_parameters.service_role_arn"
+],
+"aws_ssmincidents_response_plan": [
+"action.ssm_automation.role_arn"
+],
+"aws_ssmquicksetup_configuration_manager": [
+"configuration_definition.local_deployment_administration_role_arn",
+"configuration_definition.local_deployment_execution_role_name"
+],
+"aws_storagegateway_nfs_file_share": [
+"role_arn"
+],
+"aws_storagegateway_smb_file_share": [
+"role_arn"
+],
+"aws_synthetics_canary": [
+"execution_role_arn"
+],
+"aws_timestreamquery_scheduled_query": [
+"execution_role_arn"
+],
+"aws_transcribe_language_model": [
+"input_data_config.data_access_role_arn"
+],
+"aws_transfer_access": [
+"role"
+],
+"aws_transfer_agreement": [
+"access_role"
+],
+"aws_transfer_connector": [
+"access_role",
+"logging_role"
+],
+"aws_transfer_server": [
+"invocation_role",
+"logging_role",
+"workflow_details.on_partial_upload.execution_role",
+"workflow_details.on_upload.execution_role"
+],
+"aws_transfer_user": [
+"role"
+],
+"aws_transfer_web_app": [
+"identity_provider_details.identity_center_config.role"
+],
+"aws_workmail_user": [
+"user_role"
+]
+},
+"required": {
+"aws_arcregionswitch_plan": [
+"execution_role"
+],
+"aws_auditmanager_assessment_delegation": [
+"role_arn",
+"role_type"
+],
+"aws_backup_restore_testing_selection": [
+"iam_role_arn"
+],
+"aws_backup_selection": [
+"iam_role_arn"
+],
+"aws_bedrock_custom_model": [
+"role_arn"
+],
+"aws_bedrock_evaluation_job": [
+"role_arn"
+],
+"aws_bedrockagent_agent": [
+"agent_resource_role_arn"
+],
+"aws_bedrockagent_flow": [
+"execution_role_arn"
+],
+"aws_bedrockagent_knowledge_base": [
+"role_arn"
+],
+"aws_bedrockagentcore_agent_runtime": [
+"role_arn"
+],
+"aws_bedrockagentcore_gateway": [
+"role_arn"
+],
+"aws_bedrockagentcore_harness": [
+"execution_role_arn"
+],
+"aws_bedrockagentcore_online_evaluation_config": [
+"evaluation_execution_role_arn"
+],
+"aws_budgets_budget_action": [
+"execution_role_arn"
+],
+"aws_chatbot_slack_channel_configuration": [
+"iam_role_arn"
+],
+"aws_chatbot_teams_channel_configuration": [
+"iam_role_arn"
+],
+"aws_chimesdkmediapipelines_media_insights_pipeline_configuration": [
+"resource_access_role_arn"
+],
+"aws_cloudwatch_log_destination": [
+"role_arn"
+],
+"aws_cloudwatch_metric_stream": [
+"role_arn"
+],
+"aws_codebuild_project": [
+"service_role"
+],
+"aws_codedeploy_deployment_group": [
+"service_role_arn"
+],
+"aws_codepipeline": [
+"role_arn"
+],
+"aws_cognito_identity_pool_roles_attachment": [
+"roles"
+],
+"aws_comprehend_document_classifier": [
+"data_access_role_arn"
+],
+"aws_comprehend_entity_recognizer": [
+"data_access_role_arn"
+],
+"aws_config_configuration_recorder": [
+"role_arn"
+],
+"aws_datazone_domain": [
+"domain_execution_role"
+],
+"aws_dax_cluster": [
+"iam_role_arn"
+],
+"aws_db_instance_role_association": [
+"role_arn"
+],
+"aws_db_proxy": [
+"role_arn"
+],
+"aws_dlm_lifecycle_policy": [
+"execution_role_arn"
+],
+"aws_dms_s3_endpoint": [
+"service_access_role_arn"
+],
+"aws_ecs_express_gateway_service": [
+"execution_role_arn",
+"infrastructure_role_arn"
+],
+"aws_eks_capability": [
+"role_arn"
+],
+"aws_eks_cluster": [
+"role_arn"
+],
+"aws_eks_fargate_profile": [
+"pod_execution_role_arn"
+],
+"aws_eks_node_group": [
+"node_role_arn"
+],
+"aws_eks_pod_identity_association": [
+"role_arn"
+],
+"aws_elastictranscoder_pipeline": [
+"role"
+],
+"aws_emr_cluster": [
+"service_role"
+],
+"aws_emr_studio": [
+"service_role"
+],
+"aws_finspace_kx_user": [
+"iam_role"
+],
+"aws_fis_experiment_template": [
+"role_arn"
+],
+"aws_gamelift_game_server_group": [
+"role_arn"
+],
+"aws_glue_crawler": [
+"role"
+],
+"aws_glue_dev_endpoint": [
+"role_arn"
+],
+"aws_glue_job": [
+"role_arn"
+],
+"aws_glue_ml_transform": [
+"role_arn"
+],
+"aws_grafana_role_association": [
+"role"
+],
+"aws_grafana_workspace_api_key": [
+"key_role"
+],
+"aws_grafana_workspace_saml_configuration": [
+"editor_role_values"
+],
+"aws_grafana_workspace_service_account": [
+"grafana_role"
+],
+"aws_guardduty_malware_protection_plan": [
+"role"
+],
+"aws_iam_role": [
+"assume_role_policy"
+],
+"aws_iam_role_policies_exclusive": [
+"role_name"
+],
+"aws_iam_role_policy": [
+"role"
+],
+"aws_iam_role_policy_attachment": [
+"role"
+],
+"aws_iam_role_policy_attachments_exclusive": [
+"role_name"
+],
+"aws_imagebuilder_infrastructure_configuration": [
+"instance_profile_name"
+],
+"aws_imagebuilder_lifecycle_policy": [
+"execution_role"
+],
+"aws_iot_logging_options": [
+"role_arn"
+],
+"aws_iot_provisioning_template": [
+"provisioning_role_arn"
+],
+"aws_iot_role_alias": [
+"role_arn"
+],
+"aws_kendra_experience": [
+"role_arn"
+],
+"aws_kendra_faq": [
+"role_arn"
+],
+"aws_kendra_index": [
+"role_arn"
+],
+"aws_kendra_query_suggestions_block_list": [
+"role_arn"
+],
+"aws_kendra_thesaurus": [
+"role_arn"
+],
+"aws_kinesisanalyticsv2_application": [
+"service_execution_role"
+],
+"aws_lambda_function": [
+"role"
+],
+"aws_lambdacore_network_connector": [
+"operator_role"
+],
+"aws_lambdamicrovms_image": [
+"build_role_arn"
+],
+"aws_lexv2models_bot": [
+"role_arn"
+],
+"aws_msk_replicator": [
+"service_execution_role_arn"
+],
+"aws_mskconnect_connector": [
+"service_execution_role_arn"
+],
+"aws_mwaa_environment": [
+"execution_role_arn"
+],
+"aws_observabilityadmin_s3_table_integration": [
+"role_arn"
+],
+"aws_odb_iam_role_association": [
+"iam_role_arn"
+],
+"aws_pinpoint_event_stream": [
+"role_arn"
+],
+"aws_pipes_pipe": [
+"role_arn"
+],
+"aws_qbusiness_application": [
+"iam_service_role_arn"
+],
+"aws_qldb_stream": [
+"role_arn"
+],
+"aws_quicksight_role_custom_permission": [
+"role"
+],
+"aws_quicksight_role_membership": [
+"role"
+],
+"aws_quicksight_user": [
+"user_role"
+],
+"aws_quicksight_vpc_connection": [
+"role_arn"
+],
+"aws_rds_cluster_role_association": [
+"role_arn"
+],
+"aws_rds_export_task": [
+"iam_role_arn"
+],
+"aws_redshift_idc_application": [
+"iam_role_arn"
+],
+"aws_redshift_scheduled_action": [
+"iam_role"
+],
+"aws_rekognition_stream_processor": [
+"role_arn"
+],
+"aws_s3_bucket_replication_configuration": [
+"role"
+],
+"aws_s3control_access_grants_location": [
+"iam_role_arn"
+],
+"aws_s3files_file_system": [
+"role_arn"
+],
+"aws_s3tables_table_bucket_replication": [
+"role"
+],
+"aws_s3tables_table_replication": [
+"role"
+],
+"aws_sagemaker_data_quality_job_definition": [
+"role_arn"
+],
+"aws_sagemaker_device_fleet": [
+"role_arn"
+],
+"aws_sagemaker_feature_group": [
+"role_arn"
+],
+"aws_sagemaker_flow_definition": [
+"role_arn"
+],
+"aws_sagemaker_image": [
+"role_arn"
+],
+"aws_sagemaker_labeling_job": [
+"role_arn"
+],
+"aws_sagemaker_mlflow_app": [
+"role_arn"
+],
+"aws_sagemaker_mlflow_tracking_server": [
+"role_arn"
+],
+"aws_sagemaker_model": [
+"execution_role_arn"
+],
+"aws_sagemaker_notebook_instance": [
+"role_arn"
+],
+"aws_sagemaker_training_job": [
+"role_arn"
+],
+"aws_securitylake_data_lake": [
+"meta_store_manager_role_arn"
+],
+"aws_sfn_state_machine": [
+"role_arn"
+],
+"aws_shield_drt_access_log_bucket_association": [
+"role_arn_association_id"
+],
+"aws_shield_drt_access_role_arn_association": [
+"role_arn"
+],
+"aws_spot_fleet_request": [
+"iam_fleet_role"
+],
+"aws_ssm_activation": [
+"iam_role"
+],
+"aws_storagegateway_nfs_file_share": [
+"role_arn"
+],
+"aws_storagegateway_smb_file_share": [
+"role_arn"
+],
+"aws_synthetics_canary": [
+"execution_role_arn"
+],
+"aws_timestreamquery_scheduled_query": [
+"execution_role_arn"
+],
+"aws_transfer_agreement": [
+"access_role"
+],
+"aws_transfer_connector": [
+"access_role"
+],
+"aws_transfer_user": [
+"role"
+]
+},
+"cloudformation": {
+"AWS::APS::Scraper": [
+"RoleConfiguration",
+"RoleConfiguration.SourceRoleArn",
+"RoleConfiguration.TargetRoleArn"
+],
+"AWS::ARCRegionSwitch::Plan": [
+"AssociatedAlarms.*.CrossAccountRole",
+"ExecutionRole",
+"Workflows.Steps.ExecutionBlockConfiguration.ArcRoutingControlConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.AuroraProvisionedScalingConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.AuroraServerlessScalingConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.CustomActionLambdaConfig.Lambdas.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.DocumentDbConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.Ec2AsgCapacityIncreaseConfig.Asgs.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.EcsCapacityIncreaseConfig.Services.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.EksResourceScalingConfig.EksClusters.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.ExecutionApprovalConfig.ApprovalRole",
+"Workflows.Steps.ExecutionBlockConfiguration.GlobalAuroraConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.LambdaEventSourceMappingConfig.RegionEventSourceMappings.*.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.NeptuneGlobalDatabaseConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.RdsCreateCrossRegionReadReplicaConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.RdsPromoteReadReplicaConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.RdsSwitchoverReadReplicaConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.RegionSwitchPlanConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.Route53HealthCheckConfig.CrossAccountRole",
+"Workflows.Steps.ExecutionBlockConfiguration.SsmSendCommandConfig.RegionDocuments.*.CrossAccountRole"
+],
+"AWS::AmazonMQ::Broker": [
+"LdapServerMetadata.RoleBase",
+"LdapServerMetadata.RoleName",
+"LdapServerMetadata.RoleSearchMatching",
+"LdapServerMetadata.RoleSearchSubtree",
+"LdapServerMetadata.UserRoleName"
+],
+"AWS::Amplify::App": [
+"ComputeRoleArn",
+"IAMServiceRole"
+],
+"AWS::Amplify::Branch": [
+"ComputeRoleArn"
+],
+"AWS::Amplify::Domain": [
+"AutoSubDomainIAMRole"
+],
+"AWS::ApiGateway::Account": [
+"CloudWatchRoleArn"
+],
+"AWS::ApiGateway::Authorizer": [
+"AuthorizerCredentials"
+],
+"AWS::ApiGateway::Method": [
+"Integration.Credentials"
+],
+"AWS::ApiGatewayV2::Api": [
+"CredentialsArn"
+],
+"AWS::ApiGatewayV2::Authorizer": [
+"AuthorizerCredentialsArn"
+],
+"AWS::ApiGatewayV2::Integration": [
+"CredentialsArn"
+],
+"AWS::AppConfig::ConfigurationProfile": [
+"RetrievalRoleArn"
+],
+"AWS::AppConfig::Environment": [
+"Monitors.AlarmRoleArn"
+],
+"AWS::AppConfig::Extension": [
+"Actions.*.RoleArn"
+],
+"AWS::AppFlow::ConnectorProfile": [
+"ConnectorProfileConfig.ConnectorProfileProperties.Redshift.DataApiRoleArn",
+"ConnectorProfileConfig.ConnectorProfileProperties.Redshift.RoleArn"
+],
+"AWS::AppFlow::Flow": [
+"MetadataCatalogConfig.GlueDataCatalog.RoleArn"
+],
+"AWS::AppRunner::Service": [
+"InstanceConfiguration.InstanceRoleArn",
+"SourceConfiguration.AuthenticationConfiguration.AccessRoleArn"
+],
+"AWS::AppStream::Fleet": [
+"IamRoleArn"
+],
+"AWS::AppStream::ImageBuilder": [
+"IamRoleArn"
+],
+"AWS::AppSync::Api": [
+"EventConfig.LogConfig.CloudWatchLogsRoleArn"
+],
+"AWS::AppSync::DataSource": [
+"ServiceRoleArn"
+],
+"AWS::AppSync::GraphQLApi": [
+"LogConfig.CloudWatchLogsRoleArn",
+"MergedApiExecutionRoleArn"
+],
+"AWS::ApplicationAutoScaling::ScalableTarget": [
+"RoleARN"
+],
+"AWS::Athena::WorkGroup": [
+"WorkGroupConfiguration.ExecutionRole",
+"WorkGroupConfigurationUpdates.ExecutionRole"
+],
+"AWS::AuditManager::Assessment": [
+"Delegations.RoleArn",
+"Delegations.RoleType",
+"Roles",
+"Roles.RoleArn",
+"Roles.RoleType"
+],
+"AWS::AutoScaling::AutoScalingGroup": [
+"LifecycleHookSpecificationList.RoleARN",
+"ServiceLinkedRoleARN"
+],
+"AWS::AutoScaling::LaunchConfiguration": [
+"IamInstanceProfile"
+],
+"AWS::AutoScaling::LifecycleHook": [
+"RoleARN"
+],
+"AWS::Backup::BackupPlan": [
+"BackupPlan.ScanSettings.ScannerRoleArn"
+],
+"AWS::Backup::BackupSelection": [
+"BackupSelection.IamRoleArn"
+],
+"AWS::Backup::RestoreTestingSelection": [
+"IamRoleArn"
+],
+"AWS::Batch::ComputeEnvironment": [
+"ComputeResources.InstanceRole",
+"ComputeResources.ManagedInstancesProvider.InfrastructureRoleArn",
+"ComputeResources.ManagedInstancesProvider.InstanceLaunchTemplate.Ec2InstanceProfileArn",
+"ComputeResources.SpotIamFleetRole",
+"ServiceRole"
+],
+"AWS::Batch::JobDefinition": [
+"ContainerProperties.ExecutionRoleArn",
+"ContainerProperties.JobRoleArn",
+"EcsProperties.TaskProperties.ExecutionRoleArn",
+"EcsProperties.TaskProperties.TaskRoleArn",
+"NodeProperties.NodeRangeProperties.Container.ExecutionRoleArn",
+"NodeProperties.NodeRangeProperties.Container.JobRoleArn",
+"NodeProperties.NodeRangeProperties.EcsProperties.TaskProperties.ExecutionRoleArn",
+"NodeProperties.NodeRangeProperties.EcsProperties.TaskProperties.TaskRoleArn"
+],
+"AWS::Bedrock::Agent": [
+"AgentResourceRoleArn"
+],
+"AWS::Bedrock::Flow": [
+"ExecutionRoleArn"
+],
+"AWS::Bedrock::KnowledgeBase": [
+"RoleArn"
+],
+"AWS::Bedrock::Prompt": [
+"Variants.TemplateConfiguration.Chat.Messages.Role"
+],
+"AWS::Budgets::BudgetsAction": [
+"Definition.IamActionDefinition.Roles",
+"ExecutionRoleArn"
+],
+"AWS::Chatbot::MicrosoftTeamsChannelConfiguration": [
+"IamRoleArn",
+"UserRoleRequired"
+],
+"AWS::Chatbot::SlackChannelConfiguration": [
+"IamRoleArn",
+"UserRoleRequired"
+],
+"AWS::CleanRooms::Membership": [
+"DefaultJobResultConfiguration.RoleArn",
+"DefaultResultConfiguration.RoleArn"
+],
+"AWS::CloudFormation::Stack": [
+"RoleARN"
+],
+"AWS::CloudFormation::StackSet": [
+"AdministrationRoleARN",
+"ExecutionRoleName"
+],
+"AWS::CloudFront::RealtimeLogConfig": [
+"EndPoints.KinesisStreamConfig.RoleArn"
+],
+"AWS::CloudFront::ResponseHeadersPolicy": [
+"ResponseHeadersPolicyConfig.CorsConfig.AccessControlExposeHeaders"
+],
+"AWS::CloudTrail::EventDataStore": [
+"FederationRoleArn"
+],
+"AWS::CloudTrail::Trail": [
+"CloudWatchLogsRoleArn"
+],
+"AWS::CloudWatch::MetricStream": [
+"RoleArn"
+],
+"AWS::CodeBuild::Fleet": [
+"FleetServiceRole"
+],
+"AWS::CodeBuild::Project": [
+"BuildBatchConfig.ServiceRole",
+"ResourceAccessRole",
+"ServiceRole",
+"Triggers.PullRequestBuildPolicy.ApproverRoles"
+],
+"AWS::CodeDeploy::DeploymentGroup": [
+"ServiceRoleArn"
+],
+"AWS::CodePipeline::Pipeline": [
+"RoleArn",
+"Stages.Actions.RoleArn",
+"Stages.BeforeEntry.Conditions.Rules.RoleArn",
+"Stages.OnFailure.Conditions.Rules.RoleArn",
+"Stages.OnSuccess.Conditions.Rules.RoleArn"
+],
+"AWS::Cognito::IdentityPool": [
+"CognitoStreams.RoleArn",
+"PushSync.RoleArn"
+],
+"AWS::Cognito::IdentityPoolRoleAttachment": [
+"RoleMappings",
+"RoleMappings.*.AmbiguousRoleResolution",
+"RoleMappings.*.RulesConfiguration.Rules.RoleARN",
+"Roles"
+],
+"AWS::Cognito::UserPool": [
+"SmsConfiguration.EumsSms.CallerArn",
+"SmsConfiguration.SnsCallerArn"
+],
+"AWS::Cognito::UserPoolClient": [
+"AnalyticsConfiguration.RoleArn"
+],
+"AWS::Cognito::UserPoolGroup": [
+"RoleArn"
+],
+"AWS::Config::ConfigurationAggregator": [
+"OrganizationAggregationSource.RoleArn"
+],
+"AWS::Config::ConfigurationRecorder": [
+"RoleARN"
+],
+"AWS::DAX::Cluster": [
+"IAMRoleARN"
+],
+"AWS::DLM::LifecyclePolicy": [
+"ExecutionRoleArn"
+],
+"AWS::DMS::Endpoint": [
+"DocDbSettings.SecretsManagerAccessRoleArn",
+"DynamoDbSettings.ServiceAccessRoleArn",
+"ElasticsearchSettings.ServiceAccessRoleArn",
+"GcpMySQLSettings.SecretsManagerAccessRoleArn",
+"IbmDb2Settings.SecretsManagerAccessRoleArn",
+"KinesisSettings.ServiceAccessRoleArn",
+"MicrosoftSqlServerSettings.SecretsManagerAccessRoleArn",
+"MongoDbSettings.SecretsManagerAccessRoleArn",
+"MySqlSettings.SecretsManagerAccessRoleArn",
+"NeptuneSettings.ServiceAccessRoleArn",
+"OracleSettings.SecretsManagerAccessRoleArn",
+"OracleSettings.SecretsManagerOracleAsmAccessRoleArn",
+"PostgreSqlSettings.SecretsManagerAccessRoleArn",
+"RedshiftSettings.SecretsManagerAccessRoleArn",
+"RedshiftSettings.ServiceAccessRoleArn",
+"S3Settings.ServiceAccessRoleArn",
+"SybaseSettings.SecretsManagerAccessRoleArn"
+],
+"AWS::DataSync::LocationAzureBlob": [
+"CustomSecretConfig.SecretAccessRoleArn",
+"FederatedIdentity.AwsIamRole"
+],
+"AWS::DataSync::LocationEFS": [
+"FileSystemAccessRoleArn"
+],
+"AWS::DataSync::LocationFSxONTAP": [
+"Protocol.SMB.CustomSecretConfig.SecretAccessRoleArn"
+],
+"AWS::DataSync::LocationFSxWindows": [
+"CustomSecretConfig.SecretAccessRoleArn"
+],
+"AWS::DataSync::LocationHDFS": [
+"CustomSecretConfig.SecretAccessRoleArn"
+],
+"AWS::DataSync::LocationObjectStorage": [
+"CustomSecretConfig.SecretAccessRoleArn",
+"FederatedIdentity.AwsIamRole"
+],
+"AWS::DataSync::LocationS3": [
+"S3Config.BucketAccessRoleArn"
+],
+"AWS::DataSync::LocationSMB": [
+"CustomSecretConfig.SecretAccessRoleArn"
+],
+"AWS::DataSync::Task": [
+"ManifestConfig.Source.S3.BucketAccessRoleArn",
+"TaskReportConfig.Destination.S3.BucketAccessRoleArn"
+],
+"AWS::DataZone::Domain": [
+"DomainExecutionRole",
+"ServiceRole"
+],
+"AWS::DataZone::Environment": [
+"EnvironmentRoleArn"
+],
+"AWS::DataZone::EnvironmentBlueprintConfiguration": [
+"EnvironmentRolePermissionBoundary",
+"ManageAccessRoleArn",
+"ProvisioningConfigurations.LakeFormationConfiguration.LocationRegistrationRole",
+"ProvisioningRoleArn"
+],
+"AWS::DataZone::Project": [
+"ProjectExecutionRole"
+],
+"AWS::DirectConnect::DirectConnectGatewayAssociation": [
+"AcceptDirectConnectGatewayAssociationProposalRoleArn"
+],
+"AWS::DirectConnect::PrivateVirtualInterface": [
+"AllocatePrivateVirtualInterfaceRoleArn"
+],
+"AWS::DirectConnect::PublicVirtualInterface": [
+"AllocatePublicVirtualInterfaceRoleArn"
+],
+"AWS::DirectConnect::TransitVirtualInterface": [
+"AllocateTransitVirtualInterfaceRoleArn"
+],
+"AWS::EC2::EC2Fleet": [
+"LaunchTemplateConfigs.Overrides.IamInstanceProfile"
+],
+"AWS::EC2::FlowLog": [
+"DeliverCrossAccountRole"
+],
+"AWS::EC2::Instance": [
+"IamInstanceProfile"
+],
+"AWS::EC2::LaunchTemplate": [
+"LaunchTemplateData.IamInstanceProfile"
+],
+"AWS::EC2::SpotFleet": [
+"SpotFleetRequestConfigData.IamFleetRole",
+"SpotFleetRequestConfigData.LaunchSpecifications.IamInstanceProfile"
+],
+"AWS::EC2::VPCPeeringConnection": [
+"AssumeRoleRegion",
+"PeerRoleArn"
+],
+"AWS::ECR::PullThroughCacheRule": [
+"CustomRoleArn",
+"UpstreamRoleArn"
+],
+"AWS::ECR::RepositoryCreationTemplate": [
+"CustomRoleArn"
+],
+"AWS::ECS::CapacityProvider": [
+"ManagedInstancesProvider.InfrastructureRoleArn",
+"ManagedInstancesProvider.InstanceLaunchTemplate.Ec2InstanceProfileArn"
+],
+"AWS::ECS::DaemonTaskDefinition": [
+"ExecutionRoleArn",
+"TaskRoleArn"
+],
+"AWS::ECS::ExpressGatewayService": [
+"ExecutionRoleArn",
+"InfrastructureRoleArn",
+"TaskRoleArn"
+],
+"AWS::ECS::Service": [
+"DeploymentConfiguration.LifecycleHooks.RoleArn",
+"LoadBalancers.AdvancedConfiguration.RoleArn",
+"Role",
+"ServiceConnectConfiguration.Services.Tls.RoleArn",
+"VolumeConfigurations.ManagedEBSVolume.RoleArn",
+"VpcLatticeConfigurations.RoleArn"
+],
+"AWS::ECS::TaskDefinition": [
+"ExecutionRoleArn",
+"TaskRoleArn"
+],
+"AWS::EFS::FileSystem": [
+"ReplicationConfiguration.Destinations.RoleArn"
+],
+"AWS::EKS::Addon": [
+"PodIdentityAssociations.RoleArn",
+"ServiceAccountRoleArn"
+],
+"AWS::EKS::Capability": [
+"Configuration.ArgoCd.RbacRoleMappings",
+"Configuration.ArgoCd.RbacRoleMappings.Role",
+"RoleArn"
+],
+"AWS::EKS::Cluster": [
+"ComputeConfig.NodeRoleArn",
+"RoleArn"
+],
+"AWS::EKS::FargateProfile": [
+"PodExecutionRoleArn"
+],
+"AWS::EKS::Nodegroup": [
+"NodeRole"
+],
+"AWS::EKS::PodIdentityAssociation": [
+"RoleArn",
+"TargetRoleArn"
+],
+"AWS::EMR::Cluster": [
+"AutoScalingRole",
+"JobFlowRole",
+"PlacementGroupConfigs.InstanceRole",
+"ServiceRole"
+],
+"AWS::EMR::Studio": [
+"ServiceRole",
+"UserRole"
+],
+"AWS::ElastiCache::GlobalReplicationGroup": [
+"Members.Role"
+],
+"AWS::ElasticBeanstalk::Application": [
+"ResourceLifecycleConfig.ServiceRole"
+],
+"AWS::ElasticBeanstalk::ApplicationVersion": [
+"BuildConfiguration.CodeBuildServiceRole",
+"ImageConfiguration.Build.CodeBuildServiceRole"
+],
+"AWS::ElasticBeanstalk::Environment": [
+"OperationsRole"
+],
+"AWS::Elasticsearch::Domain": [
+"CognitoOptions.RoleArn"
+],
+"AWS::Events::Endpoint": [
+"RoleArn"
+],
+"AWS::Events::Rule": [
+"RoleArn",
+"Targets.RoleArn"
+],
+"AWS::FIS::ExperimentTemplate": [
+"RoleArn"
+],
+"AWS::FIS::TargetAccountConfiguration": [
+"RoleArn"
+],
+"AWS::GameLift::Build": [
+"StorageLocation.RoleArn"
+],
+"AWS::GameLift::Fleet": [
+"InstanceRoleARN",
+"InstanceRoleCredentialsProvider"
+],
+"AWS::GameLift::GameServerGroup": [
+"RoleArn"
+],
+"AWS::GameLift::Script": [
+"StorageLocation.RoleArn"
+],
+"AWS::Glue::Catalog": [
+"CatalogProperties.DataLakeAccessProperties.DataTransferRole",
+"FederatedCatalog.SyncConfiguration.RoleArn"
+],
+"AWS::Glue::Crawler": [
+"Role"
+],
+"AWS::Glue::DataCatalogEncryptionSettings": [
+"DataCatalogEncryptionSettings.EncryptionAtRest.CatalogEncryptionServiceRole"
+],
+"AWS::Glue::DevEndpoint": [
+"RoleArn"
+],
+"AWS::Glue::Job": [
+"Role"
+],
+"AWS::Glue::MLTransform": [
+"Role"
+],
+"AWS::Grafana::Workspace": [
+"OrganizationRoleName",
+"RoleArn",
+"SamlConfiguration.AssertionAttributes.Role",
+"SamlConfiguration.RoleValues"
+],
+"AWS::GuardDuty::MalwareProtectionPlan": [
+"Role"
+],
+"AWS::IAM::InstanceProfile": [
+"InstanceProfileName",
+"Roles"
+],
+"AWS::IAM::ManagedPolicy": [
+"Roles"
+],
+"AWS::IAM::Role": [
+"AssumeRolePolicyDocument",
+"RoleName"
+],
+"AWS::ImageBuilder::Image": [
+"DeletionSettings.ExecutionRole",
+"ExecutionRole"
+],
+"AWS::ImageBuilder::ImagePipeline": [
+"ExecutionRole"
+],
+"AWS::ImageBuilder::InfrastructureConfiguration": [
+"InstanceProfileName"
+],
+"AWS::ImageBuilder::LifecyclePolicy": [
+"ExecutionRole"
+],
+"AWS::IoT::CACertificate": [
+"RegistrationConfig.RoleArn"
+],
+"AWS::IoT::Logging": [
+"RoleArn"
+],
+"AWS::IoT::ProvisioningTemplate": [
+"ProvisioningRoleArn"
+],
+"AWS::IoT::RoleAlias": [
+"RoleAlias",
+"RoleArn"
+],
+"AWS::IoT::TopicRule": [
+"TopicRulePayload.Actions.CloudwatchAlarm.RoleArn",
+"TopicRulePayload.Actions.CloudwatchLogs.RoleArn",
+"TopicRulePayload.Actions.CloudwatchMetric.RoleArn",
+"TopicRulePayload.Actions.DynamoDB.RoleArn",
+"TopicRulePayload.Actions.DynamoDBv2.RoleArn",
+"TopicRulePayload.Actions.Elasticsearch.RoleArn",
+"TopicRulePayload.Actions.Firehose.RoleArn",
+"TopicRulePayload.Actions.Http.Auth.Sigv4.RoleArn",
+"TopicRulePayload.Actions.InfluxDB.RoleArn",
+"TopicRulePayload.Actions.IotAnalytics.RoleArn",
+"TopicRulePayload.Actions.IotEvents.RoleArn",
+"TopicRulePayload.Actions.IotSiteWise.RoleArn",
+"TopicRulePayload.Actions.Kinesis.RoleArn",
+"TopicRulePayload.Actions.Location.RoleArn",
+"TopicRulePayload.Actions.OpenSearch.RoleArn",
+"TopicRulePayload.Actions.Republish.RoleArn",
+"TopicRulePayload.Actions.S3.RoleArn",
+"TopicRulePayload.Actions.Sns.RoleArn",
+"TopicRulePayload.Actions.Sqs.RoleArn",
+"TopicRulePayload.Actions.StepFunctions.RoleArn",
+"TopicRulePayload.Actions.Timestream.RoleArn",
+"TopicRulePayload.ErrorAction.CloudwatchAlarm.RoleArn",
+"TopicRulePayload.ErrorAction.CloudwatchLogs.RoleArn",
+"TopicRulePayload.ErrorAction.CloudwatchMetric.RoleArn",
+"TopicRulePayload.ErrorAction.DynamoDB.RoleArn",
+"TopicRulePayload.ErrorAction.DynamoDBv2.RoleArn",
+"TopicRulePayload.ErrorAction.Elasticsearch.RoleArn",
+"TopicRulePayload.ErrorAction.Firehose.RoleArn",
+"TopicRulePayload.ErrorAction.Http.Auth.Sigv4.RoleArn",
+"TopicRulePayload.ErrorAction.InfluxDB.RoleArn",
+"TopicRulePayload.ErrorAction.IotAnalytics.RoleArn",
+"TopicRulePayload.ErrorAction.IotEvents.RoleArn",
+"TopicRulePayload.ErrorAction.IotSiteWise.RoleArn",
+"TopicRulePayload.ErrorAction.Kinesis.RoleArn",
+"TopicRulePayload.ErrorAction.Location.RoleArn",
+"TopicRulePayload.ErrorAction.OpenSearch.RoleArn",
+"TopicRulePayload.ErrorAction.Republish.RoleArn",
+"TopicRulePayload.ErrorAction.S3.RoleArn",
+"TopicRulePayload.ErrorAction.Sns.RoleArn",
+"TopicRulePayload.ErrorAction.Sqs.RoleArn",
+"TopicRulePayload.ErrorAction.StepFunctions.RoleArn",
+"TopicRulePayload.ErrorAction.Timestream.RoleArn"
+],
+"AWS::IoT::TopicRuleDestination": [
+"VpcProperties.RoleArn"
+],
+"AWS::KafkaConnect::Connector": [
+"ServiceExecutionRoleArn"
+],
+"AWS::Kendra::DataSource": [
+"CustomDocumentEnrichmentConfiguration.RoleArn",
+"DataSourceConfiguration.WebCrawlerConfiguration.AuthenticationConfiguration.BasicAuthentication.Credentials",
+"DataSourceConfiguration.WebCrawlerConfiguration.ProxyConfiguration.Credentials",
+"RoleArn"
+],
+"AWS::Kendra::Faq": [
+"RoleArn"
+],
+"AWS::Kendra::Index": [
+"RoleArn"
+],
+"AWS::Kendra::QuerySuggestionsBlockList": [
+"RoleArn"
+],
+"AWS::Kendra::Thesaurus": [
+"RoleArn"
+],
+"AWS::KinesisAnalyticsV2::Application": [
+"ServiceExecutionRole"
+],
+"AWS::KinesisFirehose::DeliveryStream": [
+"AmazonOpenSearchServerlessDestinationConfiguration.RoleARN",
+"AmazonOpenSearchServerlessDestinationConfiguration.S3Configuration.RoleARN",
+"AmazonOpenSearchServerlessDestinationConfiguration.VpcConfiguration.RoleARN",
+"AmazonopensearchserviceDestinationConfiguration.RoleARN",
+"AmazonopensearchserviceDestinationConfiguration.S3Configuration.RoleARN",
+"AmazonopensearchserviceDestinationConfiguration.VpcConfiguration.RoleARN",
+"DatabaseSourceConfiguration.DatabaseSourceAuthenticationConfiguration.SecretsManagerConfiguration.RoleARN",
+"ElasticsearchDestinationConfiguration.RoleARN",
+"ElasticsearchDestinationConfiguration.S3Configuration.RoleARN",
+"ElasticsearchDestinationConfiguration.VpcConfiguration.RoleARN",
+"ExtendedS3DestinationConfiguration.DataFormatConversionConfiguration.SchemaConfiguration.RoleARN",
+"ExtendedS3DestinationConfiguration.RoleARN",
+"ExtendedS3DestinationConfiguration.S3BackupConfiguration.RoleARN",
+"HttpEndpointDestinationConfiguration.RoleARN",
+"HttpEndpointDestinationConfiguration.S3Configuration.RoleARN",
+"HttpEndpointDestinationConfiguration.SecretsManagerConfiguration.RoleARN",
+"IcebergDestinationConfiguration.RoleARN",
+"IcebergDestinationConfiguration.S3Configuration.RoleARN",
+"KinesisStreamSourceConfiguration.RoleARN",
+"MSKSourceConfiguration.AuthenticationConfiguration.RoleARN",
+"RedshiftDestinationConfiguration.RoleARN",
+"RedshiftDestinationConfiguration.S3BackupConfiguration.RoleARN",
+"RedshiftDestinationConfiguration.S3Configuration.RoleARN",
+"RedshiftDestinationConfiguration.SecretsManagerConfiguration.RoleARN",
+"S3DestinationConfiguration.RoleARN",
+"SnowflakeDestinationConfiguration.RoleARN",
+"SnowflakeDestinationConfiguration.S3Configuration.RoleARN",
+"SnowflakeDestinationConfiguration.SecretsManagerConfiguration.RoleARN",
+"SnowflakeDestinationConfiguration.SnowflakeRoleConfiguration",
+"SnowflakeDestinationConfiguration.SnowflakeRoleConfiguration.SnowflakeRole",
+"SplunkDestinationConfiguration.S3Configuration.RoleARN",
+"SplunkDestinationConfiguration.SecretsManagerConfiguration.RoleARN"
+],
+"AWS::LakeFormation::Resource": [
+"RoleArn",
+"UseServiceLinkedRole"
+],
+"AWS::Lambda::CapacityProvider": [
+"PermissionsConfig.CapacityProviderOperatorRoleArn"
+],
+"AWS::Lambda::Function": [
+"Role"
+],
+"AWS::Lambda::MicrovmImage": [
+"BuildRoleArn"
+],
+"AWS::Lambda::NetworkConnector": [
+"OperatorRole"
+],
+"AWS::Lex::Bot": [
+"RoleArn"
+],
+"AWS::Logs::Destination": [
+"RoleArn"
+],
+"AWS::Logs::SubscriptionFilter": [
+"RoleArn"
+],
+"AWS::M2::Application": [
+"RoleArn"
+],
+"AWS::MSK::Replicator": [
+"ServiceExecutionRoleArn"
+],
+"AWS::MWAA::Environment": [
+"ExecutionRoleArn"
+],
+"AWS::MediaLive::Channel": [
+"EncoderSettings.AudioDescriptions.AudioDashRoles",
+"EncoderSettings.CaptionDescriptions.CaptionDashRoles",
+"RoleArn"
+],
+"AWS::MediaLive::Input": [
+"RoleArn"
+],
+"AWS::Neptune::DBCluster": [
+"AssociatedRoles",
+"AssociatedRoles.RoleArn"
+],
+"AWS::NeptuneGraph::Graph": [
+"ImportTask.RoleArn"
+],
+"AWS::ODB::CloudAutonomousVmCluster": [
+"IamRoles",
+"IamRoles.IamRoleArn"
+],
+"AWS::ODB::CloudVmCluster": [
+"IamRoles",
+"IamRoles.IamRoleArn"
+],
+"AWS::OSIS::Pipeline": [
+"PipelineRoleArn"
+],
+"AWS::ObservabilityAdmin::S3TableIntegration": [
+"RoleArn"
+],
+"AWS::OpenSearchService::Application": [
+"IamIdentityCenterOptions.IamRoleForIdentityCenterApplicationArn"
+],
+"AWS::OpenSearchService::Domain": [
+"AdvancedSecurityOptions.IAMFederationOptions.RolesKey",
+"AdvancedSecurityOptions.JWTOptions.RolesKey",
+"AdvancedSecurityOptions.SAMLOptions.MasterBackendRole",
+"AdvancedSecurityOptions.SAMLOptions.RolesKey",
+"CognitoOptions.RoleArn",
+"IdentityCenterOptions.RolesKey"
+],
+"AWS::Organizations::Account": [
+"RoleName"
+],
+"AWS::Pinpoint::EmailChannel": [
+"OrchestrationSendingRoleArn",
+"RoleArn"
+],
+"AWS::Pinpoint::EventStream": [
+"RoleArn"
+],
+"AWS::Pipes::Pipe": [
+"RoleArn",
+"SourceParameters.ActiveMQBrokerParameters.Credentials",
+"SourceParameters.ManagedStreamingKafkaParameters.Credentials",
+"SourceParameters.RabbitMQBrokerParameters.Credentials",
+"SourceParameters.SelfManagedKafkaParameters.Credentials",
+"TargetParameters.EcsTaskParameters.Overrides.ExecutionRoleArn",
+"TargetParameters.EcsTaskParameters.Overrides.TaskRoleArn"
+],
+"AWS::QBusiness::Application": [
+"RoleArn"
+],
+"AWS::QLDB::Stream": [
+"RoleArn"
+],
+"AWS::QuickSight::Analysis": [
+"Definition.ColumnConfigurations.Role",
+"Definition.Sheets.Visuals.PivotTableVisual.ConditionalFormatting.ConditionalFormattingOptions.Cell.Scope.Role",
+"Definition.Sheets.Visuals.PivotTableVisual.ConditionalFormatting.ConditionalFormattingOptions.Cell.Scopes.Role"
+],
+"AWS::QuickSight::Dashboard": [
+"Definition.ColumnConfigurations.Role",
+"Definition.Sheets.Visuals.PivotTableVisual.ConditionalFormatting.ConditionalFormattingOptions.Cell.Scope.Role",
+"Definition.Sheets.Visuals.PivotTableVisual.ConditionalFormatting.ConditionalFormattingOptions.Cell.Scopes.Role"
+],
+"AWS::QuickSight::DataSet": [
+"LogicalTableMap.*.DataTransforms.TagColumnOperation.Tags.ColumnGeographicRole",
+"SemanticModelConfiguration.TableMap.*.SemanticMetadata.ColumnMetadata.ColumnProperties.SemanticType.GeographicalRole"
+],
+"AWS::QuickSight::DataSource": [
+"AlternateDataSourceParameters.AthenaParameters.ConsumerAccountRoleArn",
+"AlternateDataSourceParameters.AthenaParameters.RoleArn",
+"AlternateDataSourceParameters.RedshiftParameters.IAMParameters.RoleArn",
+"AlternateDataSourceParameters.S3Parameters.RoleArn",
+"AlternateDataSourceParameters.SnowflakeParameters.DatabaseAccessControlRole",
+"AlternateDataSourceParameters.StarburstParameters.DatabaseAccessControlRole",
+"Credentials",
+"Credentials.CredentialPair.AlternateDataSourceParameters.AthenaParameters.ConsumerAccountRoleArn",
+"Credentials.CredentialPair.AlternateDataSourceParameters.AthenaParameters.RoleArn",
+"Credentials.CredentialPair.AlternateDataSourceParameters.RedshiftParameters.IAMParameters.RoleArn",
+"Credentials.CredentialPair.AlternateDataSourceParameters.S3Parameters.RoleArn",
+"Credentials.CredentialPair.AlternateDataSourceParameters.SnowflakeParameters.DatabaseAccessControlRole",
+"Credentials.CredentialPair.AlternateDataSourceParameters.StarburstParameters.DatabaseAccessControlRole",
+"DataSourceParameters.AthenaParameters.ConsumerAccountRoleArn",
+"DataSourceParameters.AthenaParameters.RoleArn",
+"DataSourceParameters.RedshiftParameters.IAMParameters.RoleArn",
+"DataSourceParameters.S3Parameters.RoleArn",
+"DataSourceParameters.SnowflakeParameters.DatabaseAccessControlRole",
+"DataSourceParameters.StarburstParameters.DatabaseAccessControlRole"
+],
+"AWS::QuickSight::Template": [
+"Definition.ColumnConfigurations.Role",
+"Definition.DataSetConfigurations.DataSetSchema.ColumnSchemaList.GeographicRole",
+"Definition.Sheets.Visuals.PivotTableVisual.ConditionalFormatting.ConditionalFormattingOptions.Cell.Scope.Role",
+"Definition.Sheets.Visuals.PivotTableVisual.ConditionalFormatting.ConditionalFormattingOptions.Cell.Scopes.Role",
+"Definition.TopicConfigurations.DataSetSchema.ColumnSchemaList.GeographicRole"
+],
+"AWS::QuickSight::VPCConnection": [
+"RoleArn"
+],
+"AWS::RDS::DBCluster": [
+"AssociatedRoles",
+"AssociatedRoles.RoleArn",
+"DomainIAMRoleName",
+"MonitoringRoleArn"
+],
+"AWS::RDS::DBInstance": [
+"AssociatedRoles",
+"AssociatedRoles.RoleArn",
+"CustomIAMInstanceProfile",
+"DomainIAMRoleName",
+"MonitoringRoleArn"
+],
+"AWS::RDS::DBProxy": [
+"RoleArn"
+],
+"AWS::RDS::DBProxyEndpoint": [
+"TargetRole"
+],
+"AWS::RUM::AppMonitor": [
+"AppMonitorConfiguration.GuestRoleArn",
+"AppMonitorConfiguration.MetricDestinations.IamRoleArn"
+],
+"AWS::Redshift::Cluster": [
+"IamRoles"
+],
+"AWS::Redshift::ScheduledAction": [
+"IamRole"
+],
+"AWS::RedshiftServerless::Namespace": [
+"DefaultIamRoleArn",
+"IamRoles"
+],
+"AWS::Rekognition::StreamProcessor": [
+"RoleArn"
+],
+"AWS::RolesAnywhere::Profile": [
+"AcceptRoleSessionName",
+"RoleArns"
+],
+"AWS::S3::AccessGrantsLocation": [
+"IamRoleArn"
+],
+"AWS::S3::Bucket": [
+"MetadataConfiguration.AnnotationTableConfiguration.Role",
+"ReplicationConfiguration.Role"
+],
+"AWS::S3Files::FileSystem": [
+"RoleArn"
+],
+"AWS::S3Tables::TableBucket": [
+"ReplicationConfiguration.Role"
+],
+"AWS::SES::MailManagerRuleSet": [
+"Rules.Actions.Bounce.RoleArn",
+"Rules.Actions.DeliverToMailbox.RoleArn",
+"Rules.Actions.DeliverToQBusiness.RoleArn",
+"Rules.Actions.InvokeLambda.RoleArn",
+"Rules.Actions.PublishToSns.RoleArn",
+"Rules.Actions.Reply.RoleArn",
+"Rules.Actions.Send.RoleArn",
+"Rules.Actions.WriteToS3.RoleArn"
+],
+"AWS::SES::ReceiptRule": [
+"Rule.Actions.ConnectAction.IAMRoleARN",
+"Rule.Actions.S3Action.IamRoleArn"
+],
+"AWS::SMSVOICE::ConfigurationSet": [
+"EventDestinations.CloudWatchLogsDestination.IamRoleArn",
+"EventDestinations.KinesisFirehoseDestination.IamRoleArn"
+],
+"AWS::SMSVOICE::PhoneNumber": [
+"TwoWay.ChannelRole"
+],
+"AWS::SMSVOICE::Pool": [
+"TwoWay.ChannelRole"
+],
+"AWS::SNS::Subscription": [
+"SubscriptionRoleArn"
+],
+"AWS::SNS::Topic": [
+"DeliveryStatusLogging.FailureFeedbackRoleArn",
+"DeliveryStatusLogging.SuccessFeedbackRoleArn"
+],
+"AWS::SSM::Association": [
+"AssociationDispatchAssumeRole"
+],
+"AWS::SSM::MaintenanceWindowTask": [
+"ServiceRoleArn",
+"TaskInvocationParameters.MaintenanceWindowRunCommandParameters.ServiceRoleArn"
+],
+"AWS::SSMIncidents::ResponsePlan": [
+"Actions.SsmAutomation.RoleArn"
+],
+"AWS::SSMQuickSetup::ConfigurationManager": [
+"ConfigurationDefinitions.LocalDeploymentAdministrationRoleArn",
+"ConfigurationDefinitions.LocalDeploymentExecutionRoleName"
+],
+"AWS::SageMaker::DataQualityJobDefinition": [
+"RoleArn"
+],
+"AWS::SageMaker::DeviceFleet": [
+"RoleArn"
+],
+"AWS::SageMaker::Domain": [
+"DefaultSpaceSettings.ExecutionRole",
+"DefaultUserSettings.ExecutionRole",
+"DomainSettings.ExecutionRoleIdentityConfig",
+"DomainSettings.RStudioServerProDomainSettings.DomainExecutionRoleArn"
+],
+"AWS::SageMaker::EndpointConfig": [
+"ExecutionRoleArn"
+],
+"AWS::SageMaker::FeatureGroup": [
+"RoleArn"
+],
+"AWS::SageMaker::Image": [
+"ImageRoleArn"
+],
+"AWS::SageMaker::MlflowTrackingServer": [
+"RoleArn"
+],
+"AWS::SageMaker::Model": [
+"ExecutionRoleArn"
+],
+"AWS::SageMaker::MonitoringSchedule": [
+"MonitoringScheduleConfig.MonitoringJobDefinition.RoleArn"
+],
+"AWS::SageMaker::NotebookInstance": [
+"RoleArn"
+],
+"AWS::SageMaker::Pipeline": [
+"RoleArn"
+],
+"AWS::SageMaker::Project": [
+"TemplateProviderDetails.CfnTemplateProviderDetail.RoleARN"
+],
+"AWS::SageMaker::UserProfile": [
+"UserSettings.ExecutionRole",
+"UserSettings.JupyterLabAppSettings.EmrSettings.AssumableRoleArns",
+"UserSettings.JupyterLabAppSettings.EmrSettings.ExecutionRoleArns"
+],
+"AWS::Scheduler::Schedule": [
+"Target.RoleArn"
+],
+"AWS::SecretsManager::RotationSchedule": [
+"ExternalSecretRotationRoleArn",
+"HostedRotationLambda.RoleArn"
+],
+"AWS::SecurityHub::Insight": [
+"Filters.ResourceAwsEc2InstanceIamInstanceProfileArn"
+],
+"AWS::SecurityLake::DataLake": [
+"MetaStoreManagerRoleArn",
+"ReplicationConfiguration.RoleArn"
+],
+"AWS::SecurityLake::SubscriberNotification": [
+"NotificationConfiguration.HttpsNotificationConfiguration.TargetRoleArn"
+],
+"AWS::StepFunctions::StateMachine": [
+"RoleArn"
+],
+"AWS::Synthetics::Canary": [
+"ExecutionRoleArn"
+],
+"AWS::Timestream::ScheduledQuery": [
+"ScheduledQueryExecutionRoleArn"
+],
+"AWS::Transfer::Agreement": [
+"AccessRole"
+],
+"AWS::Transfer::Connector": [
+"AccessRole",
+"LoggingRole"
+],
+"AWS::Transfer::Server": [
+"IdentityProviderDetails.InvocationRole",
+"LoggingRole",
+"WorkflowDetails.OnPartialUpload.ExecutionRole",
+"WorkflowDetails.OnUpload.ExecutionRole"
+],
+"AWS::Transfer::User": [
+"Role"
+],
+"AWS::Transfer::WebApp": [
+"IdentityProviderDetails.Role"
+]
+}
+}

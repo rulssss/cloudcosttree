@@ -1,12 +1,12 @@
 package app
 
 import (
-	"fmt"
 	"os"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
@@ -43,17 +43,20 @@ type scenarioEntry struct {
 func loadScenarioFile(path string) ([]tree.TargetChange, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("could not read scenario file %s: %w", path, err)
+		return nil, i18n.Errorf("could not read scenario file %s: %w", path, err)
 	}
 
 	var file scenarioFile
 	if err := yaml.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("could not parse scenario file %s: %w", path, err)
+		return nil, i18n.Errorf("could not parse scenario file %s: %w", path, err)
+	}
+	if err := checkScenarioAddFields(data); err != nil {
+		return nil, i18n.Errorf("scenario file %s: %w", path, err)
 	}
 	if len(file.Changes) == 0 {
-		return nil, fmt.Errorf("scenario file %s declares no changes", path)
+		return nil, i18n.Errorf("scenario file %s declares no changes", path)
 	}
-	return scenarioEntriesToChanges("scenario file "+path, file.Changes)
+	return scenarioEntriesToChanges(i18n.N("scenario file %s", path), file.Changes)
 }
 
 // scenarioEntriesToChanges validates scenario entries and converts them to
@@ -65,7 +68,7 @@ func scenarioEntriesToChanges(source string, entries []scenarioEntry) ([]tree.Ta
 	for i, entry := range entries {
 		label := entry.Target
 		if label == "" {
-			label = fmt.Sprintf("entry %d", i+1)
+			label = i18n.N("entry %d", i+1)
 		}
 
 		// add:/remove: are structural — mutually exclusive with each
@@ -73,45 +76,45 @@ func scenarioEntriesToChanges(source string, entries []scenarioEntry) ([]tree.Ta
 		// exists), not just another kind of flag.
 		modeCount := len(entry.Flags) + boolToInt(entry.Add != nil) + boolToInt(entry.Remove)
 		if entry.Add != nil && entry.Remove {
-			return nil, fmt.Errorf("%s: %s: add and remove are mutually exclusive", source, label)
+			return nil, i18n.Errorf("%s: %s: add and remove are mutually exclusive", source, label)
 		}
 
 		switch {
 		case entry.Remove:
 			if len(entry.Flags) > 0 {
-				return nil, fmt.Errorf("%s: %s: remove cannot be combined with flags", source, label)
+				return nil, i18n.Errorf("%s: %s: remove cannot be combined with flags", source, label)
 			}
 			if strings.TrimSpace(entry.Target) == "" {
-				return nil, fmt.Errorf("%s: %s: remove requires a target", source, label)
+				return nil, i18n.Errorf("%s: %s: remove requires a target", source, label)
 			}
 			changes = append(changes, tree.TargetChange{Target: entry.Target, Remove: true})
 
 		case entry.Add != nil:
 			if len(entry.Flags) > 0 {
-				return nil, fmt.Errorf("%s: %s: add cannot be combined with flags", source, label)
+				return nil, i18n.Errorf("%s: %s: add cannot be combined with flags", source, label)
 			}
 			if strings.TrimSpace(entry.Target) != "" {
-				return nil, fmt.Errorf("%s: %s: add does not accept a target — the new resource's own name identifies it", source, label)
+				return nil, i18n.Errorf("%s: %s: add does not accept a target — the new resource's own name identifies it", source, label)
 			}
 			if strings.TrimSpace(entry.Add.Type) == "" {
-				return nil, fmt.Errorf("%s: %s: add requires a resource type", source, label)
+				return nil, i18n.Errorf("%s: %s: add requires a resource type", source, label)
 			}
 			if strings.TrimSpace(entry.Add.Name) == "" {
-				return nil, fmt.Errorf("%s: %s: add requires a resource name", source, label)
+				return nil, i18n.Errorf("%s: %s: add requires a resource name", source, label)
 			}
 			changes = append(changes, tree.TargetChange{Add: entry.Add})
 
 		default:
 			if modeCount == 0 {
-				return nil, fmt.Errorf("%s: %s declares no flags", source, label)
+				return nil, i18n.Errorf("%s: %s declares no flags", source, label)
 			}
 			for key := range entry.Flags {
 				if !whatIfBooleanFlags[key] && !whatIfValueFlags[key] {
-					return nil, fmt.Errorf("%s: %s: unknown what-if flag %q", source, label, key)
+					return nil, i18n.Errorf("%s: %s: unknown what-if flag %q", source, label, key)
 				}
 			}
 			if err := tree.ValidateWhatIfFlagsSyntax(entry.Flags, entry.Target); err != nil {
-				return nil, fmt.Errorf("%s: %s: %w", source, label, err)
+				return nil, i18n.Errorf("%s: %s: %w", source, label, err)
 			}
 			changes = append(changes, tree.TargetChange{Target: entry.Target, Flags: entry.Flags})
 		}

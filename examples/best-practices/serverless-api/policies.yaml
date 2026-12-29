@@ -1,0 +1,16 @@
+# Checked by --policies (CloudCostTree Roots). On any plan,
+# --max-monthly-cost stops a run that goes over an amount.
+version: "1.0"
+policies:
+  - name: "Cost tags"
+    description: "Without them the bill can't be split by project, environment or owner"
+    condition: "tags.Project exists and tags.Environment exists and tags.Owner exists"
+    action: "error"
+    severity: "high"
+
+  - name: "Total cost"
+    description: "The whole stack stays under $100 a month"
+    scope: "aggregate"
+    condition: "total_monthly_cost <= 100"
+    action: "error"
+    severity: "high"

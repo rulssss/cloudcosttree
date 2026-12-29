@@ -1,9 +1,10 @@
 package history
 
 import (
-	"fmt"
 	"math"
 	"sort"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // MissingTagLabel is the group value used for a resource whose Tags map
@@ -171,7 +172,7 @@ func CompareByTag(a, b Snapshot, tagKey string) (TagGroupCompareResult, error) {
 		seenGroups[g] = true
 	}
 	if len(seenGroups) == 0 || (len(seenGroups) == 1 && seenGroups[MissingTagLabel]) {
-		return TagGroupCompareResult{}, fmt.Errorf("tag key %q was not found on any resource in either snapshot", tagKey)
+		return TagGroupCompareResult{}, i18n.Errorf("tag key %q was not found on any resource in either snapshot", tagKey)
 	}
 	for g := range seenGroups {
 		before, after := beforeTotals[g], afterTotals[g]

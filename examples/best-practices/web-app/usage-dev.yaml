@@ -1,0 +1,7 @@
+# The volume a dev environment gets. Change it to yours.
+version: "1.0"
+resources:
+  aws_lb.app:
+    avg_lcus: 0.1
+  aws_cloudwatch_log_group.app:
+    monthly_gb: 0.5

@@ -2,20 +2,18 @@ package iam
 
 import (
 	"encoding/json"
-	"fmt"
-	"os"
 	"sort"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // cfnTemplate is the subset of a CloudFormation template this scanner
 // reads: the Resources section's logical-id -> {Type, Properties} mapping.
-// Mirrors pkg/parser/cloudformation.go's cfnTemplate/cfnResource shape
-// (JSON only — this repo's CFN support has never taken on YAML's short-form
-// intrinsic tags (!Ref, !GetAtt, ...), which plain encoding/json or a
-// tag-unaware YAML decoder can't parse; this scanner keeps that same
-// JSON-only contract rather than silently handling YAML worse than the
-// pricing path already does).
+// Mirrors pkg/parser/cloudformation.go's cfnTemplate/cfnResource shape. A
+// YAML template is converted to its JSON form first (pkg/cfnyaml), the same
+// as in the pricing path.
 type cfnTemplate struct {
 	Resources map[string]struct {
 		Type       string                     `json:"Type"`
@@ -23,7 +21,7 @@ type cfnTemplate struct {
 	} `json:"Resources"`
 }
 
-// ScanCloudFormation reads a CloudFormation template (JSON) and returns one
+// ScanCloudFormation reads a CloudFormation template (JSON or YAML) and returns one
 // ResourceInstance per recognized (via cfnTypeToTerraform) resource, with
 // Action ActionAll — a template alone carries no create/update/delete
 // signal the way a change set would, so every resource is treated as
@@ -42,14 +40,14 @@ type cfnTemplate struct {
 // cfnTypeToTerraform's doc comment for which of these are the latter,
 // expected case).
 func ScanCloudFormation(path string) (ScanResult, error) {
-	data, err := os.ReadFile(path)
+	data, err := cfnyaml.ReadFile(path)
 	if err != nil {
-		return ScanResult{}, fmt.Errorf("reading cloudformation template: %w", err)
+		return ScanResult{}, i18n.Errorf("reading cloudformation template: %w", err)
 	}
 
 	var tmpl cfnTemplate
 	if err := json.Unmarshal(data, &tmpl); err != nil {
-		return ScanResult{}, fmt.Errorf("parsing cloudformation template: %w", err)
+		return ScanResult{}, i18n.Errorf("parsing cloudformation template: %w", err)
 	}
 
 	logicalIDs := make([]string, 0, len(tmpl.Resources))
@@ -79,6 +77,7 @@ func ScanCloudFormation(path string) (ScanResult, error) {
 			Action:   ActionAll,
 			Attrs:    cfnLiteralProps(res.Properties),
 			Declared: cfnDeclaredProps(res.Properties),
+			Roles:    cfnRoles(tmpl, res.Type, res.Properties),
 		})
 	}
 
@@ -178,4 +177,56 @@ func isCfnIntrinsic(obj map[string]interface{}) bool {
 		return k == "Ref" || strings.HasPrefix(k, "Fn::")
 	}
 	return false
+}
+
+// cfnRoles returns the roles a resource is given. A reference to a role of
+// the same template is known; any other intrinsic isn't.
+func cfnRoles(tmpl cfnTemplate, cfnType string, props map[string]json.RawMessage) []string {
+	spec, ok := cfnRoleArguments[cfnType]
+	if !ok {
+		return nil
+	}
+	obj := make(map[string]interface{}, len(props))
+	for k, raw := range props {
+		var v interface{}
+		if json.Unmarshal(raw, &v) == nil {
+			obj[k] = v
+		}
+	}
+	reference := func(id string) interface{} {
+		switch {
+		case id == "AWS::NoValue":
+			return nil
+		case tmpl.Resources[id].Type == "AWS::IAM::Role":
+			return DeclaredRole + id
+		}
+		return unreadValue{}
+	}
+	f := roleFinder{value: func(obj map[string]interface{}, walk func(interface{})) bool {
+		if !isCfnIntrinsic(obj) {
+			return false
+		}
+		for fn, arg := range obj {
+			list, _ := arg.([]interface{})
+			id, _ := arg.(string)
+			if fn == "Fn::GetAtt" && len(list) == 2 {
+				id, _ = list[0].(string)
+			}
+			switch {
+			case fn == "Fn::If" && len(list) == 3:
+				walk(list[1])
+				walk(list[2])
+			case fn == "Ref":
+				walk(reference(id))
+			case fn == "Fn::GetAtt":
+				walk(reference(strings.TrimSuffix(id, ".Arn")))
+			case fn == "Fn::Sub" && strings.HasPrefix(id, "${") && strings.Index(id, "}") == len(id)-1:
+				walk(reference(strings.TrimSuffix(id[2:len(id)-1], ".Arn")))
+			default:
+				walk(unreadValue{})
+			}
+		}
+		return true
+	}}
+	return f.find(spec, obj, nil)
 }

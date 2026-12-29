@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,10 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/iam"
-
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"gopkg.in/yaml.v3"
 )
@@ -24,17 +27,20 @@ import (
 // its three format-specific scanners.
 
 func printIAMUsage() {
-	fmt.Fprintf(os.Stdout, `%sIAM Policy Generator%s - the least-privilege IAM policy a deployment needs, no AWS account required.
+	writeHelp(os.Stdout, `{B}IAM Policy Generator{R} - the least-privilege IAM policy a deployment needs, no AWS account required.
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree iam <path> [--plan <planfile>] [--state <statefile>]
 	                         [--output text|json] [-o <file>]
 	                         [--account-id <id>] [--region <region>]
+	cloudcosttree iam <path> --used-by <role ARN> [--plan <planfile>]
+	                         [--state <statefile>] [--output text|json] [-o <file>]
 
-%sArguments:%s
+{B}Arguments:{R}
 	path    A Terraform/OpenTofu module directory or .tf/.tofu file
 	        (scanned statically -- no 'terraform init'/'plan', no
-	        credentials needed), a CloudFormation template (JSON), a
+	        credentials needed), a CloudFormation template
+	        (JSON or YAML), a
 	        Pulumi stack export ('pulumi stack export > f.json'), a
 	        Terraform plan ('terraform show -json planfile > f.json', or
 	        the same with tofu), or an already-applied Terraform state (a
@@ -43,7 +49,7 @@ func printIAMUsage() {
 	        A Terragrunt/Atmos unit works the same as a plain directory --
 	        point this at the real Terraform module it resolves to.
 
-%sOptions:%s
+{B}Options:{R}
 	--plan <planfile>    Only with a directory path: a Terraform plan JSON
 	                     (see above) whose real per-resource create/update/
 	                     delete actions take precedence over the directory
@@ -70,6 +76,16 @@ func printIAMUsage() {
 	                     costs; scan_intended: true on a table or a policy
 	                     marks a Scan you want.
 	--prices <file>      Price catalog for that figure (default: the bundled one).
+	--used-by <role ARN> (Roots) Instead of the policy, compare it with a role
+	                     of your AWS account: what the role has and doesn't
+	                     need, never-used first, and what it used that the
+	                     policy doesn't have. Changes nothing. Reads the role
+	                     with your AWS credentials, which need iam:GetRole,
+	                     iam:ListRolePolicies, iam:GetRolePolicy,
+	                     iam:ListAttachedRolePolicies, iam:GetPolicy,
+	                     iam:GetPolicyVersion,
+	                     iam:GenerateServiceLastAccessedDetails and
+	                     iam:GetServiceLastAccessedDetails.
 
 	Terraform data sources (data blocks) are read on every plan and apply, so
 	their read permissions are included. On Roots, the IAM policies the
@@ -82,17 +98,18 @@ func printIAMUsage() {
 	scoped to its resource TYPE only, not "*" -- see --state above for how
 	to get the exact ARN once it's deployed.
 
-%sExamples:%s
+{B}Examples:{R}
 	cloudcosttree iam ./infra/
 	cloudcosttree iam ./infra/ --plan plan.json
 	cloudcosttree iam ./infra/ --state terraform.tfstate
 	cloudcosttree iam ./infra/ --output json -o deployer-policy.json
 	cloudcosttree iam ./infra/ --output json -o deployer-policy.json --split
-	cloudcosttree iam cfn-template.json
+	cloudcosttree iam template.yaml
 	cloudcosttree iam pulumi-export.json
 	cloudcosttree iam terraform.tfstate
 	cloudcosttree iam ./infra/ --usage usage.yaml
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+	cloudcosttree iam ./infra/ --used-by arn:aws:iam::111122223333:role/deployer
+`)
 }
 
 func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
@@ -110,12 +127,33 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 	region := ""
 	usagePath := ""
 	pricesPath := cost.DefaultPricesPath()
+	usedBy := ""
+	compareRole := false
+	policyOnly := "" // a flag given that shapes the policy --used-by doesn't print
 	positionals := make([]string, 0, 1)
 
 	rest := normalizeLongFlags(args)
 	for i := 0; i < len(rest); i++ {
 		arg := rest[i]
+		if strings.HasPrefix(arg, "--") && strings.Contains(arg, "=") {
+			arg = arg[1:] // --output=json is -output=json
+		}
+		switch name, _, _ := strings.Cut(arg, "="); name {
+		case "-split", "-account-id", "-region", "-usage", "-prices":
+			policyOnly = "-" + name
+		}
 		switch {
+		case arg == "-used-by":
+			i++
+			if i >= len(rest) {
+				printIAMUsage()
+				return cliConfig{}, false
+			}
+			usedBy, compareRole = rest[i], true
+
+		case strings.HasPrefix(arg, "-used-by="):
+			usedBy, compareRole = strings.TrimPrefix(arg, "-used-by="), true
+
 		case arg == "-plan":
 			i++
 			if i >= len(rest) {
@@ -225,6 +263,14 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 		printError("unknown --output format %q (valid: text, json)", outputFormat)
 		return cliConfig{}, false
 	}
+	if compareRole && usedBy == "" {
+		printError("--used-by needs a role's ARN")
+		return cliConfig{}, false
+	}
+	if compareRole && policyOnly != "" {
+		printError("%s shapes the generated policy, and --used-by prints a comparison of actions instead: use one or the other", policyOnly)
+		return cliConfig{}, false
+	}
 	if split && (outputFormat != "json" || outputFile == "") {
 		printError("--split needs --output json and -o <file>: it writes one file per managed policy")
 		return cliConfig{}, false
@@ -240,6 +286,7 @@ func parseIAMCLI(args []string) (cfg cliConfig, ok bool) {
 		iamSplit:        split,
 		iamAccountID:    accountID,
 		iamRegion:       region,
+		iamUsedBy:       usedBy,
 		usagePath:       usagePath,
 		pricesPath:      pricesPath,
 	}, true
@@ -286,7 +333,54 @@ func buildIAMPolicy(path, planPath, statePath, accountID, region string) (iamPol
 	return b, nil
 }
 
+// runIAMUsedBy is `iam --used-by`: the comparison instead of the policy.
+func runIAMUsedBy(cfg cliConfig, w io.Writer) error {
+	comparer, ok := edition.Current().(edition.RoleComparer)
+	if !ok {
+		return i18n.Errorf("--used-by reads a role of your own AWS account, which is part of CloudCostTree Roots (official build): %s", edition.RootsURL)
+	}
+	scan, err := scanIAMTarget(cfg.configPath, cfg.iamPlanPath, cfg.iamStatePath)
+	if err != nil {
+		return err
+	}
+	needed := iam.LookupInstances(scan.Instances)
+	needed.Unmapped = append(needed.Unmapped, scan.Unmapped...)
+	if len(needed.Actions) == 0 {
+		return i18n.Errorf("no AWS resource 'iam' knows was found in %q, so there is nothing to compare the role with", cfg.configPath)
+	}
+	report, err := comparer.CompareRole(needed, cfg.iamUsedBy)
+	if err != nil {
+		return err
+	}
+
+	var out bytes.Buffer
+	if cfg.iamOutputFormat == "json" {
+		enc := json.NewEncoder(&out)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(report); err != nil {
+			return i18n.Errorf("encoding the comparison: %w", err)
+		}
+	} else {
+		report.RenderText(&out)
+	}
+	if cfg.iamOutputFile != "" {
+		if err := os.WriteFile(cfg.iamOutputFile, out.Bytes(), 0o644); err != nil {
+			return i18n.Errorf("writing the comparison: %w", err)
+		}
+		return nil
+	}
+	_, err = w.Write(out.Bytes())
+	return err
+}
+
 func runIAM(cfg cliConfig) {
+	if cfg.iamUsedBy != "" {
+		if err := runIAMUsedBy(cfg, os.Stdout); err != nil {
+			printError("%v", err)
+			os.Exit(1)
+		}
+		return
+	}
 	b, err := buildIAMPolicy(cfg.configPath, cfg.iamPlanPath, cfg.iamStatePath, cfg.iamAccountID, cfg.iamRegion)
 	if err != nil {
 		printError("%v", err)
@@ -307,19 +401,19 @@ func runIAM(cfg cliConfig) {
 				printError("%v", err)
 				os.Exit(1)
 			}
-			fmt.Fprintf(os.Stderr, "The policy is %d characters, over IAM's %d for one managed policy: written as %d managed policies, granting exactly the same:\n",
-				iam.PolicySize(doc), iam.ManagedPolicyMaxChars, len(parts))
+			fmt.Fprintln(os.Stderr, i18n.T("The policy is %d characters, over IAM's %d for one managed policy: written as %d managed policies, granting exactly the same:",
+				iam.PolicySize(doc), iam.ManagedPolicyMaxChars, len(parts)))
 			for i, p := range paths {
-				fmt.Fprintf(os.Stderr, "  %s (%d characters)\n", p, iam.PolicySize(parts[i]))
+				fmt.Fprintln(os.Stderr, "  "+i18n.T("%s (%d characters)", p, iam.PolicySize(parts[i])))
 			}
 			if len(parts) > iam.RoleManagedPoliciesDefault {
-				fmt.Fprintf(os.Stderr, "A role takes %d managed policies by default; the quota can be raised to 25.\n", iam.RoleManagedPoliciesDefault)
+				fmt.Fprintln(os.Stderr, i18n.T("A role takes %d managed policies by default; the quota can be raised to 25.", iam.RoleManagedPoliciesDefault))
 			}
 			renderIAMJSONReviews(cfg, privesc, costReview, scopeNotes, scopableCount)
 			iam.RenderSetupNotes(os.Stderr, iam.SetupNotes(result))
 			return
 		}
-		fmt.Fprintf(os.Stderr, "The policy fits in one managed policy (%d of %d characters): not split.\n", iam.PolicySize(doc), iam.ManagedPolicyMaxChars)
+		fmt.Fprintln(os.Stderr, i18n.T("The policy fits in one managed policy (%d of %d characters): not split.", iam.PolicySize(doc), iam.ManagedPolicyMaxChars))
 	}
 
 	w := os.Stdout
@@ -374,7 +468,7 @@ func renderIAMJSONReviews(cfg cliConfig, privesc []iam.PrivescFinding, costRevie
 		if p, err := writePrivescSidecar(cfg.iamOutputFile, privesc); err != nil {
 			printError("writing privilege-escalation review: %v", err)
 		} else {
-			fmt.Fprintf(os.Stderr, "privilege-escalation review (%d finding(s)) written to %s\n", len(privesc), p)
+			fmt.Fprintln(os.Stderr, i18n.T("privilege-escalation review (%d finding(s)) written to %s", len(privesc), p))
 		}
 	}
 	iam.RenderCostReview(os.Stderr, costReview)
@@ -382,7 +476,7 @@ func renderIAMJSONReviews(cfg cliConfig, privesc []iam.PrivescFinding, costRevie
 		if p, err := writeCostReviewSidecar(cfg.iamOutputFile, costReview); err != nil {
 			printError("writing the cost review: %v", err)
 		} else {
-			fmt.Fprintf(os.Stderr, "cost review (%d finding(s)) written to %s\n", len(costReview), p)
+			fmt.Fprintln(os.Stderr, i18n.T("cost review (%d finding(s)) written to %s", len(costReview), p))
 		}
 	}
 	renderScopeStatus(os.Stderr, scopeNotes, scopableCount)
@@ -390,7 +484,7 @@ func renderIAMJSONReviews(cfg cliConfig, privesc []iam.PrivescFinding, costRevie
 		if p, err := writeScopeNotesSidecar(cfg.iamOutputFile, scopeNotes); err != nil {
 			printError("writing ARN-scoping notes: %v", err)
 		} else {
-			fmt.Fprintf(os.Stderr, "ARN-scoping notes (%d) written to %s\n", len(scopeNotes), p)
+			fmt.Fprintln(os.Stderr, i18n.T("ARN-scoping notes (%d) written to %s", len(scopeNotes), p))
 		}
 	}
 }
@@ -407,11 +501,11 @@ func writeSplitPolicies(policyPath string, parts []iam.Document) ([]string, erro
 	for i, part := range parts {
 		data, err := json.MarshalIndent(part, "", "  ")
 		if err != nil {
-			return nil, fmt.Errorf("encoding policy part %d: %w", i+1, err)
+			return nil, i18n.Errorf("encoding policy part %d: %w", i+1, err)
 		}
 		p := fmt.Sprintf("%s-%d%s", base, i+1, ext)
 		if err := os.WriteFile(p, append(data, '\n'), 0o644); err != nil {
-			return nil, fmt.Errorf("writing %s: %w", p, err)
+			return nil, i18n.Errorf("writing %s: %w", p, err)
 		}
 		paths = append(paths, p)
 	}
@@ -432,10 +526,10 @@ func countScopableInstances(result iam.Result) int {
 func renderScopeStatus(w io.Writer, notes []iam.ScopeNote, scopable int) {
 	if !isPro() {
 		if scopable > 0 {
-			fmt.Fprintf(w, "\nnote: Resource is \"*\" on Free. Roots narrows it to the %d resource(s) this deployment declares — https://cloudcosttree.com/roots\n", scopable)
+			fmt.Fprintf(w, "\n%s\n", i18n.T("note: Resource is \"*\" on Free. Roots narrows it to the %d resource(s) this deployment declares — https://cloudcosttree.com/roots", scopable))
 		}
 		if scopable < 0 {
-			fmt.Fprintf(w, "\nnote: Resource is \"*\" in this build. CloudCostTree Roots narrows it to the resources this deployment declares (official build) — %s\n", edition.RootsURL)
+			fmt.Fprintf(w, "\n%s\n", i18n.T("note: Resource is \"*\" in this build. CloudCostTree Roots narrows it to the resources this deployment declares (official build) — %s", edition.RootsURL))
 		}
 		return
 	}
@@ -443,10 +537,12 @@ func renderScopeStatus(w io.Writer, notes []iam.ScopeNote, scopable int) {
 		return
 	}
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "ARN scoping notes — these resources didn't get a full, specific ARN (see")
-	fmt.Fprintln(w, "each reason; some are scoped to the resource TYPE only, some stay \"*\"):")
+	for _, line := range textwidth.Wrap(i18n.T("ARN scoping notes — these resources didn't get a full, specific ARN (see "+
+		"each reason; some are scoped to the resource TYPE only, some stay \"*\"):"), 73) {
+		fmt.Fprintln(w, line)
+	}
 	for _, n := range notes {
-		fmt.Fprintf(w, "  %s\n", n.Text)
+		fmt.Fprintf(w, "  %s\n", i18n.Tr(n.Text))
 	}
 }
 
@@ -461,15 +557,17 @@ func writeScopeNotesSidecar(policyPath string, notes []iam.ScopeNote) (string, e
 		return "", err
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "ARN-scoping notes for the IAM policy in %s\n\n", filepath.Base(policyPath))
-	fmt.Fprintln(f, "These resources didn't get a full, instance-specific ARN — an identifier")
-	fmt.Fprintln(f, "AWS only assigns on create, a computed value, or a resource type whose ARN")
-	fmt.Fprintln(f, "format isn't confirmed. Some are scoped to the resource TYPE only (still")
-	fmt.Fprintln(f, "narrower than \"*\"); for the exact ARN on an already-deployed resource,")
-	fmt.Fprintln(f, "generate from its terraform.tfstate or a Pulumi stack export instead of")
-	fmt.Fprintln(f, "source. Detail per resource:")
+	fmt.Fprintf(f, "%s\n\n", i18n.T("ARN-scoping notes for the IAM policy in %s", filepath.Base(policyPath)))
+	for _, line := range textwidth.Wrap(i18n.T("These resources didn't get a full, instance-specific ARN — an identifier "+
+		"AWS only assigns on create, a computed value, or a resource type whose ARN "+
+		"format isn't confirmed. Some are scoped to the resource TYPE only (still "+
+		"narrower than \"*\"); for the exact ARN on an already-deployed resource, "+
+		"generate from its terraform.tfstate or a Pulumi stack export instead of "+
+		"source. Detail per resource:"), 74) {
+		fmt.Fprintln(f, line)
+	}
 	for _, n := range notes {
-		fmt.Fprintf(f, "  %s\n", n.Text)
+		fmt.Fprintf(f, "  %s\n", i18n.Tr(n.Text))
 	}
 	return sidecar, nil
 }
@@ -485,7 +583,7 @@ func writePrivescSidecar(policyPath string, findings []iam.PrivescFinding) (stri
 		return "", err
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "Privilege-escalation review for the IAM policy in %s\n", filepath.Base(policyPath))
+	fmt.Fprintln(f, i18n.T("Privilege-escalation review for the IAM policy in %s", filepath.Base(policyPath)))
 	iam.RenderPrivesc(f, findings)
 	return sidecar, nil
 }
@@ -500,7 +598,7 @@ func writePrivescSidecar(policyPath string, findings []iam.PrivescFinding) (stri
 func scanIAMTarget(path, planPath, statePath string) (iam.ScanResult, error) {
 	info, statErr := os.Stat(path)
 	if statErr != nil {
-		return iam.ScanResult{}, fmt.Errorf("reading %q: %w", path, statErr)
+		return iam.ScanResult{}, i18n.Errorf("reading %q: %w", path, statErr)
 	}
 
 	// A single .tf file means "this file's parent directory is the root
@@ -544,7 +642,7 @@ func scanIAMTarget(path, planPath, statePath string) (iam.ScanResult, error) {
 
 	data, readErr := os.ReadFile(path)
 	if readErr != nil {
-		return iam.ScanResult{}, fmt.Errorf("reading %q: %w", path, readErr)
+		return iam.ScanResult{}, i18n.Errorf("reading %q: %w", path, readErr)
 	}
 
 	switch sniffIAMInputFormat(data) {
@@ -558,14 +656,14 @@ func scanIAMTarget(path, planPath, statePath string) (iam.ScanResult, error) {
 		return iam.ScanTerraformState(path)
 	default:
 		if looksLikeCloudCostTreeFile(data) {
-			return iam.ScanResult{}, fmt.Errorf("%q is a CloudCostTree cost file, not infrastructure code. 'iam' needs the IaC itself: %s", path, iamAcceptedInputs)
+			return iam.ScanResult{}, i18n.Errorf("%q is a CloudCostTree cost file, not infrastructure code. 'iam' needs the IaC itself: %s", path, i18n.N(iamAcceptedInputs))
 		}
-		return iam.ScanResult{}, fmt.Errorf("%q isn't an input 'iam' can read. It accepts %s", path, iamAcceptedInputs)
+		return iam.ScanResult{}, i18n.Errorf("%q isn't an input 'iam' can read. It accepts %s", path, i18n.N(iamAcceptedInputs))
 	}
 }
 
 // iamAcceptedInputs lists what 'iam' can scan, for its "wrong input" errors.
-const iamAcceptedInputs = "a Terraform/OpenTofu directory or .tf/.tofu file, a Terraform or OpenTofu plan or state (terraform/tofu show -json), a CloudFormation/CDK template, or a Pulumi stack export"
+const iamAcceptedInputs = "a Terraform/OpenTofu directory or .tf/.tofu file, a Terraform or OpenTofu plan or state (terraform/tofu show -json), a CloudFormation/CDK template (JSON or YAML), or a Pulumi stack export"
 
 // looksLikeCloudCostTreeFile reports whether data is this tool's own cost
 // YAML/JSON (top-level "provider" and lowercase "resources", like
@@ -828,6 +926,9 @@ func sniffIAMInputFormat(data []byte) iamInputFormat {
 		Values          json.RawMessage `json:"values"`           // `terraform show -json`, no plan arg: current state
 	}
 	if err := json.Unmarshal(data, &probe); err != nil {
+		if cfnyaml.Is(data) {
+			return iamInputCloudFormation
+		}
 		return iamInputUnknown
 	}
 	switch {

@@ -182,11 +182,6 @@ func (c *Calculator) estimateResource(resource model.Resource) (Breakdown, error
 		return Breakdown{}, err
 	}
 
-	monthlyHours := float64(HoursPerMonth)
-	if resource.HoursPerMonth > 0 {
-		monthlyHours = resource.HoursPerMonth
-	}
-
 	breakdown := Breakdown{
 		Resource: resource,
 		Merged:   1,
@@ -197,17 +192,11 @@ func (c *Calculator) estimateResource(resource model.Resource) (Breakdown, error
 	} else {
 		breakdown.Hourly = hourly
 		// Weekly is Monthly's proportional weekly share, not a flat
-		// hourly*168 — a resource.HoursPerMonth override (a declared
-		// part-time schedule, e.g. --what-if hours-per-month) must scale
-		// Weekly the same way it already scales Monthly, or the two
-		// figures contradict each other: hourly*HoursPerWeek unconditionally
-		// assumed the resource runs the full week regardless of the
-		// override, which could make Weekly bigger than the Monthly figure
-		// it's supposed to be a fraction of. Reduces to the previous
-		// hourly*HoursPerWeek exactly when there's no override, since
-		// monthlyHours == HoursPerMonth in that case.
-		breakdown.Weekly = hourly * monthlyHours * HoursPerWeek / HoursPerMonth
-		breakdown.Monthly = hourly * monthlyHours
+		// hourly*168: a resource that runs part of the month (HoursPerMonth)
+		// must scale both the same way, or Weekly could be bigger than the
+		// Monthly figure it's a fraction of.
+		breakdown.Monthly = c.catalogFor(resource).MonthlyFromHourly(resource, hourly)
+		breakdown.Weekly = breakdown.Monthly * HoursPerWeek / HoursPerMonth
 
 		// A resource's own one-sigma dollar spread has up to two independent
 		// sources: usage-priced volume (UsageBasedMonthlyRange) and measured

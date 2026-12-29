@@ -1,9 +1,8 @@
 package finops
 
 import (
-	"fmt"
-
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -82,9 +81,9 @@ func GenerateNATGatewayConsolidationRecommendations(infra model.Infrastructure, 
 		return nil
 	}
 
-	label := fmt.Sprintf("%d NAT Gateways [NAT Gateway]", n)
-	msg := fmt.Sprintf(
-		"One NAT Gateway per AZ, but combined egress last month was only %.0f GB (measured, --with-usage). Collapsing to a single gateway removes %s/month in fixed hourly fees; the ~%.0f GB that would then cross an AZ boundary adds about %s/month in cross-AZ transfer, for a net ~%s/month. The real cost is availability: a single gateway means one AZ outage takes internet egress down for the whole VPC — only do this for dev / non-critical VPCs, or where you accept that risk.",
+	label := i18n.N("%d NAT Gateways [NAT Gateway]", n)
+	msg := i18n.N(
+		"One NAT Gateway per AZ, but combined egress last month was only %.0f GB (measured, --with-usage). Collapsing to a single gateway removes %s in fixed hourly fees; the ~%.0f GB that would then cross an AZ boundary adds about %s in cross-AZ transfer, for a net ~%s. The real cost is availability: a single gateway means one AZ outage takes internet egress down for the whole VPC — only do this for dev / non-critical VPCs, or where you accept that risk.",
 		combinedGB, formatMoney(fixedSaving), crossingGB, formatMoney(crossAZCost), formatMoney(net),
 	)
 

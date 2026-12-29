@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/rulssss/cloudcosttree/cli/pkg/budget"
 	"io"
+	"math"
 	"os"
 	"regexp"
 	"strconv"
@@ -14,7 +15,9 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
 
@@ -230,6 +233,9 @@ type cliConfig struct {
 	ciCommentTarget   ci.CommentTarget
 	ciCommentBehavior string
 
+	// suggest: any ci command got -suggest (ci_suggest.go).
+	suggest bool
+
 	// historySubcommand/historyName/historyName2/historyForce are only set
 	// for mode == modeHistory — see parseHistoryCLI in history_cmd.go.
 	// historyName is the snapshot name for save/delete (and the "before"
@@ -291,6 +297,9 @@ type cliConfig struct {
 	// on Free (which always emits Resource:"*").
 	iamAccountID string
 	iamRegion    string
+	// iamUsedBy is a role's ARN: compare the policy with what that role has
+	// and has used, instead of printing it (see runIAMUsedBy).
+	iamUsedBy string
 
 	// editionRun is only set for mode == modeEditionCommand: the parsed
 	// license/policy/guard/org command, run after Startup (see
@@ -317,14 +326,14 @@ func init() {
 }
 
 func printUsage() {
-	fmt.Fprintf(os.Stdout, `%sCloudCostTree%s - estimate cloud infrastructure costs in a hierarchical tree.
+	writeHelp(os.Stdout, `{B}CloudCostTree{R} - estimate cloud infrastructure costs in a hierarchical tree.
 Try it now -- no files, no AWS account needed: cloudcosttree demo
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree <infrastructure_file> [options]
 	cloudcosttree [command] [arguments]
 
-%sCommands:%s
+{B}Commands:{R}
 	analyze         What-if simulation, FinOps recommendations, and policy checks
 	diff            Compare the cost of two infrastructure states
 	demo            Run a bundled example -- no files or AWS account needed
@@ -345,9 +354,14 @@ Try it now -- no files, no AWS account needed: cloudcosttree demo
 	prints its cost tree. Any file (or Terraform/Terragrunt/Atmos directory)
 	is accepted -- the format is auto-detected from its content.
 
-%sOptions:%s
+{B}Options:{R}
 	-h, --help      Show this help and exit
 	--version       Same as "version"
+	--lang <code>   Language of the texts: en, es, pt, de or ja, on any command.
+	                Default: CLOUDCOSTTREE_LANG, else the computer's language
+	                when run in a terminal, else English. Pull request comments
+	                and Slack messages stay in English unless you set one of the
+	                two; JSON and CSV always do.
 
 	Set CLOUDCOSTTREE_DEBUG=1 to see the full output of a failed Terraform,
 	Terragrunt or Atmos run (and the raw AWS errors behind any warning).
@@ -358,7 +372,7 @@ Try it now -- no files, no AWS account needed: cloudcosttree demo
 	CLOUDCOSTTREE_TF_BINARY=tofu (or terraform, or a path) to choose.
 
 Run 'cloudcosttree COMMAND --help' for more information on a command.
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 // exportsToStdout reports whether an --export path means "write to stdout"
@@ -377,19 +391,20 @@ func exportsToStdout(path string) bool {
 }
 
 func printError(format string, args ...any) {
-	message := fmt.Sprintf(format, args...)
+	message := i18n.T(format, args...)
+	label := i18n.T("Error: ")
 	// Not a terminal (the VS Code extension reading stderr, a CI log, a
 	// redirect): no ANSI color and no hard 62-column wrapping — the reader
 	// renders/reflows text itself, and hard-wrapped continuation lines
 	// plus raw escape codes are exactly what made errors unreadable in the
 	// extension's banner. The message's own line breaks are kept.
 	if !isTerminal(os.Stderr) {
-		fmt.Fprintf(os.Stderr, "Error: %s\n", message)
+		fmt.Fprintln(os.Stderr, label+message)
 		return
 	}
 	for i, line := range errorLines(message, tree.SectionWidth) {
 		if i == 0 {
-			fmt.Fprintf(os.Stderr, "%sError:%s %s\n", colorRed, colorReset, strings.TrimPrefix(line, "Error: "))
+			fmt.Fprintf(os.Stderr, "%s%s%s %s\n", colorRed, strings.TrimSpace(label), colorReset, strings.TrimPrefix(line, label))
 		} else {
 			fmt.Fprintln(os.Stderr, line)
 		}
@@ -411,8 +426,8 @@ func isTerminal(f *os.File) bool {
 var listMarkerRE = regexp.MustCompile(`^(?:\d+\.|-) `)
 
 func errorLines(message string, width int) []string {
-	const prefix = "Error: "
-	hang := strings.Repeat(" ", len(prefix))
+	prefix := i18n.T("Error: ")
+	hang := strings.Repeat(" ", textwidth.Of(prefix))
 	var out []string
 	for i, raw := range strings.Split(message, "\n") {
 		if i == 0 {
@@ -436,6 +451,21 @@ func errorLines(message string, width int) []string {
 	return out
 }
 
+// noticeLabel is a printNotice label in the current language.
+func noticeLabel(label string) string {
+	switch label {
+	case "note":
+		return i18n.T("note")
+	case "warning":
+		return i18n.T("warning")
+	case "budget":
+		return i18n.T("budget")
+	case "payment":
+		return i18n.T("payment")
+	}
+	return label
+}
+
 // printNotice prints a colored "label: message" line to w, word-wrapped to
 // tree.SectionWidth so it lines up with the report's own section separators
 // below it instead of spilling past their edges the way a single unwrapped
@@ -443,9 +473,16 @@ func errorLines(message string, width int) []string {
 // (gates.go, ci.go, usage_note.go, ...) goes through this instead of
 // each call site hand-rolling its own wrapping (or, until now, none at all).
 func printNotice(w io.Writer, label, format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
+	msg := i18n.T(format, args...)
+	label = noticeLabel(label)
 	plainPrefix := label + ": "
-	for i, line := range wrapWithHangingIndent(plainPrefix, msg, tree.SectionWidth) {
+	width := tree.SectionWidth
+	if os.Getenv(i18n.DataEnvVar) != "" {
+		// The VS Code extension shows the notice in its own layout. Lines
+		// cut here can't be joined again in Japanese, which has no spaces.
+		width = math.MaxInt32
+	}
+	for i, line := range wrapWithHangingIndent(plainPrefix, msg, width) {
 		if i == 0 {
 			fmt.Fprintf(w, "%s%s:%s %s\n", colorYellow, label, colorReset, strings.TrimPrefix(line, plainPrefix))
 		} else {
@@ -459,39 +496,21 @@ func printNotice(w io.Writer, label, format string, args ...any) {
 // spaces instead — so the message reads as one aligned paragraph under the
 // label rather than the label repeating, or a line overflowing width.
 func wrapWithHangingIndent(prefix, msg string, width int) []string {
-	indent := strings.Repeat(" ", len(prefix))
-	avail := width - len(prefix)
+	hang := textwidth.Of(prefix)
+	avail := width - hang
 	if avail < 20 {
 		avail = width
 	}
-
-	words := strings.Fields(msg)
-	var lines []string
-	var cur strings.Builder
-	lineLen := 0
-	flush := func() {
-		if len(lines) == 0 {
-			lines = append(lines, prefix+cur.String())
+	lines := textwidth.Wrap(msg, avail)
+	if len(lines) == 0 {
+		return []string{prefix}
+	}
+	for i := range lines {
+		if i == 0 {
+			lines[i] = prefix + lines[i]
 		} else {
-			lines = append(lines, indent+cur.String())
+			lines[i] = strings.Repeat(" ", hang) + lines[i]
 		}
-		cur.Reset()
-		lineLen = 0
-	}
-	for _, word := range words {
-		wl := len([]rune(word))
-		if lineLen > 0 && lineLen+1+wl > avail {
-			flush()
-		}
-		if lineLen > 0 {
-			cur.WriteByte(' ')
-			lineLen++
-		}
-		cur.WriteString(word)
-		lineLen += wl
-	}
-	if cur.Len() > 0 || len(lines) == 0 {
-		flush()
 	}
 	return lines
 }
@@ -507,6 +526,19 @@ func hasHelpFlag(args []string) bool {
 		}
 	}
 	return false
+}
+
+// chooseLanguage takes --lang out of the command line, before any command
+// reads it, and sets the language of the texts shown in the terminal.
+func chooseLanguage() error {
+	rest, lang, err := i18n.FromArgs(os.Args[1:])
+	if err != nil {
+		return err
+	}
+	os.Args = append(os.Args[:1:1], rest...)
+	i18n.Set(i18n.Choose(lang, isTerminal(os.Stdout) && isTerminal(os.Stderr) && !ci.Detected()))
+	i18n.SetAsked(i18n.Asked(lang))
+	return nil
 }
 
 func parseCLI() (cfg cliConfig, ok bool) {
@@ -1044,6 +1076,13 @@ func parseExportSpec(raw string) (format string, path string, err error) {
 	return string(parsed), path, nil
 }
 
+// equalsFlags are the flags with a value that every parser reads as
+// -name=value, so --name=value has to reach them that way.
+var equalsFlags = map[string]bool{
+	"--baseline": true, "--prices": true, "--for": true, "--policies": true,
+	"--accounts": true, "--usage": true, "--price-overrides": true,
+}
+
 func normalizeLongFlags(args []string) []string {
 	normalized := make([]string, 0, len(args))
 	for _, arg := range args {
@@ -1098,7 +1137,12 @@ func normalizeLongFlags(args []string) []string {
 			normalized = append(normalized, "-account-id")
 		case "--region":
 			normalized = append(normalized, "-region")
+		case "--used-by":
+			normalized = append(normalized, "-used-by")
 		default:
+			if name, _, ok := strings.Cut(arg, "="); ok && equalsFlags[name] {
+				arg = arg[1:] // --prices=x is -prices=x, as --prices x is -prices x
+			}
 			normalized = append(normalized, arg)
 		}
 	}
@@ -1753,15 +1797,15 @@ func validateConfigPath(path string) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("file does not exist: %s", path)
+			return i18n.Errorf("file does not exist: %s", path)
 		}
-		return fmt.Errorf("cannot access file %s: %w", path, err)
+		return i18n.Errorf("cannot access file %s: %w", path, err)
 	}
 	if info.IsDir() {
 		if parser.LooksLikeAtmosRoot(path) || parser.LooksLikeTerragruntRoot(path) || parser.LooksLikePlainTerraformDir(path) {
 			return nil
 		}
-		return fmt.Errorf("%s is a directory, but has no .tf/.tofu, terragrunt.hcl, or atmos.yaml/atmos.yml files under it, so it doesn't look like a Terraform/OpenTofu, Terragrunt, or Atmos root. Only those three formats accept a directory as input — every other format (a raw .tfstate file, this tool's own YAML/JSON schema, a CloudFormation template, a Pulumi stack export) needs the file itself, not its containing folder", path)
+		return i18n.Errorf("%s is a directory, but has no .tf/.tofu, terragrunt.hcl, or atmos.yaml/atmos.yml files under it, so it doesn't look like a Terraform/OpenTofu, Terragrunt, or Atmos root. Only those three formats accept a directory as input — every other format (a raw .tfstate file, this tool's own YAML/JSON schema, a CloudFormation template, a Pulumi stack export) needs the file itself, not its containing folder", path)
 	}
 	return nil
 }

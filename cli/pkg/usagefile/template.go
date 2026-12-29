@@ -1,12 +1,15 @@
 package usagefile
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/helptext"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
-// DefaultTemplate is the commented, ready-to-edit usage.yaml "usage init"
+// DefaultTemplate (a helptext.FilePage: "{=}" marks a comment that is the
+// same in every language) is the commented, ready-to-edit usage.yaml "usage init"
 // writes — mirrors pkg/policy's DefaultTemplate/Init pattern exactly.
 const DefaultTemplate = `# CloudCostTree usage file.
 #
@@ -35,24 +38,24 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #
 # Only the field matching that resource's actual type is meaningful:
 #   lambda_function          -> monthly_invocations (+ avg_duration_ms)
-#   sqs / sqs_fifo / sns / sns_fifo / api_gateway -> monthly_requests
-#   cloudfront(_distribution) -> monthly_gb
-#   kinesis_firehose          -> monthly_gb
+# {=}  sqs / sqs_fifo / sns / sns_fifo / api_gateway -> monthly_requests
+# {=}  cloudfront(_distribution) -> monthly_gb
+# {=}  kinesis_firehose          -> monthly_gb
 #   cloudwatch_log_group      -> monthly_gb (GB ingested)
-#   cognito_user_pool         -> monthly_active_users
+# {=}  cognito_user_pool         -> monthly_active_users
 #   service_discovery_service -> monthly_requests (Cloud Map API calls)
-#   cloudfront_function       -> monthly_invocations
+# {=}  cloudfront_function       -> monthly_invocations
 #   amplify_app               -> monthly_build_minutes, monthly_stored_gb,
 #                                monthly_served_gb, monthly_requests (SSR),
 #                                monthly_compute_gb_hours (SSR compute)
 #   docdb_cluster / neptune_cluster -> monthly_stored_gb (+ monthly_requests
 #                                for I/Os on standard storage)
 #   redshiftserverless_namespace -> monthly_stored_gb (managed storage)
-#   guardduty / cloudtrail    -> monthly_events
-#   securityhub               -> monthly_checks
-#   config                    -> monthly_config_items
+# {=}  guardduty / cloudtrail    -> monthly_events
+# {=}  securityhub               -> monthly_checks
+# {=}  config                    -> monthly_config_items
 #   alb / nlb / gwlb          -> avg_lcus (on top of the flat attachment fee)
-#   elb (Classic)             -> monthly_data_processed_gb
+# {=}  elb (Classic)             -> monthly_data_processed_gb
 #   vpc_endpoint (Interface / Resource / GatewayLoadBalancer) ->
 #                                monthly_data_processed_gb (on top of the
 #                                hourly fee; Gateway endpoints are free)
@@ -69,8 +72,9 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #                                64 MB chunks; default 64, AWS's minimum)
 #   dynamodb_table            -> monthly_stored_gb (table storage, priced by
 #                                its table_class: Standard or Standard-IA)
-#   dynamodb_table or an IAM  -> scan_intended: true (Roots iam cost review:
-#   policy (its address)         a DynamoDB Scan you want stops being flagged)
+#   dynamodb_table or an IAM policy (its address) -> scan_intended: true
+#                                (Roots iam cost review: a DynamoDB Scan you
+#                                want stops being flagged)
 #   kinesis_stream (ON_DEMAND) -> monthly_gb (GB written) + monthly_read_gb
 #                                (GB read with GetRecords), on top of the
 #                                stream-hour fee
@@ -94,8 +98,8 @@ const DefaultTemplate = `# CloudCostTree usage file.
 #   route53_health_check      -> endpoint: non_aws for a check of an endpoint
 #                                outside AWS (higher rates); aws otherwise
 #   s3_bucket                 -> monthly_stored_gb (priced at S3 Standard)
-#   ecr_repository / ecr_public_repository -> monthly_stored_gb
-#   efs_file_system           -> monthly_stored_gb
+# {=}  ecr_repository / ecr_public_repository -> monthly_stored_gb
+# {=}  efs_file_system           -> monthly_stored_gb
 #   opensearch_domain         -> monthly_managed_storage_gb (UltraWarm, cold
 #                                and OR1 remote store data, for the domain)
 #   msk_serverless_cluster    -> partitions, monthly_gb (data in),
@@ -172,13 +176,13 @@ resources:
 func Init(path string, force bool) error {
 	if !force {
 		if _, err := os.Stat(path); err == nil {
-			return fmt.Errorf("%s already exists (use --force to overwrite)", path)
+			return i18n.Errorf("%s already exists (use --force to overwrite)", path)
 		}
 	}
 	if dir := filepath.Dir(path); dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return fmt.Errorf("could not create directory %s: %w", dir, err)
+			return i18n.Errorf("could not create directory %s: %w", dir, err)
 		}
 	}
-	return os.WriteFile(path, []byte(DefaultTemplate), 0o644)
+	return os.WriteFile(path, []byte(helptext.File(helptext.FilePage(DefaultTemplate))), 0o644)
 }

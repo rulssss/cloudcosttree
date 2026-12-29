@@ -1,10 +1,11 @@
 package parser
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser/awsmock"
 )
 
@@ -41,7 +42,7 @@ func writeCredentialFreeOverrides(dirs []string, contentFor func(dir string) str
 		seen[p] = true
 		if err := os.WriteFile(p, []byte(contentFor(d)), 0o600); err != nil {
 			cleanup()
-			return func() {}, fmt.Errorf("could not write credential-free override: %w", err)
+			return func() {}, i18n.Errorf("could not write credential-free override: %w", err)
 		}
 		written = append(written, p)
 	}
@@ -82,8 +83,18 @@ func blockedMockActionsAcross(roots []mockRoot) map[string]bool {
 	return out
 }
 
+// planWithoutCredentials: something was read with no AWS credentials since
+// the last TakeWithoutCredentials.
+var planWithoutCredentials atomic.Bool
+
+// TakeWithoutCredentials reports, and clears, whether an input was read as a
+// credential-free preview because AWS refused the credentials (or there were
+// none). The notices say it to people, in their language; this is for code.
+func TakeWithoutCredentials() bool { return planWithoutCredentials.Swap(false) }
+
 // setCredentialFallbackNoticeFor records the notice of a credential-free
 // retry that planned, authErr being the original authentication failure.
 func setCredentialFallbackNoticeFor(authErr error) {
-	setCredentialFallbackNotice(fmt.Sprintf("could not authenticate to AWS (%s) — analyzing as a credential-free preview instead. --with-usage and any real AWS resource IDs/facts stay unavailable until valid credentials are available.", awsAPIErrorLine(authErr)))
+	planWithoutCredentials.Store(true)
+	setCredentialFallbackNotice(i18n.N("could not authenticate to AWS (%s) — analyzing as a credential-free preview instead. --with-usage and any real AWS resource IDs/facts stay unavailable until valid credentials are available.", awsAPIErrorLine(authErr)))
 }

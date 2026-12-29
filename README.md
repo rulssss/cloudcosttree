@@ -63,6 +63,10 @@ Code extension offers the same thing as a one-time "Run Demo" prompt on
 first activation (dismissible, never runs automatically without a click;
 see [VS Code extension](#vs-code-extension) below).
 
+Starting something new? [`examples/best-practices`](examples/best-practices)
+has three Terraform templates (a serverless API, a web app and a static site)
+with the cost decisions already made and explained, for dev and prod.
+
 ## Who this is for
 
 CloudCostTree is for anyone who wants to question a plan's cost impact
@@ -401,6 +405,7 @@ cloudcosttree org init [folder]                                      # find the 
 cloudcosttree org report <org-file> [--check]                        # many stacks in one report: by team, account, env (Roots)
 cloudcosttree org diff <org-file> --base <dir> [--head <dir>]        # what a pull request does to each team's cost and budget (Roots)
 cloudcosttree iam <path> [--plan <planfile>] [--output text|json]    # least-privilege IAM policy this deployment needs, no AWS account
+cloudcosttree iam <path> --used-by <role ARN>                        # what a role has and has used, against that policy (Roots)
 cloudcosttree mcp                                                    # MCP server for AI assistants (see AI assistants below)
 cloudcosttree version                                                # version and edition
 cloudcosttree help [command]                                         # same as --help / <command> --help
@@ -431,11 +436,50 @@ all share the same general options:
 | `--cost-allocation-tag <key>` | (with `--reconcile`) also break the comparison down by this cost-allocation tag key. The tag must be activated in the AWS billing console or Cost Explorer returns nothing for it |
 | `--flow-logs` | (`analyze`, **Roots**, implies `--with-usage`) read your existing VPC Flow Logs (CloudWatch Logs destination) to price the data transfer CloudWatch can't isolate: cross-AZ / inter-AZ, direct-to-internet egress from public-subnet instances, and inter-region egress; see [Measured data transfer](#measured-data-transfer---flow-logs) below. Never enables Flow Logs; the Logs Insights scan is billed by AWS at ~$0.005/GB |
 | `--scenario <path>` | (`analyze` only) Simulate changes to several resources at once from a YAML file; see [What-if simulator](#what-if-simulator) below |
-| `--optimize` | (`analyze` only) Auto-build and simulate a what-if scenario from the FinOps recommendations already shown, applying only the ones safe to apply mechanically; see [Optimize](#optimize) below |
+| `--optimize` | (`analyze` only) Auto-build and simulate a what-if scenario from the FinOps recommendations, applying only the ones safe to apply mechanically; see [Optimize](#optimize) below |
 | `--write-changes <dir>` | (`analyze` only) Write a what-if simulation's result to a new file/directory, never the original; see [What-if simulator](#what-if-simulator) below |
 | `--max-monthly-cost <n>` | Fail the run (exit 1) if the total monthly cost exceeds `$n`; see [Budget caps](#budget-caps-no-policiesyaml-needed). Every plan |
 | `--max-monthly-increase <n\|n%>` | (`diff` only, **Roots**) fail the run if the change adds more than `$n`/month or `n%` of the baseline; on Free it is shown, not enforced |
+| `--lang <code>` | Language of the terminal output, the reports and the files it writes: `en`, `es`, `pt`, `de` or `ja`; works on every command, see [Language](#language---lang) below |
 | `--export <format>[:path]` | Write a report in `md`/`csv`/`json`/`html`/`pr-comment`/`slack` (omit `:path` to print to stdout; a `slack:https://...` webhook URL posts directly instead) |
+
+### Language (`--lang`)
+
+The terminal output comes in English, Spanish, Portuguese, German and
+Japanese: the cost report, the FinOps recommendations, the IAM review,
+`--help`, notes and errors. So do the reports exported as Markdown, HTML or
+`ci --format text`, and the comments in the files it writes (`usage init`,
+`WHATIF_CHANGES.md`). The first of these that applies picks the language:
+
+1. `--lang <code>`: `en`, `es`, `pt`, `de` or `ja`, on any command.
+2. The `CLOUDCOSTTREE_LANG` environment variable, same codes.
+3. The computer's language, only when run in a terminal (and not in CI):
+   the locale variables (`LC_ALL`, `LC_MESSAGES`, `LANG`), else the macOS
+   or Windows setting.
+4. English, also when the language isn't one of the five.
+
+```
+cloudcosttree main.tf --lang es
+export CLOUDCOSTTREE_LANG=ja
+```
+
+Without a terminal (a script, a pipe, CI) the output stays in English
+unless you ask for another language, so nothing that reads it breaks.
+What a whole team reads (the pull request comment, the pull request
+suggestions, GitHub's step summary and annotations, Slack messages) is in
+English whatever the computer's language is, until you ask for another one
+with `--lang` or `CLOUDCOSTTREE_LANG`.
+
+The [VS Code extension](#vs-code-extension) uses VS Code's own display
+language for everything, the CLI it runs included; there is nothing to set.
+For the texts inside the JSON it sets `CLOUDCOSTTREE_JSON_TRANSLATIONS=1`:
+the document stays in English, and what is printed on stdout gets a
+`translations` object at the end (English text → translated text). A JSON
+file written to disk never has it.
+
+Commands, flags, JSON, CSV, AWS names, IAM policies, the MCP server's
+answers and what Terraform or AWS itself reports are the same in every
+language, and amounts always read `$1234.56`.
 
 `--dry-parse` (`cloudcosttree <file> --dry-parse`) skips pricing entirely:
 useful in CI as a fast "does this tool even understand this file" check
@@ -480,7 +524,17 @@ Auto-detected regardless of file extension:
   that ended with an error is refused. See
   [A plan JSON as input](CI.md#a-plan-json-as-input) in CI.md and
   `examples/plan-json/`.
-- A CloudFormation template (`--params` for parameter overrides).
+- A CloudFormation template in JSON or YAML (`--params` for parameter
+  overrides: a JSON object, `{"Size": "m5.large"}`, or the list the AWS CLI
+  takes in `--parameters`, `[{"ParameterKey": "Size", "ParameterValue":
+  "m5.large"}]`. An entry with `UsePreviousValue` doesn't say its value, so
+  the template's default is used and a note names it). A YAML template, short tags included (`!Ref`, `!Sub`,
+  `!GetAtt`...), gives the same result as its JSON form everywhere a template
+  is accepted: estimates, `iam`, the MCP server, `precommit --any-format`
+  and `org init`. What CloudFormation itself doesn't take (aliases, merge
+  keys) is refused with its line. SAM resources (`AWS::Serverless::*`) are
+  not priced: the rest of the template is, and a note names the ones left
+  out (a template with nothing else is an error that says so). See `examples/cloudformation/yaml/`.
 - A CDK-synthesized template: run `cdk synth`, then point this tool at the
   result (`cdk.out/<StackName>.template.json`). No CDK-specific parsing
   exists or is needed: CDK emits standard CloudFormation, read through the
@@ -1087,6 +1141,22 @@ unset rather than as a deliberate scale-to-zero. An
 its compute (and its released public IPv4) to $0, keeping only its EBS
 volumes.
 
+**Start/stop schedules** in a Terraform plan or state, or a Pulumi stack, are read: a resource your own
+configuration stops nights and weekends is priced for the hours it runs, and
+its line says so (`main [RDS instance, 196 h/month]`). Read:
+`aws_scheduler_schedule` calling RDS or EC2 directly
+(`aws-sdk:rds:stopDBInstance`, `stopDBCluster`, `aws-sdk:ec2:stopInstances` and
+their `start` pairs), `aws_appautoscaling_scheduled_action` taking an ECS
+service to 0 and back, and `aws_autoscaling_schedule` doing it with an Auto
+Scaling group. Only a weekly cron with exact times counts (`cron(0 9 ? *
+MON-FRI *)`), with both a start and a stop in the same time zone; anything else
+(a `rate()`, a day of the month, a disabled schedule) leaves the resource
+priced as always on. A stopped resource keeps paying what AWS bills while it is
+stopped: a database its storage, provisioned IOPS, backups and public IPv4; an
+instance its volumes and Elastic IPs. `--hours-per-month` uses the same math.
+CloudFormation templates and static scans don't say which resource a schedule
+stops in a form this tool resolves: use `--hours-per-month` there.
+
 **Spot-market capacity** is recognized (`aws_spot_instance_request`, an
 `aws_instance` with `instance_market_options { market_type = "spot" }`, and
 an EKS node group with `capacity_type = "SPOT"`, plus the
@@ -1166,6 +1236,16 @@ associated to an `aws_instance` that *also* has an auto-assigned public IP
 (`associate_public_ip_address`), the address is counted once, on the EIP —
 the instance's own public-IPv4 line is cleared so the same real address
 isn't billed twice.
+
+The public IPv4 addresses AWS assigns by itself are priced inside the resource
+that uses them, at the same $0.005/hour each: an internet-facing load balancer
+(one per subnet or Availability Zone it is enabled in; when those can't be
+read, the minimum: two for an ALB, one for the others), each ECS task with
+`assign_public_ip`, and an RDS instance with `publicly_accessible`. Internal
+load balancers, `dualstack-without-public-ipv4` ones and NLBs with their own
+Elastic IPs (priced as `aws_eip`) add nothing, and neither does one whose
+`internal` can't be resolved. In CloudCostTree's own YAML, declare
+`public_ipv4_count`.
 
 Any other AWS resource type (one this tool hasn't mapped a price for at
 all) still shows up in the tree and counts toward the resource total,
@@ -1444,9 +1524,18 @@ percentage. Rules run against *declared* configuration by default (no
 telemetry needed, no AWS account needed):
 
 - **gp2 → gp3** (EBS and RDS/RDS Cluster storage): gp3 is cheaper per GB
-  and already bundles 3000 IOPS / 125MB/s throughput.
-- **Provisioned IOPS (io1/io2) → gp3**: when provisioned IOPS are at or
-  below gp3's bundled baseline.
+  and includes 3000 IOPS and 125 MiB/s. A gp2 volume over 170 GiB reaches
+  250 MiB/s, and one over 1000 GiB more than 3000 IOPS, so for those the
+  switch comes with the IOPS and throughput that keep that speed, and the
+  saving is what is left after paying for them. Where nothing is left (about
+  170 to 250 GiB), it's offered for you to confirm, never applied on its own.
+- **Provisioned IOPS (io1/io2) → gp3**: when more than 3000 IOPS are
+  provisioned and gp3 can be provisioned to as many. An EBS io1 volume keeps
+  its IOPS and throughput, and the saving is what is left after paying for
+  them. io2 (more durable, lower latency) and RDS storage (its throughput
+  isn't in the saving) are offered for you to confirm, never applied on their
+  own. RDS databases under 400 GiB (Oracle: 200) are left alone, except SQL
+  Server: gp3 can't be provisioned above 3000 IOPS there.
 - **Older instance family** (t2→t3, m4→m5, c4→c5, r4→r5,
   m3/c3/r3→…5): same size class, cheaper (only suggested when the newer
   family costs less), across EC2/RDS/
@@ -1480,7 +1569,7 @@ telemetry needed, no AWS account needed):
   pass-through (exactly one Lambda backend wired with a real
   `aws_lambda_permission`, only `AWS_PROXY` integrations, no custom
   authorizer / non-default method auth / usage plan / custom domain / WAF
-  anywhere), a `aws_lambda_function_url` gives that function a direct HTTPS
+  anywhere, no request limit declared on its stage), a `aws_lambda_function_url` gives that function a direct HTTPS
   endpoint at no AWS charge — eliminating the API Gateway's entire
   per-request cost. Full monthly cost is the saving; message-only (it's
   removing one resource and adding a different one, not a repriceable
@@ -1519,7 +1608,9 @@ telemetry needed, no AWS account needed):
   style tag, or a whole `-`/`_`/`.`-separated token of its name, not a raw
   substring match, so `latest-app` or `underdevelopment-svc` don't
   false-positive) with no autoscaling and still priced at the full default
-  24/7 hours. Re-priced exactly at an assumed business-hours-only schedule
+  24/7 hours (one your configuration already stops isn't flagged). The
+  storage isn't part of the saving: AWS bills it while the resource is
+  stopped. Re-priced exactly at an assumed business-hours-only schedule
   (~173h/month, 40hr/week) via the same `HoursPerMonth` math
   `--hours-per-month` already uses, so the savings figure is real, not a
   flat percentage guess, available on **every plan**, since unlike the
@@ -1640,6 +1731,9 @@ resources inside module instances. A reference to a `count`/`for_each`
 block as a whole (through `each.key`) is resolved only when the block has a
 single instance; otherwise it is left as unresolved rather than guessed.
 
+An entry that matches no resource, or a field that doesn't exist
+(`monthly_request`), changes nothing: the run goes on and a note names them.
+
 No file, or no entry for a given resource, changes nothing: the
 documented assumed volume applies exactly as it always has, so this is
 purely additive. Lambda's `memory_size` is priced for real regardless of
@@ -1710,7 +1804,13 @@ overrides:
 A region-specific entry wins over a region-omitted (every-region) one for
 the same service, regardless of file order. No file, or no entry for a
 given resource's type, changes nothing: the catalog's real on-demand rate
-applies exactly as it always has.
+applies exactly as it always has. A note names the services no resource in
+the infrastructure has: a misspelled one (`ec22`) discounts nothing.
+
+The discounts apply everywhere the report shows a cost: the total, the
+recommendations, the what-ifs, the budget caps and the costs your
+[policies](#policies) read. `policy check` and `guard` don't take the flag:
+they compare list prices.
 
 This is deliberately an MVP: a flat percentage per service, not a model of
 how a real EDP's discount can vary by purchase type (on-demand vs.
@@ -2293,7 +2393,10 @@ clears the assumed-OS note), `--region`, `--count`, `--auto-scaling-min`/
 `--table-class`, `--lb-type`/`--lb-scheme`, `--retention-days`,
 `--hours-per-month`, `--lambda-memory`, `--ecs-vcpu`/`--ecs-memory` (Fargate
 task size), and more; run
-`cloudcosttree analyze --help` for the complete, resource-scoped list.
+`cloudcosttree analyze --help` for the complete, resource-scoped list. A
+number sets the value and a signed one changes it (`--data-out +100`,
+`--hours-per-month -200`, which starts from always on, 730, when the
+resource declares no hours).
 
 Sizes and node counts work on the managed services too, not only on EC2
 and RDS:
@@ -2384,6 +2487,8 @@ changes:
 YAML/JSON schema uses for any resource (`type`, `name`, `instance_type`,
 `size_gb`, ...): nothing new to learn there either. `type` and `name` are
 required; `region` defaults to the infrastructure's own region if not given.
+A field that doesn't exist (`shard_count` for `kinesis_stream_shard_count`)
+is an error that suggests the real name.
 The synthesized resource has no `resource_id`/`arn` (nothing real exists yet
 to have one) and renders ungrouped in the what-if tree (no module/stack
 grouping): acceptable for simulating "what if I add a read replica"-style
@@ -2466,6 +2571,14 @@ within a supported format, not every change can be:
   still required to already be a plain literal too, or this declines the
   whole fallback rather than guess.
 
+Findings that read the same on several resources (`count` instances, the
+same resource in two stacks) are one line. Its savings are the sum of all
+of them, and it says how many they are: `Estimated savings: $6.00/month (3
+resources)`; `resource_count` in `--export json` and CSV. In the JSON,
+`target` is the first resource of the line and `more_targets` the others.
+Its severity is the one each resource has on its own. A diff counts in the
+change only the ones it adds or modifies.
+
 Available on every plan, including a build from source.
 
 ## Optimize
@@ -2478,9 +2591,8 @@ Every dollar figure in [FinOps recommendations](#finops-recommendations)
 above is computed by re-pricing the resource with one specific attribute
 changed: `--optimize` closes the loop between "here's a recommendation"
 and "here's the change applied": it auto-builds a what-if scenario from the
-FinOps recommendations the report is *already showing* (the same top-15
-list), keeps only the ones safe to apply
-mechanically, and runs it through the exact same simulation engine
+FinOps recommendations of the report (all of them, also the ones past
+the 15 it shows), keeps only the ones safe to apply mechanically, and runs it through the exact same simulation engine
 `--scenario` uses, same combined before/after report, same
 `--write-changes` to materialize it to a new file/directory. Nothing new to
 learn: `--optimize` is sugar for a `--scenario` file this tool would have
@@ -2490,16 +2602,18 @@ written for you.
 architecture/availability trade-off to weigh, or a deletion AWS itself
 already confirmed is unused:
 
-- **Applied automatically**: gp2 → gp3 (EBS and RDS/RDS Cluster storage),
-  provisioned IOPS (io1/io2) → gp3, older instance family → its newer,
-  cheaper one, RDS backup retention capped at 30 days,
+- **Applied automatically**: gp2 → gp3 at the same performance (EBS and
+  RDS/RDS Cluster storage),
+  EBS io1 → gp3 at the same IOPS and throughput, older instance family → its
+  newer, cheaper one, RDS backup retention capped at 30 days,
   non-production resources rescheduled to business hours, and, under
   `--with-usage` (Roots), confirmed orphaned EBS volumes/snapshots, confirmed
   empty-target-group load balancers, and confirmed unassociated Elastic IPs
   (deleted, at their full cost).
 - **Offered, never auto-applied** (shown, but excluded from what
   `--optimize` runs, same "confirm this first" posture these already have
-  in the plain FinOps list): x86 → Graviton (a CPU architecture change),
+  in the plain FinOps list): EBS io2 and RDS io1/io2 → gp3 (it may be
+  slower), x86 → Graviton (a CPU architecture change),
   removing RDS Multi-AZ (a high-availability change), DynamoDB provisioned →
   on-demand (this tool doesn't model on-demand's real per-request rate yet,
   so the estimate compares against a flat assumed-low-capacity baseline
@@ -2599,7 +2713,8 @@ display order and the icon shown in the violations section.
 `aggregate`-scoped policy is checked exactly once against
 whole-infrastructure facts instead of per-resource: `total_monthly_cost`
 and `resource_count`, plus, when two versions are compared (`diff`,
-`ci diff`, `ci comment` with a baseline or a plan JSON), `monthly_cost_increase` (dollars
+`ci diff`, `ci comment` with a baseline or a plan JSON, a what-if in
+`analyze`: the infrastructure before and after it), `monthly_cost_increase` (dollars
 the change adds per month) and `monthly_cost_increase_percent` (the same,
 as a percentage of the baseline). It produces at most one violation, with
 no single resource attached to it. Mutually exclusive with `resource_type` (there's no single resource to
@@ -2641,7 +2756,7 @@ evaluate zero policies. The one exception is the total budget cap,
 below), which is enforced on every plan.
 
 An increase rule only makes sense when there is a "before": in a plain
-`tree`/`analyze` run (no baseline) it is skipped with a note, and a
+`tree`/`analyze` run (no baseline, no what-if) it is skipped with a note, and a
 `monthly_cost_increase_percent` rule is also skipped when the baseline
 costs $0 (a percentage of nothing is meaningless; use a dollar rule):
 
@@ -2789,6 +2904,8 @@ Git stores them and a filter that can't run never fails the commit:
 - Providers are cached in `~/.cloudcosttree/tf-plugin-cache` (or your own
   `TF_PLUGIN_CACHE_DIR`): the first run downloads the AWS provider (about
   650 MB, ~25 s); after that a root takes about 2.5-3.5 s per version.
+  Terraform's cache can't be written by two runs at once, so `init` runs one
+  at a time even when several stacks are estimated together.
 
 Measured on macOS arm64 with Terraform 1.15.6 / OpenTofu 1.13.11, provider
 cache warm:
@@ -2827,7 +2944,7 @@ reported as `has required variables with no value`.
 | `--max-monthly-cost <n>` | Fail when a changed root costs more than $n/month. Checked per root. Every plan. |
 | `--max-monthly-increase <n\|n%>` | Fail when the commit adds more than $n/month (or n% of its previous cost) to a root. Per root. **Roots** enforces it; on Free the increase is shown with a note, not enforced. When the last commit can't be priced it says so (and fails with `--strict`). |
 | `--all-files` | Price every root in the repository, not only those the files touch (also what happens with no files, e.g. `pre-commit run --all-files`). |
-| `--any-format` | Also price changed files that aren't Terraform, Terragrunt or Atmos, as their own input: CloudFormation/CDK templates (JSON), `pulumi stack export` files, state files, rendered Kubernetes manifests, this tool's YAML/JSON (a top-level `resources:` list). Anything else (a CI workflow, `.pre-commit-config.yaml`) is skipped. |
+| `--any-format` | Also price changed files that aren't Terraform, Terragrunt or Atmos, as their own input: CloudFormation/CDK templates (JSON or YAML), `pulumi stack export` files, state files, rendered Kubernetes manifests, this tool's YAML/JSON (a top-level `resources:` list). Anything else (a CI workflow, `.pre-commit-config.yaml`) is skipped. |
 | `--no-diff` | Don't compare with the last commit. |
 | `--live` | Plan in your working tree with your own credentials and backend (and the state lock). The last commit is still priced offline (its copy has no initialized backend), so a data source only `--live` can read leaves the change unpriced, and Terragrunt/Atmos compare a live plan with a static scan. Slower; for data sources, aliased providers and remote Terragrunt sources. Not in the `pre-push` stage (it would price your working tree, not the pushed commits). |
 | `--strict` | Fail when a root can't be priced. |
@@ -2849,10 +2966,10 @@ repos:
     hooks:
       - id: cloudcosttree
         args: [--max-monthly-cost=5000]
-      # CloudFormation/CDK templates (JSON): price them too
+      # CloudFormation/CDK templates: price them too
       - id: cloudcosttree
         alias: cloudcosttree-cfn
-        files: ^cfn/.*\.json$
+        files: ^cfn/.*\.(json|ya?ml)$
         args: [--any-format]
       # on git push: the pushed commits against where they branched off
       - id: cloudcosttree
@@ -3140,6 +3257,11 @@ Explorer) and **posts one Slack message per team** (`--notify slack`).
 [Every week in GitHub Actions](#every-week-in-github-actions) puts the
 three together.
 
+The terminal shows the same figures as a summary: the totals and what they
+leave out, the cost by team, account and environment, each stack with its
+budget, and the top savings, each with its amount, its resource and what to
+do.
+
 ```sh
 cloudcosttree org init infra/                     # finds your stacks, writes infra/cloudcosttree-org.yaml
 cloudcosttree org report infra/cloudcosttree-org.yaml --check   # every path/snapshot there? (seconds, nothing priced)
@@ -3211,7 +3333,7 @@ stacks with the same rules the estimate uses, and writes nothing else:
 | A folder with `atmos.yaml` | One Atmos stack (the whole root) |
 | A Terragrunt unit (`terragrunt.hcl` with a `terraform { source = ... }`, or with `.tf`/`.tofu` files next to it) | One stack per unit; a parent config only units include (no source, no `.tf` next to it) is not one |
 | A folder with `.tf` files | One Terraform stack; folders under it (its local modules) are not scanned again |
-| A CloudFormation template in JSON (CDK's `cdk.out/<Stack>.template.json` included) | One stack per template |
+| A CloudFormation template in JSON or YAML (CDK's `cdk.out/<Stack>.template.json` included) | One stack per template |
 | A Pulumi stack export (`pulumi stack export > f.json`) | One stack |
 
 It skips hidden folders, `modules/`, `node_modules/`, `vendor/`, Terraform
@@ -3239,7 +3361,7 @@ Every key the file accepts:
 | `report_url` | top level | Where you publish `index.html`; the Slack messages link to it ("Full report") |
 | `reconcile.tag` | top level | The cost-allocation tag key whose value names the team (e.g. `team`), for `--reconcile` per team |
 | `name` | stack | Unique stack name |
-| `path` | stack | Estimate the stack now. A **folder** for Terraform, Terragrunt or Atmos; the **file** itself for CloudFormation (a CDK app's `cdk.out/<Stack>.template.json`), a Pulumi stack export, Kubernetes YAML or CloudCostTree's own YAML/JSON |
+| `path` | stack | Estimate the stack now. A **folder** for Terraform, Terragrunt or Atmos; the **file** itself for CloudFormation (JSON or YAML; a CDK app's `cdk.out/<Stack>.template.json`), a Pulumi stack export, Kubernetes YAML or CloudCostTree's own YAML/JSON |
 | `snapshot` | stack | Read a saved snapshot instead: a `.json` path, or a name. A name means `snapshots_dir/<name>.json`, or the newest file in `snapshots_dir` saved under that name |
 | `team`, `account`, `env` | stack | How the stack is grouped. Write `account` in quotes so the leading zeros stay |
 | `budget` | stack | The stack's own monthly budget (USD) |
@@ -3283,6 +3405,9 @@ How the numbers are built:
   plan), or one that prices a Lambda, SQS queue or other usage-billed
   resource from an assumed monthly volume, is marked in its row and
   counted in the summary. Give the stack a `usage:` file for real volumes.
+  A stack whose `data` lookups were answered with stand-in values is marked
+  too, and `stand_in_data` (JSON and CSV) names them. So is one whose
+  template has SAM resources, which aren't priced: `sam_not_priced`.
 - **Potential savings counts each saving once** (the same de-duplicated
   total `analyze` shows). The top-savings list ranks individual
   recommendations, which can overlap, so it doesn't add up to that total.
@@ -3659,7 +3784,7 @@ on:
     paths: ["**.tf", "**.tfvars", "infra/**"]
 permissions:
   contents: read
-  pull-requests: write   # to post/update the PR comment
+  pull-requests: write   # to post/update the PR comment and suggested changes
 jobs:
   cost:
     runs-on: ubuntu-latest
@@ -3679,6 +3804,7 @@ jobs:
 | `policies-path` | `""` | Path to `policies.yaml`. Falls back to `./policies.yaml`, then `~/.cloudcosttree/policies.yaml`, same as the CLI. |
 | `mode` | `""` | `report` (never fails the build), `check` (fails on blocking policy violations and budget caps), or `diff` (report + check against a baseline). Defaults to `diff` when `baseline-path` is set, otherwise `check` when `max-monthly-cost` is set, otherwise `report`. |
 | `comment-on-pr` | `"true"` | Post (or update) the analysis as a PR comment on `pull_request` events. |
+| `suggest-savings` | `"false"` | `"true"` also leaves each saving that is safe to apply as a [suggested change](#savings-as-suggested-changes) on its line of the pull request. |
 | `max-monthly-cost` | `""` | Budget cap on the total, in dollars (e.g. `"3000"`): fails the build when the monthly total is over it. **Every plan.** Without `baseline-path` it switches the default mode to `check` so the cap can fail the build. |
 | `max-monthly-increase` | `""` | Budget cap per change: `"200"` (dollars) or `"15%"` (of the baseline). Needs `baseline-path` (`diff` mode); ignored with a warning otherwise. **Roots.** |
 | `fail-on-blocking` | `"true"` | Fail the step on a blocking (`error`/`deny`) policy violation (exit code 2). Non-blocking `warn` violations (exit code 1) never fail the step. |
@@ -3698,6 +3824,32 @@ jobs:
 See [CI.md](CI.md#using-the-cloudcosttree-action-directly) for a `diff`-mode
 example and for branching a downstream step on the outputs.
 
+### Savings as suggested changes
+
+With `suggest-savings: "true"` (or `-suggest` on any `ci` command), each
+saving that [`--optimize`](#optimize) would apply on its own becomes a GitHub
+suggested change on the exact lines, with its dollars per month. Whoever
+reviews the pull request accepts it with one click, without installing
+anything. On every plan.
+
+- **What is suggested**: only changes that are safe to apply. The ones held
+  for you to confirm (Graviton, Multi-AZ, io2) stay in the normal comment, and
+  removing a resource is never suggested.
+- **Where**: GitHub only takes suggestions on lines the pull request's diff
+  shows. Savings anywhere else stay in the normal comment. So do values that
+  come from a variable or a `count`/`for_each` resource, and files that differ
+  from the pull request's own (the default checkout merges the base branch
+  in; `ref: ${{ github.event.pull_request.head.sha }}` avoids that).
+- **How many**: up to 10 open per pull request, largest saving first, in one
+  review.
+- **On the next push**: a suggestion is never repeated, so one you dismissed
+  stays dismissed. A new amount edits it, and one that no longer applies is
+  deleted unless somebody replied.
+- **Input**: Terraform, Terragrunt or Atmos source. A plan JSON or a state has
+  no lines to change.
+- **Forks**: GitHub gives those pull requests a read-only token, so the run
+  prints a warning and nothing is suggested. It never fails the build.
+
 The dedicated `ci` command group (`report` never fails the build;
 `check`/`diff` fail on a blocking policy violation; `comment` posts the
 same report straight to the PR/MR on GitHub, GitLab, Azure Repos, or
@@ -3716,14 +3868,17 @@ cloudcosttree iam ./infra/ --state terraform.tfstate # + an already-deployed sta
 cloudcosttree iam ./infra/ --output json -o policy.json
 cloudcosttree iam ./infra/ --output json -o policy.json --split  # over IAM's size limit: policy-1.json, policy-2.json, ...
 cloudcosttree iam ./infra/ --account-id 111122223333 --region us-east-1  # fill the account/region ARN segments (Roots)
-cloudcosttree iam cfn-template.json                  # CloudFormation
+cloudcosttree iam template.yaml                      # CloudFormation (JSON or YAML)
 cloudcosttree iam pulumi-export.json                 # `pulumi stack export > pulumi-export.json`
+cloudcosttree iam ./infra/ --used-by arn:aws:iam::111122223333:role/deployer  # compare with what a role has and used (Roots)
 ```
 
 Answers a different question than the rest of this tool: not "what will
 this cost" but "what IAM permissions does deploying this actually need" —
 the least-privilege policy for a deployer role, worked out from the same
-Terraform/CloudFormation/Pulumi input, without ever contacting AWS.
+Terraform/CloudFormation/Pulumi input, without ever contacting AWS (only
+[`--used-by`](#comparing-with-a-role-that-already-deploys---used-by-roots)
+does).
 Terragrunt/Atmos aren't scanned separately: both resolve to a real
 Terraform module directory, so pointing this at that resolved directory is
 enough.
@@ -3784,6 +3939,23 @@ gets a role: an `iam_instance_profile` (or `IamInstanceProfile` /
 for PassRole only to launch an instance with a role, so a stack whose
 instances have none doesn't get it. A reference counts as declared, and
 when a file can't be read the permission stays.
+
+Every other resource type that takes a role follows the same rule, about 220
+of them: Lambda, ECS, EKS, Glue, Step Functions, EventBridge, API Gateway,
+Cognito, Firehose, CodeBuild, SageMaker, and so on. `iam:PassRole` comes with
+the argument that holds the role (`role`, `task_role_arn`, API Gateway's
+`credentials`, ...), wherever it is in the resource and in every input format,
+so an ECS task definition with no roles doesn't get it. An update gets it too,
+whatever changed, when the update call takes the role: most of them send it
+again each time.
+
+On Roots, `iam:PassRole` is limited to the roles those arguments name: a
+literal ARN or name, even if the configuration doesn't declare that role, and
+a reference to an `aws_iam_role` (or, in CloudFormation, an `AWS::IAM::Role`)
+of the same configuration. When a role can't be read (a variable, a data
+source, one inside an instance profile), it covers the roles the
+configuration declares, with a note. Not covered yet: a role that only
+arrives through a launch template, a launch configuration or a JSON document.
 
 The same goes for other calls the provider makes only for one setting:
 they're included when the resource declares it. On `aws_instance`,
@@ -3930,15 +4102,86 @@ restricted who can assume the deployer identity (`Resource` narrowing
 above helps here on Roots, but doesn't replace it — a privesc technique
 lives in the `Action` combination, not the `Resource` scope).
 
+### Comparing with a role that already deploys (`--used-by`, Roots)
+
+```
+cloudcosttree iam ./infra/ --used-by arn:aws:iam::111122223333:role/deployer
+cloudcosttree iam ./infra/ --used-by arn:aws:iam::111122223333:role/deployer --output json -o comparison.json
+```
+
+Instead of the policy, prints how it differs from what a role of your
+account has and has used:
+
+| Section | What it lists |
+| --- | --- |
+| Needed, and the role doesn't have them | The next apply or destroy can fail without them |
+| 1. Extra | The role has them and the infrastructure doesn't need them: first the ones never used, then the ones AWS has no data on. Each service names the role's policies that allow it |
+| 2. Used, but not in the generated policy | With the date and region of the last use. The role may have used them for something else, or the generated policy may be missing them: AWS's record can't tell which, so check each one before replacing the role's policies |
+| 3. Needed, with no use recorded | Keep them: the delete actions, for example, are only used the day of a destroy |
+| 4. Needed, with no data from AWS | Never counted as unused |
+
+It changes nothing: not the role, not its policies. `--plan` and `--state`
+work as usual, but a plan only needs what that one change does; for the
+role's whole job, compare the directory alone.
+
+The use comes from IAM's
+[last accessed information](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_last-accessed.html),
+so nothing has to be turned on and no CloudTrail trail is needed. AWS keeps
+at least 400 days of it, counts denied attempts too, and can take about four
+hours to show recent activity. It records the last use of about 10,300 of its
+24,000 actions, and of 3,800 of the 6,300 this generator uses. The rest
+(`iam:PassRole`, reading or writing objects and items, most
+`ec2:Describe*`) show up as "no data". Which is which comes from AWS's
+[Service Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/service-reference.html).
+
+An action the policies allow only on resources it doesn't act on
+(`cloudformation:*` on one stack doesn't allow `CreateStackSet`) counts as
+one the role doesn't have, when AWS records that action.
+
+What it doesn't compare, which the report also says: the resources and
+conditions each action is allowed on, a permissions boundary, the
+organization's SCPs, resource policies, and a `Deny` limited to some
+resources or conditions. The generated policy covers the infrastructure's
+resources, so the bucket and lock table of the Terraform state, or
+CloudFormation's own actions, can show up as extra or as used outside the
+policy. `sts:GetCallerIdentity` is left out: AWS allows it without any
+permission.
+
+It reads with your own AWS credentials (the default chain, `AWS_PROFILE`
+included), which must be of the role's own account and need these read-only
+permissions:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": [
+      "iam:GetRole",
+      "iam:ListRolePolicies",
+      "iam:GetRolePolicy",
+      "iam:ListAttachedRolePolicies",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:GenerateServiceLastAccessedDetails",
+      "iam:GetServiceLastAccessedDetails"
+    ],
+    "Resource": "*"
+  }]
+}
+```
+
 ## AI assistants (MCP server)
 
 `cloudcosttree mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
-server, so an AI assistant (Claude Code, Claude Desktop, Cursor, GitHub
-Copilot in agent mode, or any other MCP client) can ask CloudCostTree what
+server, so an AI assistant (Claude Code, Claude Desktop, Codex, Cursor,
+GitHub Copilot in agent mode, or any other MCP client) can ask CloudCostTree what
 the infrastructure it just wrote costs, instead of guessing. Every number
 comes from the same engine and price catalog as the CLI; the assistant only
-relays it, along with the same notes (unpriced resources, assumed usage
-volumes, on-demand list prices).
+relays it, along with the same notes: each answer's summary names the
+resources left out of the total because they have no price, and the ones
+priced from an assumed volume, size or OS, with the reason (up to 10 of
+each; the JSON report beside it has them all).
 
 [![rulssss/cloudcosttree MCP server](https://glama.ai/mcp/servers/rulssss/cloudcosttree/badges/score.svg)](https://glama.ai/mcp/servers/rulssss/cloudcosttree)
 
@@ -3947,6 +4190,9 @@ The assistant starts the server itself. Add it once:
 ```sh
 # Claude Code
 claude mcp add cloudcosttree -- cloudcosttree mcp
+
+# Codex
+codex mcp add cloudcosttree -- cloudcosttree mcp
 ```
 
 For Cursor (`.cursor/mcp.json`) and Claude Desktop
@@ -3962,17 +4208,48 @@ For VS Code / Copilot (`.vscode/mcp.json`):
 { "servers": { "cloudcosttree": { "command": "cloudcosttree", "args": ["mcp"] } } }
 ```
 
+**Skill.** The [CloudCostTree plugin](plugins/cloudcosttree/) adds
+`deploy-policy`, which tells the assistant how to write the IAM policy a
+pipeline needs: from the tool and unchanged, with its risks and what is left
+out. Costs, budgets and savings need no skill. Once the server is added:
+
+```sh
+# Claude Code
+claude plugin marketplace add rulssss/cloudcosttree
+claude plugin install cloudcosttree@cloudcosttree
+
+# Codex
+codex plugin marketplace add rulssss/cloudcosttree
+codex plugin add cloudcosttree@cloudcosttree
+```
+
+In Cursor, open **Customize**, choose **From GitHub Repository** and give it
+`https://github.com/rulssss/cloudcosttree`. In another assistant that reads
+[Agent Skills](https://agentskills.io), copy the folder
+`plugins/cloudcosttree/skills/deploy-policy` to where it looks for them
+(often `.agents/skills/` in your project).
+
+The skill works on every plan and needs a version newer than v0.2.50.
+
 Tools, all read-only (nothing is written, applied, or read from your AWS
 account; a `.tf` directory runs the same read-only `terraform plan` (or
 `tofu plan`, see [OpenTofu](#opentofu)) the CLI does):
 
 | Tool | What it answers |
 | --- | --- |
-| `estimate_cost` | Monthly cost per resource, FinOps recommendations and Cost Score (same report as `--export json`) |
-| `compare_cost` | Cost difference between two versions of the same infrastructure |
-| `what_if` | Before/after cost of a hypothetical change (instance type, count, storage, region, removing a resource) without editing files; same flags and validation as `analyze --scenario` |
+| `estimate_cost` | Monthly cost per resource, FinOps recommendations and Cost Score (same report as `--export json`, without the indentation) |
+| `compare_cost` | Cost difference between two versions of the same infrastructure. With only `current_path`, a Terraform/OpenTofu plan JSON, it compares what is deployed with what the plan leaves, like [`ci diff plan.json`](CI.md) |
+| `what_if` | Before/after cost of a hypothetical change (instance type, count, storage, region, adding or removing a resource) without editing files; same flags and validation as `analyze --scenario`. The tool's description lists which flags each resource type takes, with their units and allowed values. `optimize: true` applies every safe recommendation at once, like `analyze --optimize` |
+| `usage_template` | A usage file for your infrastructure, with the volume assumed today for each resource that has one and a commented entry for each one that has no price until its volume is declared, for the assistant to fill in with your real numbers (same content as `usage init --for`; it returns the file, it doesn't write it) |
 | `iam_policy` | The least-privilege deploy policy plus its privilege-escalation review (same as `iam`) |
 | `org_report` | The whole organization from its `cloudcosttree-org.yaml`: cost by team, account, environment and stack, who is over budget, stacks that couldn't be estimated (one-line error, never counted as $0) and the top savings (same as [`org report`](#organization-report-org-roots); Roots, and only in the official build) |
+
+**Your numbers.** The same three tools take the CLI's local files, on every
+plan: `usage_path` (`--usage`), `price_overrides_path`
+(`--price-overrides`) and `params_path` (`--params`, CloudFormation). The
+summary names what in them changed nothing: usage entries that match no
+resource, usage fields that don't exist, discounted services no resource
+has, and parameters set to `UsePreviousValue`.
 
 **Budgets.** `estimate_cost`, `compare_cost` and `what_if` take the same
 two [budget caps](#budget-caps-no-policiesyaml-needed) as the CLI, as
@@ -3996,10 +4273,21 @@ and a cap that fails also appears in the JSON report's
 `policy_violations`. The MCP server never blocks anything: the gate is
 still your CI.
 
+**Policies (Roots).** The same three tools take `policies_path`, the
+[`policies.yaml`](#policies) with your team's cost and tag rules. The
+summary lists the ones the result breaks, which of them would fail the CI
+check, and the ones that couldn't be checked and why; `compare_cost` and
+`what_if` also check the rules on `monthly_cost_increase`. Only the file you
+pass is read (never `./policies.yaml` or the global one by itself), a file
+that can't be loaded is an error, and on Free the summary says the policies
+weren't checked.
+
 When a `.tf` input's plan ran [without credentials](#aws-credentials-and-the-plan)
 and some `data` lookups were answered with stand-in values, the summary
 gets a `Note:` line saying which (`Note (baseline):` / `Note (current):`
-in `compare_cost`), the same note the CLI prints on stderr.
+in `compare_cost`), the same note the CLI prints on stderr. `org_report`
+says how many stacks that happened to and which; each one's
+`stand_in_data` in the report names the lookups.
 
 To run it in a container instead, build the image from this repository
 (`docker build -t cloudcosttree-mcp .`, then `docker run -i --rm -v
@@ -4007,9 +4295,11 @@ To run it in a container instead, build the image from this repository
 catalog, and prices whatever you mount at `/workspace`.
 
 The MCP server is free. Each tool follows your plan the same way the CLI
-does: Roots adds ARN-scoped IAM policies and the budget per change.
-The live-AWS features (`--with-usage`, `--reconcile`, `--flow-logs`),
-`policies.yaml` enforcement and `--write-changes` are not exposed over MCP. Pass
+does: Roots adds ARN-scoped IAM policies, the budget per change and
+`policies_path`.
+The live-AWS features (`--with-usage`, `--reconcile`, `--flow-logs`) are not
+exposed over MCP because they read your AWS account, which is for you to
+start, not an assistant; neither is `--write-changes`. Pass
 `-prices <path>` to use a specific price catalog.
 
 ## VS Code extension
@@ -4018,6 +4308,13 @@ The live-AWS features (`--with-usage`, `--reconcile`, `--flow-logs`),
 what-if panel, and diff view on top of the same CLI (every number comes
 from a real `cloudcosttree analyze --export json:-` call, no re-implemented
 pricing/parsing logic); see its own README for setup.
+
+It follows VS Code's display language: commands, settings, notices, the
+panel and the CLI's own texts come in English, Spanish, Portuguese
+(Brazil), German and Japanese, and in English for any other. Change it
+with VS Code's "Preferences: Configure Display Language". The CLI's texts
+(recommendations, notes, errors) need CloudCostTree v0.2.51 or later; with
+an older one they stay in English.
 
 The first time the extension activates on a given machine, a one-time,
 dismissible notification offers "Run Demo", the same bundled example the
@@ -4055,7 +4352,9 @@ recommendation, pre-checked for the ones safe to apply mechanically and
 left unchecked (with a "⚠ REVIEW FIRST" badge) for the ones that still ask
 for your confirmation first (Graviton, Multi-AZ, an inference-based CPU
 resize). "Apply Selected" builds a scenario from exactly what's checked and
-runs it through the same "Run Scenario" pipeline above: "Generate File" then
+runs it through the same "Run Scenario" pipeline above. A line that stands
+for several resources changes all of them; the ones that share a name can't
+be told apart, so they are left out and the line says so. "Generate File" then
 works on the result exactly as it would for a manually-staged
 scenario.
 
@@ -4086,7 +4385,8 @@ dialog. Free on both tiers.
 report`](#organization-report-org-roots) and shows it in the panel: the
 totals and warnings, cost by team/account/environment (each team's budget
 drawn as a gray track behind its bar), every stack with its error if it
-failed (one line, the full log one click away), and the top savings. "Open
+failed (one line, the full log one click away) or the notes about its
+stand-in `data` values and unpriced SAM resources, and the top savings. "Open
 HTML report" writes the static report next to the org file and opens it in
 your browser; "Save report…" saves it wherever you choose (HTML, JSON, CSV
 or Markdown). Roots.
@@ -4129,6 +4429,7 @@ when it starts).
 | Commitment coverage (`--with-usage`: Savings Plan / Reserved Instance list-vs-effective, read from your account) | Not included | Included |
 | Confidence range on the total (`--with-usage`: ±1σ measured usage variance) | Not included | Included |
 | Reconcile against your real bill (`--reconcile`: Cost Explorer estimate-vs-actual) | Not included | Included |
+| Compare the IAM policy with what a role has and has used (`iam --used-by`) | Not included | Included |
 | Multiple AWS accounts (`--accounts`) | Not included | Included |
 | Organization report (`org init` + `org report`: many stacks in one report, by team/account/env, team budgets, top savings; month-over-month trend, billed vs estimate, Slack message per team; `org diff`: a pull request's cost by team, owners mentioned, team budget gate) | Not included (grouping one stack's changes by tag stays free) | Included |
 | Budget cap on the total (`--max-monthly-cost`, fails the build when the monthly total is over it) | Included | Included |

@@ -1,11 +1,11 @@
 package parser
 
 import (
-	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser/awsmock"
 )
 
@@ -163,19 +163,19 @@ func describeStandIns(srv *awsmock.Server) string {
 	}
 	var parts []string
 	if r := regions["availability-zones"]; len(r) > 0 {
-		parts = append(parts, fmt.Sprintf("the Availability Zones of %s (the list an account sees by default; your account may list a different set, and anything counted from it would change)", strings.Join(r, ", ")))
+		parts = append(parts, i18n.N("the Availability Zones of %s (the list an account sees by default; your account may list a different set, and anything counted from it would change)", strings.Join(r, ", ")))
 	}
 	if d := details["ami"]; len(d) > 0 {
-		parts = append(parts, fmt.Sprintf("AMI lookups by name %s (every public image these filters match is billed as Linux/UNIX)", strings.Join(d, "; ")))
+		parts = append(parts, i18n.N("AMI lookups by name %s (every public image these filters match is billed as Linux/UNIX)", strings.Join(d, "; ")))
 	}
 	if d := details["ssm-ami"]; len(d) > 0 {
-		parts = append(parts, fmt.Sprintf("the public AMI parameters %s (the OS comes from the parameter's path)", strings.Join(d, ", ")))
+		parts = append(parts, i18n.N("the public AMI parameters %s (the OS comes from the parameter's path)", strings.Join(d, ", ")))
 	}
 	if answered["account"] {
-		parts = append(parts, "the account ID (stand-in "+awsmock.AccountID+")")
+		parts = append(parts, i18n.N("the account ID (stand-in %s)", awsmock.AccountID))
 	}
 	if answered["network"] {
-		parts = append(parts, "existing VPC/subnet/security group lookups (stand-in IDs)")
+		parts = append(parts, i18n.N("existing VPC/subnet/security group lookups (stand-in IDs)"))
 	}
 	var named []string
 	for _, k := range []struct{ kind, label string }{
@@ -194,9 +194,9 @@ func describeStandIns(srv *awsmock.Server) string {
 		}
 	}
 	if len(named) > 0 {
-		parts = append(parts, fmt.Sprintf("existing %s (stand-in ARNs and IDs; only identifiers are read from them)", strings.Join(named, ", ")))
+		parts = append(parts, i18n.N("existing %s (stand-in ARNs and IDs; only identifiers are read from them)", strings.Join(named, ", ")))
 	}
-	return "no AWS credentials, so these data lookups were answered locally with values that don't change the estimate: " + strings.Join(parts, "; ") + ". Run with your AWS credentials to use your account's real values."
+	return i18n.N("no AWS credentials, so these data lookups were answered locally with values that don't change the estimate: %s. Run with your AWS credentials to use your account's real values.", i18n.Join(parts, "; "))
 }
 
 // terraformDataDir is the TF_DATA_DIR a plan in dir uses: env's value

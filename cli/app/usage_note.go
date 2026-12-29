@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
@@ -117,11 +118,12 @@ func printUsageRangeNote(breakdown cost.Breakdown) {
 	if count == 0 {
 		return
 	}
-	noun := "resource has"
-	if count != 1 {
-		noun = "resources have"
+	const rest = " enough real, measured day-to-day usage variance (--with-usage) to carry a confidence range around its monthly figure. The headline total's combined range is shown in the Current Total block — see --export json's per-resource monthly_range_low_usd/monthly_range_high_usd fields for the individual spreads."
+	if count == 1 {
+		printNotice(os.Stderr, "note", "%d resource has"+rest, count)
+	} else {
+		printNotice(os.Stderr, "note", "%d resources have"+rest, count)
 	}
-	printNotice(os.Stderr, "note", "%d %s enough real, measured day-to-day usage variance (--with-usage) to carry a confidence range around its monthly figure. The headline total's combined range is shown in the Current Total block — see --export json's per-resource monthly_range_low_usd/monthly_range_high_usd fields for the individual spreads.", count, noun)
 }
 
 func countResourcesWithMonthlyRange(nodes []cost.Breakdown) int {
@@ -148,11 +150,11 @@ func printDataTransferNote(infra model.Infrastructure, withUsage, flowLogsMeasur
 	if !withUsage || !hasDataTransferMeasurableResource(infra.Resources) {
 		return
 	}
-	crossAZClause := "Cross-AZ / inter-AZ transfer and direct-to-internet instance egress are not included — no CloudWatch metric isolates their billable portion, and this tool never guesses one."
+	crossAZClause := i18n.N("Cross-AZ / inter-AZ transfer and direct-to-internet instance egress are not included — no CloudWatch metric isolates their billable portion, and this tool never guesses one.")
 	if flowLogsMeasured {
 		// --flow-logs measures these from VPC Flow Logs — see the
 		// MEASURED DATA TRANSFER section and printFlowLogsNote.
-		crossAZClause = "Cross-AZ / inter-AZ transfer and direct-to-internet egress from public-subnet instances are measured separately from VPC Flow Logs (--flow-logs) — see the MEASURED DATA TRANSFER section. Egress through a NAT Gateway is already counted above."
+		crossAZClause = i18n.N("Cross-AZ / inter-AZ transfer and direct-to-internet egress from public-subnet instances are measured separately from VPC Flow Logs (--flow-logs) — see the MEASURED DATA TRANSFER section. Egress through a NAT Gateway is already counted above.")
 	}
 	printNotice(os.Stderr, "note", "data transfer priced from measured CloudWatch bytes for this run's NAT / Transit Gateway resources (data processing + NAT internet egress, the latter against AWS's full tiered egress rate ladder). %s", crossAZClause)
 }

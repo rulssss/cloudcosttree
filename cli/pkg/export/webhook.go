@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // WebhookTimeout bounds a single webhook POST: long enough for a slow
@@ -27,7 +28,7 @@ const WebhookTimeout = 10 * time.Second
 func PostWebhook(ctx context.Context, webhookURL string, body []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, webhookURL, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("build webhook request: the webhook URL is not valid")
+		return i18n.Errorf("build webhook request: the webhook URL is not valid")
 	}
 	req.Header.Set("Content-Type", "application/json")
 
@@ -38,16 +39,16 @@ func PostWebhook(ctx context.Context, webhookURL string, body []byte) error {
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return fmt.Errorf("could not reach the webhook: %s", strings.ReplaceAll(err.Error(), webhookURL, "<webhook URL>"))
+		return i18n.Errorf("could not reach the webhook: %s", strings.ReplaceAll(err.Error(), webhookURL, "<webhook URL>"))
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		if detail := strings.TrimSpace(string(respBody)); detail != "" {
-			return fmt.Errorf("webhook returned %s: %s", resp.Status, detail)
+			return i18n.Errorf("webhook returned %s: %s", resp.Status, detail)
 		}
-		return fmt.Errorf("webhook returned %s", resp.Status)
+		return i18n.Errorf("webhook returned %s", resp.Status)
 	}
 	return nil
 }

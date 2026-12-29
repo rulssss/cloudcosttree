@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -73,7 +74,10 @@ func GenerateNATGatewayVPCEndpointRecommendations(infra model.Infrastructure, ca
 	default:
 		targets = append(targets, "DynamoDB")
 	}
-	targetList := strings.Join(targets, " and ")
+	targetList := targets[0]
+	if len(targets) == 2 {
+		targetList = i18n.N("%s and %s", targets[0], targets[1])
+	}
 
 	var recs []Recommendation
 	for _, rm := range leaves {
@@ -107,12 +111,12 @@ func GenerateNATGatewayVPCEndpointRecommendations(infra model.Infrastructure, ca
 			perGB := processingMonthly / r.NATDataGB
 			savings = r.NATServiceGB * perGB
 			severity = severityFor(savings)
-			msg = fmt.Sprintf(
+			msg = i18n.N(
 				"Measured from VPC Flow Logs: %.0f GB of last month's %.0f GB NAT data processing went to %s — %s of data-processing charges a Gateway VPC endpoint would eliminate (no hourly fee, no per-GB processing). Gateway endpoints are same-region only and need a route-table entry; they don't affect internet-bound traffic.",
 				r.NATServiceGB, r.NATDataGB, targetList, formatMoney(savings),
 			)
 		} else {
-			msg = fmt.Sprintf(
+			msg = i18n.N(
 				"Processed %.0f GB last month (measured, --with-usage) — about %s of data-processing charges. Traffic to %s can route through a Gateway VPC endpoint instead, which AWS doesn't charge for (no hourly fee, no per-GB processing). CloudWatch doesn't split NAT traffic by destination, so the eliminable portion is the %s share of that %s (add --flow-logs to measure it exactly). Gateway endpoints are same-region only and need a route-table entry; they don't affect internet-bound traffic.",
 				r.NATDataGB, formatMoney(processingMonthly), targetList, targetList, formatMoney(processingMonthly),
 			)
@@ -136,4 +140,4 @@ func GenerateNATGatewayVPCEndpointRecommendations(infra model.Infrastructure, ca
 
 // formatMoney renders a monthly USD figure the same "$X.XX" way the rest of
 // the FinOps messages do.
-func formatMoney(v float64) string { return fmt.Sprintf("$%.2f/month", v) }
+func formatMoney(v float64) string { return i18n.N("$%.2f/month", v) }

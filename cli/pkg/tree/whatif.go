@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/priceoverrides"
 	"github.com/rulssss/cloudcosttree/cli/pkg/resourcespec"
@@ -20,6 +21,8 @@ type whatIfNode struct {
 	Monthly      float64
 	Children     []whatIfNode
 	NotAvailable bool
+	// NotAvailableReason: cost.Breakdown's UnavailableReason.
+	NotAvailableReason string
 	// Assumed*: priced from an assumed value, as cost.Breakdown's
 	// AssumedVolume/AssumedVolumeReason/AssumedNotMeasurable.
 	AssumedVolume        bool
@@ -106,16 +109,16 @@ func ValidateWhatIfFlagsSyntax(flags map[string]string, target string) error {
 	// with whichever comes later always winning with no error or warning.
 	if _, hasOn := flags["multi-az"]; hasOn {
 		if _, hasOff := flags["no-multi-az"]; hasOff {
-			return fmt.Errorf("--multi-az and --no-multi-az are opposites and can't both be set — pick one")
+			return i18n.Errorf("--multi-az and --no-multi-az are opposites and can't both be set — pick one")
 		}
 	}
 
 	for key, raw := range flags {
 		if requiredTargetFlags[key] && target == "" {
-			return fmt.Errorf("--%s requires --target/-t: this flag applies to a specific resource", key)
+			return i18n.Errorf("--%s requires --target/-t: this flag applies to a specific resource", key)
 		}
 		if key == "region" && target != "" {
-			return fmt.Errorf("--region is a global flag and does not accept --target")
+			return i18n.Errorf("--region is a global flag and does not accept --target")
 		}
 		if err := validateWhatIfFlagValue(key, raw); err != nil {
 			return err
@@ -142,7 +145,7 @@ func validateWhatIfFlagValue(key, raw string) error {
 		return err
 
 	case "data-out", "data-in":
-		_, err := parseSizeGBOrTB(raw, key)
+		_, err := parseSizeOperand(raw, key)
 		return err
 
 	case "root-volume-type", "volume-type":
@@ -182,18 +185,18 @@ func validateWhatIfFlagValue(key, raw string) error {
 		case "linux", "windows", "rhel", "sles":
 			return nil
 		default:
-			return fmt.Errorf("invalid value for --os: %q (allowed: linux|windows|rhel|sles)", raw)
+			return i18n.Errorf("invalid value for --os: %q (allowed: linux|windows|rhel|sles)", raw)
 		}
 
 	case "instance-type", "instance-class":
 		if strings.TrimSpace(raw) == "" {
-			return fmt.Errorf("--%s requires a value", key)
+			return i18n.Errorf("--%s requires a value", key)
 		}
 		return nil
 
 	case "region":
 		if strings.TrimSpace(raw) == "" {
-			return fmt.Errorf("--region requires a valid region code")
+			return i18n.Errorf("--region requires a valid region code")
 		}
 		return nil
 
@@ -257,7 +260,7 @@ var orderedWhatIfFlags = []string{
 // RunWhatIfScenario can call it once per {target, flags} entry against the
 // same evolving working infra, threading previousTree/previousTotal through
 // each call the way RunWhatIf threads them through each flag.
-func applyFlagGroup(working *model.Infrastructure, flags map[string]string, target, pricesPath, priceOverridesPath string, previousTree whatIfNode, previousTotal float64) (whatIfNode, float64, []WhatIfChange, error) {
+func applyFlagGroup(working *model.Infrastructure, flags map[string]string, target string, prices *whatIfPricer, previousTree whatIfNode, previousTotal float64) (whatIfNode, float64, []WhatIfChange, error) {
 	target = strings.TrimSpace(target)
 	changes := make([]WhatIfChange, 0)
 
@@ -268,10 +271,10 @@ func applyFlagGroup(working *model.Infrastructure, flags map[string]string, targ
 		}
 
 		if requiredTargetFlags[key] && target == "" {
-			return whatIfNode{}, 0, nil, fmt.Errorf("--%s requires --target/-t: this flag applies to a specific resource", key)
+			return whatIfNode{}, 0, nil, i18n.Errorf("--%s requires --target/-t: this flag applies to a specific resource", key)
 		}
 		if key == "region" && target != "" {
-			return whatIfNode{}, 0, nil, fmt.Errorf("--region is a global flag and does not accept --target")
+			return whatIfNode{}, 0, nil, i18n.Errorf("--region is a global flag and does not accept --target")
 		}
 
 		applied, changeTarget, globalChange, err := applyFlag(working, key, rawValue, target)
@@ -282,7 +285,7 @@ func applyFlagGroup(working *model.Infrastructure, flags map[string]string, targ
 			continue
 		}
 
-		currentTree, err := estimateWhatIfTree(*working, pricesPath, priceOverridesPath)
+		currentTree, err := prices.estimate(*working)
 		if err != nil {
 			return whatIfNode{}, 0, nil, err
 		}
@@ -316,23 +319,24 @@ func applyFlagGroup(working *model.Infrastructure, flags map[string]string, targ
 // it is required for flags in requiredTargetFlags and rejected for --region.
 func RunWhatIf(originalData model.Infrastructure, flags map[string]string, target, pricesPath, priceOverridesPath string) (WhatIfReport, error) {
 	if len(flags) == 0 {
-		return WhatIfReport{}, fmt.Errorf("no what-if flags provided")
+		return WhatIfReport{}, i18n.Errorf("no what-if flags provided")
 	}
 
+	prices := &whatIfPricer{pricesPath: pricesPath, priceOverridesPath: priceOverridesPath}
 	working := cloneInfrastructure(originalData)
-	baseTree, err := estimateWhatIfTree(working, pricesPath, priceOverridesPath)
+	baseTree, err := prices.estimate(working)
 	if err != nil {
 		return WhatIfReport{}, err
 	}
 	baselineTotal := baseTree.Monthly
 
-	newTree, newTotal, changes, err := applyFlagGroup(&working, flags, target, pricesPath, priceOverridesPath, baseTree, baselineTotal)
+	newTree, newTotal, changes, err := applyFlagGroup(&working, flags, target, prices, baseTree, baselineTotal)
 	if err != nil {
 		return WhatIfReport{}, err
 	}
 
 	if len(changes) == 0 {
-		return WhatIfReport{}, fmt.Errorf("none of the provided what-if flags could be applied to this infrastructure")
+		return WhatIfReport{}, i18n.Errorf("none of the provided what-if flags could be applied to this infrastructure")
 	}
 
 	deltaMap := buildDeltaByKey(baseTree, newTree)
@@ -386,11 +390,12 @@ type TargetChange struct {
 // would.
 func RunWhatIfScenario(originalData model.Infrastructure, scenario []TargetChange, pricesPath, priceOverridesPath string) (WhatIfReport, error) {
 	if len(scenario) == 0 {
-		return WhatIfReport{}, fmt.Errorf("no what-if scenario changes provided")
+		return WhatIfReport{}, i18n.Errorf("no what-if scenario changes provided")
 	}
 
+	prices := &whatIfPricer{pricesPath: pricesPath, priceOverridesPath: priceOverridesPath}
 	working := cloneInfrastructure(originalData)
-	baseTree, err := estimateWhatIfTree(working, pricesPath, priceOverridesPath)
+	baseTree, err := prices.estimate(working)
 	if err != nil {
 		return WhatIfReport{}, err
 	}
@@ -403,7 +408,7 @@ func RunWhatIfScenario(originalData model.Infrastructure, scenario []TargetChang
 	for _, entry := range scenario {
 		switch {
 		case entry.Add != nil:
-			change, newTree, newTotal, err := applyScenarioAdd(&working, *entry.Add, pricesPath, priceOverridesPath, previousTotal)
+			change, newTree, newTotal, err := applyScenarioAdd(&working, *entry.Add, prices, previousTotal)
 			if err != nil {
 				return WhatIfReport{}, err
 			}
@@ -412,9 +417,9 @@ func RunWhatIfScenario(originalData model.Infrastructure, scenario []TargetChang
 			previousTotal = newTotal
 
 		case entry.Remove:
-			change, newTree, newTotal, err := applyScenarioRemove(&working, entry.Target, pricesPath, priceOverridesPath, previousTotal)
+			change, newTree, newTotal, err := applyScenarioRemove(&working, entry.Target, prices, previousTotal)
 			if err != nil {
-				return WhatIfReport{}, fmt.Errorf("target %q: %w", entry.Target, err)
+				return WhatIfReport{}, i18n.Errorf("target %q: %w", entry.Target, err)
 			}
 			allChanges = append(allChanges, change)
 			previousTree = newTree
@@ -424,10 +429,10 @@ func RunWhatIfScenario(originalData model.Infrastructure, scenario []TargetChang
 			if len(entry.Flags) == 0 {
 				continue
 			}
-			newTree, newTotal, changes, err := applyFlagGroup(&working, entry.Flags, entry.Target, pricesPath, priceOverridesPath, previousTree, previousTotal)
+			newTree, newTotal, changes, err := applyFlagGroup(&working, entry.Flags, entry.Target, prices, previousTree, previousTotal)
 			if err != nil {
 				if strings.TrimSpace(entry.Target) != "" {
-					return WhatIfReport{}, fmt.Errorf("target %q: %w", entry.Target, err)
+					return WhatIfReport{}, i18n.Errorf("target %q: %w", entry.Target, err)
 				}
 				return WhatIfReport{}, err
 			}
@@ -438,7 +443,7 @@ func RunWhatIfScenario(originalData model.Infrastructure, scenario []TargetChang
 	}
 
 	if len(allChanges) == 0 {
-		return WhatIfReport{}, fmt.Errorf("none of the provided what-if scenario changes could be applied to this infrastructure")
+		return WhatIfReport{}, i18n.Errorf("none of the provided what-if scenario changes could be applied to this infrastructure")
 	}
 
 	deltaMap := buildDeltaByKey(baseTree, previousTree)
@@ -485,20 +490,20 @@ func prepareScenarioAddResource(res model.Resource, infra model.Infrastructure) 
 // this tool actually parsed from an input file — cost.EstimateResource
 // doesn't know or care whether a resource came from a real file or a
 // scenario's add: block.
-func applyScenarioAdd(working *model.Infrastructure, res model.Resource, pricesPath, priceOverridesPath string, previousTotal float64) (WhatIfChange, whatIfNode, float64, error) {
+func applyScenarioAdd(working *model.Infrastructure, res model.Resource, prices *whatIfPricer, previousTotal float64) (WhatIfChange, whatIfNode, float64, error) {
 	if strings.TrimSpace(res.Type) == "" {
-		return WhatIfChange{}, whatIfNode{}, 0, fmt.Errorf("scenario add: requires a resource type")
+		return WhatIfChange{}, whatIfNode{}, 0, i18n.Errorf("scenario add: requires a resource type")
 	}
 	if strings.TrimSpace(res.Name) == "" {
-		return WhatIfChange{}, whatIfNode{}, 0, fmt.Errorf("scenario add: requires a resource name")
+		return WhatIfChange{}, whatIfNode{}, 0, i18n.Errorf("scenario add: requires a resource name")
 	}
 
 	prepared := prepareScenarioAddResource(res, *working)
 	working.Resources = append(working.Resources, prepared)
 
-	newTree, err := estimateWhatIfTree(*working, pricesPath, priceOverridesPath)
+	newTree, err := prices.estimate(*working)
 	if err != nil {
-		return WhatIfChange{}, whatIfNode{}, 0, fmt.Errorf("add %q: %w", prepared.Name, err)
+		return WhatIfChange{}, whatIfNode{}, 0, i18n.Errorf("add %q: %w", prepared.Name, err)
 	}
 
 	change := WhatIfChange{
@@ -518,9 +523,9 @@ func applyScenarioAdd(working *model.Infrastructure, res model.Resource, pricesP
 // — top-level or nested under a module's Children — by pointer identity,
 // since FindResourceByNameExact hands back a pointer straight into
 // working.Resources.
-func applyScenarioRemove(working *model.Infrastructure, target, pricesPath, priceOverridesPath string, previousTotal float64) (WhatIfChange, whatIfNode, float64, error) {
+func applyScenarioRemove(working *model.Infrastructure, target string, prices *whatIfPricer, previousTotal float64) (WhatIfChange, whatIfNode, float64, error) {
 	if strings.TrimSpace(target) == "" {
-		return WhatIfChange{}, whatIfNode{}, 0, fmt.Errorf("scenario remove: requires a target")
+		return WhatIfChange{}, whatIfNode{}, 0, i18n.Errorf("scenario remove: requires a target")
 	}
 
 	found, err := FindResourceByNameExact(working.Resources, target)
@@ -530,12 +535,12 @@ func applyScenarioRemove(working *model.Infrastructure, target, pricesPath, pric
 	removedName := found.Name
 
 	if !removeResourceByPointer(&working.Resources, found) {
-		return WhatIfChange{}, whatIfNode{}, 0, fmt.Errorf("target %q: resource could not be removed", target)
+		return WhatIfChange{}, whatIfNode{}, 0, i18n.Errorf("target %q: resource could not be removed", target)
 	}
 
-	newTree, err := estimateWhatIfTree(*working, pricesPath, priceOverridesPath)
+	newTree, err := prices.estimate(*working)
 	if err != nil {
-		return WhatIfChange{}, whatIfNode{}, 0, fmt.Errorf("remove %q: %w", removedName, err)
+		return WhatIfChange{}, whatIfNode{}, 0, i18n.Errorf("remove %q: %w", removedName, err)
 	}
 
 	change := WhatIfChange{
@@ -573,35 +578,38 @@ func RenderWhatIf(w io.Writer, report WhatIfReport, isPro bool) {
 	line := strings.Repeat("─", sectionWidth)
 
 	fmt.Fprintln(w, line)
-	fmt.Fprintln(w, centerText("WHAT-IF ANALYSIS - Simulated Changes", sectionWidth))
+	fmt.Fprintln(w, centerText(i18n.T("WHAT-IF ANALYSIS - Simulated Changes"), sectionWidth))
 	fmt.Fprintln(w, line)
 	fmt.Fprintln(w)
 
-	fmt.Fprintf(w, "Original Total:     %s /month\n", formatMonthlyUSD(report.OriginalTotal))
-	fmt.Fprintf(w, "New Total:          %s /month\n", formatMonthlyUSD(report.NewTotal))
-	fmt.Fprintf(w, "Δ Cost:             %s /month (%s)\n", formatSignedCurrency(report.DeltaTotal), formatSignedPercent(report.OriginalTotal, report.DeltaTotal))
+	printValuesAt(w, 20, []labeledValue{
+		{i18n.T("Original Total:"), i18n.T("%s /month", formatMonthlyUSD(report.OriginalTotal))},
+		{i18n.T("New Total:"), i18n.T("%s /month", formatMonthlyUSD(report.NewTotal))},
+		{i18n.T("Δ Cost:"), i18n.T("%s /month", formatSignedCurrency(report.DeltaTotal)) + " (" + formatSignedPercent(report.OriginalTotal, report.DeltaTotal) + ")"},
+	})
 	if report.SomeNotAvailable {
-		fmt.Fprintln(w, "⚠ One or more resources could not be priced (see \"[Not available]\" in the tree) —")
-		fmt.Fprintln(w, "  New Total/Δ Cost don't include their real cost, don't assume they're now free.")
+		printWarning(w,
+			i18n.T("One or more resources could not be priced (see \"[Not available]\" in the tree) —"),
+			i18n.T("New Total/Δ Cost don't include their real cost, don't assume they're now free."))
 	}
 	printPricingBasisDisclosure(w)
 	// A what-if run never reads --with-usage (see cmd main's runWhatIf).
-	printAssumedVolumeBlock(w, "New Total", collectWhatIfAssumedReasons(report.NewTree.Children), isPro, false)
+	printAssumedVolumeBlock(w, i18n.N("New Total"), collectWhatIfAssumedReasons(report.NewTree.Children), isPro, false)
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Changes Applied:")
+	fmt.Fprintln(w, i18n.T("Changes Applied:"))
 	for _, change := range report.Changes {
 		flagText := "--" + change.Flag
 		if strings.TrimSpace(change.Value) != "" && !strings.EqualFold(strings.TrimSpace(change.Value), "true") {
 			flagText += " " + strings.TrimSpace(change.Value)
 		}
-		left := fmt.Sprintf("  • %-20s → %-17s", flagText, change.Target)
+		left := fmt.Sprintf("  • %-20s → %-17s", flagText, whatIfTarget(change.Target))
 		right := formatSignedCurrency(change.DeltaMonthly)
 		fmt.Fprintln(w, alignBoxedColumns(left, right, sectionWidth))
 	}
 	fmt.Fprintln(w)
 
 	fmt.Fprintln(w, line)
-	fmt.Fprintln(w, centerText("INFRASTRUCTURE TREE (What-If)", sectionWidth))
+	fmt.Fprintln(w, centerText(i18n.T("INFRASTRUCTURE TREE (What-If)"), sectionWidth))
 	fmt.Fprintln(w, line)
 	fmt.Fprintln(w)
 
@@ -613,7 +621,7 @@ func RenderWhatIf(w io.Writer, report WhatIfReport, isPro bool) {
 	if provider == "" {
 		provider = "AWS"
 	}
-	fmt.Fprintf(w, "%s (%s) [%s/month]\n", rootName, provider, formatMonthlyUSD(report.NewTotal))
+	fmt.Fprintf(w, "%s (%s) [%s]\n", rootName, provider, perMonth(formatMonthlyUSD(report.NewTotal)))
 	fmt.Fprintln(w, "│")
 
 	displayNodes := buildWhatIfDisplayTree(report.NewTree.Children, nil, report.DeltaByKey)
@@ -623,14 +631,23 @@ func RenderWhatIf(w io.Writer, report WhatIfReport, isPro bool) {
 
 }
 
+// whatIfTarget is a change's target as printed: a resource's name, or
+// "global" for a flag that applies to everything.
+func whatIfTarget(target string) string {
+	if target == "global" {
+		return i18n.T("global")
+	}
+	return target
+}
+
 // RenderWhatIfLegend prints the what-if-mode Legend footer. Call it last —
 // after RenderFinOpsRecommendations — passing precededByBar as whatever that
 // call returned; see RenderLegend for why.
 func RenderWhatIfLegend(w io.Writer, precededByBar bool) {
 	printLegend(w, precededByBar,
-		"(free)   = Resource with no direct cost",
-		"▲ / ▼    = Price increased / decreased in this What-If",
-		"Flags: --help to see all available flags",
+		legendLine(9, i18n.T("(free)"), i18n.T("Resource with no direct cost")),
+		legendLine(9, "▲ / ▼", i18n.T("Price increased / decreased in this What-If")),
+		i18n.T("Flags: --help to see all available flags"),
 	)
 }
 
@@ -643,6 +660,9 @@ type whatIfDisplayNode struct {
 	Monthly      float64
 	Delta        float64
 	NotAvailable bool
+	// NotAvailableReason: see whatIfNode; the first one wins when
+	// collapseWhatIfDisplay merges several.
+	NotAvailableReason string
 	// Merged counts how many originally-distinct resources this node
 	// represents after same-label siblings were summed by
 	// collapseWhatIfDisplay (e.g. several ec2 instances that ended up with
@@ -654,6 +674,14 @@ type whatIfDisplayNode struct {
 	AssumedVolume        bool
 	AssumedVolumeReason  string
 	AssumedNotMeasurable bool
+}
+
+// carryNotAvailable marks dst unpriced from src when dst isn't already.
+func (dst *whatIfDisplayNode) carryNotAvailable(src whatIfDisplayNode) {
+	if src.NotAvailable && !dst.NotAvailable {
+		dst.NotAvailable = true
+		dst.NotAvailableReason = src.NotAvailableReason
+	}
 }
 
 // carryAssumed marks dst assumed from src when dst isn't already.
@@ -701,6 +729,7 @@ func buildWhatIfDisplayTree(nodes []whatIfNode, path []string, deltaByKey map[st
 			Merged:       1,
 			Children:     childrenDisplay,
 
+			NotAvailableReason:   node.NotAvailableReason,
 			AssumedVolume:        node.AssumedVolume,
 			AssumedVolumeReason:  node.AssumedVolumeReason,
 			AssumedNotMeasurable: node.AssumedNotMeasurable,
@@ -727,7 +756,7 @@ func collapseWhatIfDisplay(nodes []whatIfDisplayNode, parentKey string) ([]whatI
 		node.Children = children
 		node.Monthly += childCarry.Monthly
 		node.Delta += childCarry.Delta
-		node.NotAvailable = node.NotAvailable || childCarry.NotAvailable
+		node.carryNotAvailable(childCarry)
 		node.Merged += childCarry.Merged
 		node.carryAssumed(childCarry)
 
@@ -735,7 +764,7 @@ func collapseWhatIfDisplay(nodes []whatIfDisplayNode, parentKey string) ([]whatI
 		if parentKey != "" && key == parentKey {
 			carry.Monthly += node.Monthly
 			carry.Delta += node.Delta
-			carry.NotAvailable = carry.NotAvailable || node.NotAvailable
+			carry.carryNotAvailable(node)
 			carry.Merged += node.Merged
 			carry.carryAssumed(node)
 			carry.Children = append(carry.Children, node.Children...)
@@ -744,7 +773,7 @@ func collapseWhatIfDisplay(nodes []whatIfDisplayNode, parentKey string) ([]whatI
 		if existing, ok := merged[key]; ok {
 			existing.Monthly += node.Monthly
 			existing.Delta += node.Delta
-			existing.NotAvailable = existing.NotAvailable || node.NotAvailable
+			existing.carryNotAvailable(node)
 			existing.Merged += node.Merged
 			existing.carryAssumed(node)
 			existing.Children = append(existing.Children, node.Children...)
@@ -913,7 +942,7 @@ func buildWhatIfNodeRows(branch, childPrefix string, node whatIfDisplayNode) []s
 	case t == "rds" && strings.EqualFold(strings.TrimSpace(node.Resource.Name), "database"):
 		return whatIfSummaryNodeWithChildrenRows(branch, childPrefix, node, summarizeWhatIfContributors(node))
 	case t == "summary_free":
-		return []summaryTreeRow{{left: branch + node.Resource.Name, right: "(free)"}}
+		return []summaryTreeRow{{left: branch + i18n.T("security_group + attachments"), right: i18n.T("(free)")}}
 	case hasCostedWhatIfChildren(node):
 		// Any other resource type whose children carry their own cost or
 		// delta (e.g. Terraform grouped several count-expanded siblings
@@ -923,7 +952,7 @@ func buildWhatIfNodeRows(branch, childPrefix string, node whatIfDisplayNode) []s
 		return whatIfSummaryNodeWithChildrenRows(branch, childPrefix, node, summarizeWhatIfContributors(node))
 	default:
 		right := whatIfDeltaColumn(aggregateWhatIfMonthly(node), aggregateWhatIfDelta(node), node.NotAvailable)
-		return []summaryTreeRow{{left: branch + mergedLabel(node.Resource, node.Merged), right: right}}
+		return []summaryTreeRow{{left: branch + i18n.Tr(mergedLabel(node.Resource, node.Merged)), right: right}}
 	}
 }
 
@@ -983,9 +1012,9 @@ func whatIfSummaryNodeWithChildrenRows(branch, childPrefix string, node whatIfDi
 			cBranch = "└── "
 		}
 
-		right := "(free)"
+		right := i18n.T("(free)")
 		if child.notAvailable {
-			right = "[Not available]"
+			right = i18n.T("[Not available]")
 		} else if !child.free {
 			right = whatIfDeltaColumn(child.monthly, child.delta, false)
 		}
@@ -1011,7 +1040,7 @@ func summarizeWhatIfContributors(node whatIfDisplayNode) []summaryChild {
 
 	if node.NotAvailable || node.Monthly > 0 || math.Abs(node.Delta) > 0.00001 {
 		children = append(children, summaryChild{
-			label:        mergedLabel(node.Resource, node.Merged) + " (own)",
+			label:        i18n.T("%s (own)", mergedLabel(node.Resource, node.Merged)),
 			monthly:      node.Monthly,
 			delta:        node.Delta,
 			notAvailable: node.NotAvailable,
@@ -1022,7 +1051,7 @@ func summarizeWhatIfContributors(node whatIfDisplayNode) []summaryChild {
 	for _, child := range flattenWhatIfDisplay(node.Children) {
 		if child.NotAvailable || child.Monthly > 0 || math.Abs(child.Delta) > 0.00001 {
 			children = append(children, summaryChild{
-				label:        mergedLabel(child.Resource, child.Merged),
+				label:        i18n.Tr(mergedLabel(child.Resource, child.Merged)),
 				monthly:      child.Monthly,
 				delta:        child.Delta,
 				notAvailable: child.NotAvailable,
@@ -1033,7 +1062,7 @@ func summarizeWhatIfContributors(node whatIfDisplayNode) []summaryChild {
 	}
 
 	if hasFree || len(children) == 0 {
-		children = append(children, summaryChild{label: "other resources", free: true})
+		children = append(children, summaryChild{label: i18n.T("other resources"), free: true})
 	}
 
 	return children
@@ -1101,12 +1130,12 @@ func alignBoxedColumns(left, right string, width int) string {
 
 func whatIfDeltaColumn(monthly, delta float64, notAvailable bool) string {
 	if notAvailable {
-		return "[Not available]"
+		return i18n.T("[Not available]")
 	}
 
-	base := "(free)"
+	base := i18n.T("(free)")
 	if monthly > 0 {
-		base = fmt.Sprintf("%s/month", formatMonthlyUSD(monthly))
+		base = perMonth(formatMonthlyUSD(monthly))
 	}
 
 	if math.Abs(delta) < 0.00001 {
@@ -1121,7 +1150,52 @@ func whatIfDeltaColumn(monthly, delta float64, notAvailable bool) string {
 	return fmt.Sprintf("%s %s (%s)", base, arrow, formatSignedCurrency(delta))
 }
 
-func estimateWhatIfTree(infra model.Infrastructure, pricesPath, priceOverridesPath string) (whatIfNode, error) {
+// whatIfPricer re-estimates an infrastructure after each change of a run,
+// reading every region's catalog only once.
+type whatIfPricer struct {
+	pricesPath, priceOverridesPath string
+	catalogs                       map[string]*cost.PriceCatalog
+}
+
+// load makes sure the catalogs of regions and defaultRegion are there.
+func (p *whatIfPricer) load(regions []string, defaultRegion string) error {
+	missing := false
+	for _, r := range append(regions, defaultRegion) {
+		if _, ok := p.catalogs[strings.ToLower(strings.TrimSpace(r))]; !ok {
+			missing = true
+		}
+	}
+	if !missing {
+		return nil
+	}
+	loaded, err := cost.LoadPriceCatalogsForRegions(p.pricesPath, regions, defaultRegion)
+	if err != nil {
+		return i18n.Errorf("load price catalog: %w", err)
+	}
+	// Mirrors cmd/cloudcosttree/main.go's loadAndEstimate: --price-overrides
+	// must keep applying inside a what-if/scenario/optimize run too, not
+	// just the base `analyze`. Without this, a --target/--scenario/
+	// --optimize run silently priced every simulated change at list price,
+	// even with --price-overrides on the command line.
+	if p.priceOverridesPath != "" {
+		overrides, err := priceoverrides.Load(p.priceOverridesPath)
+		if err != nil {
+			return err
+		}
+		for r, catalog := range loaded {
+			catalog.ApplyPriceOverrides(overrides.ResolveForRegion(r))
+		}
+	}
+	if p.catalogs == nil {
+		p.catalogs = map[string]*cost.PriceCatalog{}
+	}
+	for r, catalog := range loaded {
+		p.catalogs[r] = catalog
+	}
+	return nil
+}
+
+func (p *whatIfPricer) estimate(infra model.Infrastructure) (whatIfNode, error) {
 	region := inferRegion(infra)
 	// Loads one *PriceCatalog per distinct region actually declared across
 	// infra's resources -- see collectWhatIfResourceRegions' doc comment.
@@ -1129,26 +1203,11 @@ func estimateWhatIfTree(infra model.Infrastructure, pricesPath, priceOverridesPa
 	// priced against region's single catalog regardless of its own
 	// declared Region, the same confirmed multi-region pricing bug
 	// loadAndEstimate had for the plain (non-what-if) tree.
-	regionalCatalogs, err := cost.LoadPriceCatalogsForRegions(pricesPath, collectWhatIfResourceRegions(infra), region)
-	if err != nil {
-		return whatIfNode{}, fmt.Errorf("load price catalog: %w", err)
+	if err := p.load(collectWhatIfResourceRegions(infra), region); err != nil {
+		return whatIfNode{}, err
 	}
+	regionalCatalogs := p.catalogs
 	catalog := regionalCatalogs[strings.ToLower(strings.TrimSpace(region))]
-
-	// Mirrors cmd/cloudcosttree/main.go's loadAndEstimate: --price-overrides
-	// must keep applying inside a what-if/scenario/optimize run too, not
-	// just the base `analyze`. Without this, a --target/--scenario/
-	// --optimize run silently priced every simulated change at list price,
-	// even with --price-overrides on the command line.
-	if priceOverridesPath != "" {
-		overrides, err := priceoverrides.Load(priceOverridesPath)
-		if err != nil {
-			return whatIfNode{}, err
-		}
-		for r, regionalCatalog := range regionalCatalogs {
-			regionalCatalog.ApplyPriceOverrides(overrides.ResolveForRegion(r))
-		}
-	}
 
 	root := whatIfNode{
 		Resource: model.Resource{Type: "infrastructure", Name: infra.Name},
@@ -1187,12 +1246,9 @@ func estimateWhatIfResource(resource model.Resource, defaultCatalog *cost.PriceC
 	hourly, err := catalog.HourlyRate(resource)
 	if err != nil {
 		node.NotAvailable = true
+		node.NotAvailableReason = err.Error()
 	} else {
-		monthlyHours := float64(cost.HoursPerMonth)
-		if resource.HoursPerMonth > 0 {
-			monthlyHours = resource.HoursPerMonth
-		}
-		node.Monthly = hourly * monthlyHours
+		node.Monthly = catalog.MonthlyFromHourly(resource, hourly)
 		node.AssumedVolumeReason, node.AssumedVolume, node.AssumedNotMeasurable = catalog.AssumedInfo(resource)
 	}
 
@@ -1258,7 +1314,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		switch {
 		case ref.Type == "opensearch_domain":
 			if !strings.EqualFold(ref.VolumeType, "io1") {
-				return false, "", false, fmt.Errorf("--iops on an OpenSearch domain is only priced for io1 volumes (%q is %s)", ref.Name, volumeTypeLabel(ref.VolumeType))
+				return false, "", false, i18n.Errorf("--iops on an OpenSearch domain is only priced for io1 volumes (%q is %s)", ref.Name, volumeTypeLabel(ref.VolumeType))
 			}
 			ref.OpenSearchIOPS = int(op.applyTo(float64(ref.OpenSearchIOPS)))
 		case strings.HasPrefix(ref.Type, "fsx_"):
@@ -1308,12 +1364,12 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			return false, "", false, err
 		}
 		if ref.KinesisStreamMode == "ON_DEMAND" {
-			return false, "", false, fmt.Errorf("--shards does not apply to %q: an on-demand stream is billed by traffic, not by shard", ref.Name)
+			return false, "", false, i18n.Errorf("--shards does not apply to %q: an on-demand stream is billed by traffic, not by shard", ref.Name)
 		}
 		// An undeclared count is priced as 1 shard.
 		shards := int(op.applyTo(float64(max(ref.KinesisStreamShardCount, 1))))
 		if shards < 1 {
-			return false, "", false, fmt.Errorf("--shards must leave the stream with at least 1 shard")
+			return false, "", false, i18n.Errorf("--shards must leave the stream with at least 1 shard")
 		}
 		ref.KinesisStreamShardCount = shards
 		setConsumerShards(infra.Resources, *ref)
@@ -1334,7 +1390,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		return true, targetName(*ref), false, nil
 
 	case "data-out":
-		value, err := parseSizeGBOrTB(raw, "data-out")
+		op, err := parseSizeOperand(raw, "data-out")
 		if err != nil {
 			return false, "", false, err
 		}
@@ -1344,7 +1400,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		if err != nil || ref == nil {
 			return false, "", false, err
 		}
-		ref.DataOutGB = value
+		ref.DataOutGB = op.applyTo(ref.DataOutGB)
 		return true, targetName(*ref), false, nil
 
 	case "nat-data":
@@ -1468,7 +1524,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 	case "instance-type":
 		instanceType := strings.ToLower(strings.TrimSpace(raw))
 		if instanceType == "" {
-			return false, "", false, fmt.Errorf("--instance-type requires a value")
+			return false, "", false, i18n.Errorf("--instance-type requires a value")
 		}
 
 		if target != "" {
@@ -1579,7 +1635,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			return false, "", false, err
 		}
 		if ref.Type == "opensearch_domain" && strings.TrimSpace(ref.VolumeType) == "" {
-			return false, "", false, fmt.Errorf("%q declares no EBS volume type, which sets the price per GB: add --volume-type", ref.Name)
+			return false, "", false, i18n.Errorf("%q declares no EBS volume type, which sets the price per GB: add --volume-type", ref.Name)
 		}
 		if ref.Type == "msk_cluster" {
 			if err := checkMSKStorage(*ref, "volume-size"); err != nil {
@@ -1606,7 +1662,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 	case "instance-class":
 		instanceClass := strings.ToLower(strings.TrimSpace(raw))
 		if instanceClass == "" {
-			return false, "", false, fmt.Errorf("--instance-class requires a value")
+			return false, "", false, i18n.Errorf("--instance-class requires a value")
 		}
 		ref, err := resolveTargetOrFallback(infra, "instance-class", target, true, func(r model.Resource) bool {
 			return r.Type == "rds" || r.Type == "rds_cluster" || r.Type == "elasticache_cluster"
@@ -1671,7 +1727,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		return true, targetName(*ref), false, nil
 
 	case "data-in":
-		value, err := parseSizeGBOrTB(raw, "data-in")
+		op, err := parseSizeOperand(raw, "data-in")
 		if err != nil {
 			return false, "", false, err
 		}
@@ -1681,7 +1737,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		if err != nil || ref == nil {
 			return false, "", false, err
 		}
-		ref.DataInGB = value
+		ref.DataInGB = op.applyTo(ref.DataInGB)
 		return true, targetName(*ref), false, nil
 
 	case "nat-type":
@@ -1710,6 +1766,9 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			return false, "", false, err
 		}
 		ref.LBType = lbType
+		if lbType == "gateway" {
+			ref.PublicIPv4Count = 0 // always private
+		}
 		return true, targetName(*ref), false, nil
 
 	case "lb-scheme":
@@ -1724,6 +1783,20 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			return false, "", false, err
 		}
 		ref.LBScheme = lbScheme
+		if lbScheme == "internal" {
+			ref.PublicIPv4Count = 0
+		} else if ref.PublicIPv4Count == 0 {
+			kind := strings.ToLower(ref.Type)
+			switch ref.LBType {
+			case "application":
+				kind = "alb"
+			case "network":
+				kind = "nlb"
+			case "gateway":
+				kind = "gwlb"
+			}
+			ref.PublicIPv4Count = cost.MinLoadBalancerIPv4s(kind)
+		}
 		return true, targetName(*ref), false, nil
 
 	case "retention-days":
@@ -1754,7 +1827,22 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		if err != nil {
 			return false, "", false, err
 		}
-		ref.HoursPerMonth = op.applyTo(ref.HoursPerMonth)
+		// Not declared means always on, which is where a signed change starts.
+		current := ref.HoursPerMonth
+		if current <= 0 {
+			current = float64(cost.HoursPerMonth)
+		}
+		hours := op.applyTo(current)
+		if hours <= 0 {
+			// 0 is how a resource says "not declared": it would be priced
+			// as always on.
+			return false, "", false, i18n.Errorf("--hours-per-month: needs more than 0 hours (got %s from %g); remove the resource to price it off", raw, current)
+		}
+		if op.mode == numericAdd && hours > float64(cost.HoursPerMonth) {
+			return false, "", false, i18n.Errorf("--hours-per-month: %s from %g is more than the %d hours of a month", raw, current, cost.HoursPerMonth)
+		}
+		ref.HoursPerMonth = hours
+		ref.ScheduledHours = false
 		return true, targetName(*ref), false, nil
 
 	case "lambda-memory":
@@ -1794,11 +1882,11 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 			return false, "", false, err
 		}
 		if ref.ECSEC2LaunchType {
-			what := "runs on the EC2 launch type"
+			what := i18n.N("runs on the EC2 launch type")
 			if ref.Type == "ecs_task_definition" {
-				what = "is declared only for EC2/EXTERNAL"
+				what = i18n.N("is declared only for EC2/EXTERNAL")
 			}
-			return false, "", false, fmt.Errorf("--%s: %s %s; its cost is the EC2 instances', not a Fargate task size", key, targetName(*ref), what)
+			return false, "", false, i18n.Errorf("--%s: %s %s; its cost is the EC2 instances', not a Fargate task size", key, targetName(*ref), what)
 		}
 		if err := applyECSTaskSize(ref, key, op); err != nil {
 			return false, "", false, err
@@ -1810,7 +1898,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 		switch osName {
 		case "linux", "windows", "rhel", "sles":
 		default:
-			return false, "", false, fmt.Errorf("invalid value for --os: %q (allowed: linux|windows|rhel|sles)", raw)
+			return false, "", false, i18n.Errorf("invalid value for --os: %q (allowed: linux|windows|rhel|sles)", raw)
 		}
 
 		if target != "" {
@@ -1843,7 +1931,7 @@ func applyFlag(infra *model.Infrastructure, key, raw, target string) (bool, stri
 	case "region":
 		region := strings.TrimSpace(strings.ToLower(raw))
 		if region == "" {
-			return false, "", false, fmt.Errorf("--region requires a valid region code")
+			return false, "", false, i18n.Errorf("--region requires a valid region code")
 		}
 		infra.Region = region
 		applyToAll(&infra.Resources, func(r *model.Resource) bool {
@@ -1895,7 +1983,7 @@ func (op numericOperand) applyTo(current float64) float64 {
 func parseNumericOperand(raw, flagName string) (numericOperand, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return numericOperand{}, fmt.Errorf("--%s requires a numeric value (e.g. 3000, +3000, -3000)", flagName)
+		return numericOperand{}, i18n.Errorf("--%s requires a numeric value (e.g. 3000, +3000, -3000)", flagName)
 	}
 
 	mode := numericSet
@@ -1911,7 +1999,7 @@ func parseNumericOperand(raw, flagName string) (numericOperand, error) {
 
 	value, err := strconv.ParseFloat(strings.TrimSpace(numPart), 64)
 	if err != nil || value < 0 {
-		return numericOperand{}, fmt.Errorf("--%s requires a numeric value (e.g. 3000, +3000, -3000)", flagName)
+		return numericOperand{}, i18n.Errorf("--%s requires a numeric value (e.g. 3000, +3000, -3000)", flagName)
 	}
 	return numericOperand{mode: mode, value: value}, nil
 }
@@ -1949,7 +2037,7 @@ func checkFlagCompatibility(flagKey, resourceType string) error {
 	if resourcespec.HasType(flagKey, rt) {
 		return nil
 	}
-	return fmt.Errorf("--%s does not apply to resource type %q; supported types: %s", flagKey, resourceType, strings.Join(types, ", "))
+	return i18n.Errorf("--%s does not apply to resource type %q; supported types: %s", flagKey, resourceType, strings.Join(types, ", "))
 }
 
 // FindResourceByNameExact walks the whole tree looking for a case-insensitive
@@ -1972,59 +2060,61 @@ func FindResourceByNameExact(resources []model.Resource, target string) (*model.
 	// straight from the JSON export — see pkg/tree/export_json.go) target
 	// precisely even when two resources share the same display name, a
 	// case a bare name never disambiguates on its own.
-	if addr := strings.ToLower(strings.TrimSpace(target)); addr != "" {
-		var addrMatch *model.Resource
-		var walkAddr func(items []model.Resource)
-		walkAddr = func(items []model.Resource) {
-			for i := range items {
-				candidate := &items[i]
-				if addrMatch == nil && strings.ToLower(strings.TrimSpace(candidate.Address)) == addr {
-					addrMatch = candidate
-				}
-				if len(candidate.Children) > 0 {
-					walkAddr(candidate.Children)
-				}
-			}
-		}
-		walkAddr(resources)
-		if addrMatch != nil {
-			return addrMatch, nil
-		}
+	// The same address in several Terragrunt/Atmos stacks is the exception:
+	// "address#N" picks the Nth, and without an index the first one wins.
+	if matches := resourcesByAddress(resources, target); len(matches) > 0 {
+		return matches[0], nil
 	}
-
 	baseName, index, hasIndex := parseTargetIndex(target)
-	name := strings.ToLower(strings.TrimSpace(baseName))
-
-	var matches []*model.Resource
-	var walk func(items []model.Resource)
-	walk = func(items []model.Resource) {
-		for i := range items {
-			candidate := &items[i]
-			if strings.ToLower(strings.TrimSpace(candidate.Name)) == name {
-				matches = append(matches, candidate)
-			}
-			if len(candidate.Children) > 0 {
-				walk(candidate.Children)
-			}
-		}
-	}
-	walk(resources)
+	matches := resourcesMatching(resources, baseName)
 
 	if len(matches) == 0 {
-		return nil, fmt.Errorf("target %q not found in infrastructure", target)
+		return nil, i18n.Errorf("target %q not found in infrastructure", target)
 	}
 
 	if hasIndex {
 		if index < 1 || index > len(matches) {
-			return nil, fmt.Errorf("target %q: index %d out of range (%d resources named %q, valid range 1-%d)", target, index, len(matches), baseName, len(matches))
+			return nil, i18n.Errorf("target %q: index %d out of range (%d resources named %q, valid range 1-%d)", target, index, len(matches), baseName, len(matches))
 		}
 		return matches[index-1], nil
 	}
 
 	if len(matches) > 1 {
-		return nil, fmt.Errorf("target %q is ambiguous: %d resources share this name; disambiguate with %s#1 through %s#%d (in tree order), or rename resources to make it unique", target, len(matches), baseName, baseName, len(matches))
+		return nil, i18n.Errorf("target %q is ambiguous: %d resources share this name; disambiguate with %s#1 through %s#%d (in tree order), or rename resources to make it unique", target, len(matches), baseName, baseName, len(matches))
 	}
 	return matches[0], nil
+}
+
+// resourcesMatching are the resources a target without "#N" names, in tree
+// order: the ones with that address or, when there are none, that name.
+func resourcesMatching(resources []model.Resource, target string) []*model.Resource {
+	if matches := resourcesByAddress(resources, target); len(matches) > 0 {
+		return matches
+	}
+	return resourcesBy(resources, target, func(r *model.Resource) string { return r.Name })
+}
+
+func resourcesByAddress(resources []model.Resource, target string) []*model.Resource {
+	if strings.TrimSpace(target) == "" {
+		return nil // most inputs have no addresses at all
+	}
+	return resourcesBy(resources, target, func(r *model.Resource) string { return r.Address })
+}
+
+func resourcesBy(resources []model.Resource, value string, field func(*model.Resource) string) []*model.Resource {
+	want := strings.ToLower(strings.TrimSpace(value))
+	var matches []*model.Resource
+	var walk func(items []model.Resource)
+	walk = func(items []model.Resource) {
+		for i := range items {
+			if strings.ToLower(strings.TrimSpace(field(&items[i]))) == want {
+				matches = append(matches, &items[i])
+			}
+			walk(items[i].Children)
+		}
+	}
+	walk(resources)
+	return matches
 }
 
 // ParseTargetIndex is parseTargetIndex, exported so pkg/writeback's own-schema
@@ -2070,9 +2160,27 @@ func parseSizeGBOrTB(raw, flagName string) (float64, error) {
 
 	value, err := strconv.ParseFloat(strings.TrimSpace(clean), 64)
 	if err != nil || value < 0 {
-		return 0, fmt.Errorf("--%s requires a non-negative value in GB or TB", flagName)
+		return 0, i18n.Errorf("--%s requires a size in GB or TB (e.g. 500, 2TB, +100, -100)", flagName)
 	}
 	return value * multiplier, nil
+}
+
+// parseSizeOperand is parseNumericOperand for a size: "500", "2TB", and
+// "+100" / "-1TB" to change the current value.
+func parseSizeOperand(raw, flagName string) (numericOperand, error) {
+	op, size := numericOperand{mode: numericSet}, strings.TrimSpace(raw)
+	switch {
+	case strings.HasPrefix(size, "+"):
+		op.mode, size = numericAdd, size[1:]
+	case strings.HasPrefix(size, "-"):
+		op.mode, size = numericSub, size[1:]
+	}
+	value, err := parseSizeGBOrTB(size, flagName)
+	if err != nil {
+		return numericOperand{}, err
+	}
+	op.value = value
+	return op, nil
 }
 
 // validateEnum lowercases/trims raw and checks it against an allowed set,
@@ -2084,7 +2192,7 @@ func validateEnum(raw, flagName string, allowed ...string) (string, error) {
 			return value, nil
 		}
 	}
-	return "", fmt.Errorf("invalid value for --%s: %q (allowed: %s)", flagName, raw, strings.Join(allowed, "|"))
+	return "", i18n.Errorf("invalid value for --%s: %q (allowed: %s)", flagName, raw, strings.Join(allowed, "|"))
 }
 
 // applyIntFlagToEC2 applies a numeric operand to an int field on ec2
@@ -2134,7 +2242,7 @@ func setInstanceType(r *model.Resource, instanceType string) error {
 	switch r.Type {
 	case "sagemaker_app":
 		if r.InstanceType == "tensorboard" || r.InstanceType == "canvas" {
-			return fmt.Errorf("--instance-type does not apply to a %s app: AWS bills it at one rate, whatever the instance type", r.InstanceType)
+			return i18n.Errorf("--instance-type does not apply to a %s app: AWS bills it at one rate, whatever the instance type", r.InstanceType)
 		}
 		r.SageMakerAppInstanceType = instanceType
 		return nil
@@ -2153,7 +2261,7 @@ func setInstanceType(r *model.Resource, instanceType string) error {
 // have no volumes to size: their storage is billed by the GB stored.
 func checkMSKStorage(r model.Resource, flag string) error {
 	if strings.HasPrefix(strings.ToLower(r.InstanceType), "express.") {
-		return fmt.Errorf("--%s does not apply to %q: Express brokers have no volumes, AWS bills the data stored", flag, r.Name)
+		return i18n.Errorf("--%s does not apply to %q: Express brokers have no volumes, AWS bills the data stored", flag, r.Name)
 	}
 	return nil
 }
@@ -2164,14 +2272,14 @@ func checkMSKStorage(r model.Resource, flag string) error {
 func checkLustreThroughput(r model.Resource, v int) error {
 	dt := strings.ToUpper(strings.TrimSpace(r.FSxDeploymentType))
 	if dt == "" || strings.HasPrefix(dt, "SCRATCH") {
-		return fmt.Errorf("--throughput does not apply to %q: a Scratch file system has a fixed throughput, included in its storage price", r.Name)
+		return i18n.Errorf("--throughput does not apply to %q: a Scratch file system has a fixed throughput, included in its storage price", r.Name)
 	}
 	var allowed []int
 	switch storage := strings.ToLower(r.VolumeType); {
 	case strings.HasPrefix(storage, "hdd"):
 		allowed = []int{12, 40}
 	case storage != "" && storage != "ssd":
-		return fmt.Errorf("--throughput has no price per TiB for %q's storage type %s", r.Name, storage)
+		return i18n.Errorf("--throughput has no price per TiB for %q's storage type %s", r.Name, storage)
 	case dt == "PERSISTENT_1":
 		allowed = []int{50, 100, 200}
 	default:
@@ -2180,7 +2288,7 @@ func checkLustreThroughput(r model.Resource, v int) error {
 	if slices.Contains(allowed, v) {
 		return nil
 	}
-	return fmt.Errorf("--throughput %d isn't sold for %q (MB/s per TiB; allowed: %s)", v, r.Name, strings.Trim(strings.ReplaceAll(fmt.Sprint(allowed), " ", ", "), "[]"))
+	return i18n.Errorf("--throughput %d isn't sold for %q (MB/s per TiB; allowed: %s)", v, r.Name, strings.Trim(strings.ReplaceAll(fmt.Sprint(allowed), " ", ", "), "[]"))
 }
 
 // volumeTypeLabel names a volume type in a message.
@@ -2188,7 +2296,7 @@ func volumeTypeLabel(volumeType string) string {
 	if v := strings.TrimSpace(volumeType); v != "" {
 		return v
 	}
-	return "not declared"
+	return i18n.N("not declared")
 }
 
 // setConsumerShards gives stream's enhanced fan-out consumers its new shard
@@ -2378,13 +2486,13 @@ func inferRegionFromResource(resource model.Resource) string {
 	return ""
 }
 
-// collectWhatIfResourceRegions is estimateWhatIfTree's counterpart to
+// collectWhatIfResourceRegions is whatIfPricer.estimate's counterpart to
 // cmd/cloudcosttree/main.go's collectDistinctResourceRegions -- the distinct,
 // non-empty, lowercase regions actually declared across infra's resources,
 // needed so a what-if/scenario/--optimize run prices a resource against its
 // own region's real catalog instead of collapsing every resource onto
 // inferRegion's single inferred default, the same confirmed bug
-// estimateWhatIfTree's normal (non-what-if) sibling in main.go had.
+// whatIfPricer.estimate's normal (non-what-if) sibling in main.go had.
 func collectWhatIfResourceRegions(infra model.Infrastructure) []string {
 	seen := map[string]bool{}
 	var regions []string
@@ -2460,7 +2568,7 @@ func applyECSTaskSize(ref *model.Resource, key string, op numericOperand) error 
 		memGB = op.applyTo(memGB)
 	}
 	if vcpu <= 0 || memGB <= 0 {
-		return fmt.Errorf("--%s: a Fargate task needs more than 0 vCPU and 0 GB (got %g vCPU / %g GB)", key, vcpu, memGB)
+		return i18n.Errorf("--%s: a Fargate task needs more than 0 vCPU and 0 GB (got %g vCPU / %g GB)", key, vcpu, memGB)
 	}
 	ref.PodVCPU, ref.PodMemoryGB = vcpu, memGB
 	return nil

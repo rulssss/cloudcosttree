@@ -1,0 +1,7 @@
+# 200 GB served a month. Change it to yours.
+version: "1.0"
+resources:
+  aws_cloudfront_distribution.site:
+    monthly_gb: 200
+  aws_s3_bucket.site:
+    monthly_stored_gb: 5

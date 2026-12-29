@@ -2,18 +2,19 @@ package precommit
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // RepoRoot is the top of the Git working tree that holds dir.
 func RepoRoot(dir string) (string, error) {
 	out, err := git(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return "", fmt.Errorf("not inside a Git repository (the pre-commit check compares against the previous commit): %w", err)
+		return "", i18n.Errorf("not inside a Git repository (the pre-commit check compares against the previous commit): %w", err)
 	}
 	return filepath.FromSlash(strings.TrimSpace(string(out))), nil
 }
@@ -31,7 +32,7 @@ func CheckoutIndex(repo, dest string) error {
 		extra = append(extra, "GIT_INDEX_FILE="+idx)
 	}
 	if _, err := gitEnv(repo, extra, args...); err != nil {
-		return fmt.Errorf("could not copy the staged files: %w", err)
+		return i18n.Errorf("could not copy the staged files: %w", err)
 	}
 	return StagedSubmodules(repo, dest)
 }
@@ -66,11 +67,11 @@ func exportCommit(repo, ref, dest string, isolated bool) error {
 
 	env := []string{"GIT_INDEX_FILE=" + indexPath, "GIT_LFS_SKIP_SMUDGE=1"}
 	if _, err := gitRun(repo, env, isolated, "read-tree", ref); err != nil {
-		return fmt.Errorf("could not read %s: %w", ref, err)
+		return i18n.Errorf("could not read %s: %w", ref, err)
 	}
 	args := append(noFilters(repo, isolated), "checkout-index", "--all", "--force", "--prefix="+checkoutPrefix(dest))
 	if _, err := gitRun(repo, env, isolated, args...); err != nil {
-		return fmt.Errorf("could not copy the files of %s: %w", ref, err)
+		return i18n.Errorf("could not copy the files of %s: %w", ref, err)
 	}
 	return exportSubmodules(repo, ref, dest, isolated)
 }
@@ -182,7 +183,7 @@ func exportSubmodule(repo, sub, sha, dest string) error {
 func MergeBase(repo, a, b string) (string, error) {
 	out, err := git(repo, "merge-base", a, b)
 	if err != nil {
-		return "", fmt.Errorf("could not find where %s and %s meet: %w", a, b, err)
+		return "", i18n.Errorf("could not find where %s and %s meet: %w", a, b, err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -205,7 +206,7 @@ func DeletedFiles(repo, from, to string) ([]string, error) {
 	}
 	out, err := git(repo, args...)
 	if err != nil {
-		return nil, fmt.Errorf("could not list the deleted files: %w", err)
+		return nil, i18n.Errorf("could not list the deleted files: %w", err)
 	}
 	var files []string
 	for _, f := range strings.Split(string(out), "\x00") {
@@ -254,9 +255,9 @@ func gitRun(dir string, extra []string, isolated bool, args ...string) ([]byte, 
 	out, err := cmd.Output()
 	if err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return out, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, msg)
+			return out, i18n.Errorf("git %s: %w: %s", strings.Join(args, " "), err, msg)
 		}
-		return out, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		return out, i18n.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return out, nil
 }

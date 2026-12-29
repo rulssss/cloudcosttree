@@ -49,6 +49,7 @@ func fixtureIndex(t *testing.T) *Index {
 		"platform/stacks/dev.yaml":                  "components: {}\n",
 		"platform/components/terraform/app/main.tf": "module \"shared\" {\n  source = \"../../../../modules/shared\"\n}\n",
 		"modules/shared/main.tf":                    "resource \"aws_sqs_queue\" \"q\" {}\n",
+		"cfn/real.yaml":                             "Resources:\n  Q:\n    Type: AWS::SQS::Queue\n",
 		"cfn/template.yaml":                         "Resources: {}\n",
 		"README.md":                                 "# docs\n",
 		"envs/prod/terraform.tfvars":                "size = 9\n",
@@ -107,7 +108,8 @@ func TestRootsForFiles(t *testing.T) {
 		{"atmos stack yaml", []string{"platform/stacks/dev.yaml"}, Options{}, []Root{atmos("platform")}},
 		{"atmos.yaml", []string{"platform/atmos.yaml"}, Options{}, []Root{atmos("platform")}},
 		{"other yaml ignored by default", []string{"cfn/template.yaml"}, Options{}, nil},
-		{"YAML CloudFormation is not read (JSON only), even with AnyFormat", []string{"cfn/template.yaml"}, Options{AnyFormat: true}, nil},
+		{"a template with no resources is nothing to price", []string{"cfn/template.yaml"}, Options{AnyFormat: true}, nil},
+		{"YAML CloudFormation with AnyFormat", []string{"cfn/real.yaml"}, Options{AnyFormat: true}, []Root{{KindFile, "cfn/real.yaml"}}},
 		{"deleted root module still reported", []string{"stacks/gone/main.tf"}, Options{}, []Root{tf("stacks/gone")}},
 		{"duplicates merged", []string{"stacks/app/main.tf", "modules/net/main.tf", "README.md"}, Options{}, []Root{tf("stacks/app")}},
 	}

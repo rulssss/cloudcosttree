@@ -12,6 +12,9 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/ci"
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
@@ -27,7 +30,7 @@ import (
 // defaults each platform's CI system sets automatically.
 
 func printCICommentUsage() {
-	fmt.Fprintf(os.Stdout, `%sci comment%s - compute a cost/policy report and post it as a PR/MR comment.
+	writeHelp(os.Stdout, `{B}ci comment{R} - compute a cost/policy report and post it as a PR/MR comment.
 
 Every flag below falls back to the environment variable a real pipeline run
 of that platform already sets automatically — inside GitHub Actions, GitLab
@@ -35,7 +38,7 @@ CI, Azure Pipelines, or Bitbucket Pipelines, only -token (and, on Azure,
 enabling "Allow scripts to access the OAuth token") ever needs wiring by
 hand. See CI.md's per-platform sections for exactly which secret to supply.
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree ci comment github     <infrastructure_file> [options]
 	cloudcosttree ci comment gitlab     <infrastructure_file> [options]
 	cloudcosttree ci comment azure      <infrastructure_file> [options]
@@ -48,7 +51,7 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	the state it was planned against (its prior_state): the comment shows
 	the plan's change.
 
-%sOptions (shared with "ci check"/"ci diff"):%s
+{B}Options (shared with "ci check"/"ci diff"):{R}
 	-prices <path>          AWS price catalog in JSON (default: ./data/prices.json,
 	                        else the newer of data/prices.json next to the
 	                        binary and ~/.cloudcosttree/prices.json)
@@ -56,15 +59,15 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	-policies <path>        Policies file (falls back to ./policies.yaml, then ~/.cloudcosttree/policies.yaml)
 	-baseline <path>        Baseline file (alternative to two positionals — switches to diff mode)
 	-max-monthly-cost <n>   Fail the run if total monthly cost exceeds <n> (every plan)
-	-max-monthly-increase <n|n%%>
-	                        Fail the run if the change adds more than $<n>/month, or <n>%% of the
+	-max-monthly-increase <n|n%>
+	                        Fail the run if the change adds more than $<n>/month, or <n>% of the
 	                        baseline (diff mode only; CloudCostTree Roots)
 	-format json|md|text    Stdout format for the primary result (default: json) — separate from the
 	                        posted comment, which is always the same Markdown either way
 	-export <format>[:<path>]
 	                        Additionally write the report in another format — same as "ci check"
 
-%sComment options:%s
+{B}Comment options:{R}
 	-behavior update|new|delete-and-new
 	                        update (default): edit CloudCostTree's previous comment on this PR/MR
 	                        in place, or create one if none exists yet.
@@ -77,6 +80,8 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	                        platform's own CI environment (GitHub Actions' event payload,
 	                        $CI_MERGE_REQUEST_IID, $SYSTEM_PULLREQUEST_PULLREQUESTID, $BITBUCKET_PR_ID).
 
+	-suggest                           GitHub only. Also leave each saving that is safe to apply as a
+	                                   suggested change on its line (see "cloudcosttree ci -h").
 	-github-repo <owner/repo>          GitHub only. Default: $GITHUB_REPOSITORY
 	-gitlab-project <id or path>       GitLab only. Default: $CI_PROJECT_ID
 	-gitlab-url <api base>             GitLab only. Default: $CI_API_V4_URL, else https://gitlab.com/api/v4
@@ -86,13 +91,13 @@ hand. See CI.md's per-platform sections for exactly which secret to supply.
 	-bitbucket-workspace <workspace>   Bitbucket only. Default: $BITBUCKET_WORKSPACE
 	-bitbucket-repo <repo slug>        Bitbucket only. Default: $BITBUCKET_REPO_SLUG
 
-%sExamples:%s
+{B}Examples:{R}
 	cloudcosttree ci comment github ./main.tf
 	cloudcosttree ci comment gitlab base.tfstate current.tfstate
 	cloudcosttree ci comment azure current.tfstate -baseline base.tfstate
 	cloudcosttree ci comment bitbucket ./infra -behavior new
 	cloudcosttree ci comment github plan.json -max-monthly-cost 5000
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 func parseCICommentCLI(args []string) (cfg cliConfig, ok bool) {
@@ -509,6 +514,9 @@ func runCIComment(cfg cliConfig) {
 	var doc export.Document
 	var violations []policy.Violation
 	var reportPath string
+	var reportInfra model.Infrastructure
+	var finopsSel finops.Selection
+	var finopsRecs []finops.Recommendation
 
 	if diffMode {
 		base, cur, baseLabel, err := loadCIDiffSides(cfg)
@@ -519,9 +527,10 @@ func runCIComment(cfg cliConfig) {
 		baselineInfra, baselineBreakdown := base.infra, base.breakdown
 		currentInfra, currentBreakdown := cur.infra, cur.breakdown
 		violations, _ = reportGates(cfg, currentInfra, budgetTotals(currentBreakdown), &diffBase{infra: baselineInfra, totals: budgetTotals(baselineBreakdown)}, true)
-		finopsSel, finopsRecs := computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
+		printInputNotes(cfg, baselineInfra, currentInfra)
+		finopsSel, finopsRecs = computeFinOpsSelection(currentInfra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
 		doc = tree.BuildComparisonDocument(baselineInfra, baselineBreakdown, currentInfra, currentBreakdown, baseLabel, cfg.currentPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage)
-		reportPath = cfg.currentPath
+		reportPath, reportInfra = cfg.currentPath, currentInfra
 	} else {
 		infra, breakdown, err := loadAndEstimate(cfg.configPath, cfg.pricesPath, cfg.paramsPath, cfg.usagePath, cfg.priceOverridesPath, nil)
 		if err != nil {
@@ -529,9 +538,10 @@ func runCIComment(cfg cliConfig) {
 			os.Exit(1)
 		}
 		violations, _ = reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
-		finopsSel, finopsRecs := computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
+		printInputNotes(cfg, infra)
+		finopsSel, finopsRecs = computeFinOpsSelection(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.includeGovernance, cfg.withUsage, cfg.accountsPath)
 		doc = tree.BuildTreeDocument(infra, breakdown, false, cfg.configPath, finopsSel, finopsRecs, violations, isPro(), cfg.withUsage)
-		reportPath = cfg.configPath
+		reportPath, reportInfra = cfg.configPath, infra
 	}
 
 	exitCode := ci.ExitCode(violations)
@@ -552,10 +562,11 @@ func runCIComment(cfg cliConfig) {
 		printError("could not post the comment to %s: %v", cfg.ciCommentTarget.Platform, err)
 		os.Exit(1)
 	}
-	fmt.Fprintf(os.Stderr, "✓ %s (%s)\n", summary, cfg.ciCommentTarget.Platform)
+	fmt.Fprintf(os.Stderr, "✓ %s (%s)\n", i18n.Tr(summary), cfg.ciCommentTarget.Platform)
 
 	printCIResultStdout(cfg.ciFormat, doc, exitCode)
 	writeCIExport(cfg, doc)
+	postCISuggestions(cfg, reportPath, reportInfra, finopsSel)
 
 	os.Exit(exitCode)
 }

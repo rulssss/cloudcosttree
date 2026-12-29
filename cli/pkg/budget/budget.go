@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 )
 
@@ -53,7 +54,7 @@ func ParseIncrease(raw string) (Increase, error) {
 	}
 	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
 	if err != nil || v < 0 || math.IsInf(v, 0) || math.IsNaN(v) {
-		return Increase{}, fmt.Errorf("--max-monthly-increase must be a non-negative dollar amount (e.g. 200) or percentage (e.g. 15%%), got %q", raw)
+		return Increase{}, i18n.Errorf("--max-monthly-increase must be a non-negative dollar amount (e.g. 200) or percentage (e.g. 15%%), got %q", raw)
 	}
 	return Increase{Value: v, Percent: percent}, nil
 }
@@ -63,7 +64,7 @@ func (i Increase) String() string {
 	if i.Percent {
 		return strconv.FormatFloat(i.Value, 'f', -1, 64) + "%"
 	}
-	return usd(i.Value) + "/month"
+	return i18n.N("%s/month", usd(i.Value))
 }
 
 // CheckTotal returns the violation when current's monthly total is over
@@ -72,12 +73,12 @@ func CheckTotal(limit float64, current Totals) *policy.Violation {
 	if current.Monthly <= limit+0.005 {
 		return nil
 	}
-	detail := fmt.Sprintf("Total monthly cost %s/month is over the %s/month limit (--max-monthly-cost).", usd(current.Monthly), usd(limit))
+	detail := i18n.N("Total monthly cost %s/month is over the %s/month limit (--max-monthly-cost).", usd(current.Monthly), usd(limit))
 	return violation(policy.Policy{
 		Name:        TotalPolicyName,
 		Description: fmt.Sprintf("Total monthly cost must not exceed %s", usd(limit)),
 		Condition:   fmt.Sprintf("total_monthly_cost <= %v", limit),
-	}, detail+unpricedNote(current))
+	}, withUnpricedNote(detail, current.SomeUnpriced))
 }
 
 // CheckIncrease returns the violation when the change from baseline to
@@ -91,7 +92,7 @@ func CheckIncrease(limit Increase, baseline, current Totals) (v *policy.Violatio
 		if added <= 0 {
 			return nil, ""
 		}
-		return nil, fmt.Sprintf("--max-monthly-increase %s can't be checked: the baseline costs $0/month, so there is nothing to take a percentage of. Use a dollar limit (e.g. --max-monthly-increase 200) for a new infrastructure.", limit)
+		return nil, i18n.N("--max-monthly-increase %s can't be checked: the baseline costs $0/month, so there is nothing to take a percentage of. Use a dollar limit (e.g. --max-monthly-increase 200) for a new infrastructure.", limit.String())
 	}
 	allowed := limit.Value
 	if limit.Percent {
@@ -104,17 +105,15 @@ func CheckIncrease(limit Increase, baseline, current Totals) (v *policy.Violatio
 	var detail, desc, cond string
 	if limit.Percent {
 		pct := added / baseline.Monthly * 100
-		detail = fmt.Sprintf("This change adds %s/month (+%.1f%%), over the %s limit for a single change (%s/month on a %s/month baseline).", usd(added), pct, limit, usd(allowed), usd(baseline.Monthly))
+		detail = i18n.N("This change adds %s/month (+%.1f%%), over the %s limit for a single change (%s/month on a %s/month baseline).", usd(added), pct, limit.String(), usd(allowed), usd(baseline.Monthly))
 		desc = fmt.Sprintf("A change must not add more than %s to the monthly cost", limit)
 		cond = fmt.Sprintf("monthly_cost_increase_percent <= %v", limit.Value)
 	} else {
-		detail = fmt.Sprintf("This change adds %s/month, over the %s limit for a single change.", usd(added), limit)
+		detail = i18n.N("This change adds %s/month, over the %s limit for a single change.", usd(added), limit.String())
 		desc = fmt.Sprintf("A change must not add more than %s", limit)
 		cond = fmt.Sprintf("monthly_cost_increase <= %v", limit.Value)
 	}
-	if baseline.SomeUnpriced || current.SomeUnpriced {
-		detail += " Resources that couldn't be priced aren't included."
-	}
+	detail = withUnpricedNote(detail, baseline.SomeUnpriced || current.SomeUnpriced)
 	return violation(policy.Policy{Name: IncreasePolicyName, Description: desc, Condition: cond}, detail), ""
 }
 
@@ -130,11 +129,11 @@ func violation(p policy.Policy, detail string) *policy.Violation {
 	}
 }
 
-func unpricedNote(t Totals) string {
-	if t.SomeUnpriced {
-		return " Resources that couldn't be priced aren't included."
+func withUnpricedNote(detail string, unpriced bool) string {
+	if !unpriced {
+		return detail
 	}
-	return ""
+	return i18n.N("%s Resources that couldn't be priced aren't included.", detail)
 }
 
 func usd(v float64) string {

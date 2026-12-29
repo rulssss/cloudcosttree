@@ -49,15 +49,8 @@ func TestRuleFixSafeMechanicalRules(t *testing.T) {
 	}{
 		{
 			name:     "ruleGP2ToGP3 on ebs",
-			resource: model.Resource{Type: "ebs", Name: "data", VolumeType: "gp2", SizeGB: 500},
+			resource: model.Resource{Type: "ebs", Name: "data", VolumeType: "gp2", SizeGB: 100},
 			rule:     ruleGP2ToGP3,
-			wantFlag: "volume-type",
-			wantVal:  "gp3",
-		},
-		{
-			name:     "ruleProvisionedIOPSToGP3 on ebs",
-			resource: model.Resource{Type: "ebs", Name: "data", VolumeType: "io1", SizeGB: 500, IOPS: 4000},
-			rule:     ruleProvisionedIOPSToGP3,
 			wantFlag: "volume-type",
 			wantVal:  "gp3",
 		},

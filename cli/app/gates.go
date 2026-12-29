@@ -9,6 +9,7 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/edition"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
@@ -42,7 +43,7 @@ func reportGates(cfg cliConfig, infra model.Infrastructure, current budget.Total
 	if base != nil {
 		baseInfra = &base.infra
 	}
-	violations, blocking := edition.Current().Governance().Evaluate(infra, cfg.pricesPath, cfg.policiesPath, baseInfra, quiet)
+	violations, blocking := edition.Current().Governance().Evaluate(infra, cfg.pricesPath, cfg.priceOverridesPath, cfg.policiesPath, baseInfra, quiet)
 	for _, v := range budgetViolations(cfg, current, base) {
 		violations = append(violations, v)
 		if v.Blocking() {
@@ -176,11 +177,15 @@ func printCredentialFallbackNotices() {
 // tests can stand in for a credential-free plan without running Terraform.
 var takeStandInNotice = func() string { return parser.TakeStandInData().Notice }
 
-// takeLoadNotices pops both notices the last parser.LoadInfrastructure
-// left (see printCredentialFallbackNotices): the stand-in notice on every
-// tier, the credential-fallback one only on Roots ("" on Free).
+// takeLoadNotices pops the notices the last parser.LoadInfrastructure
+// left (see printCredentialFallbackNotices): the stand-in notice, or the one
+// about SAM resources left out of a template, on every tier, the credential-fallback one only on Roots ("" on Free).
 func takeLoadNotices() (standIn, fallback string) {
 	standIn = takeStandInNotice()
+	// Never both: one is about a plan, the other about a template.
+	if sam := parser.TakeSAMNotice(); sam != "" {
+		standIn = sam
+	}
 	fallback = parser.TakeCredentialFallbackNotice()
 	if !isPro() {
 		fallback = ""
@@ -213,8 +218,8 @@ func writeWhatIfChanges(cfg cliConfig, changes []tree.TargetChange, original, si
 		return
 	}
 
-	fmt.Fprintf(os.Stderr, "\n--write-changes: %d change(s) written, %d skipped -> %s\n", len(result.Written), len(result.Skipped), result.OutDir)
+	fmt.Fprintln(os.Stderr, "\n"+i18n.T("--write-changes: %d change(s) written, %d skipped -> %s", len(result.Written), len(result.Skipped), result.OutDir))
 	if len(result.Skipped) > 0 {
-		fmt.Fprintf(os.Stderr, "  see %s for what couldn't be safely applied and why\n", filepath.Join(result.OutDir, "WHATIF_CHANGES.md"))
+		fmt.Fprintln(os.Stderr, i18n.T("  see %s for what couldn't be safely applied and why", filepath.Join(result.OutDir, "WHATIF_CHANGES.md")))
 	}
 }

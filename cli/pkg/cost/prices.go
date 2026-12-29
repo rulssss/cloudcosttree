@@ -1,14 +1,13 @@
 package cost
 
 import (
-	"errors"
-	"fmt"
 	"math"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -24,12 +23,17 @@ const (
 // value). Callers that want to degrade a single resource gracefully
 // ("not available" instead of aborting the whole run) check for this with
 // errors.Is; everything else is treated as a hard failure.
-var ErrUnpriced = errors.New("no price available for this configuration")
+var ErrUnpriced = i18n.Errorf("no price available for this configuration")
+
+// missingField is the error for a resource without a field its price needs.
+func missingField(kind, name, field string) error {
+	return i18n.Errorf("%s resource %q missing %s", kind, name, field)
+}
 
 // unpricedf builds an ErrUnpriced-wrapping error the same way fmt.Errorf
 // builds a plain one.
 func unpricedf(format string, args ...any) error {
-	return fmt.Errorf(format+": %w", append(args, any(ErrUnpriced))...)
+	return i18n.Errorf("%s: %w", i18n.N(format, args...), ErrUnpriced)
 }
 
 // backupVaultMonthly prices a backup_vault from its --usage counts (see
@@ -46,18 +50,18 @@ func (p *PriceCatalog) backupVaultMonthly(resource model.Resource) (monthly floa
 			tier, rates = "cold", p.backupVaultColdStorageGBMonthly
 		}
 		if resourceType == "" {
-			return 0, false, "backup_vault monthly_gb needs a backup_resource_type in the --usage file"
+			return 0, false, i18n.N(needsBackupTypeReason)
 		}
 		perGBMonth, found := rates[resourceType]
 		if !found {
-			return 0, false, fmt.Sprintf("no AWS Backup %s storage rate for backup_resource_type %q in this region's price catalog", tier, resourceType)
+			return 0, false, i18n.N("no AWS Backup %s storage rate for backup_resource_type %q in this region's price catalog", tier, resourceType)
 		}
 		total += resource.MonthlyUsageQuantity * perGBMonth
 		declared = true
 	}
 	if resource.BackupApplianceNodes > 0 {
 		if p.backupApplianceNodeMonthly <= 0 {
-			return 0, false, "no AWS Backup appliance node rate in this region's price catalog"
+			return 0, false, i18n.N("no AWS Backup appliance node rate in this region's price catalog")
 		}
 		total += float64(resource.BackupApplianceNodes) * p.backupApplianceNodeMonthly
 		declared = true
@@ -65,7 +69,7 @@ func (p *PriceCatalog) backupVaultMonthly(resource model.Resource) (monthly floa
 	if resource.BackupApplianceMonthlySnapshots > 0 {
 		fee, found := p.backupApplianceSnapshotFee[resourceType]
 		if !found || fee <= 0 {
-			return 0, false, fmt.Sprintf("no AWS Backup appliance snapshot fee for backup_resource_type %q in this region's price catalog (only the appliance types have one)", resourceType)
+			return 0, false, i18n.N("no AWS Backup appliance snapshot fee for backup_resource_type %q in this region's price catalog (only the appliance types have one)", resourceType)
 		}
 		total += resource.BackupApplianceMonthlySnapshots * fee
 		declared = true
@@ -73,7 +77,7 @@ func (p *PriceCatalog) backupVaultMonthly(resource model.Resource) (monthly floa
 	if resource.BackupApplianceLogBackupRecoveryPointHours > 0 {
 		rate, found := p.backupApplianceLogBackupRPHourly[resourceType]
 		if !found || rate <= 0 {
-			return 0, false, fmt.Sprintf("no AWS Backup log-backup rate for backup_resource_type %q in this region's price catalog (AWS bills log backups for mssql_database and oracledb_database only)", resourceType)
+			return 0, false, i18n.N("no AWS Backup log-backup rate for backup_resource_type %q in this region's price catalog (AWS bills log backups for mssql_database and oracledb_database only)", resourceType)
 		}
 		total += resource.BackupApplianceLogBackupRecoveryPointHours * rate
 		declared = true
@@ -81,7 +85,7 @@ func (p *PriceCatalog) backupVaultMonthly(resource model.Resource) (monthly floa
 	if resource.BackupApplianceCopyToApplianceGB > 0 {
 		rate, found := p.backupApplianceCopyToAppliancePerGB[resourceType]
 		if !found || rate <= 0 {
-			return 0, false, fmt.Sprintf("no AWS Backup copy-to-appliance rate for backup_resource_type %q in this region's price catalog (only the appliance types have one)", resourceType)
+			return 0, false, i18n.N("no AWS Backup copy-to-appliance rate for backup_resource_type %q in this region's price catalog (only the appliance types have one)", resourceType)
 		}
 		total += resource.BackupApplianceCopyToApplianceGB * rate
 		declared = true
@@ -520,7 +524,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	switch strings.ToLower(resource.Type) {
 	case "ec2":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("ec2 resource %q missing instance_type", resource.Name)
+			return 0, missingField("ec2", resource.Name, "instance_type")
 		}
 		// An AMI whose billing code carries a license the catalog has no
 		// rate for (SQL Server, RHEL with HA, Ubuntu Pro, Windows BYOL...;
@@ -591,6 +595,9 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			}
 			price, ok := rates[strings.ToLower(resource.InstanceType)]
 			if !ok {
+				if strings.TrimSpace(resource.Tenancy) == "" {
+					return 0, unpricedf("unsupported ec2 instance type %q", resource.InstanceType)
+				}
 				return 0, unpricedf("unsupported ec2 instance type %q (tenancy %q)", resource.InstanceType, resource.Tenancy)
 			}
 			hourly = price
@@ -665,7 +672,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// the Linux/Unix rate lightsailBundleMonthly holds.
 	case "lightsail_instance":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("lightsail resource %q missing bundle_id", resource.Name)
+			return 0, missingField("lightsail", resource.Name, "bundle_id")
 		}
 		bundleMonthly := p.lightsailBundleMonthly
 		if resource.OS == "windows" {
@@ -685,7 +692,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// key built by pkg/pricing's lightsailDatabaseBundleMonthlyPrices.
 	case "lightsail_database":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("lightsail_database resource %q missing bundle_id", resource.Name)
+			return 0, missingField("lightsail_database", resource.Name, "bundle_id")
 		}
 		monthly, ok := p.lightsailDatabaseBundleMonthly[lightsailBaseBundleName(resource.InstanceType)]
 		if !ok {
@@ -745,7 +752,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		switch resource.InstanceType {
 		case "custom_instance_type":
 			if resource.CodeBuildFleetInstanceType == "" {
-				return 0, fmt.Errorf("codebuild_fleet resource %q missing compute_configuration.instance_type", resource.Name)
+				return 0, missingField("codebuild_fleet", resource.Name, "compute_configuration.instance_type")
 			}
 			if !envOK {
 				return 0, unpricedf("unsupported codebuild fleet environment_type %q", resource.CodeBuildFleetEnvironmentType)
@@ -820,7 +827,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 				instanceType = "ml.t3.medium"
 			}
 			if instanceType == "" {
-				return 0, fmt.Errorf("sagemaker_app resource %q missing resource_spec.instance_type", resource.Name)
+				return 0, missingField("sagemaker_app", resource.Name, "resource_spec.instance_type")
 			}
 			price, ok := p.sagemakerAppInstanceHourly[resource.InstanceType+":"+strings.ToLower(instanceType)]
 			if !ok {
@@ -939,10 +946,10 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// bulk-derived map key).
 	case "mq_broker":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("mq_broker resource %q missing broker instance_type", resource.Name)
+			return 0, i18n.Errorf("mq_broker resource %q missing broker instance_type", resource.Name)
 		}
 		if resource.MQEngineType == "" {
-			return 0, fmt.Errorf("mq_broker resource %q missing broker engine_type", resource.Name)
+			return 0, i18n.Errorf("mq_broker resource %q missing broker engine_type", resource.Name)
 		}
 		instanceType := strings.TrimPrefix(strings.ToLower(resource.InstanceType), "mq.")
 		prices, ok := p.mqBrokerHourlyByEngine[model.MQBrokerKey(resource.MQEngineType, resource.MultiAZ)]
@@ -957,7 +964,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "sagemaker_notebook":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("sagemaker_notebook resource %q missing instance_type", resource.Name)
+			return 0, missingField("sagemaker_notebook", resource.Name, "instance_type")
 		}
 		price, ok := p.sagemakerNotebookHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -987,7 +994,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "sagemaker_endpoint":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("sagemaker_endpoint resource %q missing instance_type", resource.Name)
+			return 0, missingField("sagemaker_endpoint", resource.Name, "instance_type")
 		}
 		price, ok := p.sagemakerEndpointHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1090,7 +1097,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "cloudsearch_domain":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("cloudsearch_domain resource %q missing instance_type", resource.Name)
+			return 0, missingField("cloudsearch_domain", resource.Name, "instance_type")
 		}
 		price, ok := p.cloudSearchInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1110,7 +1117,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// Redshift's node_type/number_of_nodes.
 	case "finspace_kx_cluster":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("finspace_kx_cluster resource %q missing node_type", resource.Name)
+			return 0, missingField("finspace_kx_cluster", resource.Name, "node_type")
 		}
 		price, ok := p.finSpaceKxNodeHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1123,7 +1130,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// number_of_nodes.
 	case "lightsail_container_service":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("lightsail_container_service resource %q missing power", resource.Name)
+			return 0, missingField("lightsail_container_service", resource.Name, "power")
 		}
 		price, ok := p.lightsailContainerServicePowerHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1133,7 +1140,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "appstream_image_builder":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("appstream_image_builder resource %q missing instance_type", resource.Name)
+			return 0, missingField("appstream_image_builder", resource.Name, "instance_type")
 		}
 		price, ok := p.appStreamImageBuilderInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1159,7 +1166,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "direct_connect_connection":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("direct_connect_connection resource %q missing bandwidth", resource.Name)
+			return 0, missingField("direct_connect_connection", resource.Name, "bandwidth")
 		}
 		bandwidth := directConnectBandwidthKey(resource.InstanceType)
 		// A facility that charges differently from the rest of its region
@@ -1187,7 +1194,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// AWS defaults (1 / 2 / 2), i.e. no extra component charge.
 	case "mwaa_environment":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("mwaa_environment resource %q missing environment_class", resource.Name)
+			return 0, missingField("mwaa_environment", resource.Name, "environment_class")
 		}
 		tier := mwaaTierName(resource.InstanceType)
 		envFee, ok := p.mwaaComponentHourly[tier+"_environment"]
@@ -1211,7 +1218,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "timestream_influxdb_instance":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("timestream_influxdb_instance resource %q missing db_instance_type", resource.Name)
+			return 0, missingField("timestream_influxdb_instance", resource.Name, "db_instance_type")
 		}
 		rates := p.timestreamInfluxDBInstanceHourly
 		if resource.MultiAZ {
@@ -1251,7 +1258,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// field of convenience" pattern as dax_cluster's node_type.
 	case "kendra_index":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("kendra_index resource %q missing edition", resource.Name)
+			return 0, missingField("kendra_index", resource.Name, "edition")
 		}
 		price, ok := p.kendraIndexEditionHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1282,7 +1289,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// aren't modeled (see model.Resource.EMRCoreInstanceType's doc comment).
 	case "emr_cluster":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("emr_cluster resource %q missing master_instance_group instance_type (or uses unsupported instance fleets)", resource.Name)
+			return 0, i18n.Errorf("emr_cluster resource %q missing master_instance_group instance_type (or uses unsupported instance fleets)", resource.Name)
 		}
 		masterType := strings.ToLower(resource.InstanceType)
 		masterEC2, ok := p.ec2HourlyUSD[masterType]
@@ -1331,7 +1338,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// posture as an unresolved aws_autoscaling_group.
 	case "emr_task_instance_group":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("emr_task_instance_group resource %q missing instance_type", resource.Name)
+			return 0, missingField("emr_task_instance_group", resource.Name, "instance_type")
 		}
 		taskType := strings.ToLower(resource.InstanceType)
 		taskEC2, ok := p.ec2HourlyUSD[taskType]
@@ -1352,7 +1359,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// multiplier — see dmsInstanceMultiAZHourly's doc comment.
 	case "dms_replication_instance":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("dms_replication_instance resource %q missing replication_instance_class", resource.Name)
+			return 0, missingField("dms_replication_instance", resource.Name, "replication_instance_class")
 		}
 		rates := p.dmsInstanceHourly
 		if resource.MultiAZ {
@@ -1481,7 +1488,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// this reuses ec2HourlyUSD directly rather than needing its own fetcher.
 	case "ec2_capacity_reservation":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("ec2_capacity_reservation resource %q missing instance_type", resource.Name)
+			return 0, missingField("ec2_capacity_reservation", resource.Name, "instance_type")
 		}
 		// tenancy="dedicated" is the same real, separate SKU the "ec2" case
 		// above uses (ec2DedicatedHourlyUSD, usagetype "DedicatedUsage:<type>")
@@ -1516,7 +1523,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// dms_replication_instance above.
 	case "appstream_fleet":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("appstream_fleet resource %q missing instance_type", resource.Name)
+			return 0, missingField("appstream_fleet", resource.Name, "instance_type")
 		}
 		price, ok := p.appStreamFleetInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1528,7 +1535,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// whole host is billed by family, not individual instance size).
 	case "ec2_dedicated_host":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("ec2_dedicated_host resource %q missing instance_family", resource.Name)
+			return 0, missingField("ec2_dedicated_host", resource.Name, "instance_family")
 		}
 		price, ok := p.ec2DedicatedHostFamilyHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1685,7 +1692,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// Serverless above).
 	case "qbusiness_index":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("qbusiness_index resource %q missing edition", resource.Name)
+			return 0, missingField("qbusiness_index", resource.Name, "edition")
 		}
 		price, ok := p.qBusinessIndexEditionHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1766,7 +1773,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// lookup key, so every real dax_cluster was silently unpriced outright.
 	case "dax_cluster":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("dax_cluster resource %q missing node_type", resource.Name)
+			return 0, missingField("dax_cluster", resource.Name, "node_type")
 		}
 		nodeType := strings.TrimPrefix(strings.ToLower(resource.InstanceType), "dax.")
 		price, ok := p.daxNodeHourly[nodeType]
@@ -1825,7 +1832,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// see pkg/pricing.memoryDBNodeEngineHourlyPrices's doc comment).
 	case "memorydb_cluster":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("memorydb_cluster resource %q missing node_type", resource.Name)
+			return 0, missingField("memorydb_cluster", resource.Name, "node_type")
 		}
 		price, ok := p.memoryDBNodeEngineHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1843,7 +1850,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// don't.
 	case "m2_environment":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("m2_environment resource %q missing instance_type/engine_type", resource.Name)
+			return 0, i18n.Errorf("m2_environment resource %q missing instance_type/engine_type", resource.Name)
 		}
 		price, ok := p.m2InstanceEngineHourly[strings.TrimPrefix(strings.ToLower(resource.InstanceType), "m2.")]
 		if !ok {
@@ -1855,7 +1862,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// instance_type — same reasoning as aws_dax_cluster's node_type.
 	case "managedblockchain_node":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("managedblockchain_node resource %q missing instance_type", resource.Name)
+			return 0, missingField("managedblockchain_node", resource.Name, "instance_type")
 		}
 		price, ok := p.managedBlockchainNodeHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -1868,7 +1875,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// EC2Hourly the way emr_cluster's is.
 	case "gamelift_fleet":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("gamelift_fleet resource %q missing ec2_instance_type", resource.Name)
+			return 0, missingField("gamelift_fleet", resource.Name, "ec2_instance_type")
 		}
 		price, ok := p.gameLiftInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -2060,7 +2067,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "ebs":
 		if resource.SizeGB <= 0 {
-			return 0, fmt.Errorf("ebs resource %q missing or invalid size_gb", resource.Name)
+			return 0, i18n.Errorf("%s resource %q missing or invalid size_gb", "ebs", resource.Name)
 		}
 		volumeType := strings.ToLower(resource.VolumeType)
 		if volumeType == "" {
@@ -2078,7 +2085,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "s3":
 		if resource.SizeGB <= 0 {
-			return 0, fmt.Errorf("s3 resource %q missing or invalid size_gb", resource.Name)
+			return 0, i18n.Errorf("%s resource %q missing or invalid size_gb", "s3", resource.Name)
 		}
 		storageClass := strings.ToLower(resource.VolumeType)
 		if storageClass == "" {
@@ -2103,7 +2110,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 
 	case "efs":
 		if resource.SizeGB <= 0 {
-			return 0, fmt.Errorf("efs resource %q missing or invalid size_gb", resource.Name)
+			return 0, i18n.Errorf("%s resource %q missing or invalid size_gb", "efs", resource.Name)
 		}
 		storageClass := strings.ToLower(resource.VolumeType)
 		if storageClass == "" {
@@ -2286,7 +2293,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// number_of_workers already established.
 	case "msk_cluster":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("msk_cluster resource %q missing broker_node_group_info.instance_type", resource.Name)
+			return 0, missingField("msk_cluster", resource.Name, "broker_node_group_info.instance_type")
 		}
 		brokerHourly, ok := p.mskBrokerInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -2375,7 +2382,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// cost, not an unknown one.
 	case "elasticache_serverless":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("elasticache_serverless resource %q missing engine", resource.Name)
+			return 0, missingField("elasticache_serverless", resource.Name, "engine")
 		}
 		engine := strings.ToLower(resource.InstanceType)
 		ecpuRate, ok := p.elastiCacheServerlessECPUHourly[engine]
@@ -2411,7 +2418,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// multiplied in here, same reason as msk_cluster above.
 	case "redshift":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("redshift resource %q missing node_type", resource.Name)
+			return 0, missingField("redshift", resource.Name, "node_type")
 		}
 		price, ok := p.redshiftNodeInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -2436,7 +2443,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// medialive_channel_output.
 	case "opensearch_domain":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("opensearch_domain resource %q missing cluster_config.instance_type", resource.Name)
+			return 0, missingField("opensearch_domain", resource.Name, "cluster_config.instance_type")
 		}
 		price, ok := p.openSearchInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -2490,7 +2497,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// resourceCount, same as every other synthetic-child case.
 	case "opensearch_domain_master", "opensearch_domain_warm":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("%s resource %q missing instance type", resource.Type, resource.Name)
+			return 0, i18n.Errorf("%s resource %q missing instance type", resource.Type, resource.Name)
 		}
 		price, ok := p.openSearchInstanceHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -2511,7 +2518,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 	// deliberately NOT multiplied in-case, same reason as msk_cluster.
 	case "elasticache_cluster":
 		if resource.InstanceType == "" {
-			return 0, fmt.Errorf("elasticache_cluster resource %q missing node_type", resource.Name)
+			return 0, missingField("elasticache_cluster", resource.Name, "node_type")
 		}
 		price, ok := p.elastiCacheNodeEngineHourly[strings.ToLower(resource.InstanceType)]
 		if !ok {
@@ -2677,7 +2684,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			case "gateway":
 				lookupType = "gwlb"
 			default:
-				return 0, fmt.Errorf("invalid lb-type %q (allowed: application|network|gateway)", resource.LBType)
+				return 0, i18n.Errorf("invalid lb-type %q (allowed: application|network|gateway)", resource.LBType)
 			}
 		}
 
@@ -2911,7 +2918,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 					return 0, unpricedf("%s", reason)
 				}
 			}
-			return 0, unpricedf("%s is billed by real usage, not a fixed capacity — pass --with-usage for a real price", resource.Type)
+			return 0, unpricedf("%s "+needsVolumeReason+", not a fixed capacity — pass --with-usage for a real price", resource.Type)
 		} else {
 			// No base rate. The add-ons below (and after this switch) may
 			// still price it; if nothing does, the final return reports it
@@ -3300,7 +3307,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 		hourly += monthlyToHourly(monthly)
 	}
 
-	hourly += monthlyToHourly(float64(resource.ElasticIPs) * p.elasticIPsPriceMonthly)
+	hourly += monthlyToHourly(float64(resource.ElasticIPs+resource.PublicIPv4Count) * p.elasticIPsPriceMonthly)
 
 	if resource.BackupDays > 0 && (resource.Type == "rds" || resource.Type == "rds_cluster" || resource.Type == "docdb_cluster") {
 		// AWS includes automated-backup storage free up to 100% of the DB's
@@ -3338,7 +3345,7 @@ func (p *PriceCatalog) HourlyRate(resource model.Resource) (float64, error) {
 			mode = "provisioned"
 		}
 		if mode != "provisioned" && mode != "on-demand" {
-			return 0, fmt.Errorf("invalid dynamo-mode %q (allowed: provisioned|on-demand)", resource.DynamoMode)
+			return 0, i18n.Errorf("invalid dynamo-mode %q (allowed: provisioned|on-demand)", resource.DynamoMode)
 		}
 
 		if mode == "provisioned" {
@@ -3995,6 +4002,21 @@ var usageBasedNonLambdaRates = map[string]bool{
 	"guardduty": true, "securityhub": true, "config": true,
 	"cloudtrail": true, "kinesis_firehose": true,
 	"datasync_task": true, "step_functions": true,
+}
+
+// The UnavailableReason of a resource that a usage file can price has one of
+// these; see NeedsUsageFile.
+const (
+	needsVolumeReason     = "is billed by real usage"
+	needsBackupTypeReason = "backup_vault monthly_gb needs a backup_resource_type in the --usage file"
+)
+
+// NeedsUsageFile reports whether a resource with this UnavailableReason has
+// no price only for lack of what a usage file declares. With any other reason
+// (no rate in the region, a mode with no rate) it stays unpriced whatever
+// the file says.
+func NeedsUsageFile(unavailableReason string) bool {
+	return strings.Contains(unavailableReason, needsVolumeReason) || strings.Contains(unavailableReason, needsBackupTypeReason)
 }
 
 // usageOnlyNoFallbackTypes lists usage-based resource types with no
@@ -4915,35 +4937,62 @@ func (p *PriceCatalog) perUnitUsageMonthly(rateKey string, qty float64) (float64
 	}
 	rate, ok := p.usageBasedPerUnitRates[rateKey]
 	if !ok {
-		return 0, unpricedf("no %s rate available in this region", perUnitUsageLabel[rateKey])
+		return 0, unpricedf("no %s rate available in this region", perUnitUsageLabel(rateKey))
 	}
 	return qty * rate, nil
 }
 
-var perUnitUsageLabel = map[string]string{
-	"kinesis_stream_ondemand_ingest":       "Kinesis Data Streams data-written",
-	"kinesis_stream_ondemand_read":         "Kinesis Data Streams data-read",
-	"kinesis_stream_put_payload_unit":      "Kinesis Data Streams PUT payload unit",
-	"kinesis_ondemand_extended_retention":  "Kinesis Data Streams on-demand extended retention",
-	"kinesis_ondemand_long_term_retention": "Kinesis Data Streams on-demand long-term retention",
-	"kinesis_ondemand_efo_read":            "Kinesis Data Streams on-demand enhanced fan-out read",
-	"kinesis_long_term_retention":          "Kinesis Data Streams long-term retention",
-	"kinesis_long_term_read":               "Kinesis Data Streams long-term data retrieval",
-	"kinesis_efo_read":                     "Kinesis Data Streams enhanced fan-out read",
-	"msk_express_ingest":                   "MSK Express data-written",
-	"msk_express_ingest_m8g":               "MSK Express (m8g) data-written",
-	"msk_express_storage":                  "MSK Express storage",
-	"msk_tiered_storage":                   "MSK tiered storage",
-	"msk_tiered_read":                      "MSK tiered storage data retrieval",
-	"msk_serverless_partition_hour":        "MSK Serverless partition-hour",
-	"msk_serverless_ingest":                "MSK Serverless data-in",
-	"msk_serverless_read":                  "MSK Serverless data-out",
-	"msk_serverless_storage":               "MSK Serverless storage",
-	"vpc_endpoint_interface_data":          "VPC interface endpoint data-processing",
-	"vpc_endpoint_resource_data":           "VPC resource endpoint data-processing",
-	"vpc_endpoint_gwlbe_data":              "Gateway Load Balancer endpoint data-processing",
-	"opensearch_managed_storage":           "OpenSearch managed storage",
-	"opensearch_io1_iops":                  "OpenSearch io1 provisioned IOPS",
+// perUnitUsageLabel names a rate key of perUnitUsageMonthly.
+func perUnitUsageLabel(rateKey string) string {
+	switch rateKey {
+	case "kinesis_stream_ondemand_ingest":
+		return i18n.N("Kinesis Data Streams data-written")
+	case "kinesis_stream_ondemand_read":
+		return i18n.N("Kinesis Data Streams data-read")
+	case "kinesis_stream_put_payload_unit":
+		return i18n.N("Kinesis Data Streams PUT payload unit")
+	case "kinesis_ondemand_extended_retention":
+		return i18n.N("Kinesis Data Streams on-demand extended retention")
+	case "kinesis_ondemand_long_term_retention":
+		return i18n.N("Kinesis Data Streams on-demand long-term retention")
+	case "kinesis_ondemand_efo_read":
+		return i18n.N("Kinesis Data Streams on-demand enhanced fan-out read")
+	case "kinesis_long_term_retention":
+		return i18n.N("Kinesis Data Streams long-term retention")
+	case "kinesis_long_term_read":
+		return i18n.N("Kinesis Data Streams long-term data retrieval")
+	case "kinesis_efo_read":
+		return i18n.N("Kinesis Data Streams enhanced fan-out read")
+	case "msk_express_ingest":
+		return i18n.N("MSK Express data-written")
+	case "msk_express_ingest_m8g":
+		return i18n.N("MSK Express (m8g) data-written")
+	case "msk_express_storage":
+		return i18n.N("MSK Express storage")
+	case "msk_tiered_storage":
+		return i18n.N("MSK tiered storage")
+	case "msk_tiered_read":
+		return i18n.N("MSK tiered storage data retrieval")
+	case "msk_serverless_partition_hour":
+		return i18n.N("MSK Serverless partition-hour")
+	case "msk_serverless_ingest":
+		return i18n.N("MSK Serverless data-in")
+	case "msk_serverless_read":
+		return i18n.N("MSK Serverless data-out")
+	case "msk_serverless_storage":
+		return i18n.N("MSK Serverless storage")
+	case "vpc_endpoint_interface_data":
+		return i18n.N("VPC interface endpoint data-processing")
+	case "vpc_endpoint_resource_data":
+		return i18n.N("VPC resource endpoint data-processing")
+	case "vpc_endpoint_gwlbe_data":
+		return i18n.N("Gateway Load Balancer endpoint data-processing")
+	case "opensearch_managed_storage":
+		return i18n.N("OpenSearch managed storage")
+	case "opensearch_io1_iops":
+		return i18n.N("OpenSearch io1 provisioned IOPS")
+	}
+	return rateKey
 }
 
 // sumPerUnitUsage adds up several declared quantities (rate key, quantity

@@ -1,0 +1,770 @@
+{
+  " (%d resources)": {
+    "es": " (%d recursos)",
+    "pt": " (%d recursos)",
+    "de": " (%d Ressourcen)",
+    "ja": " （リソース %d 個）"
+  },
+  "$%.2f/month": {
+    "es": "$%.2f/mes",
+    "pt": "$%.2f/mês",
+    "de": "$%.2f/Monat",
+    "ja": "$%.2f/月"
+  },
+  "%d IOPS and %s": {
+    "es": "%d IOPS y %s",
+    "pt": "%d IOPS e %s",
+    "de": "%d IOPS und %s",
+    "ja": "%d IOPS と %s"
+  },
+  "%d NAT Gateways [NAT Gateway]": {
+    "es": "%d NAT Gateways [NAT Gateway]",
+    "pt": "%d NAT Gateways [NAT Gateway]",
+    "de": "%d NAT Gateways [NAT Gateway]",
+    "ja": "NAT Gateway %d 個 [NAT Gateway]"
+  },
+  "%d identical instances with no Auto Scaling Group. An ASG scales with demand instead of paying for %d fixed instances all month.": {
+    "es": "%d instancias idénticas sin Auto Scaling Group. Un ASG se ajusta a la demanda en lugar de pagar %d instancias fijas todo el mes.",
+    "pt": "%d instâncias idênticas sem Auto Scaling Group. Um ASG acompanha a demanda em vez de pagar por %d instâncias fixas o mês inteiro.",
+    "de": "%d identische Instanzen ohne Auto Scaling Group. Eine ASG passt sich dem Bedarf an, statt den ganzen Monat für %d feste Instanzen zu zahlen.",
+    "ja": "同じインスタンスが %d 個あり、Auto Scaling Group がありません。ASG なら、固定の %d インスタンス分を 1 か月ずっと支払う代わりに需要に合わせて増減します。"
+  },
+  "%d more services": {
+    "es": "%d servicios más",
+    "pt": "Mais %d serviços",
+    "de": "%d weitere Dienste",
+    "ja": "ほか %d サービス"
+  },
+  "%d-day backup retention. Check whether that compliance/DR requirement is real; lowering it to %d days reduces backup storage.": {
+    "es": "Retención de backups de %d días. Revisa si ese requisito de cumplimiento o de DR es real; bajarla a %d días reduce el almacenamiento de backups.",
+    "pt": "Retenção de backups de %d dias. Verifique se essa exigência de conformidade ou de DR é real; reduzi-la para %d dias diminui o armazenamento de backups.",
+    "de": "Backup-Aufbewahrung von %d Tagen. Prüfe, ob diese Compliance- oder DR-Vorgabe wirklich gilt; %d Tage brauchen weniger Backup-Speicher.",
+    "ja": "バックアップ保持期間は %d 日です。そのコンプライアンス/DR 要件が本当に必要か確認してください。%d 日に短縮するとバックアップストレージが減ります。"
+  },
+  "%s  ×%d of %d": {
+    "es": "%s  ×%d de %d",
+    "pt": "%s  ×%d de %d",
+    "de": "%s  ×%d von %d",
+    "ja": "%s  ×%d / %d"
+  },
+  "%s (%d resources)": {
+    "es": "%s (%d recursos)",
+    "pt": "%s (%d recursos)",
+    "de": "%s (%d Ressourcen)",
+    "ja": "%s（リソース %d 個）"
+  },
+  "%s (1 resource)": {
+    "es": "%s (1 recurso)",
+    "pt": "%s (1 recurso)",
+    "de": "%s (1 Ressource)",
+    "ja": "%s（リソース 1 個）"
+  },
+  "%s (Potential savings: ~%s/month)": {
+    "es": "%s (Ahorro potencial: ~%s/mes)",
+    "pt": "%s (Economia potencial: ~%s/mês)",
+    "de": "%s (Mögliche Einsparungen: ~%s/Monat)",
+    "ja": "%s（削減見込み: 約 %s/月）"
+  },
+  "%s Savings Plan — %s/month committed": {
+    "es": "%s Savings Plan: %s/mes comprometidos",
+    "pt": "%s Savings Plan: %s/mês comprometidos",
+    "de": "%s Savings Plan: %s/Monat zugesagt",
+    "ja": "%s Savings Plan: コミットメント %s/月"
+  },
+  "%s and %s": {
+    "es": "%s y %s",
+    "pt": "%s e %s",
+    "de": "%s und %s",
+    "ja": "%s と %s"
+  },
+  "%s is an older instance family. Switching to the newer %s (%s) is cheaper at the same size.": {
+    "es": "%s es de una familia de instancias anterior. Pasar a la más nueva, %s (%s), es más barato con el mismo tamaño.",
+    "pt": "%s é de uma família de instâncias mais antiga. Mudar para a mais nova, %s (%s), é mais barato no mesmo tamanho.",
+    "de": "%s gehört zu einer älteren Instanzfamilie. Die neuere %s (%s) ist bei gleicher Größe günstiger.",
+    "ja": "%s は旧世代のインスタンスファミリーです。新しい %s（%s）に切り替えると、同じサイズでより安くなります。"
+  },
+  "%s is an x86 node type. %s (AWS Graviton/ARM64) is cheaper for the same size and memory — ElastiCache manages the engine, so this is a node_type change with a brief failover, not an architecture port.": {
+    "es": "%s es un tipo de nodo x86. %s (AWS Graviton/ARM64) es más barato con el mismo tamaño y memoria: ElastiCache administra el motor, así que es un cambio de node_type con un failover breve, no una migración de arquitectura.",
+    "pt": "%s é um tipo de nó x86. %s (AWS Graviton/ARM64) é mais barato com o mesmo tamanho e memória: o ElastiCache gerencia o mecanismo, então é uma mudança de node_type com um failover breve, não uma migração de arquitetura.",
+    "de": "%s ist ein x86-Knotentyp. %s (AWS Graviton/ARM64) ist bei gleicher Größe und gleichem Arbeitsspeicher günstiger: ElastiCache verwaltet die Engine, es ist also eine Änderung von node_type mit kurzem Failover, keine Portierung.",
+    "ja": "%s は x86 のノードタイプです。%s（AWS Graviton/ARM64）は同じサイズとメモリでより安価です。エンジンは ElastiCache が管理するため、短いフェイルオーバーを伴う node_type の変更だけで済み、アーキテクチャの移植は不要です。"
+  },
+  "%s runs on x86. %s (%s, AWS Graviton/ARM64) is cheaper at the same size — confirm your AMI/container images and any compiled dependencies actually support ARM64 before switching; this is an architecture change, not just a family swap.": {
+    "es": "%s usa x86. %s (%s, AWS Graviton/ARM64) es más barato con el mismo tamaño. Antes de cambiar confirma que tu AMI, tus imágenes de contenedor y las dependencias compiladas funcionen en ARM64: es un cambio de arquitectura, no solo de familia.",
+    "pt": "%s usa x86. %s (%s, AWS Graviton/ARM64) é mais barato no mesmo tamanho. Antes de mudar, confirme que a sua AMI, as imagens de contêiner e as dependências compiladas funcionam em ARM64: é uma mudança de arquitetura, não só de família.",
+    "de": "%s läuft auf x86. %s (%s, AWS Graviton/ARM64) ist bei gleicher Größe günstiger. Prüfe vor dem Wechsel, dass deine AMI, deine Container-Images und kompilierte Abhängigkeiten ARM64 wirklich unterstützen: Das ist ein Architekturwechsel, nicht nur eine andere Familie.",
+    "ja": "%s は x86 で動いています。%s（%s、AWS Graviton/ARM64）は同じサイズでより安価です。切り替える前に、AMI、コンテナイメージ、コンパイル済みの依存関係が ARM64 に対応していることを確認してください。ファミリーの変更だけでなく、アーキテクチャの変更です。"
+  },
+  "%s within ±%.0f%% (net %s)": {
+    "es": "%s dentro de ±%.0f%% (neto %s)",
+    "pt": "%s dentro de ±%.0f%% (líquido %s)",
+    "de": "%s innerhalb von ±%.0f%% (netto %s)",
+    "ja": "%s が ±%.0f%% 以内（差し引き %s）"
+  },
+  "%s — %s/month": {
+    "es": "%s: %s/mes",
+    "pt": "%s: %s/mês",
+    "de": "%s: %s/Monat",
+    "ja": "%s: %s/月"
+  },
+  "%s → %s/month": {
+    "es": "%s → %s/mes",
+    "pt": "%s → %s/mês",
+    "de": "%s → %s/Monat",
+    "ja": "%s → %s/月"
+  },
+  "(actual is %.0f%% above the estimate)": {
+    "es": "(lo real está %.0f%% por encima de la estimación)",
+    "pt": "(o real está %.0f%% acima da estimativa)",
+    "de": "(tatsächlich %.0f%% über der Schätzung)",
+    "ja": "（実際の請求は見積もりより %.0f%% 多い）"
+  },
+  "(actual is %.0f%% below the estimate)": {
+    "es": "(lo real está %.0f%% por debajo de la estimación)",
+    "pt": "(o real está %.0f%% abaixo da estimativa)",
+    "de": "(tatsächlich %.0f%% unter der Schätzung)",
+    "ja": "（実際の請求は見積もりより %.0f%% 少ない）"
+  },
+  "(cached — pass --reconcile-refresh to re-query Cost Explorer)": {
+    "es": "(en caché: usa --reconcile-refresh para volver a consultar Cost Explorer)",
+    "pt": "(em cache: use --reconcile-refresh para consultar o Cost Explorer de novo)",
+    "de": "(aus dem Cache: --reconcile-refresh fragt Cost Explorer erneut ab)",
+    "ja": "（キャッシュ済み: --reconcile-refresh で Cost Explorer に再度問い合わせます）"
+  },
+  "(unattributed — sending ENI not in this IaC)": {
+    "es": "(sin atribuir: la ENI de origen no está en este IaC)",
+    "pt": "(sem atribuição: a ENI de origem não está neste IaC)",
+    "de": "(nicht zugeordnet: sendende ENI nicht in diesem IaC)",
+    "ja": "（割り当て不可: 送信元の ENI がこの IaC にない）"
+  },
+  "(untagged)": {
+    "es": "(sin tag)",
+    "pt": "(sem tag)",
+    "de": "(ohne Tag)",
+    "ja": "（タグなし）"
+  },
+  ", %s family": {
+    "es": ", familia %s",
+    "pt": ", família %s",
+    "de": ", Familie %s",
+    "ja": "、ファミリー %s"
+  },
+  ", expires %s": {
+    "es": ", vence el %s",
+    "pt": ", vence em %s",
+    "de": ", läuft am %s ab",
+    "ja": "、期限 %s"
+  },
+  "1 more service": {
+    "es": "1 servicio más",
+    "pt": "Mais 1 serviço",
+    "de": "1 weiterer Dienst",
+    "ja": "ほか 1 サービス"
+  },
+  "AWS actually billed:": {
+    "es": "Lo que AWS cobró:",
+    "pt": "O que a AWS cobrou:",
+    "de": "Von AWS tatsächlich berechnet:",
+    "ja": "AWS の実際の請求額:"
+  },
+  "Active Savings Plans:": {
+    "es": "Savings Plans activos:",
+    "pt": "Savings Plans ativos:",
+    "de": "Aktive Savings Plans:",
+    "ja": "有効な Savings Plans:"
+  },
+  "Add a lifecycle/storage-class transition rule to %d S3 buckets": {
+    "es": "Agrega una regla de ciclo de vida o de transición de clase de almacenamiento a %d buckets de S3",
+    "pt": "Adicione uma regra de ciclo de vida ou de transição de classe de armazenamento a %d buckets do S3",
+    "de": "%d S3-Buckets eine Lebenszyklusregel (Wechsel der Speicherklasse) geben",
+    "ja": "S3 バケット %d 個にライフサイクル/ストレージクラス移行ルールを追加"
+  },
+  "Add a lifecycle/storage-class transition rule to 1 S3 bucket": {
+    "es": "Agrega una regla de ciclo de vida o de transición de clase de almacenamiento a 1 bucket de S3",
+    "pt": "Adicione uma regra de ciclo de vida ou de transição de classe de armazenamento a 1 bucket do S3",
+    "de": "1 S3-Bucket eine Lebenszyklusregel (Wechsel der Speicherklasse) geben",
+    "ja": "S3 バケット 1 個にライフサイクル/ストレージクラス移行ルールを追加"
+  },
+  "Add tags (Environment, Owner, Team, CostCenter) and an explicit name.": {
+    "es": "Agrega tags (Environment, Owner, Team, CostCenter) y un nombre explícito.",
+    "pt": "Adicione tags (Environment, Owner, Team, CostCenter) e um nome explícito.",
+    "de": "Füge Tags (Environment, Owner, Team, CostCenter) und einen eindeutigen Namen hinzu.",
+    "ja": "タグ（Environment、Owner、Team、CostCenter）と明示的な名前を追加してください。"
+  },
+  "Add tags to %d resources (Environment, Owner, Team, CostCenter)": {
+    "es": "Agrega tags a %d recursos (Environment, Owner, Team, CostCenter)",
+    "pt": "Adicione tags a %d recursos (Environment, Owner, Team, CostCenter)",
+    "de": "Tags zu %d Ressourcen hinzufügen (Environment, Owner, Team, CostCenter)",
+    "ja": "%d 個のリソースにタグを追加（Environment、Owner、Team、CostCenter）"
+  },
+  "Add tags to 1 resource (Environment, Owner, Team, CostCenter)": {
+    "es": "Agrega tags a 1 recurso (Environment, Owner, Team, CostCenter)",
+    "pt": "Adicione tags a 1 recurso (Environment, Owner, Team, CostCenter)",
+    "de": "Tags zu 1 Ressource hinzufügen (Environment, Owner, Team, CostCenter)",
+    "ja": "1 個のリソースにタグを追加（Environment、Owner、Team、CostCenter）"
+  },
+  "Billed, but not in your IaC:": {
+    "es": "Cobrado, pero no está en tu IaC:",
+    "pt": "Cobrado, mas não está no seu IaC:",
+    "de": "Berechnet, aber nicht in deinem IaC:",
+    "ja": "請求されているが IaC にないもの:"
+  },
+  "By cost-allocation tag (%s):": {
+    "es": "Por tag de asignación de costos (%s):",
+    "pt": "Por tag de alocação de custos (%s):",
+    "de": "Nach Kostenzuordnungs-Tag (%s):",
+    "ja": "コスト配分タグ別（%s）:"
+  },
+  "By service:": {
+    "es": "Por servicio:",
+    "pt": "Por serviço:",
+    "de": "Je Dienst:",
+    "ja": "サービス別:"
+  },
+  "COMMITMENT COVERAGE": {
+    "es": "COBERTURA DE COMPROMISOS",
+    "pt": "COBERTURA DE COMPROMISSOS",
+    "de": "ABDECKUNG DURCH ZUSAGEN",
+    "ja": "コミットメントのカバレッジ"
+  },
+  "Confirm the volume doesn't need that first.": {
+    "es": "Antes confirma que el volumen no necesite eso.",
+    "pt": "Antes, confirme que o volume não precisa disso.",
+    "de": "Prüfe vorher, dass das Volume das nicht braucht.",
+    "ja": "先に、ボリュームにそれが必要ないことを確認してください。"
+  },
+  "Confirm what the database needs first.": {
+    "es": "Antes confirma qué necesita la base de datos.",
+    "pt": "Antes, confirme do que o banco de dados precisa.",
+    "de": "Prüfe zuerst, was die Datenbank braucht.",
+    "ja": "先に、データベースに必要な性能を確認してください。"
+  },
+  "Cost Explorer resource-level data isn't enabled for this account — reconciliation is at service resolution only. Enable it in the Cost Explorer settings page for per-instance detail.": {
+    "es": "Los datos por recurso de Cost Explorer no están activados en esta cuenta: la reconciliación es solo por servicio. Actívalos en la página de configuración de Cost Explorer para ver el detalle por instancia.",
+    "pt": "Os dados por recurso do Cost Explorer não estão ativados nesta conta: a reconciliação é só por serviço. Ative-os na página de configurações do Cost Explorer para ver o detalhe por instância.",
+    "de": "Daten auf Ressourcenebene sind im Cost Explorer dieses Kontos nicht aktiviert: Der Abgleich zeigt nur Dienste. Aktiviere sie auf der Einstellungsseite des Cost Explorer, um Details je Instanz zu sehen.",
+    "ja": "このアカウントでは Cost Explorer のリソースレベルのデータが有効になっていないため、サービス単位のみの突き合わせです。インスタンスごとの詳細を見るには、Cost Explorer の設定ページで有効にしてください。"
+  },
+  "Cost Explorer returned nothing grouped by %q — activate it as a cost-allocation tag in the AWS billing console (it can take ~24h to backfill).": {
+    "es": "Cost Explorer no devolvió nada agrupado por %q: actívalo como tag de asignación de costos en la consola de facturación de AWS (puede tardar ~24h en completarse).",
+    "pt": "O Cost Explorer não retornou nada agrupado por %q: ative-o como tag de alocação de custos no console de faturamento da AWS (pode levar ~24h para ser preenchido).",
+    "de": "Cost Explorer lieferte nichts gruppiert nach %q: Aktiviere es als Kostenzuordnungs-Tag in der AWS-Abrechnungskonsole (das Auffüllen kann ~24h dauern).",
+    "ja": "Cost Explorer から %q でグループ化された結果は返りませんでした。AWS の請求コンソールでコスト配分タグとして有効化してください（反映まで約 24h かかることがあります）。"
+  },
+  "Covered:": {
+    "es": "Cubierto:",
+    "pt": "Coberto:",
+    "de": "Abgedeckt:",
+    "ja": "カバー済み:"
+  },
+  "Cross-AZ / inter-AZ (regional)": {
+    "es": "Entre AZ (regional)",
+    "pt": "Entre AZs (regional)",
+    "de": "Zwischen AZs (regional)",
+    "ja": "AZ 間（リージョン内）"
+  },
+  "Default AWS-named resource. Rename it following explicit naming rules.": {
+    "es": "Recurso con el nombre por defecto de AWS. Cámbialo siguiendo reglas de nombres explícitas.",
+    "pt": "Recurso com o nome padrão da AWS. Renomeie-o seguindo regras de nomes explícitas.",
+    "de": "Ressource mit dem AWS-Standardnamen. Benenne sie nach klaren Namensregeln um.",
+    "ja": "AWS の既定の名前のままのリソースです。明確な命名規則に従って名前を変更してください。"
+  },
+  "Direct-to-internet via Internet Gateway": {
+    "es": "Directo a internet por Internet Gateway",
+    "pt": "Direto para a internet por Internet Gateway",
+    "de": "Direkt ins Internet über Internet Gateway",
+    "ja": "Internet Gateway 経由でインターネットへ直接"
+  },
+  "Drift breakdown — where the delta comes from:": {
+    "es": "Detalle de la diferencia: de dónde viene:",
+    "pt": "Detalhe da diferença: de onde ela vem:",
+    "de": "Aufschlüsselung der Abweichung: woher sie kommt:",
+    "ja": "差額の内訳:"
+  },
+  "Drop the %d IOPS setting: gp3 doesn't accept less than it includes.": {
+    "es": "Quita el valor de %d IOPS: gp3 no acepta menos de lo que ya incluye.",
+    "pt": "Remova o valor de %d IOPS: o gp3 não aceita menos do que já inclui.",
+    "de": "Entferne die Einstellung von %d IOPS: gp3 akzeptiert nicht weniger, als schon enthalten ist.",
+    "ja": "%d IOPS の設定は削除してください。gp3 は標準で含まれる値より小さい値を受け付けません。"
+  },
+  "EKS Auto Mode is enabled: AWS provisions and manages EC2 Managed Instances for this cluster dynamically at runtime, outside this Terraform config. Their compute cost (base EC2 rate + a per-instance-type management surcharge, e.g. ~$0.0102/hr for c5.large) is NOT included in this estimate.": {
+    "es": "EKS Auto Mode está activado: AWS aprovisiona y administra EC2 Managed Instances para este clúster de forma dinámica, fuera de esta configuración de Terraform. Su costo de cómputo (la tarifa base de EC2 + un recargo de administración por tipo de instancia, p. ej. ~$0.0102/h para c5.large) NO está incluido en esta estimación.",
+    "pt": "O EKS Auto Mode está ativado: a AWS provisiona e gerencia EC2 Managed Instances para este cluster dinamicamente, fora desta configuração do Terraform. O custo de computação delas (a tarifa base do EC2 + uma sobretaxa de gerenciamento por tipo de instância, p. ex. ~$0.0102/h para c5.large) NÃO está incluído nesta estimativa.",
+    "de": "EKS Auto Mode ist aktiviert: AWS stellt für diesen Cluster zur Laufzeit EC2 Managed Instances bereit und verwaltet sie, außerhalb dieser Terraform-Konfiguration. Ihre Rechenkosten (EC2-Grundpreis + Verwaltungsaufschlag je Instanztyp, z. B. ~$0.0102/Std. für c5.large) sind in dieser Schätzung NICHT enthalten.",
+    "ja": "EKS Auto Mode が有効です。AWS がこのクラスター用の EC2 マネージドインスタンスを、この Terraform 設定の外で実行時に動的にプロビジョニングして管理します。そのコンピューティングコスト（EC2 の基本料金 + インスタンスタイプごとの管理料金、例: c5.large で約 $0.0102/時間）は、この見積もりに含まれていません。"
+  },
+  "Estimated savings: %s/month%s": {
+    "es": "Ahorro estimado: %s/mes%s",
+    "pt": "Economia estimada: %s/mês%s",
+    "de": "Geschätzte Einsparung: %s/Monat%s",
+    "ja": "推定節約額: %s/月%s"
+  },
+  "Everything outside the covered EC2/RDS units (Lambda, S3, data transfer, autoscaled or uncovered capacity) stays at list price — this figure is the list total minus only the real commitment savings, not a full effective bill.": {
+    "es": "Todo lo que queda fuera de las unidades de EC2/RDS cubiertas (Lambda, S3, transferencia de datos, capacidad con autoscaling o sin cubrir) sigue a precio de lista: esta cifra es el total de lista menos solo el ahorro real de los compromisos, no una factura efectiva completa.",
+    "pt": "Tudo o que fica fora das unidades de EC2/RDS cobertas (Lambda, S3, transferência de dados, capacidade com autoscaling ou sem cobertura) continua no preço de tabela: este valor é o total de tabela menos só a economia real dos compromissos, não uma fatura efetiva completa.",
+    "de": "Alles außerhalb der abgedeckten EC2/RDS-Einheiten (Lambda, S3, Datenübertragung, automatisch skalierte oder nicht abgedeckte Kapazität) bleibt beim Listenpreis: Diese Zahl ist die Listensumme abzüglich der echten Einsparungen durch Zusagen, keine vollständige effektive Rechnung.",
+    "ja": "カバーされた EC2/RDS 以外（Lambda、S3、データ転送、オートスケールする、またはカバーされていないキャパシティ）は定価のままです。この金額は定価の合計からコミットメントによる実際の節約額だけを引いたもので、完全な実質請求額ではありません。"
+  },
+  "FINOPS RECOMMENDATIONS": {
+    "es": "RECOMENDACIONES FINOPS",
+    "pt": "RECOMENDAÇÕES FINOPS",
+    "de": "FINOPS-EMPFEHLUNGEN",
+    "ja": "FINOPS の推奨事項"
+  },
+  "FINOPS RECOMMENDATIONS (Potential savings: ~$0/month)": {
+    "es": "RECOMENDACIONES FINOPS (Ahorro potencial: ~$0/mes)",
+    "pt": "RECOMENDAÇÕES FINOPS (Economia potencial: ~$0/mês)",
+    "de": "FINOPS-EMPFEHLUNGEN (Mögliche Einsparungen: ~$0/Monat)",
+    "ja": "FINOPS の推奨事項（削減見込み: 約 $0/月）"
+  },
+  "FINOPS — IN THIS CHANGE": {
+    "es": "FINOPS: EN ESTE CAMBIO",
+    "pt": "FINOPS: NESTA MUDANÇA",
+    "de": "FINOPS: IN DIESER ÄNDERUNG",
+    "ja": "FINOPS: この変更"
+  },
+  "Fronts exactly one Lambda function (%s) as a simple pass-through, with no custom authorizer, non-default method/route authorization, usage plan, custom domain, or WAF association found — a Lambda Function URL gives that same function a direct HTTPS endpoint at no charge, eliminating this API Gateway's real per-request cost entirely. Only replace it if you don't actually need API Gateway's request transformation, custom domain, or throttling features; a Function URL supports IAM or no auth, not a custom/Cognito authorizer.": {
+    "es": "Está delante de una sola función Lambda (%s) y solo le pasa las solicitudes, sin authorizer propio, autorización no predeterminada por método o ruta, plan de uso, dominio propio ni asociación con WAF: una Lambda Function URL le da a esa misma función un endpoint HTTPS directo sin cargo, y elimina por completo el costo por solicitud de este API Gateway. Reemplázalo solo si no necesitas la transformación de solicitudes, el dominio propio ni la limitación de tráfico de API Gateway; una Function URL admite IAM o sin autenticación, no un authorizer propio ni de Cognito.",
+    "pt": "Está na frente de uma única função Lambda (%s) e só repassa as requisições, sem authorizer próprio, autorização não padrão por método ou rota, plano de uso, domínio próprio nem associação com WAF: uma Lambda Function URL dá a essa mesma função um endpoint HTTPS direto sem custo, e elimina por completo o custo por requisição deste API Gateway. Só o substitua se você não precisa da transformação de requisições, do domínio próprio nem do controle de tráfego do API Gateway; uma Function URL aceita IAM ou nenhuma autenticação, não um authorizer próprio nem do Cognito.",
+    "de": "Steht als einfache Durchleitung vor genau einer Lambda-Funktion (%s), ohne eigenen Authorizer, abweichende Autorisierung je Methode oder Route, Nutzungsplan, eigene Domain oder WAF-Zuordnung: Eine Lambda Function URL gibt derselben Funktion kostenlos einen direkten HTTPS-Endpunkt, die Kosten pro Anfrage dieses API Gateway entfallen ganz. Ersetze es nur, wenn du Anfragetransformation, eigene Domain und Drosselung von API Gateway nicht brauchst; eine Function URL unterstützt IAM oder keine Authentifizierung, aber keinen eigenen und keinen Cognito-Authorizer.",
+    "ja": "1 つの Lambda 関数（%s）の前で単純に中継しているだけで、カスタムオーソライザー、メソッド/ルートごとの独自の認可、使用量プラン、カスタムドメイン、WAF の関連付けは見つかりませんでした。Lambda Function URL なら同じ関数に直接の HTTPS エンドポイントを無料で用意でき、この API Gateway のリクエストごとの料金が完全になくなります。API Gateway のリクエスト変換、カスタムドメイン、スロットリングが不要な場合にだけ置き換えてください。Function URL が対応するのは IAM または認証なしで、カスタム/Cognito オーソライザーには対応していません。"
+  },
+  "GuardDuty protection plan %s is enabled. Its usage-based cost (vCPU-hours monitored / GB scanned / events analyzed, depending on the plan) is NOT included in this estimate.": {
+    "es": "El plan de protección de GuardDuty %s está activado. Su costo por uso (horas de vCPU supervisadas / GB analizados / eventos analizados, según el plan) NO está incluido en esta estimación.",
+    "pt": "O plano de proteção do GuardDuty %s está ativado. O custo por uso dele (horas de vCPU monitoradas / GB verificados / eventos analisados, conforme o plano) NÃO está incluído nesta estimativa.",
+    "de": "Der GuardDuty-Schutzplan %s ist aktiviert. Seine nutzungsabhängigen Kosten (überwachte vCPU-Stunden / gescannte GB / analysierte Ereignisse, je nach Plan) sind in dieser Schätzung NICHT enthalten.",
+    "ja": "GuardDuty の保護プラン %s が有効です。使用量に応じたコスト（プランにより、監視した vCPU 時間 / スキャンした GB / 分析したイベント）は、この見積もりに含まれていません。"
+  },
+  "IaC estimate (list price):": {
+    "es": "Estimación del IaC (precio de lista):",
+    "pt": "Estimativa do IaC (preço de tabela):",
+    "de": "IaC-Schätzung (Listenpreis):",
+    "ja": "IaC の見積もり（定価）:"
+  },
+  "Inter-region egress": {
+    "es": "Salida hacia otras regiones",
+    "pt": "Saída para outras regiões",
+    "de": "Ausgehend in andere Regionen",
+    "ja": "ほかのリージョンへの送信"
+  },
+  "Largest contributors:": {
+    "es": "Lo que más influye:",
+    "pt": "O que mais influencia:",
+    "de": "Größte Anteile:",
+    "ja": "影響の大きいもの:"
+  },
+  "Low monthly traffic (%.1fGB). Consider replacing this with a NAT instance (%s); note that you lose the managed high availability and take on your own maintenance/data cost.": {
+    "es": "Poco tráfico mensual (%.1fGB). Considera reemplazarlo por una NAT instance (%s); ten en cuenta que pierdes la alta disponibilidad administrada y asumes su mantenimiento y su costo de datos.",
+    "pt": "Pouco tráfego mensal (%.1fGB). Considere substituí-lo por uma NAT instance (%s); lembre que você perde a alta disponibilidade gerenciada e assume a manutenção e o custo de dados.",
+    "de": "Wenig Verkehr im Monat (%.1fGB). Eine NAT-Instanz (%s) könnte das Gateway ersetzen; dabei verlierst du die verwaltete Hochverfügbarkeit und übernimmst Wartung und Datenkosten selbst.",
+    "ja": "月間トラフィックが少量です（%.1fGB）。NAT インスタンス（%s）への置き換えを検討してください。ただし、マネージドの高可用性は失われ、保守とデータのコストは自分で負担することになります。"
+  },
+  "MEASURED DATA TRANSFER (from VPC Flow Logs)": {
+    "es": "TRANSFERENCIA DE DATOS MEDIDA (de VPC Flow Logs)",
+    "pt": "TRANSFERÊNCIA DE DADOS MEDIDA (de VPC Flow Logs)",
+    "de": "GEMESSENE DATENÜBERTRAGUNG (aus VPC Flow Logs)",
+    "ja": "測定したデータ転送（VPC Flow Logs より）"
+  },
+  "Measured from VPC Flow Logs: %.0f GB of last month's %.0f GB NAT data processing went to %s — %s of data-processing charges a Gateway VPC endpoint would eliminate (no hourly fee, no per-GB processing). Gateway endpoints are same-region only and need a route-table entry; they don't affect internet-bound traffic.": {
+    "es": "Medido con VPC Flow Logs: %.0f GB de los %.0f GB que procesó el NAT el mes pasado fueron a %s: son %s de cargos por procesamiento de datos que un Gateway VPC endpoint eliminaría (sin tarifa por hora ni por GB procesado). Los Gateway endpoints solo sirven dentro de la misma región y necesitan una entrada en la tabla de rutas; no afectan el tráfico a internet.",
+    "pt": "Medido com VPC Flow Logs: %.0f GB dos %.0f GB que o NAT processou no mês passado foram para %s: são %s de cobrança por processamento de dados que um Gateway VPC endpoint eliminaria (sem tarifa por hora nem por GB processado). Os Gateway endpoints só valem dentro da mesma região e precisam de uma entrada na tabela de rotas; não afetam o tráfego para a internet.",
+    "de": "Gemessen mit VPC Flow Logs: %.0f GB der %.0f GB, die das NAT im letzten Monat verarbeitet hat, gingen an %s: %s an Datenverarbeitungsgebühren, die ein Gateway-VPC-Endpunkt einsparen würde (keine Stundengebühr, keine Gebühr pro GB). Gateway-Endpunkte gelten nur innerhalb der Region und brauchen einen Eintrag in der Routing-Tabelle; Verkehr ins Internet betreffen sie nicht.",
+    "ja": "VPC Flow Logs での実測: 先月は %.0f GB（NAT が処理した %.0f GB のうち）が %s 宛てでした。Gateway VPC エンドポイントなら、このデータ処理料金 %s がなくなります（時間料金も GB あたりの処理料金もありません）。Gateway エンドポイントは同じリージョン内だけで使え、ルートテーブルのエントリが必要です。インターネット向けのトラフィックには影響しません。"
+  },
+  "Multi-AZ is enabled and doubles the compute cost. Confirm this workload genuinely needs multi-AZ high availability; if not, Single-AZ reduces the cost.": {
+    "es": "Multi-AZ está activado y duplica el costo de cómputo. Confirma que esta carga de verdad necesita la alta disponibilidad en varias AZ; si no, Single-AZ baja el costo.",
+    "pt": "O Multi-AZ está ativado e dobra o custo de computação. Confirme se esta carga realmente precisa da alta disponibilidade em várias AZs; se não, Single-AZ reduz o custo.",
+    "de": "Multi-AZ ist aktiviert und verdoppelt die Rechenkosten. Prüfe, ob diese Workload die Hochverfügbarkeit über mehrere AZs wirklich braucht; wenn nicht, senkt Single-AZ die Kosten.",
+    "ja": "Multi-AZ が有効で、コンピューティングコストが 2 倍になっています。このワークロードに複数の AZ による高可用性が本当に必要か確認してください。不要なら Single-AZ でコストが下がります。"
+  },
+  "No FinOps recommendations on the resources this change adds or modifies.": {
+    "es": "No hay recomendaciones FinOps sobre los recursos que este cambio agrega o modifica.",
+    "pt": "Não há recomendações FinOps sobre os recursos que esta mudança adiciona ou modifica.",
+    "de": "Keine FinOps-Empfehlungen zu den Ressourcen, die diese Änderung hinzufügt oder ändert.",
+    "ja": "この変更で追加または変更されるリソースに FinOps の推奨事項はありません。"
+  },
+  "No cost-saving opportunities on the resources this change adds or modifies.": {
+    "es": "No hay oportunidades de ahorro en los recursos que este cambio agrega o modifica.",
+    "pt": "Não há oportunidades de economia nos recursos que esta mudança adiciona ou modifica.",
+    "de": "Keine Einsparmöglichkeiten bei den Ressourcen, die diese Änderung hinzufügt oder ändert.",
+    "ja": "この変更で追加または変更されるリソースに、コスト削減の機会はありません。"
+  },
+  "No lifecycle/storage-class transition rule declared. If this bucket holds objects that age out of frequent access, a lifecycle rule (Standard -> Standard-IA -> Glacier, or an expiration) can cut storage cost with no application change.": {
+    "es": "No declara ninguna regla de ciclo de vida ni de transición de clase de almacenamiento. Si este bucket guarda objetos que con el tiempo se leen poco, una regla (Standard -> Standard-IA -> Glacier, o una expiración) puede bajar el costo de almacenamiento sin cambiar la aplicación.",
+    "pt": "Não declara nenhuma regra de ciclo de vida nem de transição de classe de armazenamento. Se este bucket guarda objetos que com o tempo são pouco lidos, uma regra (Standard -> Standard-IA -> Glacier, ou uma expiração) pode cortar o custo de armazenamento sem mudar a aplicação.",
+    "de": "Keine Lebenszyklusregel mit Wechsel der Speicherklasse deklariert. Liegen in diesem Bucket Objekte, die mit der Zeit kaum noch gelesen werden, senkt eine Regel (Standard -> Standard-IA -> Glacier, oder ein Ablaufdatum) die Speicherkosten ohne Änderung an der Anwendung.",
+    "ja": "ライフサイクル/ストレージクラス移行ルールが宣言されていません。時間がたつとあまり読まれなくなるオブジェクトを保存している場合、ルール（Standard -> Standard-IA -> Glacier、または有効期限）を使うと、アプリケーションを変えずにストレージコストを減らせます。"
+  },
+  "No retention_in_days set — CloudWatch keeps these log events forever, so storage cost grows without bound. Set it to your real operational/compliance window (30, 90, 365, ...); expired events are deleted automatically at no charge.": {
+    "es": "No define retention_in_days: CloudWatch guarda estos eventos de log para siempre, así que el costo de almacenamiento crece sin límite. Pon el plazo que de verdad necesitas por operación o cumplimiento (30, 90, 365, ...); los eventos vencidos se borran solos y sin cargo.",
+    "pt": "Não define retention_in_days: o CloudWatch guarda estes eventos de log para sempre, então o custo de armazenamento cresce sem limite. Use o prazo que você realmente precisa por operação ou conformidade (30, 90, 365, ...); os eventos vencidos são excluídos sozinhos e sem custo.",
+    "de": "Kein retention_in_days gesetzt: CloudWatch behält diese Log-Ereignisse für immer, die Speicherkosten wachsen also unbegrenzt. Setze den Zeitraum, den Betrieb oder Compliance wirklich brauchen (30, 90, 365, ...); abgelaufene Ereignisse werden automatisch und kostenlos gelöscht.",
+    "ja": "retention_in_days が設定されていません。CloudWatch はこれらのログイベントを無期限に保持するため、ストレージコストが際限なく増えます。運用やコンプライアンスに本当に必要な期間（30、90、365、...）を設定してください。期限切れのイベントは自動的に、無料で削除されます。"
+  },
+  "No significant cost-saving opportunities were detected in this infrastructure.": {
+    "es": "No se detectaron oportunidades importantes de ahorro en esta infraestructura.",
+    "pt": "Nenhuma oportunidade importante de economia foi detectada nesta infraestrutura.",
+    "de": "In dieser Infrastruktur wurden keine nennenswerten Einsparmöglichkeiten erkannt.",
+    "ja": "このインフラでは、大きなコスト削減の機会は見つかりませんでした。"
+  },
+  "One NAT Gateway per AZ, but combined egress last month was only %.0f GB (measured, --with-usage). Collapsing to a single gateway removes %s in fixed hourly fees; the ~%.0f GB that would then cross an AZ boundary adds about %s in cross-AZ transfer, for a net ~%s. The real cost is availability: a single gateway means one AZ outage takes internet egress down for the whole VPC — only do this for dev / non-critical VPCs, or where you accept that risk.": {
+    "es": "Hay un NAT Gateway por AZ, pero el tráfico de salida combinado del mes pasado fue de solo %.0f GB (medido, --with-usage). Dejar un solo gateway elimina %s de cargos fijos por hora; los ~%.0f GB que pasarían a cruzar entre AZ agregan unos %s de transferencia entre AZ, con un ahorro neto de ~%s. El costo real es la disponibilidad: con un solo gateway, la caída de una AZ deja a toda la VPC sin salida a internet. Hazlo solo en VPC de desarrollo o no críticas, o donde aceptes ese riesgo.",
+    "pt": "Há um NAT Gateway por AZ, mas o tráfego de saída combinado do mês passado foi de só %.0f GB (medido, --with-usage). Deixar um único gateway elimina %s de tarifas fixas por hora; os ~%.0f GB que passariam a cruzar entre AZs acrescentam cerca de %s de transferência entre AZs, com uma economia líquida de ~%s. O custo real é a disponibilidade: com um único gateway, a queda de uma AZ deixa a VPC inteira sem saída para a internet. Faça isso só em VPCs de desenvolvimento ou não críticas, ou onde você aceite esse risco.",
+    "de": "Ein NAT Gateway pro AZ, aber der gesamte ausgehende Verkehr lag im letzten Monat bei nur %.0f GB (gemessen, --with-usage). Ein einziges Gateway spart %s an festen Stundengebühren; die ~%.0f GB, die dann eine AZ-Grenze überqueren, kosten etwa %s an Übertragung zwischen AZs, netto also ~%s. Der eigentliche Preis ist die Verfügbarkeit: Mit nur einem Gateway nimmt der Ausfall einer AZ der ganzen VPC den Weg ins Internet. Nur für Entwicklungs- oder unkritische VPCs, oder wo du dieses Risiko akzeptierst.",
+    "ja": "AZ ごとに NAT Gateway が 1 つありますが、先月の送信トラフィックは合計でわずか %.0f GB でした（実測、--with-usage）。ゲートウェイを 1 つにまとめると固定の時間料金 %s がなくなり、AZ をまたぐことになる約 %.0f GB の AZ 間転送に約 %s かかるため、差し引き約 %s の節約です。本当のコストは可用性です。ゲートウェイが 1 つだと、1 つの AZ の障害で VPC 全体のインターネットへの送信が止まります。開発用や重要でない VPC、またはそのリスクを受け入れられる場合にだけ行ってください。"
+  },
+  "Opted into EKS Extended Support (upgrade_policy.support_type = \"EXTENDED\") — a flat per-cluster surcharge on top of the standard control-plane fee (roughly 6x it). Upgrading this cluster to a Kubernetes version still in standard support and dropping the opt-in removes the surcharge; the upgrade itself is real work (workload compatibility, node rotation), not a config change.": {
+    "es": "Usa EKS Extended Support (upgrade_policy.support_type = \"EXTENDED\"): un recargo fijo por clúster además de la tarifa normal del plano de control (cerca de 6 veces esa tarifa). Actualizar este clúster a una versión de Kubernetes que siga en soporte estándar y quitar esa opción elimina el recargo; la actualización es trabajo real (compatibilidad de las cargas, rotación de nodos), no un cambio de configuración.",
+    "pt": "Usa o EKS Extended Support (upgrade_policy.support_type = \"EXTENDED\"): uma sobretaxa fixa por cluster além da tarifa normal do plano de controle (cerca de 6 vezes essa tarifa). Atualizar este cluster para uma versão do Kubernetes ainda em suporte padrão e remover essa opção elimina a sobretaxa; a atualização é trabalho de verdade (compatibilidade das cargas, rotação de nós), não uma mudança de configuração.",
+    "de": "Nutzt EKS Extended Support (upgrade_policy.support_type = \"EXTENDED\"): ein fester Aufschlag pro Cluster zusätzlich zur normalen Gebühr für die Steuerungsebene (etwa das 6-Fache davon). Ein Upgrade auf eine Kubernetes-Version im Standard-Support und das Entfernen der Option beseitigen den Aufschlag; das Upgrade selbst ist echte Arbeit (Kompatibilität der Workloads, Austausch der Nodes), keine Konfigurationsänderung.",
+    "ja": "EKS Extended Support を使っています（upgrade_policy.support_type = \"EXTENDED\"）。標準のコントロールプレーン料金に加えて、クラスターごとに固定の追加料金（その約 6 倍）がかかります。標準サポート中の Kubernetes バージョンにアップグレードしてこの設定を外すと追加料金はなくなります。ただし、アップグレードは設定変更ではなく実際の作業です（ワークロードの互換性、ノードの入れ替え）。"
+  },
+  "Per EC2 instance:": {
+    "es": "Por instancia EC2:",
+    "pt": "Por instância EC2:",
+    "de": "Je EC2-Instanz:",
+    "ja": "EC2 インスタンス別:"
+  },
+  "Processed %.0f GB last month (measured, --with-usage) — about %s of data-processing charges. Traffic to %s can route through a Gateway VPC endpoint instead, which AWS doesn't charge for (no hourly fee, no per-GB processing). CloudWatch doesn't split NAT traffic by destination, so the eliminable portion is the %s share of that %s (add --flow-logs to measure it exactly). Gateway endpoints are same-region only and need a route-table entry; they don't affect internet-bound traffic.": {
+    "es": "Procesó %.0f GB el mes pasado (medido, --with-usage): unos %s de cargos por procesamiento de datos. El tráfico a %s puede ir por un Gateway VPC endpoint, que AWS no cobra (sin tarifa por hora ni por GB procesado). CloudWatch no separa el tráfico del NAT por destino, así que lo que se puede eliminar es la parte de %s de esos %s (agrega --flow-logs para medirla con exactitud). Los Gateway endpoints solo sirven dentro de la misma región y necesitan una entrada en la tabla de rutas; no afectan el tráfico a internet.",
+    "pt": "Processou %.0f GB no mês passado (medido, --with-usage): cerca de %s de cobrança por processamento de dados. O tráfego para %s pode ir por um Gateway VPC endpoint, que a AWS não cobra (sem tarifa por hora nem por GB processado). O CloudWatch não separa o tráfego do NAT por destino, então o que dá para eliminar é a parte de %s desses %s (adicione --flow-logs para medi-la com exatidão). Os Gateway endpoints só valem dentro da mesma região e precisam de uma entrada na tabela de rotas; não afetam o tráfego para a internet.",
+    "de": "Hat im letzten Monat %.0f GB verarbeitet (gemessen, --with-usage): etwa %s an Datenverarbeitungsgebühren. Verkehr zu %s kann stattdessen über einen Gateway-VPC-Endpunkt laufen, für den AWS nichts berechnet (keine Stundengebühr, keine Gebühr pro GB). CloudWatch teilt den NAT-Verkehr nicht nach Ziel auf; einsparbar ist also der Anteil von %s an diesen %s (mit --flow-logs genau messbar). Gateway-Endpunkte gelten nur innerhalb der Region und brauchen einen Eintrag in der Routing-Tabelle; Verkehr ins Internet betreffen sie nicht.",
+    "ja": "先月は %.0f GB を処理しました（実測、--with-usage）。データ処理料金は約 %s です。%s 宛てのトラフィックは、AWS が課金しない Gateway VPC エンドポイント経由にできます（時間料金も GB あたりの処理料金もなし）。CloudWatch は NAT のトラフィックを宛先別に分けないため、なくせるのは %s 向けの分（%s のうち）です（--flow-logs を追加すると正確に測れます）。Gateway エンドポイントは同じリージョン内だけで使え、ルートテーブルのエントリが必要です。インターネット向けのトラフィックには影響しません。"
+  },
+  "Provisioned mode with %d RCU + %d WCU on the table, plus %d RCU + %d WCU across its GSIs — every GSI carries its own provisioned throughput on top of the table's. If actual traffic is variable or lower than provisioned, on-demand avoids paying for idle capacity on all of it — %s": {
+    "es": "Modo aprovisionado con %d RCU + %d WCU en la tabla, más %d RCU + %d WCU entre sus GSI: cada GSI tiene su propia capacidad aprovisionada además de la de la tabla. Si el tráfico real varía o es menor que lo aprovisionado, on-demand evita pagar capacidad ociosa en todo eso: %s",
+    "pt": "Modo provisionado com %d RCU + %d WCU na tabela, mais %d RCU + %d WCU nos GSIs: cada GSI tem a sua própria capacidade provisionada além da capacidade da tabela. Se o tráfego real varia ou é menor que o provisionado, on-demand evita pagar por capacidade ociosa em tudo isso: %s",
+    "de": "Bereitgestellter Modus mit %d RCU + %d WCU für die Tabelle, dazu %d RCU + %d WCU für ihre GSIs: Jeder GSI hat zusätzlich zur Tabelle eigene bereitgestellte Kapazität. Schwankt der echte Verkehr oder liegt er darunter, vermeidet On-Demand Kosten für ungenutzte Kapazität bei allem: %s",
+    "ja": "プロビジョンドモードで、テーブルが %d RCU + %d WCU、GSI の合計が %d RCU + %d WCU です。各 GSI はテーブルとは別に独自のプロビジョンドスループットを持ちます。実際のトラフィックが変動する、またはそれより少ない場合、オンデマンドならそのすべてで未使用のキャパシティへの支払いを避けられます: %s"
+  },
+  "Provisioned mode with %d RCU + %d WCU. If actual traffic is variable or lower than provisioned, on-demand avoids paying for idle capacity — %s": {
+    "es": "Modo aprovisionado con %d RCU + %d WCU. Si el tráfico real varía o es menor que lo aprovisionado, on-demand evita pagar capacidad ociosa: %s",
+    "pt": "Modo provisionado com %d RCU + %d WCU. Se o tráfego real varia ou é menor que o provisionado, on-demand evita pagar por capacidade ociosa: %s",
+    "de": "Bereitgestellter Modus mit %d RCU + %d WCU. Schwankt der echte Verkehr oder liegt er darunter, vermeidet On-Demand Kosten für ungenutzte Kapazität: %s",
+    "ja": "プロビジョンドモードで %d RCU + %d WCU です。実際のトラフィックが変動する、またはそれより少ない場合、オンデマンドなら未使用のキャパシティへの支払いを避けられます: %s"
+  },
+  "RECONCILIATION (estimate vs. actual)": {
+    "es": "RECONCILIACIÓN (estimación vs. real)",
+    "pt": "RECONCILIAÇÃO (estimativa vs. real)",
+    "de": "ABGLEICH (Schätzung vs. tatsächlich)",
+    "ja": "突き合わせ（見積もりと実際の請求）"
+  },
+  "Recommendations on the same resource overlap, so they're combined in this total, not added up.": {
+    "es": "Las recomendaciones sobre un mismo recurso se superponen, así que este total las combina en lugar de sumarlas.",
+    "pt": "As recomendações sobre um mesmo recurso se sobrepõem, então este total as combina em vez de somá-las.",
+    "de": "Empfehlungen zur selben Ressource überschneiden sich; diese Summe kombiniert sie, statt sie zu addieren.",
+    "ja": "同じリソースへの推奨事項は重なり合うため、この合計では単純に足さず、まとめて計算しています。"
+  },
+  "Recommended governance improvements:": {
+    "es": "Mejoras de gobernanza recomendadas:",
+    "pt": "Melhorias de governança recomendadas:",
+    "de": "Empfohlene Governance-Verbesserungen:",
+    "ja": "推奨されるガバナンスの改善:"
+  },
+  "Rename %d default-named resources (default_network_acl, default_security_group, etc.)": {
+    "es": "Cambia el nombre de %d recursos con nombre por defecto (default_network_acl, default_security_group, etc.)",
+    "pt": "Renomeie %d recursos com nome padrão (default_network_acl, default_security_group etc.)",
+    "de": "%d Ressourcen mit Standardnamen umbenennen (default_network_acl, default_security_group usw.)",
+    "ja": "既定の名前のままのリソース %d 個の名前を変更（default_network_acl、default_security_group など）"
+  },
+  "Rename 1 default-named resource (default_network_acl, default_security_group, etc.)": {
+    "es": "Cambia el nombre de 1 recurso con nombre por defecto (default_network_acl, default_security_group, etc.)",
+    "pt": "Renomeie 1 recurso com nome padrão (default_network_acl, default_security_group etc.)",
+    "de": "1 Ressource mit Standardnamen umbenennen (default_network_acl, default_security_group usw.)",
+    "ja": "既定の名前のままのリソース 1 個の名前を変更（default_network_acl、default_security_group など）"
+  },
+  "Reserved Cache Node": {
+    "es": "Reserved Cache Node",
+    "pt": "Reserved Cache Node",
+    "de": "Reserved Cache Node",
+    "ja": "リザーブドキャッシュノード"
+  },
+  "Reserved Instance": {
+    "es": "Reserved Instance",
+    "pt": "Reserved Instance",
+    "de": "Reserved Instance",
+    "ja": "リザーブドインスタンス"
+  },
+  "Reserved Node": {
+    "es": "Reserved Node",
+    "pt": "Reserved Node",
+    "de": "Reserved Node",
+    "ja": "リザーブドノード"
+  },
+  "Rest of the infrastructure: %d more recommendations (~%s/month). Details: cloudcosttree analyze %s": {
+    "es": "Resto de la infraestructura: %d recomendaciones más (~%s/mes). Detalles: cloudcosttree analyze %s",
+    "pt": "Resto da infraestrutura: mais %d recomendações (~%s/mês). Detalhes: cloudcosttree analyze %s",
+    "de": "Übrige Infrastruktur: %d weitere Empfehlungen (~%s/Monat). Details: cloudcosttree analyze %s",
+    "ja": "残りのインフラ: ほかに推奨事項 %d 件（約 %s/月）。詳細: cloudcosttree analyze %s"
+  },
+  "Rest of the infrastructure: 1 more recommendation (~%s/month). Details: cloudcosttree analyze %s": {
+    "es": "Resto de la infraestructura: 1 recomendación más (~%s/mes). Detalles: cloudcosttree analyze %s",
+    "pt": "Resto da infraestrutura: mais 1 recomendação (~%s/mês). Detalhes: cloudcosttree analyze %s",
+    "de": "Übrige Infrastruktur: 1 weitere Empfehlung (~%s/Monat). Details: cloudcosttree analyze %s",
+    "ja": "残りのインフラ: ほかに推奨事項 1 件（約 %s/月）。詳細: cloudcosttree analyze %s"
+  },
+  "Rest of the infrastructure: no cost savings found, %d governance improvements. Details: cloudcosttree analyze %s": {
+    "es": "Resto de la infraestructura: sin ahorros de costo, %d mejoras de gobernanza. Detalles: cloudcosttree analyze %s",
+    "pt": "Resto da infraestrutura: sem economias de custo, %d melhorias de governança. Detalhes: cloudcosttree analyze %s",
+    "de": "Übrige Infrastruktur: keine Kosteneinsparungen, %d Governance-Verbesserungen. Details: cloudcosttree analyze %s",
+    "ja": "残りのインフラ: コスト削減はなし、ガバナンスの改善 %d 件。詳細: cloudcosttree analyze %s"
+  },
+  "Rest of the infrastructure: no cost savings found, 1 governance improvement. Details: cloudcosttree analyze %s": {
+    "es": "Resto de la infraestructura: sin ahorros de costo, 1 mejora de gobernanza. Detalles: cloudcosttree analyze %s",
+    "pt": "Resto da infraestrutura: sem economias de custo, 1 melhoria de governança. Detalhes: cloudcosttree analyze %s",
+    "de": "Übrige Infrastruktur: keine Kosteneinsparungen, 1 Governance-Verbesserung. Details: cloudcosttree analyze %s",
+    "ja": "残りのインフラ: コスト削減はなし、ガバナンスの改善 1 件。詳細: cloudcosttree analyze %s"
+  },
+  "Runs 24/7 with no autoscaling and a significant monthly cost. A Savings Plan or %s likely reduces this if the workload is genuinely steady-state.": {
+    "es": "Funciona 24/7 sin autoscaling y con un costo mensual importante. Un Savings Plan o %s probablemente lo reduzca si la carga es de verdad constante.",
+    "pt": "Roda 24/7 sem autoscaling e com um custo mensal relevante. Um Savings Plan ou %s provavelmente reduz isso se a carga for mesmo constante.",
+    "de": "Läuft 24/7 ohne Autoscaling und mit erheblichen monatlichen Kosten. Ein Savings Plan oder %s senkt sie wahrscheinlich, wenn die Last wirklich konstant ist.",
+    "ja": "オートスケーリングなしで 24/7 稼働し、月額コストも大きくなっています。ワークロードが本当に一定なら、Savings Plan または%sで減らせる可能性が高いです。"
+  },
+  "Runs 24/7 with no autoscaling. A 1-year, no-upfront %s covers the same capacity at a lower rate; confirm the workload is genuinely steady-state before committing to a term.": {
+    "es": "Funciona 24/7 sin autoscaling. Un compromiso de 1 año sin pago inicial (%s) cubre la misma capacidad con una tarifa menor; confirma que la carga sea de verdad constante antes de comprometerte a un plazo.",
+    "pt": "Roda 24/7 sem autoscaling. Um compromisso de 1 ano sem pagamento adiantado (%s) cobre a mesma capacidade com uma tarifa menor; confirme que a carga é mesmo constante antes de se comprometer com um prazo.",
+    "de": "Läuft 24/7 ohne Autoscaling. Eine 1-jährige Bindung ohne Vorauszahlung (%s) deckt dieselbe Kapazität günstiger ab; prüfe, dass die Last wirklich konstant ist, bevor du dich festlegst.",
+    "ja": "オートスケーリングなしで 24/7 稼働しています。1 年契約（前払いなしの%s）なら、同じキャパシティをより低い料金でまかなえます。期間を約束する前に、ワークロードが本当に一定かを確認してください。"
+  },
+  "Runs on x86_64. arm64 (AWS Graviton) is cheaper at the same memory_size — confirm the runtime and any compiled/native dependencies (custom layers, native npm/pip extensions) actually support arm64 before switching; this is an architecture change, not just a cheaper setting.": {
+    "es": "Usa x86_64. arm64 (AWS Graviton) es más barato con el mismo memory_size. Antes de cambiar confirma que el runtime y las dependencias compiladas o nativas (layers propias, extensiones nativas de npm/pip) funcionen en arm64: es un cambio de arquitectura, no solo una opción más barata.",
+    "pt": "Usa x86_64. arm64 (AWS Graviton) é mais barato com o mesmo memory_size. Antes de mudar, confirme que o runtime e as dependências compiladas ou nativas (layers próprias, extensões nativas de npm/pip) funcionam em arm64: é uma mudança de arquitetura, não só uma opção mais barata.",
+    "de": "Läuft auf x86_64. arm64 (AWS Graviton) ist bei gleichem memory_size günstiger. Prüfe vor dem Wechsel, dass die Runtime und kompilierte oder native Abhängigkeiten (eigene Layer, native npm-/pip-Erweiterungen) arm64 wirklich unterstützen: Das ist ein Architekturwechsel, nicht nur eine günstigere Einstellung.",
+    "ja": "x86_64 で動いています。arm64（AWS Graviton）は同じ memory_size でより安価です。切り替える前に、ランタイムとコンパイル済み/ネイティブの依存関係（独自のレイヤー、npm/pip のネイティブ拡張）が arm64 に対応していることを確認してください。安い設定への変更だけでなく、アーキテクチャの変更です。"
+  },
+  "Savings Plan": {
+    "es": "Savings Plan",
+    "pt": "Savings Plan",
+    "de": "Savings Plan",
+    "ja": "Savings Plan"
+  },
+  "Set retention_in_days on %d CloudWatch log groups (unbounded retention grows storage cost forever)": {
+    "es": "Define retention_in_days en %d log groups de CloudWatch (sin límite de retención, el costo de almacenamiento crece para siempre)",
+    "pt": "Defina retention_in_days em %d log groups do CloudWatch (sem limite de retenção, o custo de armazenamento cresce para sempre)",
+    "de": "retention_in_days für %d CloudWatch-Log-Gruppen setzen (bei unbegrenzter Aufbewahrung wachsen die Speicherkosten immer weiter)",
+    "ja": "CloudWatch ロググループ %d 個に retention_in_days を設定（無期限の保持ではストレージコストが増え続けます）"
+  },
+  "Set retention_in_days on 1 CloudWatch log group (unbounded retention grows storage cost forever)": {
+    "es": "Define retention_in_days en 1 log group de CloudWatch (sin límite de retención, el costo de almacenamiento crece para siempre)",
+    "pt": "Defina retention_in_days em 1 log group do CloudWatch (sem limite de retenção, o custo de armazenamento cresce para sempre)",
+    "de": "retention_in_days für 1 CloudWatch-Log-Gruppe setzen (bei unbegrenzter Aufbewahrung wachsen die Speicherkosten immer weiter)",
+    "ja": "CloudWatch ロググループ 1 個に retention_in_days を設定（無期限の保持ではストレージコストが増え続けます）"
+  },
+  "Steady-state EC2/RDS, list price:": {
+    "es": "EC2/RDS de uso constante, precio de lista:",
+    "pt": "EC2/RDS de uso constante, preço de tabela:",
+    "de": "EC2/RDS mit konstanter Last, Listenpreis:",
+    "ja": "常時稼働の EC2/RDS、定価:"
+  },
+  "Subtotal: %s → %s/month": {
+    "es": "Subtotal: %s → %s/mes",
+    "pt": "Subtotal: %s → %s/mês",
+    "de": "Zwischensumme: %s → %s/Monat",
+    "ja": "小計: %s → %s/月"
+  },
+  "Switch to gp3 with %s, what gp2 reaches at this size. gp3 is cheaper per GB but includes only 3000 IOPS and 125 MiB/s; the saving already counts paying for the rest.": {
+    "es": "Cambia a gp3 con %s, que es lo que alcanza gp2 con este tamaño. gp3 es más barato por GB pero incluye solo 3000 IOPS y 125 MiB/s; el ahorro ya cuenta lo que se paga por el resto.",
+    "pt": "Mude para gp3 com %s, que é o que o gp2 alcança com este tamanho. O gp3 é mais barato por GB, mas inclui só 3000 IOPS e 125 MiB/s; a economia já conta o que se paga pelo resto.",
+    "de": "Wechsle zu gp3 mit %s, so viel erreicht gp2 bei dieser Größe. gp3 ist pro GB günstiger, enthält aber nur 3000 IOPS und 125 MiB/s; der Preis für den Rest ist in der Einsparung schon eingerechnet.",
+    "ja": "%s で gp3 に切り替えてください。これは gp2 がこのサイズで到達する性能です。gp3 は GB あたりの料金が安いものの、含まれるのは 3000 IOPS と 125 MiB/s だけです。節約額には残りの分の支払いも計算済みです。"
+  },
+  "Switch to gp3 with the same %d IOPS and %g MiB/s.": {
+    "es": "Cambia a gp3 con los mismos %d IOPS y %g MiB/s.",
+    "pt": "Mude para gp3 com os mesmos %d IOPS e %g MiB/s.",
+    "de": "Wechsle zu gp3 mit denselben %d IOPS und %g MiB/s.",
+    "ja": "同じ %d IOPS と %g MiB/s のまま gp3 に切り替えてください。"
+  },
+  "Switch to gp3, which includes %d IOPS and %g MiB/s here and charges less for more IOPS.": {
+    "es": "Cambia a gp3, que aquí incluye %d IOPS y %g MiB/s y cobra menos por los IOPS adicionales.",
+    "pt": "Mude para gp3, que aqui inclui %d IOPS e %g MiB/s e cobra menos por IOPS adicionais.",
+    "de": "Wechsle zu gp3: Hier sind %d IOPS und %g MiB/s enthalten, und zusätzliche IOPS kosten weniger.",
+    "ja": "gp3 に切り替えてください。ここでは %d IOPS と %g MiB/s が含まれ、追加の IOPS も安価です。"
+  },
+  "Switch to gp3. It's cheaper per GB than gp2 and already includes 3000 IOPS / 125MB/s throughput at no extra cost.": {
+    "es": "Cambia a gp3. Es más barato por GB que gp2 y ya incluye 3000 IOPS / 125MB/s de throughput sin costo extra.",
+    "pt": "Mude para gp3. É mais barato por GB que o gp2 e já inclui 3000 IOPS / 125MB/s de throughput sem custo extra.",
+    "de": "Wechsle zu gp3. Es ist pro GB günstiger als gp2 und enthält bereits 3000 IOPS / 125MB/s Durchsatz ohne Aufpreis.",
+    "ja": "gp3 に切り替えてください。GB あたりの料金が gp2 より安く、3000 IOPS / 125MB/s のスループットが追加料金なしで含まれています。"
+  },
+  "Tagged/named as a non-production environment but priced as if it runs 24/7. If it only needs to run business hours (~40hr/week), scheduling it to stop nights and weekends (EventBridge + Lambda, AWS Instance Scheduler, or your CI/CD pipeline) can cut its compute cost by roughly 75%% (the storage is still billed). Verify no batch job or on-call workload actually needs continuous uptime first.": {
+    "es": "Por sus tags o su nombre no es un entorno de producción, pero su precio supone que funciona 24/7. Si solo se usa en horario laboral (~40 h/semana), programar su apagado de noche y los fines de semana (EventBridge + Lambda, AWS Instance Scheduler o tu pipeline de CI/CD) puede bajar su costo de cómputo cerca de un 75%% (el almacenamiento se sigue cobrando). Antes verifica que ningún proceso batch ni guardia necesite que esté siempre encendido.",
+    "pt": "Pelas tags ou pelo nome não é um ambiente de produção, mas o preço supõe que ele roda 24/7. Se só é usado em horário comercial (~40 h/semana), programar o desligamento à noite e nos fins de semana (EventBridge + Lambda, AWS Instance Scheduler ou o seu pipeline de CI/CD) pode cortar o custo de computação em cerca de 75%% (o armazenamento continua sendo cobrado). Antes, verifique se nenhum job em lote ou plantão precisa dele sempre ligado.",
+    "de": "Laut Tags oder Name keine Produktionsumgebung, aber mit Betrieb rund um die Uhr (24/7) berechnet. Wird sie nur zu Bürozeiten gebraucht (~40 Std./Woche), senkt das Abschalten nachts und am Wochenende (EventBridge + Lambda, AWS Instance Scheduler oder deine CI/CD-Pipeline) die Rechenkosten um etwa 75%% (der Speicher wird weiter berechnet). Prüfe vorher, dass kein Batch-Job und keine Rufbereitschaft den Dauerbetrieb braucht.",
+    "ja": "タグまたは名前では本番以外の環境ですが、24/7 稼働の料金になっています。業務時間（週約 40 時間）だけ使うなら、夜間と週末に停止するスケジュール（EventBridge + Lambda、AWS Instance Scheduler、または CI/CD パイプライン）でコンピューティングコストを約 75%% 減らせます（ストレージは引き続き課金されます）。常時稼働が必要なバッチジョブやオンコール対応がないことを先に確認してください。"
+  },
+  "That's what io1 reaches with these IOPS, and gp3 charges less for it.": {
+    "es": "Eso es lo que alcanza io1 con esos IOPS, y gp3 cobra menos por lo mismo.",
+    "pt": "É o que o io1 alcança com esses IOPS, e o gp3 cobra menos por isso.",
+    "de": "So viel erreicht io1 mit diesen IOPS, und gp3 berechnet dafür weniger.",
+    "ja": "これは io1 がこの IOPS で到達する値で、gp3 のほうが安価です。"
+  },
+  "The list prices in this report don't reflect the Savings Plan commitment above — no declared resource matched a Savings Plan rate AWS returned, so nothing could be repriced with confidence.": {
+    "es": "Los precios de lista de este reporte no reflejan el compromiso de Savings Plan de arriba: ningún recurso declarado coincidió con una tarifa de Savings Plan devuelta por AWS, así que no se pudo recalcular nada con certeza.",
+    "pt": "Os preços de tabela deste relatório não refletem o compromisso de Savings Plan acima: nenhum recurso declarado correspondeu a uma tarifa de Savings Plan retornada pela AWS, então nada pôde ser recalculado com segurança.",
+    "de": "Die Listenpreise in diesem Bericht berücksichtigen die obige Savings Plan-Zusage nicht: Keine deklarierte Ressource passte zu einem von AWS gelieferten Savings Plan-Preis, daher ließ sich nichts zuverlässig neu berechnen.",
+    "ja": "このレポートの定価には、上の Savings Plan のコミットメントは反映されていません。AWS が返した Savings Plan の料金に一致する宣言済みリソースがなく、確実に再計算できるものがありませんでした。"
+  },
+  "This change doesn't add or modify any resource.": {
+    "es": "Este cambio no agrega ni modifica ningún recurso.",
+    "pt": "Esta mudança não adiciona nem modifica nenhum recurso.",
+    "de": "Diese Änderung fügt keine Ressource hinzu und ändert keine.",
+    "ja": "この変更で追加または変更されるリソースはありません。"
+  },
+  "Top resources by drift:": {
+    "es": "Recursos con más diferencia:",
+    "pt": "Recursos com mais diferença:",
+    "de": "Ressourcen mit der größten Abweichung:",
+    "ja": "差額の大きいリソース:"
+  },
+  "Total drift: %s/month": {
+    "es": "Diferencia total: %s/mes",
+    "pt": "Diferença total: %s/mês",
+    "de": "Abweichung gesamt: %s/Monat",
+    "ja": "差額の合計: %s/月"
+  },
+  "Total measured data transfer: %s/month": {
+    "es": "Total de transferencia de datos medida: %s/mes",
+    "pt": "Total de transferência de dados medida: %s/mês",
+    "de": "Gemessene Datenübertragung gesamt: %s/Monat",
+    "ja": "測定したデータ転送の合計: %s/月"
+  },
+  "Whole-stack effective total:       %s/month   (list %s − %s commitments)": {
+    "es": "Total efectivo de todo el stack:   %s/mes   (lista %s − %s de compromisos)",
+    "pt": "Total efetivo de todo o stack:     %s/mês   (tabela %s − %s de compromissos)",
+    "de": "Effektive Summe des Stacks:        %s/Monat (Liste %s − %s Zusagen)",
+    "ja": "スタック全体の実質合計:            %s/月   （定価 %s − コミットメント %s）"
+  },
+  "Window is longer than %d days — per-instance detail isn't retained that far back, so this reconciliation is at service resolution only.": {
+    "es": "La ventana es de más de %d días: el detalle por instancia no se conserva tanto tiempo, así que esta reconciliación es solo por servicio.",
+    "pt": "A janela é de mais de %d dias: o detalhe por instância não é guardado por tanto tempo, então esta reconciliação é só por serviço.",
+    "de": "Der Zeitraum ist länger als %d Tage: Details je Instanz werden nicht so lange aufbewahrt, dieser Abgleich zeigt also nur Dienste.",
+    "ja": "期間が %d 日を超えています。インスタンスごとの詳細はそこまで保持されないため、サービス単位のみの突き合わせです。"
+  },
+  "Window: %.1f days (since the Flow Log was enabled), scaled to a monthly run-rate — an early estimate until it has 14 days of data": {
+    "es": "Ventana: %.1f días (desde que se activó el Flow Log), escalados a un ritmo mensual: una estimación temprana hasta que tenga 14 días de datos",
+    "pt": "Janela: %.1f dias (desde que o Flow Log foi ativado), escalados para um ritmo mensal: uma estimativa inicial até ter 14 dias de dados",
+    "de": "Zeitraum: %.1f Tage (seit Aktivierung des Flow Log), auf einen Monat hochgerechnet: eine frühe Schätzung, bis 14 Tage Daten vorliegen",
+    "ja": "期間: %.1f 日間（Flow Log の有効化以降）を月額に換算。14 日分のデータがそろうまでは早期の見積もりです"
+  },
+  "Window: %.1f hours (since the Flow Log was enabled), scaled to a monthly run-rate — an early estimate until it has 14 days of data": {
+    "es": "Ventana: %.1f horas (desde que se activó el Flow Log), escaladas a un ritmo mensual: una estimación temprana hasta que tenga 14 días de datos",
+    "pt": "Janela: %.1f horas (desde que o Flow Log foi ativado), escaladas para um ritmo mensal: uma estimativa inicial até ter 14 dias de dados",
+    "de": "Zeitraum: %.1f Stunden (seit Aktivierung des Flow Log), auf einen Monat hochgerechnet: eine frühe Schätzung, bis 14 Tage Daten vorliegen",
+    "ja": "期間: %.1f 時間（Flow Log の有効化以降）を月額に換算。14 日分のデータがそろうまでは早期の見積もりです"
+  },
+  "Window: last %.0f days, scaled to a monthly run-rate": {
+    "es": "Ventana: últimos %.0f días, escalados a un ritmo mensual",
+    "pt": "Janela: últimos %.0f dias, escalados para um ritmo mensal",
+    "de": "Zeitraum: letzte %.0f Tage, auf einen Monat hochgerechnet",
+    "ja": "期間: 直近 %.0f 日間を月額に換算"
+  },
+  "Window: last %d days (%s to %s), scaled to a monthly run-rate": {
+    "es": "Ventana: últimos %d días (%s a %s), escalados a un ritmo mensual",
+    "pt": "Janela: últimos %d dias (%s a %s), escalados para um ritmo mensal",
+    "de": "Zeitraum: letzte %d Tage (%s bis %s), auf einen Monat hochgerechnet",
+    "ja": "期間: 直近 %d 日間（%s ～ %s）を月額に換算"
+  },
+  "Window: only %d minutes of data (the Flow Log was enabled %d minutes ago), scaled as if it were 1 hour — the monthly figures below are understated until the Flow Log is at least an hour old; re-run later for a real run-rate": {
+    "es": "Ventana: solo %d minutos de datos (el Flow Log se activó hace %d minutos), escalados como si fuera 1 hora. Las cifras mensuales de abajo quedan por debajo de lo real hasta que el Flow Log tenga al menos una hora; vuelve a ejecutar más tarde para ver el ritmo real",
+    "pt": "Janela: só %d minutos de dados (o Flow Log foi ativado há %d minutos), escalados como se fosse 1 hora. Os valores mensais abaixo ficam subestimados até o Flow Log ter pelo menos uma hora; rode de novo mais tarde para ver o ritmo real",
+    "de": "Zeitraum: nur %d Minuten Daten (das Flow Log wurde vor %d Minuten aktiviert), hochgerechnet, als wäre es 1 Stunde. Die Monatswerte unten sind zu niedrig, bis das Flow Log mindestens eine Stunde alt ist; später erneut ausführen, um den echten Wert zu sehen",
+    "ja": "期間: データは %d 分のみです（Flow Log は %d 分前に有効化）。1 時間分とみなして換算しています。Flow Log が 1 時間以上たつまで、下の月額は実際より少なく表示されます。あとで再実行すると実際のペースがわかります"
+  },
+  "With your commitments applied:": {
+    "es": "Con tus compromisos aplicados:",
+    "pt": "Com os seus compromissos aplicados:",
+    "de": "Mit deinen Zusagen:",
+    "ja": "コミットメント適用後:"
+  },
+  "Your Savings Plans / RIs save:": {
+    "es": "Tus Savings Plans / RI ahorran:",
+    "pt": "Seus Savings Plans / RIs economizam:",
+    "de": "Deine Savings Plans / RIs sparen:",
+    "ja": "Savings Plans / RI による節約額:"
+  },
+  "based on this table's own real observed traffic (--with-usage/--usage file), not an assumed baseline.": {
+    "es": "según el tráfico real de esta tabla (--with-usage o archivo --usage), no una base supuesta.",
+    "pt": "com base no tráfego real desta tabela (--with-usage ou arquivo --usage), não em uma base presumida.",
+    "de": "auf Basis des echten Verkehrs dieser Tabelle (--with-usage oder --usage-Datei), nicht einer angenommenen Grundlast.",
+    "ja": "仮定の基準ではなく、このテーブルの実際のトラフィック（--with-usage または --usage ファイル）に基づいています。"
+  },
+  "budget": {
+    "es": "presupuesto",
+    "pt": "orçamento",
+    "de": "Budget",
+    "ja": "予算"
+  },
+  "but this tool doesn't have this table's real per-request traffic, so this estimate assumes a small baseline capacity instead. A busy table running near its provisioned RCU/WCU can end up *more* expensive on-demand; confirm your real utilization (or pass --with-usage for a real number) before switching.": {
+    "es": "pero la herramienta no tiene el tráfico real de solicitudes de esta tabla, así que esta estimación supone una capacidad base pequeña. Una tabla con mucho uso, cerca de sus RCU/WCU aprovisionadas, puede salir *más* cara en on-demand; confirma tu uso real (o usa --with-usage para tener el número real) antes de cambiar.",
+    "pt": "mas a ferramenta não tem o tráfego real de requisições desta tabela, então esta estimativa supõe uma capacidade base pequena. Uma tabela muito usada, perto das RCU/WCU provisionadas, pode sair *mais* cara em on-demand; confirme o seu uso real (ou use --with-usage para ter o número real) antes de mudar.",
+    "de": "aber der echte Anfrageverkehr dieser Tabelle ist nicht bekannt, deshalb nimmt diese Schätzung eine kleine Grundkapazität an. Eine stark genutzte Tabelle nahe an ihrer bereitgestellten RCU/WCU kann On-Demand *teurer* werden; prüfe vor dem Wechsel deine echte Auslastung (oder nutze --with-usage für die echte Zahl).",
+    "ja": "ただし、このテーブルの実際のリクエスト数は不明なため、この見積もりでは小さな基準キャパシティを仮定しています。プロビジョンド RCU/WCU の近くまで使う忙しいテーブルでは、オンデマンドのほうが*高く*なることがあります。切り替える前に実際の使用率を確認してください（--with-usage で実際の数値を使えます）。"
+  },
+  "est %s → actual %s  (Δ %s)": {
+    "es": "est. %s → real %s  (Δ %s)",
+    "pt": "est. %s → real %s  (Δ %s)",
+    "de": "gesch. %s → tats. %s  (Δ %s)",
+    "ja": "見積 %s → 実際 %s  (Δ %s)"
+  },
+  "est %s → actual %s  (Δ %s)  %s": {
+    "es": "est. %s → real %s  (Δ %s)  %s",
+    "pt": "est. %s → real %s  (Δ %s)  %s",
+    "de": "gesch. %s → tats. %s  (Δ %s)  %s",
+    "ja": "見積 %s → 実際 %s  (Δ %s)  %s"
+  },
+  "gp3 charges less, but io2 is more durable (99.999%% against 99.8-99.9%%) and has lower latency, and reaches %.0f MiB/s with these IOPS.": {
+    "es": "gp3 cobra menos, pero io2 es más duradero (99.999%% contra 99.8-99.9%%), tiene menor latencia y llega a %.0f MiB/s con esos IOPS.",
+    "pt": "O gp3 cobra menos, mas o io2 é mais durável (99.999%% contra 99.8-99.9%%), tem menor latência e chega a %.0f MiB/s com esses IOPS.",
+    "de": "gp3 kostet weniger, aber io2 ist haltbarer (99.999%% gegenüber 99.8-99.9%%), hat eine geringere Latenz und erreicht mit diesen IOPS %.0f MiB/s.",
+    "ja": "gp3 のほうが安価ですが、io2 は耐久性が高く（99.999%%、gp3 は 99.8-99.9%%）、レイテンシーが低く、この IOPS で %.0f MiB/s に達します。"
+  },
+  "gp3 charges less, but io2 is more durable (99.999%% against 99.8-99.9%%) and has lower latency.": {
+    "es": "gp3 cobra menos, pero io2 es más duradero (99.999%% contra 99.8-99.9%%) y tiene menor latencia.",
+    "pt": "O gp3 cobra menos, mas o io2 é mais durável (99.999%% contra 99.8-99.9%%) e tem menor latência.",
+    "de": "gp3 kostet weniger, aber io2 ist haltbarer (99.999%% gegenüber 99.8-99.9%%) und hat eine geringere Latenz.",
+    "ja": "gp3 のほうが安価ですが、io2 は耐久性が高く（99.999%%、gp3 は 99.8-99.9%%）、レイテンシーも低くなっています。"
+  },
+  "gp3 is cheaper per GB but includes only 3000 IOPS and 125 MiB/s, and gp2 reaches %s at this size: keeping that costs more than the switch saves. Confirm the volume doesn't need it first.": {
+    "es": "gp3 es más barato por GB pero incluye solo 3000 IOPS y 125 MiB/s, y gp2 alcanza %s con este tamaño: mantener eso cuesta más de lo que ahorra el cambio. Antes confirma que el volumen no lo necesite.",
+    "pt": "O gp3 é mais barato por GB, mas inclui só 3000 IOPS e 125 MiB/s, e o gp2 alcança %s com este tamanho: manter isso custa mais do que a mudança economiza. Antes, confirme que o volume não precisa disso.",
+    "de": "gp3 ist pro GB günstiger, enthält aber nur 3000 IOPS und 125 MiB/s, und gp2 erreicht bei dieser Größe %s: Das beizubehalten kostet mehr, als der Wechsel spart. Prüfe vorher, dass das Volume es nicht braucht.",
+    "ja": "gp3 は GB あたりの料金が安いものの、含まれるのは 3000 IOPS と 125 MiB/s だけで、gp2 はこのサイズで %s に達します。それを維持すると切り替えの節約額より高くつきます。先に、ボリュームにそれが必要ないことを確認してください。"
+  },
+  "io1 can reach more throughput, and provisioning it on gp3 isn't in this saving.": {
+    "es": "io1 puede alcanzar más throughput, y aprovisionarlo en gp3 no está contado en este ahorro.",
+    "pt": "O io1 pode alcançar mais throughput, e provisioná-lo no gp3 não está contado nesta economia.",
+    "de": "io1 kann mehr Durchsatz erreichen; ihn auf gp3 bereitzustellen ist in dieser Einsparung nicht eingerechnet.",
+    "ja": "io1 はより高いスループットに達することがあり、それを gp3 でプロビジョニングする費用はこの節約額に含まれていません。"
+  },
+  "io2 can reach more throughput, and provisioning it on gp3 isn't in this saving; io2 also has lower latency.": {
+    "es": "io2 puede alcanzar más throughput, y aprovisionarlo en gp3 no está contado en este ahorro; io2 también tiene menor latencia.",
+    "pt": "O io2 pode alcançar mais throughput, e provisioná-lo no gp3 não está contado nesta economia; o io2 também tem menor latência.",
+    "de": "io2 kann mehr Durchsatz erreichen; ihn auf gp3 bereitzustellen ist in dieser Einsparung nicht eingerechnet. io2 hat außerdem eine geringere Latenz.",
+    "ja": "io2 はより高いスループットに達することがあり、それを gp3 でプロビジョニングする費用はこの節約額に含まれていません。io2 はレイテンシーも低くなっています。"
+  },
+  "list %s → you pay %s  (%s)": {
+    "es": "lista %s → pagas %s  (%s)",
+    "pt": "tabela %s → você paga %s  (%s)",
+    "de": "Liste %s → du zahlst %s  (%s)",
+    "ja": "定価 %s → 支払額 %s  (%s)"
+  },
+  "payment": {
+    "es": "pago",
+    "pt": "pagamento",
+    "de": "Zahlung",
+    "ja": "支払い"
+  },
+  "unmodeled-service = real charges your IaC doesn't describe (data transfer, DNS, metrics). under-estimate = usage dimensions list price doesn't cover. over-estimate = usually Savings Plans / RIs / credits, or a resource not running full-time.": {
+    "es": "unmodeled-service = cargos reales que tu IaC no describe (transferencia de datos, DNS, métricas). under-estimate = dimensiones de uso que el precio de lista no cubre. over-estimate = casi siempre Savings Plans / RI / créditos, o un recurso que no funciona todo el tiempo.",
+    "pt": "unmodeled-service = cobranças reais que o seu IaC não descreve (transferência de dados, DNS, métricas). under-estimate = dimensões de uso que o preço de tabela não cobre. over-estimate = quase sempre Savings Plans / RIs / créditos, ou um recurso que não roda o tempo todo.",
+    "de": "unmodeled-service = echte Kosten, die dein IaC nicht beschreibt (Datenübertragung, DNS, Metriken). under-estimate = Nutzungsdimensionen, die der Listenpreis nicht abdeckt. over-estimate = meist Savings Plans / RIs / Guthaben oder eine Ressource, die nicht durchgehend läuft.",
+    "ja": "unmodeled-service = IaC に書かれていない実際の料金（データ転送、DNS、メトリクス）。under-estimate = 定価の見積もりに含まれない使用量の項目。over-estimate = 多くは Savings Plans / RI / クレジット、または常時稼働していないリソース。"
+  },
+  "~%.0f%% of the ~%s/month estimate is addressable by the recommendations below.": {
+    "es": "Cerca del ~%.0f%% de la estimación de ~%s/mes se puede atender con las recomendaciones de abajo.",
+    "pt": "Cerca de ~%.0f%% da estimativa de ~%s/mês pode ser tratada com as recomendações abaixo.",
+    "de": "~%.0f%% der Schätzung von ~%s/Monat lassen sich mit den Empfehlungen unten angehen.",
+    "ja": "約 %.0f%%（見積もり約 %s/月のうち）は、以下の推奨事項で対処できます。"
+  }
+}

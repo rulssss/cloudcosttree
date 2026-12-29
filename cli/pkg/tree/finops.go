@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 )
 
 // RenderFinOpsRecommendations prints the FinOps recommendations section for
@@ -25,7 +27,7 @@ func RenderFinOpsRecommendations(w io.Writer, sel finops.Selection) bool {
 }
 
 func renderFinOpsEntries(w io.Writer, sel finops.Selection) bool {
-	return renderFinOpsEntriesTitled(w, sel, "FINOPS RECOMMENDATIONS")
+	return renderFinOpsEntriesTitled(w, sel, i18n.T("FINOPS RECOMMENDATIONS"))
 }
 
 func renderFinOpsEntriesTitled(w io.Writer, sel finops.Selection, title string) bool {
@@ -36,23 +38,32 @@ func renderFinOpsEntriesTitled(w io.Writer, sel finops.Selection, title string) 
 
 	line := strings.Repeat("─", sectionWidth)
 	fmt.Fprintln(w, line)
-	fmt.Fprintf(w, "%s (Potential savings: ~%s/month)\n", title, formatMonthlyUSD(sel.Total))
+	fmt.Fprintln(w, i18n.T("%s (Potential savings: ~%s/month)", title, formatMonthlyUSD(sel.Total)))
 	if pct := sel.AddressableSharePercent(); pct >= 0.5 {
-		fmt.Fprintf(w, "~%.0f%% of the ~%s/month estimate is addressable by the recommendations below.\n", pct, formatMonthlyUSD(sel.MonthlyTotal))
+		fmt.Fprintln(w, i18n.T("~%.0f%% of the ~%s/month estimate is addressable by the recommendations below.", pct, formatMonthlyUSD(sel.MonthlyTotal)))
 	}
 	if sel.Combined {
-		fmt.Fprintln(w, "Recommendations on the same resource overlap, so they're combined in this total, not added up.")
+		fmt.Fprintln(w, i18n.T("Recommendations on the same resource overlap, so they're combined in this total, not added up."))
 	}
 	fmt.Fprintln(w, line)
 	for _, r := range entries {
-		printWrappedBullet(w, "• ", "  ", r.Resource)
-		printWrappedBullet(w, "  → ", "    ", r.Message)
+		printWrappedBullet(w, "• ", "  ", i18n.Tr(r.Resource))
+		printWrappedBullet(w, "  → ", "    ", i18n.Tr(r.Message))
 		if r.EstimatedSavings > 0 {
-			printWrappedBullet(w, "  ", "  ", fmt.Sprintf("Estimated savings: %s/month", formatMonthlyUSD(r.EstimatedSavings)))
+			printWrappedBullet(w, "  ", "  ", i18n.T("Estimated savings: %s/month%s", formatMonthlyUSD(r.EstimatedSavings), resourceCountNote(i18n.Here, r.ResourceCount())))
 		}
 	}
 	fmt.Fprintln(w, line)
 	return true
+}
+
+// resourceCountNote says a savings figure is the sum of n resources whose
+// findings read the same, "" for one.
+func resourceCountNote(p i18n.Printer, n int) string {
+	if n < 2 {
+		return ""
+	}
+	return p.Say(" (%d resources)", n)
 }
 
 // RenderFinOpsForChange is RenderFinOpsRecommendations for a diff: sel is
@@ -71,30 +82,36 @@ func RenderFinOpsForChange(w io.Writer, sel finops.Selection, scope ChangeScope,
 
 	line := strings.Repeat("─", sectionWidth)
 	if !change.Fallback {
-		renderFinOpsEntriesTitled(w, change, "FINOPS — IN THIS CHANGE")
+		renderFinOpsEntriesTitled(w, change, i18n.T("FINOPS — IN THIS CHANGE"))
 	} else {
 		fmt.Fprintln(w, line)
-		fmt.Fprintln(w, "FINOPS — IN THIS CHANGE")
+		fmt.Fprintln(w, i18n.T("FINOPS — IN THIS CHANGE"))
 		fmt.Fprintln(w, line)
 		if len(change.GovernanceNudge) == 0 {
-			printWrappedBullet(w, "• ", "  ", noneFoundMessage(scope))
+			printWrappedBullet(w, "• ", "  ", i18n.Tr(noneFoundMessage(scope)))
 		} else {
-			printWrappedBullet(w, "• ", "  ", finopsChangeNoSavings)
-			fmt.Fprintln(w, "• Recommended governance improvements:")
+			printWrappedBullet(w, "• ", "  ", i18n.T(finopsChangeNoSavings))
+			fmt.Fprintln(w, "• "+i18n.T("Recommended governance improvements:"))
 			for _, nudge := range change.GovernanceNudge {
-				printWrappedBullet(w, "  → ", "    ", nudge)
+				printWrappedBullet(w, "  → ", "    ", i18n.Tr(nudge))
 			}
 		}
 		fmt.Fprintln(w, line)
 	}
 
 	if n := rest.CostCount(); n > 0 {
-		printWrappedBullet(w, "", "", fmt.Sprintf("Rest of the infrastructure: %s (~%s/month). Details: cloudcosttree analyze %s",
-			pluralCount(n, "more recommendation"), formatMonthlyUSD(rest.Total), currentPath))
+		text := i18n.T("Rest of the infrastructure: %d more recommendations (~%s/month). Details: cloudcosttree analyze %s", n, formatMonthlyUSD(rest.Total), currentPath)
+		if n == 1 {
+			text = i18n.T("Rest of the infrastructure: 1 more recommendation (~%s/month). Details: cloudcosttree analyze %s", formatMonthlyUSD(rest.Total), currentPath)
+		}
+		printWrappedBullet(w, "", "", text)
 		fmt.Fprintln(w, line)
 	} else if n := len(rest.GovernanceNudge); n > 0 {
-		printWrappedBullet(w, "", "", fmt.Sprintf("Rest of the infrastructure: no cost savings found, %s. Details: cloudcosttree analyze %s",
-			pluralCount(n, "governance improvement"), currentPath))
+		text := i18n.T("Rest of the infrastructure: no cost savings found, %d governance improvements. Details: cloudcosttree analyze %s", n, currentPath)
+		if n == 1 {
+			text = i18n.T("Rest of the infrastructure: no cost savings found, 1 governance improvement. Details: cloudcosttree analyze %s", currentPath)
+		}
+		printWrappedBullet(w, "", "", text)
 		fmt.Fprintln(w, line)
 	}
 	return true
@@ -112,12 +129,12 @@ func renderFinOpsFallback(w io.Writer, governanceNudge []string) bool {
 
 	line := strings.Repeat("─", sectionWidth)
 	fmt.Fprintln(w, line)
-	fmt.Fprintln(w, "FINOPS RECOMMENDATIONS (Potential savings: ~$0/month)")
+	fmt.Fprintln(w, i18n.T("FINOPS RECOMMENDATIONS (Potential savings: ~$0/month)"))
 	fmt.Fprintln(w, line)
-	printWrappedBullet(w, "• ", "  ", "No significant cost-saving opportunities were detected in this infrastructure.")
-	fmt.Fprintln(w, "• Recommended governance improvements:")
+	printWrappedBullet(w, "• ", "  ", i18n.T("No significant cost-saving opportunities were detected in this infrastructure."))
+	fmt.Fprintln(w, "• "+i18n.T("Recommended governance improvements:"))
 	for _, nudge := range governanceNudge {
-		printWrappedBullet(w, "  → ", "    ", nudge)
+		printWrappedBullet(w, "  → ", "    ", i18n.Tr(nudge))
 	}
 	fmt.Fprintln(w, line)
 	return true
@@ -146,25 +163,5 @@ func printWrappedBullet(w io.Writer, prefix, continuation, text string) {
 	}
 }
 
-// wrapWords greedily packs whitespace-separated words into lines no wider
-// than width (measured the same way the rest of the tree renderer measures
-// display width, so multi-byte characters like "×" or accented vowels count
-// as one column each).
-func wrapWords(text string, width int) []string {
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return nil
-	}
-
-	lines := make([]string, 0, 2)
-	current := words[0]
-	for _, word := range words[1:] {
-		if displayWidth(current)+1+displayWidth(word) > width {
-			lines = append(lines, current)
-			current = word
-			continue
-		}
-		current += " " + word
-	}
-	return append(lines, current)
-}
+// wrapWords packs text into lines no wider than width.
+func wrapWords(text string, width int) []string { return textwidth.Wrap(text, width) }

@@ -13,6 +13,7 @@ import {
   setUsageConsent,
 } from "./cliRunner";
 import { CostLensProvider } from "./costLensProvider";
+import { setBundle, tr, trn } from "./l10n";
 import { cliErrorForDisplay } from "./jsonUtil";
 import { CostTreePanel, generateIAMPolicyFor } from "./panel";
 import { init as initTelemetry, trackUsed } from "./telemetry";
@@ -38,6 +39,7 @@ let baselinePath: string | undefined;
 // building test-e2e/withUsageConsent.test.ts: no cloudcosttree activation
 // entry at all until a contributed command actually ran).
 export function activate(context: vscode.ExtensionContext): void {
+  setBundle(vscode.l10n.bundle);
   initCliRunner(context);
   initTelemetry(context);
   void ensureUsageConsent();
@@ -62,7 +64,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const filePath = resolveTargetPath(uri);
       if (!filePath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage(tr("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first."));
         return;
       }
       await CostTreePanel.createOrShow(context.extensionUri, filePath);
@@ -71,7 +73,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("cloudcosttree.refresh", async () => {
       trackUsed();
       if (!CostTreePanel.currentPanel) {
-        void vscode.window.showInformationMessage("CloudCostTree: no analysis panel is open.");
+        void vscode.window.showInformationMessage(tr("CloudCostTree: no analysis panel is open."));
         return;
       }
       await CostTreePanel.currentPanel.refresh();
@@ -81,23 +83,23 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const filePath = resolveTargetPath(uri);
       if (!filePath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage(tr("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first."));
         return;
       }
       baselinePath = filePath;
       void vscode.commands.executeCommand("setContext", "cloudcosttree.hasBaseline", true);
-      vscode.window.setStatusBarMessage(`CloudCostTree: baseline set to ${path.basename(filePath)}`, 5000);
+      vscode.window.setStatusBarMessage(tr("CloudCostTree: baseline set to {0}", path.basename(filePath)), 5000);
     }),
 
     vscode.commands.registerCommand("cloudcosttree.compareWithBaseline", async (uri?: vscode.Uri) => {
       trackUsed();
       const currentPath = resolveTargetPath(uri);
       if (!currentPath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage(tr("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first."));
         return;
       }
       if (!baselinePath) {
-        void vscode.window.showWarningMessage("CloudCostTree: select a baseline file first (right-click a file → Select as Baseline for Compare).");
+        void vscode.window.showWarningMessage(tr("CloudCostTree: select a baseline file first (right-click a file → Select as Baseline for Compare)."));
         return;
       }
       await CostTreePanel.createOrShowComparison(context.extensionUri, baselinePath, currentPath);
@@ -107,7 +109,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const currentPath = resolveTargetPath(uri);
       if (!currentPath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first.");
+        void vscode.window.showWarningMessage(tr("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) first."));
         return;
       }
 
@@ -118,10 +120,10 @@ export function activate(context: vscode.ExtensionContext): void {
       // both filenames as "baseline → current" for the same reason.
       const picked = await vscode.window.showOpenDialog({
         canSelectMany: false,
-        openLabel: "Compare",
-        title: `Select the baseline to compare "${path.basename(currentPath)}" against`,
+        openLabel: tr("Compare"),
+        title: tr('Select the baseline to compare "{0}" against', path.basename(currentPath)),
         defaultUri: vscode.Uri.file(path.dirname(currentPath)),
-        filters: { "Infrastructure files": ["tf", "tofu", "tfstate", "json", "yaml", "yml"] },
+        filters: { [tr("Infrastructure files")]: ["tf", "tofu", "tfstate", "json", "yaml", "yml"] },
       });
       if (!picked || picked.length === 0) return;
 
@@ -156,9 +158,9 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       if (!jsonFile) {
         const picked = await vscode.window.showOpenDialog({
-          title: "Open a saved organization report (org-report.json)",
+          title: tr("Open a saved organization report (org-report.json)"),
           canSelectMany: false,
-          filters: { "Org report": ["json"] },
+          filters: { [tr("Org report")]: ["json"] },
         });
         jsonFile = picked?.[0]?.fsPath;
       }
@@ -181,7 +183,7 @@ export function activate(context: vscode.ExtensionContext): void {
       trackUsed();
       const filePath = resolveTargetPath(uri);
       if (!filePath) {
-        void vscode.window.showWarningMessage("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) or directory first.");
+        void vscode.window.showWarningMessage(tr("CloudCostTree: open or select an infrastructure file (.tf, .tofu, .tfstate, .json, .yaml) or directory first."));
         return;
       }
       await generateIAMPolicyFor(filePath);
@@ -197,7 +199,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await setUsageConsent(false);
       await setReconcileConsent(false);
       await setFlowLogsConsent(false);
-      void vscode.window.showInformationMessage("CloudCostTree: the usage-aware, reconcile and flow-logs consent prompts will show again the next time you enable those settings.");
+      void vscode.window.showInformationMessage(tr("CloudCostTree: the usage-aware, reconcile and flow-logs consent prompts will show again the next time you enable those settings."));
     })
   );
 }
@@ -226,11 +228,12 @@ async function ensureWelcomeShown(context: vscode.ExtensionContext): Promise<voi
   if (context.globalState.get<boolean>("cloudcosttree.hasShownWelcome")) return;
   await context.globalState.update("cloudcosttree.hasShownWelcome", true);
 
+  const runDemo = tr("Run Demo");
   const choice = await vscode.window.showInformationMessage(
-    "CloudCostTree is ready. See a demo cost breakdown — no AWS account, no file of your own needed.",
-    "Run Demo"
+    tr("CloudCostTree is ready. See a demo cost breakdown — no AWS account, no file of your own needed."),
+    runDemo
   );
-  if (choice === "Run Demo") {
+  if (choice === runDemo) {
     await vscode.commands.executeCommand("cloudcosttree.runDemo");
   }
 }
@@ -271,8 +274,8 @@ type SnapshotQuickPickItem = vscode.QuickPickItem & { snapshot: HistorySnapshot 
 function snapshotQuickPickItem(s: HistorySnapshot): SnapshotQuickPickItem {
   return {
     label: s.name,
-    description: `$${s.total_monthly.toFixed(2)}/mo · ${s.resource_count} resources`,
-    detail: new Date(s.saved_at).toLocaleString(),
+    description: `${tr("{0}/mo", `$${s.total_monthly.toFixed(2)}`)} · ${trn(s.resource_count, "{0} resource", "{0} resources", s.resource_count)}`,
+    detail: new Date(s.saved_at).toLocaleString(vscode.env.language),
     snapshot: s,
   };
 }
@@ -284,9 +287,6 @@ function snapshotQuickPickItem(s: HistorySnapshot): SnapshotQuickPickItem {
 // extra CLI round trip); "Other tag key…" last as an escape hatch for a key
 // that exists in the real infrastructure but wasn't on either saved
 // snapshot's resources (e.g. added after both were saved).
-const NO_GROUPING = "No grouping";
-const OTHER_TAG_KEY = "Other tag key…";
-
 function availableTagKeys(a: HistorySnapshot, b: HistorySnapshot): string[] {
   const keys = new Set<string>();
   for (const snapshot of [a, b]) {
@@ -315,15 +315,15 @@ async function pickOrgFile(): Promise<string | undefined> {
       .map((u) => ({ label: vscode.workspace.asRelativePath(u), uri: u }))
       .sort((a, b) => a.label.localeCompare(b.label));
     const picked = await vscode.window.showQuickPick(items, {
-      title: "Organization Report",
-      placeHolder: "Which org file?",
+      title: tr("Organization Report"),
+      placeHolder: tr("Which org file?"),
     });
     return picked?.uri.fsPath;
   }
   const picked = await vscode.window.showOpenDialog({
-    title: `Organization Report: choose an org file (${ORG_FILE_NAME})`,
+    title: tr("Organization Report: choose an org file ({0})", ORG_FILE_NAME),
     canSelectMany: false,
-    filters: { "Org file": ["yaml", "yml"] },
+    filters: { [tr("Org file")]: ["yaml", "yml"] },
   });
   return picked?.[0]?.fsPath;
 }
@@ -333,33 +333,35 @@ async function runCompareSnapshotsFlow(extensionUri: vscode.Uri): Promise<void> 
   try {
     snapshots = await listSnapshots();
   } catch (err) {
-    void vscode.window.showErrorMessage(`CloudCostTree: could not list saved snapshots: ${errorMessage(err)}`);
+    void vscode.window.showErrorMessage(tr("CloudCostTree: could not list saved snapshots: {0}", errorMessage(err)));
     return;
   }
   if (snapshots.length < 2) {
     void vscode.window.showWarningMessage(
-      "CloudCostTree: save at least two snapshots first (the \"Save Snapshot\" button in an analysis panel)."
+      tr('CloudCostTree: save at least two snapshots first (the "Save Snapshot" button in an analysis panel).')
     );
     return;
   }
 
   const items = snapshots.map(snapshotQuickPickItem);
   const before = await vscode.window.showQuickPick(items, {
-    title: "Compare History Snapshots (1/2)",
-    placeHolder: "Select the \"before\" snapshot",
+    title: tr("Compare History Snapshots (1/2)"),
+    placeHolder: tr('Select the "before" snapshot'),
   });
   if (!before) return;
 
   const after = await vscode.window.showQuickPick(
     items.filter((i) => i.snapshot.name !== before.snapshot.name),
-    { title: "Compare History Snapshots (2/2)", placeHolder: "Select the \"after\" snapshot" }
+    { title: tr("Compare History Snapshots (2/2)"), placeHolder: tr('Select the "after" snapshot') }
   );
   if (!after) return;
 
+  const noGrouping = tr("No grouping");
+  const otherTagKey = tr("Other tag key…");
   const tagKeys = availableTagKeys(before.snapshot, after.snapshot);
-  const tagChoice = await vscode.window.showQuickPick([NO_GROUPING, ...tagKeys, OTHER_TAG_KEY], {
-    title: "Group cost allocation by tag? (optional)",
-    placeHolder: NO_GROUPING,
+  const tagChoice = await vscode.window.showQuickPick([noGrouping, ...tagKeys, otherTagKey], {
+    title: tr("Group cost allocation by tag? (optional)"),
+    placeHolder: noGrouping,
   });
   // Escape here falls back to "no grouping" rather than aborting the whole
   // flow, unlike an Escape on the two snapshot pickers above — the user has
@@ -368,9 +370,9 @@ async function runCompareSnapshotsFlow(extensionUri: vscode.Uri): Promise<void> 
   // discarding all of it. Same "cancel = sensible default, not abort"
   // precedent as panel.ts's instanceTypePicked handling.
   let groupByTag: string | undefined;
-  if (tagChoice && tagChoice !== NO_GROUPING) {
-    if (tagChoice === OTHER_TAG_KEY) {
-      groupByTag = (await vscode.window.showInputBox({ prompt: "Tag key to group by (e.g. team, environment)" }))?.trim() || undefined;
+  if (tagChoice && tagChoice !== noGrouping) {
+    if (tagChoice === otherTagKey) {
+      groupByTag = (await vscode.window.showInputBox({ prompt: tr("Tag key to group by (e.g. team, environment)") }))?.trim() || undefined;
     } else {
       groupByTag = tagChoice;
     }
@@ -390,19 +392,18 @@ async function ensureUsageConsent(): Promise<void> {
   const cfg = vscode.workspace.getConfiguration("cloudcosttree");
   if (!cfg.get<boolean>("withUsage", false) || hasUsageConsent()) return;
 
+  const enable = tr("Enable");
   const choice = await vscode.window.showWarningMessage(
-    "CloudCostTree: enable usage-aware analysis (Roots)?",
+    tr("CloudCostTree: enable usage-aware analysis (Roots)?"),
     {
       modal: true,
       detail:
-        "This calls your own AWS account — read-only — using the default credential chain the cloudcosttree CLI already uses (environment variables, a shared profile, SSO, or an instance role), inherited from however VS Code itself was launched.\n\n" +
-        "It enriches Analyze/Compare with real CloudWatch, EC2, RDS, ELBv2, and Lambda data (right-sizing, live Spot pricing, orphaned EBS volumes/snapshots, unassociated Elastic IPs, empty-target-group load balancers, measured NAT/Transit Gateway data transfer, and more). It also reads your Savings Plan and Reserved Instance inventory (savingsplans:DescribeSavingsPlans/DescribeSavingsPlanRates, ec2/rds:DescribeReserved*) to show list price next to your effective rate. All of it is read-only and free to call; it can take noticeably longer than a normal analysis.\n\n" +
-        "CloudCostTree Roots only — on Free this setting is accepted but ignored (you'll see an upgrade note in the panel instead of a failure).",
+        tr("This calls your own AWS account — read-only — using the default credential chain the cloudcosttree CLI already uses (environment variables, a shared profile, SSO, or an instance role), inherited from however VS Code itself was launched.\n\nIt enriches Analyze/Compare with real CloudWatch, EC2, RDS, ELBv2, and Lambda data (right-sizing, live Spot pricing, orphaned EBS volumes/snapshots, unassociated Elastic IPs, empty-target-group load balancers, measured NAT/Transit Gateway data transfer, and more). It also reads your Savings Plan and Reserved Instance inventory (savingsplans:DescribeSavingsPlans/DescribeSavingsPlanRates, ec2/rds:DescribeReserved*) to show list price next to your effective rate. All of it is read-only and free to call; it can take noticeably longer than a normal analysis.\n\nCloudCostTree Roots only — on Free this setting is accepted but ignored (you'll see an upgrade note in the panel instead of a failure)."),
     },
-    "Enable"
+    enable
   );
 
-  if (choice === "Enable") {
+  if (choice === enable) {
     await setUsageConsent(true);
     await CostTreePanel.currentPanel?.refresh();
     return;
@@ -423,19 +424,18 @@ async function ensureReconcileConsent(): Promise<void> {
   const cfg = vscode.workspace.getConfiguration("cloudcosttree");
   if (!cfg.get<boolean>("reconcile", false) || hasReconcileConsent()) return;
 
+  const enable = tr("Enable");
   const choice = await vscode.window.showWarningMessage(
-    "CloudCostTree: enable reconciliation against your real bill (Roots)?",
+    tr("CloudCostTree: enable reconciliation against your real bill (Roots)?"),
     {
       modal: true,
       detail:
-        "This reads AWS Cost Explorer — read-only, your own default credential chain — and shows what AWS actually billed over the last 14 days next to the list-price estimate.\n\n" +
-        "Unlike every other AWS call this extension makes, Cost Explorer bills your account $0.01 per request. Results are cached ~12 hours on disk (~/.cloudcosttree/actuals), so a typical run costs a few cents and repeat runs cost nothing until the cache expires.\n\n" +
-        "Needs ce:GetCostAndUsage and, for per-EC2-instance detail, ce:GetCostAndUsageWithResources plus your account's Cost Explorer resource-level-data opt-in (without it, reconciliation is at service resolution). CloudCostTree Roots only — on Free this is accepted but ignored.",
+        tr("This reads AWS Cost Explorer — read-only, your own default credential chain — and shows what AWS actually billed over the last 14 days next to the list-price estimate.\n\nUnlike every other AWS call this extension makes, Cost Explorer bills your account $0.01 per request. Results are cached ~12 hours on disk (~/.cloudcosttree/actuals), so a typical run costs a few cents and repeat runs cost nothing until the cache expires.\n\nNeeds ce:GetCostAndUsage and, for per-EC2-instance detail, ce:GetCostAndUsageWithResources plus your account's Cost Explorer resource-level-data opt-in (without it, reconciliation is at service resolution). CloudCostTree Roots only — on Free this is accepted but ignored."),
     },
-    "Enable"
+    enable
   );
 
-  if (choice === "Enable") {
+  if (choice === enable) {
     await setReconcileConsent(true);
     await CostTreePanel.currentPanel?.refresh();
     return;
@@ -452,20 +452,18 @@ async function ensureFlowLogsConsent(): Promise<void> {
   const cfg = vscode.workspace.getConfiguration("cloudcosttree");
   if (!cfg.get<boolean>("flowLogs", false) || hasFlowLogsConsent()) return;
 
+  const enable = tr("Enable");
   const choice = await vscode.window.showWarningMessage(
-    "CloudCostTree: read VPC Flow Logs for measured data transfer (Roots)?",
+    tr("CloudCostTree: read VPC Flow Logs for measured data transfer (Roots)?"),
     {
       modal: true,
       detail:
-        "This reads your infrastructure's *existing* VPC Flow Logs (CloudWatch Logs destination) — read-only, your own default credential chain — to measure the data-transfer dimensions --with-usage's CloudWatch metrics can't isolate: cross-AZ / inter-AZ regional transfer, direct-to-internet egress from public-subnet instances (tiered rate), and inter-region egress. Egress through a NAT Gateway is already measured from CloudWatch and is not double-counted.\n\n" +
-        "It also fetches AWS's public ip-ranges.json (cached ~7 days) to tell an internet destination apart from another AWS region.\n\n" +
-        "It never enables Flow Logs. Turning Flow Logs on is a change to your infrastructure and has its own ongoing cost (log ingestion + storage) — that's your call to make in AWS, not something this extension does.\n\n" +
-        "Reading them runs CloudWatch Logs Insights queries, which AWS bills at about $0.005 per GB scanned. Needs logs:StartQuery / logs:GetQueryResults and ec2:DescribeFlowLogs / DescribeNetworkInterfaces / DescribeSubnets / DescribeVpcs. Implies usage-aware analysis. CloudCostTree Roots only — on Free this is accepted but ignored.",
+        tr("This reads your infrastructure's *existing* VPC Flow Logs (CloudWatch Logs destination) — read-only, your own default credential chain — to measure the data-transfer dimensions --with-usage's CloudWatch metrics can't isolate: cross-AZ / inter-AZ regional transfer, direct-to-internet egress from public-subnet instances (tiered rate), and inter-region egress. Egress through a NAT Gateway is already measured from CloudWatch and is not double-counted.\n\nIt also fetches AWS's public ip-ranges.json (cached ~7 days) to tell an internet destination apart from another AWS region.\n\nIt never enables Flow Logs. Turning Flow Logs on is a change to your infrastructure and has its own ongoing cost (log ingestion + storage) — that's your call to make in AWS, not something this extension does.\n\nReading them runs CloudWatch Logs Insights queries, which AWS bills at about $0.005 per GB scanned. Needs logs:StartQuery / logs:GetQueryResults and ec2:DescribeFlowLogs / DescribeNetworkInterfaces / DescribeSubnets / DescribeVpcs. Implies usage-aware analysis. CloudCostTree Roots only — on Free this is accepted but ignored."),
     },
-    "Enable"
+    enable
   );
 
-  if (choice === "Enable") {
+  if (choice === enable) {
     await setFlowLogsConsent(true);
     await CostTreePanel.currentPanel?.refresh();
     return;
@@ -501,8 +499,7 @@ async function revertBoolSetting(cfg: vscode.WorkspaceConfiguration, key: string
         await folderCfg.update(key, false, vscode.ConfigurationTarget.WorkspaceFolder);
       } catch (err) {
         void vscode.window.showErrorMessage(
-          `CloudCostTree: could not revert the "${key}" setting for workspace folder "${folder.name}": ${errorMessage(err)}. ` +
-            "Turn it off manually in Settings to stop seeing this."
+          tr('CloudCostTree: could not revert the "{0}" setting for workspace folder "{1}": {2}. Turn it off manually in Settings to stop seeing this.', key, folder.name, errorMessage(err))
         );
       }
     }
@@ -514,7 +511,7 @@ async function revertBoolSetting(cfg: vscode.WorkspaceConfiguration, key: string
     await cfg.update(key, false, target);
   } catch (err) {
     void vscode.window.showErrorMessage(
-      `CloudCostTree: could not revert the "${key}" setting: ${errorMessage(err)}. Turn it off manually in Settings to stop seeing this.`
+      tr('CloudCostTree: could not revert the "{0}" setting: {1}. Turn it off manually in Settings to stop seeing this.', key, errorMessage(err))
     );
   }
 }

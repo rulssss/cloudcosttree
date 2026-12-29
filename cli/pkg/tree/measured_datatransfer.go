@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/export"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // MeasuredDataTransferView is the priced, render-ready form of a --flow-logs
@@ -75,20 +76,20 @@ func RenderMeasuredDataTransfer(w io.Writer, v MeasuredDataTransferView) bool {
 	if !v.HasData {
 		return false
 	}
-	printSectionHeader(w, "MEASURED DATA TRANSFER (from VPC Flow Logs)")
+	printSectionHeader(w, i18n.T("MEASURED DATA TRANSFER (from VPC Flow Logs)"))
 	fmt.Fprintln(w, measurementWindowLine(v.WindowDays, v.DataDays))
 	fmt.Fprintln(w)
 
-	renderDTBucket(w, "Cross-AZ / inter-AZ (regional)", v.CrossAZ)
-	renderDTBucket(w, "Direct-to-internet via Internet Gateway", v.IGWEgress)
-	renderDTBucket(w, "Inter-region egress", v.InterRegion)
+	renderDTBucket(w, i18n.T("Cross-AZ / inter-AZ (regional)"), v.CrossAZ)
+	renderDTBucket(w, i18n.T("Direct-to-internet via Internet Gateway"), v.IGWEgress)
+	renderDTBucket(w, i18n.T("Inter-region egress"), v.InterRegion)
 
 	grand := v.CrossAZ.TotalMonthlyUSD + v.IGWEgress.TotalMonthlyUSD + v.InterRegion.TotalMonthlyUSD
-	fmt.Fprintf(w, "Total measured data transfer: %s/month\n", formatMonthlyUSD(grand))
+	fmt.Fprintln(w, i18n.T("Total measured data transfer: %s/month", formatMonthlyUSD(grand)))
 	fmt.Fprintln(w)
 
 	for _, c := range v.Caveats {
-		for _, line := range wrapWords(c, maxTreeLineWidth) {
+		for _, line := range wrapWords(i18n.Tr(c), maxTreeLineWidth) {
 			fmt.Fprintln(w, line)
 		}
 	}
@@ -101,31 +102,31 @@ func renderDTBucket(w io.Writer, title string, b DTBucket) {
 	}
 	fmt.Fprintf(w, "%s\n", title)
 	if b.RateNote != "" {
-		fmt.Fprintf(w, "  %s\n", b.RateNote)
+		fmt.Fprintf(w, "  %s\n", i18n.Tr(b.RateNote))
 	}
 	rows := make([]summaryTreeRow, 0, len(b.PerResource)+len(b.ByDestination)+1)
 	for _, l := range b.PerResource {
 		rows = append(rows, summaryTreeRow{
 			left:  "  " + l.Label,
-			right: fmt.Sprintf("%s → %s/month", formatGB(l.GB), formatMonthlyUSD(l.MonthlyUSD)),
+			right: i18n.T("%s → %s/month", formatGB(l.GB), formatMonthlyUSD(l.MonthlyUSD)),
 		})
 	}
 	for _, d := range b.ByDestination {
 		rows = append(rows, summaryTreeRow{
 			left:  "  → " + d.Region,
-			right: fmt.Sprintf("%s → %s/month", formatGB(d.GB), formatMonthlyUSD(d.MonthlyUSD)),
+			right: i18n.T("%s → %s/month", formatGB(d.GB), formatMonthlyUSD(d.MonthlyUSD)),
 		})
 	}
 	if b.UnattributedGB > 0 {
 		rows = append(rows, summaryTreeRow{
-			left:  "  (unattributed — sending ENI not in this IaC)",
-			right: fmt.Sprintf("%s → %s/month", formatGB(b.UnattributedGB), formatMonthlyUSD(b.UnattributedMonthlyUSD)),
+			left:  "  " + i18n.T("(unattributed — sending ENI not in this IaC)"),
+			right: i18n.T("%s → %s/month", formatGB(b.UnattributedGB), formatMonthlyUSD(b.UnattributedMonthlyUSD)),
 		})
 	}
 	if len(rows) > 0 {
 		printSummaryRows(w, rows)
 	}
-	fmt.Fprintf(w, "  Subtotal: %s → %s/month\n\n", formatGB(b.TotalGB), formatMonthlyUSD(b.TotalMonthlyUSD))
+	fmt.Fprintf(w, "  %s\n\n", i18n.T("Subtotal: %s → %s/month", formatGB(b.TotalGB), formatMonthlyUSD(b.TotalMonthlyUSD)))
 }
 
 func formatGB(gb float64) string {
@@ -226,12 +227,12 @@ func measurementWindowLine(windowDays, dataDays float64) string {
 	switch {
 	case dataDays > 0:
 		mins := int(math.Round(dataDays * 24 * 60))
-		return fmt.Sprintf("Window: only %d minutes of data (the Flow Log was enabled %d minutes ago), scaled as if it were 1 hour — the monthly figures below are understated until the Flow Log is at least an hour old; re-run later for a real run-rate", mins, mins)
+		return i18n.T("Window: only %d minutes of data (the Flow Log was enabled %d minutes ago), scaled as if it were 1 hour — the monthly figures below are understated until the Flow Log is at least an hour old; re-run later for a real run-rate", mins, mins)
 	case windowDays >= 13.95:
-		return fmt.Sprintf("Window: last %.0f days, scaled to a monthly run-rate", windowDays)
+		return i18n.T("Window: last %.0f days, scaled to a monthly run-rate", windowDays)
 	case windowDays >= 1:
-		return fmt.Sprintf("Window: %.1f days (since the Flow Log was enabled), scaled to a monthly run-rate — an early estimate until it has 14 days of data", windowDays)
+		return i18n.T("Window: %.1f days (since the Flow Log was enabled), scaled to a monthly run-rate — an early estimate until it has 14 days of data", windowDays)
 	default:
-		return fmt.Sprintf("Window: %.1f hours (since the Flow Log was enabled), scaled to a monthly run-rate — an early estimate until it has 14 days of data", windowDays*24)
+		return i18n.T("Window: %.1f hours (since the Flow Log was enabled), scaled to a monthly run-rate — an early estimate until it has 14 days of data", windowDays*24)
 	}
 }

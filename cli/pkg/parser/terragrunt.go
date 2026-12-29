@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rulssss/cloudcosttree/cli/pkg/model"
-	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
-
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/model"
+	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
 	"github.com/zclconf/go-cty/cty/function"
 )
@@ -109,7 +109,7 @@ func TerragruntUnitModules(root, repoRoot string) map[string]UnitModule {
 	for _, u := range units {
 		cfg, err := readTerragruntUnitConfig(filepath.Join(u.Dir, "terragrunt.hcl"), repoRoot)
 		if err != nil {
-			out[u.Dir] = UnitModule{Problem: fmt.Sprintf("its terragrunt.hcl can't be read (%v)", err)}
+			out[u.Dir] = UnitModule{Problem: i18n.N("its terragrunt.hcl can't be read (%v)", err)}
 			continue
 		}
 		dir, problem := terragruntUnitModule(u.Dir, cfg)
@@ -128,11 +128,11 @@ func terragruntUnitModule(unitDir string, cfg terragruntUnitConfig) (dir, proble
 			return filepath.Clean(unitDir), ""
 		}
 		// Not a unit to discovery (no source and no .tf of its own).
-		return "", "it has no terraform.source and no .tf/.tofu files of its own"
+		return "", i18n.N("it has no terraform.source and no .tf/.tofu files of its own")
 	case cfg.Unresolved:
-		return "", "its terraform.source isn't a path the offline scan can work out (it uses a local, an include or a function it doesn't evaluate)"
+		return "", i18n.N("its terraform.source isn't a path the offline scan can work out (it uses a local, an include or a function it doesn't evaluate)")
 	case !isLocalModuleSource(cfg.Source):
-		return "", fmt.Sprintf("its terraform.source %q is remote (git::, a registry): the offline scan can't read it", cfg.Source)
+		return "", i18n.N("its terraform.source %q is remote (git::, a registry): the offline scan can't read it", cfg.Source)
 	}
 	dir = cfg.Source
 	if !filepath.IsAbs(dir) {
@@ -203,7 +203,7 @@ func discoverTerragruntTree(root string, warn, strict bool) (units []terragruntU
 				if relErr != nil {
 					relPath = path
 				}
-				return fmt.Errorf("%s: %w", filepath.ToSlash(relPath), err)
+				return i18n.Errorf("%s: %w", filepath.ToSlash(relPath), err)
 			}
 			if warn {
 				relPath, relErr := filepath.Rel(root, path)
@@ -278,7 +278,7 @@ func inspectTerragruntConfig(path string) (terragruntConfigInfo, error) {
 	}
 	body, ok := f.Body.(*hclsyntax.Body)
 	if !ok {
-		return info, fmt.Errorf("terragrunt.hcl: unexpected body type")
+		return info, i18n.Errorf("terragrunt.hcl: unexpected body type")
 	}
 
 	for _, block := range body.Blocks {
@@ -324,7 +324,7 @@ func setStackPath(resources []model.Resource, stackPath string) []model.Resource
 // whole run, mirroring the "swallowed as a warning" precedent already used
 // for FinOps catalog failures (see cmd/cloudcosttree/main.go).
 func warnf(format string, args ...interface{}) {
-	fmt.Fprintf(os.Stderr, "Warning: "+format+"\n", args...)
+	fmt.Fprintln(os.Stderr, i18n.T("Warning: ")+i18n.T(format, args...))
 }
 
 // ---------------------------------------------------------------------------
@@ -603,10 +603,10 @@ func loadTerragruntInfrastructure(rootDir string) (model.Infrastructure, error) 
 func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot string) (model.Infrastructure, error) {
 	units, planExcludes, err := discoverTerragruntTree(rootDir, true, offline)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("could not walk the Terragrunt tree in %s: %w", rootDir, err)
+		return model.Infrastructure{}, i18n.Errorf("could not walk the Terragrunt tree in %s: %w", rootDir, err)
 	}
 	if len(units) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("no runnable terragrunt.hcl found under %s (a unit's terragrunt.hcl sets terraform.source, or has .tf/.tofu files next to it)", rootDir)
+		return model.Infrastructure{}, i18n.Errorf("no runnable terragrunt.hcl found under %s (a unit's terragrunt.hcl sets terraform.source, or has .tf/.tofu files next to it)", rootDir)
 	}
 
 	var (
@@ -655,6 +655,7 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 				mode = "live"
 				setCredentialFallbackNoticeFor(planErr)
 			} else {
+				planWithoutCredentials.Store(true)
 				warnf("terragrunt plan couldn't authenticate to AWS; showing a credential-free static preview instead%s", debugDetail(retryErr))
 			}
 		case isTerragruntSyntaxRejection(planErr):
@@ -663,6 +664,7 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 			// mode rejecting even the redesigned form, or a version far
 			// outside the tested range). Falling back to the static scan
 			// keeps the run useful.
+			planWithoutCredentials.Store(true)
 			warnf("this Terragrunt rejects both the redesigned ('run --all') and legacy ('run-all') command syntax CloudCostTree tries — falling back to static mode (credential-free preview). Upgrade CloudCostTree, or disable Terragrunt strict mode, for a live plan. Underlying error: %v", planErr)
 		default:
 			// A non-auth failure (an HCL syntax error in a unit, a broken
@@ -670,7 +672,7 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 			// problem the static scan would only paper over with a silent
 			// stderr warning — surface it, the same way the plain-.tf loader
 			// only falls back on an auth failure and reports everything else.
-			return model.Infrastructure{}, fmt.Errorf(
+			return model.Infrastructure{}, i18n.Errorf(
 				"terragrunt run-all plan failed in %s: %w\n\n"+
 					"This is not an AWS-credentials problem, so CloudCostTree did not fall back to its credential-free static scan (which would hide the underlying error). Fix the reported Terragrunt/Terraform error, or point CloudCostTree at a tree that parses cleanly",
 				rootDir, planErr)
@@ -687,7 +689,7 @@ func loadTerragruntInfrastructureMode(rootDir string, offline bool, repoRoot str
 	}
 
 	if len(resources) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("%w found in any Terragrunt unit under %s", ErrNoSupportedResources, rootDir)
+		return model.Infrastructure{}, i18n.Errorf("%w found in any Terragrunt unit under %s", ErrNoSupportedResources, rootDir)
 	}
 
 	infra := model.Infrastructure{
@@ -748,25 +750,25 @@ func collectStaticTerragruntResources(units []terragruntUnit) ([]model.Resource,
 // nothing priceable is still skipped. repoRoot: see TerragruntUnitModules.
 func collectStaticTerragruntResourcesMode(units []terragruntUnit, strict bool, repoRoot string) ([]model.Resource, error) {
 	var all []model.Resource
-	skip := func(unit terragruntUnit, format string, args ...interface{}) error {
+	skip := func(unit terragruntUnit, why error) error {
 		if strict {
-			return fmt.Errorf("unit %s: "+format, append([]interface{}{unit.RelPath}, args...)...)
+			return i18n.Errorf("unit %s: %v", unit.RelPath, why)
 		}
-		warnf("unit %s: "+format+", skipping", append([]interface{}{unit.RelPath}, args...)...)
+		warnf("unit %s: %v, skipping", unit.RelPath, why)
 		return nil
 	}
 	for _, unit := range units {
 		hclPath := filepath.Join(unit.Dir, "terragrunt.hcl")
 		cfg, err := readTerragruntUnitConfig(hclPath, repoRoot)
 		if err != nil {
-			if err := skip(unit, "could not read terragrunt.hcl (%v)", err); err != nil {
+			if err := skip(unit, i18n.Errorf("could not read terragrunt.hcl (%v)", err)); err != nil {
 				return nil, err
 			}
 			continue
 		}
 		moduleDir, problem := terragruntUnitModule(unit.Dir, cfg)
 		if problem != "" {
-			if err := skip(unit, "%s", problem); err != nil {
+			if err := skip(unit, i18n.Errorf("%s", problem)); err != nil {
 				return nil, err
 			}
 			continue
@@ -774,7 +776,7 @@ func collectStaticTerragruntResourcesMode(units []terragruntUnit, strict bool, r
 		layers := terragruntUnitLayers(unit.Dir, moduleDir, cfg)
 		defaults, err := loadLayerVariableDefaults(layers)
 		if err != nil {
-			if err := skip(unit, "could not read module %s (%v)", moduleDir, err); err != nil {
+			if err := skip(unit, i18n.Errorf("could not read module %s (%v)", moduleDir, err)); err != nil {
 				return nil, err
 			}
 			continue
@@ -784,7 +786,7 @@ func collectStaticTerragruntResourcesMode(units []terragruntUnit, strict bool, r
 
 		scanned, err := scanModuleTreeStatic(layers, vars, strict, "", 0)
 		if err != nil {
-			if err := skip(unit, "could not read module %s (%v)", moduleDir, err); err != nil {
+			if err := skip(unit, i18n.Errorf("could not read module %s (%v)", moduleDir, err)); err != nil {
 				return nil, err
 			}
 			continue
@@ -842,7 +844,7 @@ func readTerragruntUnitConfig(path, repoRoot string) (terragruntUnitConfig, erro
 	}
 	body, ok := f.Body.(*hclsyntax.Body)
 	if !ok {
-		return cfg, fmt.Errorf("terragrunt.hcl: unexpected body type")
+		return cfg, i18n.Errorf("terragrunt.hcl: unexpected body type")
 	}
 
 	for _, block := range body.Blocks {
@@ -884,7 +886,7 @@ func evalTerragruntString(expr hclsyntax.Expression, unitDir, repoRoot string) (
 				return d, nil
 			}
 			if filepath.Dir(d) == d {
-				return "", fmt.Errorf("no .git above %s", unitDir)
+				return "", i18n.Errorf("no .git above %s", unitDir)
 			}
 		}
 	}
@@ -937,7 +939,7 @@ func evalTerragruntString(expr hclsyntax.Expression, unitDir, repoRoot string) (
 				if len(args) > 1 {
 					return args[1], nil
 				}
-				return cty.NilVal, fmt.Errorf("%s not found above %s", name, unitDir)
+				return cty.NilVal, i18n.Errorf("%s not found above %s", name, unitDir)
 			},
 		}),
 	}}
@@ -1093,13 +1095,17 @@ func scanModuleTreeStatic(layers moduleLayers, vars map[string]interface{}, stri
 			for attrName, attr := range block.Body.Attributes {
 				if v, ok := resolveAttrValue(attr.Expr, vars); ok {
 					values[attrName] = v
+				} else if attrName == "internal" {
+					// Not the same as leaving it out: see
+					// terraformPublicIPv4Count.
+					values[attrName] = unknownValue
 				}
 			}
 
 			address := prefix + resType + "." + resName
 			if first, dup := declaredIn[address]; dup {
 				if strict {
-					return nil, fmt.Errorf("%s is declared twice (%s and %s)", address, first, file)
+					return nil, i18n.Errorf("%s is declared twice (%s and %s)", address, first, file)
 				}
 				warnf("%s is declared twice (%s and %s), counting it once", address, first, file)
 				continue
@@ -1132,7 +1138,7 @@ func scanStaticModuleCall(caller moduleLayers, block *hclsyntax.Block, callerVar
 	defaults, err := loadLayerVariableDefaults(child)
 	if err != nil {
 		if strict {
-			return nil, fmt.Errorf("module %q: %w", block.Labels[0], err)
+			return nil, i18n.Errorf("module %q: %w", block.Labels[0], err)
 		}
 		return nil, nil
 	}
@@ -1193,7 +1199,7 @@ func parseHCLBody(path string) (*hclsyntax.Body, error) {
 	}
 	body, ok := f.Body.(*hclsyntax.Body)
 	if !ok {
-		return nil, fmt.Errorf("%s: unexpected body type", path)
+		return nil, i18n.Errorf("%s: unexpected body type", path)
 	}
 	return body, nil
 }

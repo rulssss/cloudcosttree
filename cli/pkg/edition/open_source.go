@@ -35,7 +35,7 @@ func note(format string, args ...any) {
 		h.PrintNotice(os.Stderr, "note", format, args...)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "note: "+format+"\n", args...)
+	fmt.Fprintln(os.Stderr, "note: "+fmt.Sprintf(format, args...))
 }
 
 // usageNoted keeps --with-usage's note to one line per run: the
@@ -83,7 +83,7 @@ func (openGovernance) IncreaseCap() bool {
 	return false
 }
 
-func (openGovernance) Evaluate(_ model.Infrastructure, _, policiesPath string, _ *model.Infrastructure, _ bool) ([]policy.Violation, bool) {
+func (openGovernance) Evaluate(_ model.Infrastructure, _, _, policiesPath string, _ *model.Infrastructure, _ bool) ([]policy.Violation, bool) {
 	if policiesPath == "" {
 		if _, err := os.Stat(policy.DefaultFileName); err != nil {
 			return nil, false
@@ -91,6 +91,10 @@ func (openGovernance) Evaluate(_ model.Infrastructure, _, policiesPath string, _
 	}
 	note("Cost guardrails and tag/FinOps policies are evaluated by CloudCostTree Roots (official build): %s — this run stays informational.", RootsURL)
 	return nil, false
+}
+
+func (openGovernance) Check(model.Infrastructure, string, string, string, *model.Infrastructure) (PolicyCheck, error) {
+	return PolicyCheck{}, nil
 }
 
 func (openGovernance) CheckLoadable(string) error { return nil }

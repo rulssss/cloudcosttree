@@ -6234,8 +6234,8 @@ func TestRound93ExpandedCoverage(t *testing.T) {
 		})
 	}
 	// Every Kendra resource passes a service role.
-	if !contains(Mappings["aws_kendra_index"].Create, "iam:PassRole") {
-		t.Errorf("aws_kendra_index: Create missing iam:PassRole, got %v", Mappings["aws_kendra_index"].Create)
+	if !PassesRoles("aws_kendra_index") {
+		t.Errorf("aws_kendra_index isn't in roleArguments")
 	}
 	// FAQs are immutable — Update holds only tag actions.
 	for _, a := range Mappings["aws_kendra_faq"].Update {
@@ -6386,8 +6386,8 @@ func TestRound97ExpandedCoverage(t *testing.T) {
 		})
 	}
 	// The kdb user passes its assumed IAM role.
-	if !contains(Mappings["aws_finspace_kx_user"].Create, "iam:PassRole") {
-		t.Errorf("aws_finspace_kx_user: Create missing iam:PassRole, got %v", Mappings["aws_finspace_kx_user"].Create)
+	if !PassesRoles("aws_finspace_kx_user") {
+		t.Errorf("aws_finspace_kx_user isn't in roleArguments")
 	}
 	// No CloudFormation type for any FinSpace kx resource.
 	for k, v := range cfnTypeToTerraform {
@@ -6580,8 +6580,8 @@ func TestRound102ExpandedCoverage(t *testing.T) {
 			t.Errorf("aws_bedrockagentcore_gateway: unexpected Create action %q", a)
 		}
 	}
-	if !contains(Mappings["aws_bedrockagentcore_agent_runtime"].Create, "iam:PassRole") {
-		t.Errorf("aws_bedrockagentcore_agent_runtime: Create missing iam:PassRole, got %v", Mappings["aws_bedrockagentcore_agent_runtime"].Create)
+	if !PassesRoles("aws_bedrockagentcore_agent_runtime") {
+		t.Errorf("aws_bedrockagentcore_agent_runtime isn't in roleArguments")
 	}
 	// No CloudFormation type for any AgentCore resource.
 	for k, v := range cfnTypeToTerraform {
@@ -6656,8 +6656,8 @@ func TestRound104ExpandedCoverage(t *testing.T) {
 		})
 	}
 	// Q Business applications pass a service role.
-	if !contains(Mappings["aws_qbusiness_application"].Create, "iam:PassRole") {
-		t.Errorf("aws_qbusiness_application: Create missing iam:PassRole, got %v", Mappings["aws_qbusiness_application"].Create)
+	if !PassesRoles("aws_qbusiness_application") {
+		t.Errorf("aws_qbusiness_application isn't in roleArguments")
 	}
 	// The VPN concentrator is immutable apart from tags.
 	for _, a := range Mappings["aws_vpn_concentrator"].Update {
@@ -6695,8 +6695,8 @@ func TestRound105ExpandedCoverage(t *testing.T) {
 	}
 	// Lambda Core network connectors and MicroVMs pass an IAM role.
 	for _, tf := range []string{"aws_lambdacore_network_connector", "aws_lambdamicrovms_image", "aws_lambdamicrovms_microvm"} {
-		if !contains(Mappings[tf].Create, "iam:PassRole") {
-			t.Errorf("%q: Create missing iam:PassRole, got %v", tf, Mappings[tf].Create)
+		if !PassesRoles(tf) {
+			t.Errorf("%q isn't in roleArguments", tf)
 		}
 	}
 	// MicroVMs and DataZone policy grants have no update API.

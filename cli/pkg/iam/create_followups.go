@@ -12,7 +12,7 @@ package iam
 // CloudFormation's spelling come from its resource schemas. exceptLiteral is
 // the value that makes no call, usually the default.
 //
-// Not here: iam:PassRole, and the calls made only to clean up a failed create.
+// Not here: iam:PassRole (pass_roles.go), and the calls made only to clean up a failed create.
 //
 // arncodegen reads this file with -extra-mappings: keep its layout.
 var createFollowUps = map[string][]attributeRule{
@@ -30,6 +30,10 @@ var createFollowUps = map[string][]attributeRule{
 	},
 	"aws_ami_from_instance": {
 		{on: ActionCreate, when: []string{"deprecationtime"}, actions: []string{"ec2:EnableImageDeprecation"}},
+	},
+	"aws_api_gateway_authorizer": {
+		// Only for a COGNITO_USER_POOLS one.
+		{on: ActionCreate, when: []string{"authorizercredentials"}, actions: []string{"apigateway:PATCH"}},
 	},
 	"aws_api_gateway_rest_api": {
 		{on: ActionCreate, when: []string{"body"}, actions: []string{"apigateway:PUT", "apigateway:PATCH"}},

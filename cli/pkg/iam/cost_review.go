@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
+	"github.com/rulssss/cloudcosttree/cli/pkg/textwidth"
 )
 
 // DynamoTable is a DynamoDB table this configuration declares, as the cost
@@ -59,31 +62,12 @@ func RenderCostReview(w io.Writer, findings []CostFinding) {
 		return
 	}
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Cost review of the IAM policies this configuration declares (CloudCostTree Roots):")
+	fmt.Fprintln(w, i18n.T("Cost review of the IAM policies this configuration declares (CloudCostTree Roots):"))
 	for _, f := range findings {
 		fmt.Fprintf(w, "  • %s → %s (%s)\n", f.Owner, f.Table, strings.Join(f.Actions, ", "))
-		for _, line := range wrapWords(f.Message, 72) {
+		for _, line := range textwidth.Wrap(i18n.Tr(f.Message), 72) {
 			fmt.Fprintf(w, "    %s\n", line)
 		}
 	}
-	fmt.Fprintln(w, "  Mark a full-table read the app really needs with scan_intended: true on the table or the policy in the usage file.")
-}
-
-func wrapWords(s string, width int) []string {
-	var lines []string
-	var cur strings.Builder
-	for _, word := range strings.Fields(s) {
-		if cur.Len() > 0 && cur.Len()+1+len(word) > width {
-			lines = append(lines, cur.String())
-			cur.Reset()
-		}
-		if cur.Len() > 0 {
-			cur.WriteByte(' ')
-		}
-		cur.WriteString(word)
-	}
-	if cur.Len() > 0 {
-		lines = append(lines, cur.String())
-	}
-	return lines
+	fmt.Fprintln(w, "  "+i18n.T("Mark a full-table read the app really needs with scan_intended: true on the table or the policy in the usage file."))
 }

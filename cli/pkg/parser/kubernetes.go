@@ -2,12 +2,12 @@ package parser
 
 import (
 	"bytes"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
@@ -130,7 +130,7 @@ func loadKubernetesInfrastructure(data []byte) (model.Infrastructure, error) {
 	for _, doc := range splitYAMLDocuments(data) {
 		var manifest k8sManifestDoc
 		if err := yaml.Unmarshal(doc, &manifest); err != nil {
-			return model.Infrastructure{}, fmt.Errorf("parse kubernetes manifest: %w", err)
+			return model.Infrastructure{}, i18n.Errorf("parse kubernetes manifest: %w", err)
 		}
 		if !k8sPricedKinds[strings.ToLower(manifest.Kind)] {
 			continue
@@ -153,7 +153,7 @@ func loadKubernetesInfrastructure(data []byte) (model.Infrastructure, error) {
 	}
 
 	if len(order) == 0 {
-		return model.Infrastructure{}, fmt.Errorf("kubernetes manifest contains no supported workload (Deployment/StatefulSet)")
+		return model.Infrastructure{}, i18n.Errorf("kubernetes manifest contains no supported workload (Deployment/StatefulSet)")
 	}
 
 	var resources []model.Resource

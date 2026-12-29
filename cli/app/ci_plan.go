@@ -2,9 +2,9 @@ package app
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/parser"
 )
@@ -32,18 +32,18 @@ func loadCIDiffSides(cfg cliConfig) (base, cur diffSide, baseLabel string, err e
 	baseLabel = cfg.baselinePath
 	if cfg.planBaseline {
 		if !parser.IsTerraformPlanJSON(cfg.currentPath) {
-			return diffSide{}, diffSide{}, "", fmt.Errorf("%s is not a Terraform/OpenTofu plan JSON: comparing a single file needs the JSON that `terraform show -json <planfile>` prints (it holds the state before the change); for any other file, give a baseline too", cfg.currentPath)
+			return diffSide{}, diffSide{}, "", i18n.Errorf("%s is not a Terraform/OpenTofu plan JSON: comparing a single file needs the JSON that `terraform show -json <planfile>` prints (it holds the state before the change); for any other file, give a baseline too", cfg.currentPath)
 		}
 		baseLabel = cfg.currentPath + " (prior state)"
 	}
 
 	cur, curEmpty, err := loadDiffSide(cfg, cfg.currentPath, false, cfg.planBaseline)
 	if err != nil {
-		return diffSide{}, diffSide{}, "", fmt.Errorf("could not compute current: %w", err)
+		return diffSide{}, diffSide{}, "", i18n.Errorf("could not compute current: %w", err)
 	}
 	base, baseEmpty, err := loadDiffSide(cfg, cfg.baselinePath, cfg.planBaseline, cfg.planBaseline)
 	if err != nil {
-		return diffSide{}, diffSide{}, "", fmt.Errorf("could not compute baseline: %w", err)
+		return diffSide{}, diffSide{}, "", i18n.Errorf("could not compute baseline: %w", err)
 	}
 	if curEmpty && baseEmpty {
 		// Nothing priceable on either side (only non-AWS providers, or
@@ -78,7 +78,7 @@ func loadDiffSide(cfg cliConfig, path string, prior, allowEmpty bool) (diffSide,
 		return diffSide{infra: model.Infrastructure{Name: "terraform"}}, true, nil
 	}
 	if err != nil {
-		return diffSide{}, false, fmt.Errorf("could not read the configuration: %w", err)
+		return diffSide{}, false, i18n.Errorf("could not read the configuration: %w", err)
 	}
 	printCredentialFallbackNotices()
 	infra, breakdown, err := estimateLoaded(infra, cfg.pricesPath, cfg.usagePath, cfg.priceOverridesPath, nil)

@@ -1,0 +1,644 @@
+{
+  "% of Total": {
+    "es": "% del total",
+    "pt": "% do total",
+    "de": "% der Summe",
+    "ja": "合計に占める %"
+  },
+  "%d recommendation": {
+    "es": "%d recomendación",
+    "pt": "%d recomendação",
+    "de": "%d Empfehlung",
+    "ja": "推奨事項 %d 件"
+  },
+  "%d recommendations": {
+    "es": "%d recomendaciones",
+    "pt": "%d recomendações",
+    "de": "%d Empfehlungen",
+    "ja": "推奨事項 %d 件"
+  },
+  "%s — assumed %s.": {
+    "es": "%s, se supone: %s.",
+    "pt": "%s, presumido: %s.",
+    "de": "%s, angenommen: %s.",
+    "ja": "%s、仮定: %s。"
+  },
+  "%s — assumed %s. %s": {
+    "es": "%s, se supone: %s. %s",
+    "pt": "%s, presumido: %s. %s",
+    "de": "%s, angenommen: %s. %s",
+    "ja": "%s、仮定: %s。%s"
+  },
+  "%s/month (%s)": {
+    "es": "%s/mes (%s)",
+    "pt": "%s/mês (%s)",
+    "de": "%s/Monat (%s)",
+    "ja": "%s/月（%s）"
+  },
+  "%s/month (±1σ measured usage variance)": {
+    "es": "%s/mes (±1σ de variación del uso medido)",
+    "pt": "%s/mês (±1σ de variação do uso medido)",
+    "de": "%s/Monat (±1σ Schwankung der gemessenen Nutzung)",
+    "ja": "%s/月（測定した使用量の変動 ±1σ）"
+  },
+  "**Save ~$%.2f/month** on `%s`. %s": {
+    "es": "**Ahorra ~$%.2f/mes** en `%s`. %s",
+    "pt": "**Economize ~$%.2f/mês** em `%s`. %s",
+    "de": "**~$%.2f/Monat sparen** bei `%s`. %s",
+    "ja": "**月あたり約 $%.2f を節約**: `%s`。%s"
+  },
+  "After": {
+    "es": "Después",
+    "pt": "Depois",
+    "de": "Nachher",
+    "ja": "変更後"
+  },
+  "BLOCKED": {
+    "es": "BLOQUEADO",
+    "pt": "BLOQUEADO",
+    "de": "BLOCKIERT",
+    "ja": "ブロック"
+  },
+  "Before": {
+    "es": "Antes",
+    "pt": "Antes",
+    "de": "Vorher",
+    "ja": "変更前"
+  },
+  "Billable resources": {
+    "es": "Recursos facturables",
+    "pt": "Recursos cobráveis",
+    "de": "Kostenpflichtige Ressourcen",
+    "ja": "課金対象のリソース"
+  },
+  "Cause": {
+    "es": "Causa",
+    "pt": "Causa",
+    "de": "Ursache",
+    "ja": "原因"
+  },
+  "Change": {
+    "es": "Cambio",
+    "pt": "Mudança",
+    "de": "Änderung",
+    "ja": "変化"
+  },
+  "Changes Applied": {
+    "es": "Cambios aplicados",
+    "pt": "Mudanças aplicadas",
+    "de": "Angewendete Änderungen",
+    "ja": "適用した変更"
+  },
+  "Changes Summary": {
+    "es": "Resumen de cambios",
+    "pt": "Resumo das mudanças",
+    "de": "Übersicht der Änderungen",
+    "ja": "変更の概要"
+  },
+  "CloudCostTree found %d saving you can accept here: ~$%.2f/month.": {
+    "es": "CloudCostTree encontró %d ahorro que puedes aceptar aquí: ~$%.2f/mes.",
+    "pt": "O CloudCostTree encontrou %d economia que você pode aceitar aqui: ~$%.2f/mês.",
+    "de": "CloudCostTree hat %d Einsparung gefunden, die du hier übernehmen kannst: ~$%.2f/Monat.",
+    "ja": "CloudCostTree が、ここで適用できる節約を %d 件見つけました: ~$%.2f/月。"
+  },
+  "CloudCostTree found %d savings you can accept here: ~$%.2f/month.": {
+    "es": "CloudCostTree encontró %d ahorros que puedes aceptar aquí: ~$%.2f/mes.",
+    "pt": "O CloudCostTree encontrou %d economias que você pode aceitar aqui: ~$%.2f/mês.",
+    "de": "CloudCostTree hat %d Einsparungen gefunden, die du hier übernehmen kannst: ~$%.2f/Monat.",
+    "ja": "CloudCostTree が、ここで適用できる節約を %d 件見つけました: ~$%.2f/月。"
+  },
+  "CloudCostTree: %s (%d resource, %d billable)": {
+    "es": "CloudCostTree: %s (%d recurso, facturables: %d)",
+    "pt": "CloudCostTree: %s (%d recurso, cobráveis: %d)",
+    "de": "CloudCostTree: %s (%d Ressource, %d kostenpflichtig)",
+    "ja": "CloudCostTree: %s（リソース %d 件、うち課金対象 %d 件）"
+  },
+  "CloudCostTree: %s (%d resources, %d billable)": {
+    "es": "CloudCostTree: %s (%d recursos, facturables: %d)",
+    "pt": "CloudCostTree: %s (%d recursos, cobráveis: %d)",
+    "de": "CloudCostTree: %s (%d Ressourcen, %d kostenpflichtig)",
+    "ja": "CloudCostTree: %s（リソース %d 件、うち課金対象 %d 件）"
+  },
+  "Cost Allocation by Tag: %s": {
+    "es": "Asignación de costos por tag: %s",
+    "pt": "Alocação de custos por tag: %s",
+    "de": "Kostenzuordnung nach Tag: %s",
+    "ja": "タグ別のコスト配分: %s"
+  },
+  "Cost Distribution": {
+    "es": "Distribución de costos",
+    "pt": "Distribuição de custos",
+    "de": "Kostenverteilung",
+    "ja": "コスト内訳"
+  },
+  "Cost Distribution (Current)": {
+    "es": "Distribución de costos (actual)",
+    "pt": "Distribuição de custos (atual)",
+    "de": "Kostenverteilung (aktuell)",
+    "ja": "コスト内訳（現在）"
+  },
+  "Cost History": {
+    "es": "Historial de costos",
+    "pt": "Histórico de custos",
+    "de": "Kostenverlauf",
+    "ja": "コスト履歴"
+  },
+  "Cost History Comparison: %s -> %s": {
+    "es": "Comparación del historial de costos: %s -> %s",
+    "pt": "Comparação do histórico de custos: %s -> %s",
+    "de": "Vergleich des Kostenverlaufs: %s -> %s",
+    "ja": "コスト履歴の比較: %s -> %s"
+  },
+  "Cost Score": {
+    "es": "Puntaje de costo",
+    "pt": "Pontuação de custo",
+    "de": "Kosten-Score",
+    "ja": "コストスコア"
+  },
+  "Cost Trend": {
+    "es": "Tendencia de costos",
+    "pt": "Tendência de custos",
+    "de": "Kostentrend",
+    "ja": "コストの推移"
+  },
+  "Cost by Type": {
+    "es": "Costo por tipo",
+    "pt": "Custo por tipo",
+    "de": "Kosten nach Typ",
+    "ja": "種類別のコスト"
+  },
+  "Current Tree": {
+    "es": "Árbol actual",
+    "pt": "Árvore atual",
+    "de": "Aktueller Baum",
+    "ja": "現在のツリー"
+  },
+  "Daily": {
+    "es": "Diario",
+    "pt": "Diário",
+    "de": "Täglich",
+    "ja": "日額"
+  },
+  "Delta": {
+    "es": "Diferencia",
+    "pt": "Diferença",
+    "de": "Differenz",
+    "ja": "差額"
+  },
+  "Detail": {
+    "es": "Detalle",
+    "pt": "Detalhe",
+    "de": "Detail",
+    "ja": "詳細"
+  },
+  "Environment": {
+    "es": "Entorno",
+    "pt": "Ambiente",
+    "de": "Umgebung",
+    "ja": "環境"
+  },
+  "Est. Savings/mo": {
+    "es": "Ahorro est./mes",
+    "pt": "Economia est./mês",
+    "de": "Gesch. Ersparnis/Monat",
+    "ja": "推定節約額/月"
+  },
+  "FinOps Potential Savings": {
+    "es": "Ahorro potencial FinOps",
+    "pt": "Economia potencial FinOps",
+    "de": "Mögliche FinOps-Einsparungen",
+    "ja": "FinOps の削減見込み"
+  },
+  "FinOps Recommendations": {
+    "es": "Recomendaciones FinOps",
+    "pt": "Recomendações FinOps",
+    "de": "FinOps-Empfehlungen",
+    "ja": "FinOps の推奨事項"
+  },
+  "FinOps savings in this change": {
+    "es": "Ahorro FinOps en este cambio",
+    "pt": "Economia FinOps nesta mudança",
+    "de": "FinOps-Einsparungen in dieser Änderung",
+    "ja": "この変更での FinOps の節約額"
+  },
+  "FinOps savings, rest of the infrastructure": {
+    "es": "Ahorro FinOps, resto de la infraestructura",
+    "pt": "Economia FinOps, resto da infraestrutura",
+    "de": "FinOps-Einsparungen, übrige Infrastruktur",
+    "ja": "FinOps の節約額（インフラの残りの部分）"
+  },
+  "FinOps — In this change": {
+    "es": "FinOps: en este cambio",
+    "pt": "FinOps: nesta mudança",
+    "de": "FinOps: in dieser Änderung",
+    "ja": "FinOps: この変更"
+  },
+  "FinOps — Rest of the infrastructure": {
+    "es": "FinOps: resto de la infraestructura",
+    "pt": "FinOps: resto da infraestrutura",
+    "de": "FinOps: übrige Infrastruktur",
+    "ja": "FinOps: インフラの残りの部分"
+  },
+  "First": {
+    "es": "Primero",
+    "pt": "Primeiro",
+    "de": "Erster",
+    "ja": "最初"
+  },
+  "Flag": {
+    "es": "Opción",
+    "pt": "Opção",
+    "de": "Option",
+    "ja": "オプション"
+  },
+  "Generated by CloudCostTree": {
+    "es": "Generado por CloudCostTree",
+    "pt": "Gerado pelo CloudCostTree",
+    "de": "Erstellt von CloudCostTree",
+    "ja": "CloudCostTree で作成"
+  },
+  "Generated: %s": {
+    "es": "Generado: %s",
+    "pt": "Gerado em: %s",
+    "de": "Erstellt: %s",
+    "ja": "作成日時: %s"
+  },
+  "Group": {
+    "es": "Grupo",
+    "pt": "Grupo",
+    "de": "Gruppe",
+    "ja": "グループ"
+  },
+  "Hourly": {
+    "es": "Por hora",
+    "pt": "Por hora",
+    "de": "Pro Stunde",
+    "ja": "1 時間あたり"
+  },
+  "Infrastructure Cost Comparison — %s vs %s": {
+    "es": "Comparación de costos de infraestructura: %s vs. %s",
+    "pt": "Comparação de custos da infraestrutura: %s vs. %s",
+    "de": "Infrastruktur-Kostenvergleich: %s vs. %s",
+    "ja": "インフラコストの比較: %s と %s"
+  },
+  "Infrastructure Cost Tree — %s": {
+    "es": "Árbol de costos de infraestructura: %s",
+    "pt": "Árvore de custos da infraestrutura: %s",
+    "de": "Infrastruktur-Kostenbaum: %s",
+    "ja": "インフラコストツリー: %s"
+  },
+  "Infrastructure Tree": {
+    "es": "Árbol de infraestructura",
+    "pt": "Árvore da infraestrutura",
+    "de": "Infrastrukturbaum",
+    "ja": "インフラツリー"
+  },
+  "Infrastructure Tree (What-If)": {
+    "es": "Árbol de infraestructura (What-If)",
+    "pt": "Árvore da infraestrutura (What-If)",
+    "de": "Infrastrukturbaum (What-If)",
+    "ja": "インフラツリー（What-If）"
+  },
+  "Last": {
+    "es": "Último",
+    "pt": "Último",
+    "de": "Letzter",
+    "ja": "最後"
+  },
+  "Monthly": {
+    "es": "Mensual",
+    "pt": "Mensal",
+    "de": "Monatlich",
+    "ja": "月額"
+  },
+  "Moved": {
+    "es": "Movido",
+    "pt": "Movido",
+    "de": "Verschoben",
+    "ja": "移動"
+  },
+  "N/A": {
+    "es": "N/D",
+    "pt": "N/D",
+    "de": "k. A.",
+    "ja": "該当なし"
+  },
+  "Name": {
+    "es": "Nombre",
+    "pt": "Nome",
+    "de": "Name",
+    "ja": "名前"
+  },
+  "No resource changes the cost.": {
+    "es": "Ningún recurso cambia el costo.",
+    "pt": "Nenhum recurso muda o custo.",
+    "de": "Keine Ressource ändert die Kosten.",
+    "ja": "コストが変わるリソースはありません。"
+  },
+  "No significant cost-saving opportunities were detected in the rest of the infrastructure.": {
+    "es": "No se detectaron oportunidades de ahorro importantes en el resto de la infraestructura.",
+    "pt": "Nenhuma oportunidade de economia importante foi detectada no resto da infraestrutura.",
+    "de": "In der übrigen Infrastruktur wurden keine nennenswerten Einsparmöglichkeiten gefunden.",
+    "ja": "インフラの残りの部分に、大きな節約の機会は見つかりませんでした。"
+  },
+  "Not priced (no rate in the catalog, counted as $0): %d resource: %s": {
+    "es": "Sin precio (no hay tarifa en el catálogo, cuenta como $0): %d recurso: %s",
+    "pt": "Sem preço (não há tarifa no catálogo, conta como $0): %d recurso: %s",
+    "de": "Ohne Preis (kein Tarif im Katalog, als $0 gezählt): %d Ressource: %s",
+    "ja": "料金なし（カタログに単価がなく $0 として集計）: リソース %d 件: %s"
+  },
+  "Not priced (no rate in the catalog, counted as $0): %d resources: %s": {
+    "es": "Sin precio (no hay tarifa en el catálogo, cuentan como $0): %d recursos: %s",
+    "pt": "Sem preço (não há tarifa no catálogo, contam como $0): %d recursos: %s",
+    "de": "Ohne Preis (kein Tarif im Katalog, als $0 gezählt): %d Ressourcen: %s",
+    "ja": "料金なし（カタログに単価がなく $0 として集計）: リソース %d 件: %s"
+  },
+  "Note": {
+    "es": "Nota",
+    "pt": "Nota",
+    "de": "Hinweis",
+    "ja": "注記"
+  },
+  "Original Total": {
+    "es": "Total original",
+    "pt": "Total original",
+    "de": "Ursprüngliche Summe",
+    "ja": "元の合計"
+  },
+  "Policy": {
+    "es": "Política",
+    "pt": "Política",
+    "de": "Richtlinie",
+    "ja": "ポリシー"
+  },
+  "Policy Violations": {
+    "es": "Violaciones de políticas",
+    "pt": "Violações de políticas",
+    "de": "Richtlinienverstöße",
+    "ja": "ポリシー違反"
+  },
+  "Potential Savings": {
+    "es": "Ahorro potencial",
+    "pt": "Economia potencial",
+    "de": "Mögliche Einsparungen",
+    "ja": "削減見込み"
+  },
+  "Prices: AWS on-demand list price, before discounts, credits and tax.": {
+    "es": "Precios: precio de lista on-demand de AWS, antes de descuentos, créditos e impuestos.",
+    "pt": "Preços: preço de tabela on-demand da AWS, antes de descontos, créditos e impostos.",
+    "de": "Preise: AWS-On-Demand-Listenpreis, vor Rabatten, Guthaben und Steuern.",
+    "ja": "料金: AWS のオンデマンド定価（割引、クレジット、税の適用前）。"
+  },
+  "Pricing basis": {
+    "es": "Base de precios",
+    "pt": "Base de preços",
+    "de": "Preisgrundlage",
+    "ja": "料金の基準"
+  },
+  "Print": {
+    "es": "Imprimir",
+    "pt": "Imprimir",
+    "de": "Drucken",
+    "ja": "印刷"
+  },
+  "Provider": {
+    "es": "Proveedor",
+    "pt": "Provedor",
+    "de": "Provider",
+    "ja": "プロバイダー"
+  },
+  "Recommendation": {
+    "es": "Recomendación",
+    "pt": "Recomendação",
+    "de": "Empfehlung",
+    "ja": "推奨事項"
+  },
+  "Resource": {
+    "es": "Recurso",
+    "pt": "Recurso",
+    "de": "Ressource",
+    "ja": "リソース"
+  },
+  "Resource Changes": {
+    "es": "Cambios de recursos",
+    "pt": "Mudanças de recursos",
+    "de": "Ressourcenänderungen",
+    "ja": "リソースの変化"
+  },
+  "Resources": {
+    "es": "Recursos",
+    "pt": "Recursos",
+    "de": "Ressourcen",
+    "ja": "リソース"
+  },
+  "Resources added": {
+    "es": "Recursos agregados",
+    "pt": "Recursos adicionados",
+    "de": "Hinzugefügte Ressourcen",
+    "ja": "追加されたリソース"
+  },
+  "Resources modified": {
+    "es": "Recursos modificados",
+    "pt": "Recursos modificados",
+    "de": "Geänderte Ressourcen",
+    "ja": "変更されたリソース"
+  },
+  "Resources removed": {
+    "es": "Recursos quitados",
+    "pt": "Recursos removidos",
+    "de": "Entfernte Ressourcen",
+    "ja": "削除されたリソース"
+  },
+  "Saved At": {
+    "es": "Guardado",
+    "pt": "Salvo em",
+    "de": "Gespeichert",
+    "ja": "保存日時"
+  },
+  "Severity": {
+    "es": "Severidad",
+    "pt": "Severidade",
+    "de": "Schweregrad",
+    "ja": "重大度"
+  },
+  "Snapshots": {
+    "es": "Snapshots",
+    "pt": "Snapshots",
+    "de": "Snapshots",
+    "ja": "スナップショット"
+  },
+  "Sparkline": {
+    "es": "Minigráfico",
+    "pt": "Minigráfico",
+    "de": "Sparkline",
+    "ja": "スパークライン"
+  },
+  "Tag Group Changes": {
+    "es": "Cambios por grupo de tag",
+    "pt": "Mudanças por grupo de tag",
+    "de": "Änderungen nach Tag-Gruppe",
+    "ja": "タグのグループごとの変化"
+  },
+  "Target": {
+    "es": "Objetivo",
+    "pt": "Alvo",
+    "de": "Ziel",
+    "ja": "対象"
+  },
+  "The AWS price catalog was also refreshed between these snapshots — some \"Changed\" deltas may be a rate change, not a config change.": {
+    "es": "El catálogo de precios de AWS también se actualizó entre estos snapshots: algunas diferencias \"Modificados\" pueden ser un cambio de tarifa y no de configuración.",
+    "pt": "O catálogo de preços da AWS também foi atualizado entre estes snapshots: algumas diferenças \"Modificados\" podem ser uma mudança de tarifa e não de configuração.",
+    "de": "Zwischen diesen Snapshots wurde auch der AWS-Preiskatalog aktualisiert: Manche Differenzen unter \"Geändert\" können eine Tarif- statt einer Konfigurationsänderung sein.",
+    "ja": "これらのスナップショットの間に AWS の料金カタログも更新されています。「変更」の差額の一部は、構成ではなく単価の変化かもしれません。"
+  },
+  "Total After": {
+    "es": "Total después",
+    "pt": "Total depois",
+    "de": "Summe nachher",
+    "ja": "変更後の合計"
+  },
+  "Total Before": {
+    "es": "Total antes",
+    "pt": "Total antes",
+    "de": "Summe vorher",
+    "ja": "変更前の合計"
+  },
+  "Total Previous": {
+    "es": "Total anterior",
+    "pt": "Total anterior",
+    "de": "Vorherige Summe",
+    "ja": "以前の合計"
+  },
+  "Total range": {
+    "es": "Rango del total",
+    "pt": "Faixa do total",
+    "de": "Spanne der Summe",
+    "ja": "合計の範囲"
+  },
+  "Total resources": {
+    "es": "Total de recursos",
+    "pt": "Total de recursos",
+    "de": "Ressourcen insgesamt",
+    "ja": "リソースの総数"
+  },
+  "Type": {
+    "es": "Tipo",
+    "pt": "Tipo",
+    "de": "Typ",
+    "ja": "種類"
+  },
+  "Value": {
+    "es": "Valor",
+    "pt": "Valor",
+    "de": "Wert",
+    "ja": "値"
+  },
+  "Violations": {
+    "es": "Violaciones",
+    "pt": "Violações",
+    "de": "Verstöße",
+    "ja": "違反"
+  },
+  "WARNING": {
+    "es": "AVISO",
+    "pt": "AVISO",
+    "de": "WARNUNG",
+    "ja": "警告"
+  },
+  "Weekly": {
+    "es": "Semanal",
+    "pt": "Semanal",
+    "de": "Wöchentlich",
+    "ja": "週額"
+  },
+  "What-If Analysis — %s": {
+    "es": "Análisis What-If: %s",
+    "pt": "Análise What-If: %s",
+    "de": "What-If-Analyse: %s",
+    "ja": "What-If 分析: %s"
+  },
+  "added": {
+    "es": "agregado",
+    "pt": "adicionado",
+    "de": "hinzugefügt",
+    "ja": "追加"
+  },
+  "config": {
+    "es": "configuración",
+    "pt": "configuração",
+    "de": "Konfiguration",
+    "ja": "構成"
+  },
+  "modified": {
+    "es": "modificado",
+    "pt": "modificado",
+    "de": "geändert",
+    "ja": "変更"
+  },
+  "none found": {
+    "es": "no se encontraron",
+    "pt": "nenhuma encontrada",
+    "de": "keine gefunden",
+    "ja": "なし"
+  },
+  "price": {
+    "es": "precio",
+    "pt": "preço",
+    "de": "Preis",
+    "ja": "料金"
+  },
+  "removed": {
+    "es": "quitado",
+    "pt": "removido",
+    "de": "entfernt",
+    "ja": "削除"
+  },
+  "usage": {
+    "es": "uso",
+    "pt": "uso",
+    "de": "Nutzung",
+    "ja": "使用量"
+  },
+  "Δ Cost": {
+    "es": "Δ costo",
+    "pt": "Δ custo",
+    "de": "Δ Kosten",
+    "ja": "Δ コスト"
+  },
+  "Δ Monthly": {
+    "es": "Δ mensual",
+    "pt": "Δ mensal",
+    "de": "Δ monatlich",
+    "ja": "Δ 月額"
+  },
+  "… and %d more": {
+    "es": "… y %d más",
+    "pt": "… e mais %d",
+    "de": "… und %d weitere",
+    "ja": "…ほか %d 件"
+  },
+  "…and %d more row": {
+    "es": "…y %d fila más",
+    "pt": "…e mais %d linha",
+    "de": "…und %d weitere Zeile",
+    "ja": "…ほか %d 行"
+  },
+  "…and %d more rows": {
+    "es": "…y %d filas más",
+    "pt": "…e mais %d linhas",
+    "de": "…und %d weitere Zeilen",
+    "ja": "…ほか %d 行"
+  },
+  "…and %d more section": {
+    "es": "…y %d sección más",
+    "pt": "…e mais %d seção",
+    "de": "…und %d weiterer Abschnitt",
+    "ja": "…ほか %d セクション"
+  },
+  "…and %d more sections": {
+    "es": "…y %d secciones más",
+    "pt": "…e mais %d seções",
+    "de": "…und %d weitere Abschnitte",
+    "ja": "…ほか %d セクション"
+  }
+}

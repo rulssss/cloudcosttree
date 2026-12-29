@@ -1,7 +1,7 @@
 package cost
 
 import (
-	"fmt"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"strconv"
 	"strings"
 	"time"
@@ -130,9 +130,9 @@ func (p *PriceCatalog) openSearchExtendedSupportSurcharge(version, instanceType 
 func openSearchExtendedSupportNote(version string) string {
 	switch openSearchSupportKind(version, nowFunc()) {
 	case osSupportNIH:
-		return fmt.Sprintf("no Extended Support charge for %s: AWS bills it per Normalized Instance Hour and doesn't publish OpenSearch's normalization factors", version)
+		return i18n.N("no Extended Support charge for %s: AWS bills it per Normalized Instance Hour and doesn't publish OpenSearch's normalization factors", version)
 	case osSupportEnded:
-		return fmt.Sprintf("no Extended Support charge for %s: the Extended Support period AWS published for it has ended, check its current terms", version)
+		return i18n.N("no Extended Support charge for %s: the Extended Support period AWS published for it has ended, check its current terms", version)
 	}
 	return ""
 }

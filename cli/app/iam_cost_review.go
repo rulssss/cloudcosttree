@@ -32,6 +32,9 @@ func iamCostReview(cfg cliConfig, result iam.Result) []iam.CostFinding {
 			printError("reading --usage file: %v", err)
 		} else {
 			usage = u
+			for _, n := range unknownUsageFieldsNote(u) {
+				printNotice(os.Stderr, "note", "%s", n)
+			}
 		}
 	}
 

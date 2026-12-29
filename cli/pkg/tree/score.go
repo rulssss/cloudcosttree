@@ -7,6 +7,7 @@ import (
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/policy"
 	"github.com/rulssss/cloudcosttree/cli/pkg/score"
 )
@@ -22,12 +23,12 @@ import (
 func RenderCostScore(w io.Writer, sc score.Score) {
 	line := strings.Repeat("─", sectionWidth)
 	fmt.Fprintln(w, line)
-	fmt.Fprintf(w, "COST SCORE: %s (%d/100)\n", sc.Grade, sc.Numeric)
+	fmt.Fprintln(w, i18n.T("COST SCORE: %s (%d/100)", sc.Grade, sc.Numeric))
 	for _, entry := range sc.Breakdown {
 		if entry.Points > 0 {
-			fmt.Fprintf(w, "  -%d  %s (%d)\n", entry.Points, entry.Label, entry.Count)
+			fmt.Fprintf(w, "  -%d  %s (%d)\n", entry.Points, i18n.Tr(entry.Label), entry.Count)
 		} else {
-			fmt.Fprintf(w, "   %d  %s (%d)\n", entry.Points, entry.Label, entry.Count)
+			fmt.Fprintf(w, "   %d  %s (%d)\n", entry.Points, i18n.Tr(entry.Label), entry.Count)
 		}
 	}
 	fmt.Fprintln(w, line)

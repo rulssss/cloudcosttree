@@ -3,6 +3,8 @@ package iam
 import (
 	"fmt"
 	"io"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 )
 
 // SetupNotes lists what the account needs before the deploy that the policy
@@ -37,7 +39,7 @@ func SetupNotes(result Result) []string {
 		// iam:CreateServiceLinkedRole, but for a VPC domain only from the
 		// console (OpenSearch Developer Guide, "Creating the service-linked
 		// role"), so the permission alone may not be enough.
-		out = append(out, label+" is in a VPC, so the account needs the role AWSServiceRoleForAmazonOpenSearchService (once per account). This policy doesn't grant iam:CreateServiceLinkedRole. If the role isn't there: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com")
+		out = append(out, i18n.N("%s is in a VPC, so the account needs the role AWSServiceRoleForAmazonOpenSearchService (once per account). This policy doesn't grant iam:CreateServiceLinkedRole. If the role isn't there: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com", label))
 	}
 	return out
 }
@@ -47,8 +49,8 @@ func RenderSetupNotes(w io.Writer, notes []string) {
 	if len(notes) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "\nBefore the first deploy:")
+	fmt.Fprintf(w, "\n%s\n", i18n.T("Before the first deploy:"))
 	for _, n := range notes {
-		fmt.Fprintf(w, "  %s\n", n)
+		fmt.Fprintf(w, "  %s\n", i18n.Tr(n))
 	}
 }

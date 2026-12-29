@@ -9,14 +9,15 @@ import (
 	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/finops"
 	"github.com/rulssss/cloudcosttree/cli/pkg/history"
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 )
 
 func printHistoryUsage() {
-	fmt.Fprintf(os.Stdout, `%sHistory%s - save cost analysis results over time and compare trends.
+	writeHelp(os.Stdout, `{B}History{R} - save cost analysis results over time and compare trends.
 
-%sUsage:%s
+{B}Usage:{R}
 	cloudcosttree history save <name> <infrastructure_file> [options]
 	cloudcosttree history list [--export <format>[:<path>]]
 	cloudcosttree history trend [-last <n>] [--export <format>[:<path>]]
@@ -25,7 +26,7 @@ func printHistoryUsage() {
 	cloudcosttree history export <name> <path>
 	cloudcosttree history import <path> [-force]
 
-%sOptions:%s
+{B}Options:{R}
 	-prices <path>       AWS price catalog in JSON (default: ./data/prices.json,
 	                     else the newer of data/prices.json next to the
 	                     binary and ~/.cloudcosttree/prices.json)
@@ -62,7 +63,7 @@ func printHistoryUsage() {
 	                        (compare only) exit 1 if total cost INCREASED by more
 	                        than $n from name1 to name2. Combine with
 	                        --fail-on-drift-pct to also catch a brand-new stack
-	                        (0 -> nonzero is a 0%% delta, not a percentage).
+	                        (0 -> nonzero is a 0% delta, not a percentage).
 	--group-by-tag <key>
 	                        (compare only) also report cost movement grouped by
 	                        this tag value — e.g. --group-by-tag team answers
@@ -89,7 +90,7 @@ func printHistoryUsage() {
 	"--with-usage"). No label at all means the cause can't be determined;
 	never guessed.
 
-%sExamples:%s
+{B}Examples:{R}
 	cloudcosttree history save before-migration infra.tf
 	cloudcosttree history list
 	cloudcosttree history trend
@@ -108,7 +109,7 @@ required. Snapshots older than 180 days are pruned automatically on every
 "history export"/"history import" copy that same JSON file to/from an
 arbitrary path, so a snapshot can be shared via git, S3, or any storage a
 team already uses, with no hosted backend required.
-`, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset, colorBold, colorReset)
+`)
 }
 
 func parseHistoryCLI(args []string) (cfg cliConfig, ok bool) {
@@ -593,6 +594,7 @@ func runHistorySave(cfg cliConfig) {
 		os.Exit(1)
 	}
 	violations, _ := reportGates(cfg, infra, budgetTotals(breakdown), nil, true)
+	printInputNotes(cfg, infra)
 
 	// A missing/unreadable catalog metadata file just means the new
 	// cost-delta-attribution fields stay empty on this snapshot ("unknown"
@@ -724,7 +726,7 @@ func nthMostRecentSnapshot(n int) (history.Snapshot, error) {
 		if n > 0 {
 			ref = "@previous"
 		}
-		return history.Snapshot{}, fmt.Errorf("not enough saved snapshots (%d) to resolve %q", len(snaps), ref)
+		return history.Snapshot{}, i18n.Errorf("not enough saved snapshots (%d) to resolve %q", len(snaps), ref)
 	}
 	return snaps[n], nil
 }
@@ -740,10 +742,10 @@ func nthMostRecentSnapshot(n int) (history.Snapshot, error) {
 // percent-only check.
 func driftExceedsThreshold(result history.CompareResult, maxPct, maxAbs float64) (bool, string) {
 	if maxPct > 0 && result.TotalDeltaPct > maxPct {
-		return true, fmt.Sprintf("%.1f%% increase exceeds %.1f%% threshold ($%.2f -> $%.2f)", result.TotalDeltaPct, maxPct, result.TotalBefore, result.TotalAfter)
+		return true, i18n.N("%.1f%% increase exceeds %.1f%% threshold ($%.2f -> $%.2f)", result.TotalDeltaPct, maxPct, result.TotalBefore, result.TotalAfter)
 	}
 	if maxAbs > 0 && result.TotalDelta > maxAbs {
-		return true, fmt.Sprintf("$%.2f increase exceeds $%.2f threshold ($%.2f -> $%.2f)", result.TotalDelta, maxAbs, result.TotalBefore, result.TotalAfter)
+		return true, i18n.N("$%.2f increase exceeds $%.2f threshold ($%.2f -> $%.2f)", result.TotalDelta, maxAbs, result.TotalBefore, result.TotalAfter)
 	}
 	return false, ""
 }
@@ -753,7 +755,7 @@ func runHistoryDelete(cfg cliConfig) {
 		printError("%v", err)
 		os.Exit(1)
 	}
-	fmt.Printf("✓ Deleted snapshot %q\n", cfg.historyName)
+	fmt.Println(i18n.T("✓ Deleted snapshot %q", cfg.historyName))
 }
 
 func runHistoryExport(cfg cliConfig) {
@@ -762,7 +764,7 @@ func runHistoryExport(cfg cliConfig) {
 		printError("%v", err)
 		os.Exit(1)
 	}
-	fmt.Printf("✓ Exported snapshot %q to %s\n", cfg.historyName, path)
+	fmt.Println(i18n.T("✓ Exported snapshot %q to %s", cfg.historyName, path))
 }
 
 func runHistoryImport(cfg cliConfig) {
@@ -771,5 +773,5 @@ func runHistoryImport(cfg cliConfig) {
 		printError("%v", err)
 		os.Exit(1)
 	}
-	fmt.Printf("✓ Imported snapshot %q from %s\n", name, cfg.historyFilePath)
+	fmt.Println(i18n.T("✓ Imported snapshot %q from %s", name, cfg.historyFilePath))
 }

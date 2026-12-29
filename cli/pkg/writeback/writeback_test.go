@@ -60,6 +60,49 @@ func TestGenerateChangedFiles_Terraform_LiteralPatched(t *testing.T) {
 	}
 }
 
+// Moving a large gp2 volume to gp3 sets a throughput the gp2 block never
+// declared. It is added only next to a type that was written: AWS rejects a
+// throughput on a volume that stays gp2.
+func TestGenerateChangedFiles_Terraform_GP3Performance(t *testing.T) {
+	flags := map[string]string{"volume-type": "gp3", "iops": "6000", "throughput": "250"}
+	simulated := model.Infrastructure{Resources: []model.Resource{
+		{Type: "ebs", Name: "data", Address: "aws_ebs_volume.data", VolumeType: "gp3", SizeGB: 2000, IOPS: 6000, Throughput: 250},
+	}}
+	for _, c := range []struct {
+		name, typeExpr string
+		written        int
+	}{
+		{"literal type", `"gp2"`, 3},
+		{"type in a variable", `var.volume_type`, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			src := t.TempDir()
+			mainTF := "resource \"aws_ebs_volume\" \"data\" {\n  availability_zone = \"us-east-1a\"\n  size              = 2000\n  type              = " + c.typeExpr + "\n}\n"
+			if err := os.WriteFile(filepath.Join(src, "main.tf"), []byte(mainTF), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(t.TempDir(), "out")
+			result, err := GenerateChangedFiles(src, out, []tree.TargetChange{{Target: "aws_ebs_volume.data", Flags: flags}}, simulated)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Written) != c.written || len(result.Skipped) != 3-c.written {
+				t.Fatalf("written %+v, skipped %+v", result.Written, result.Skipped)
+			}
+			raw, err := os.ReadFile(filepath.Join(out, "main.tf"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(strings.Fields(string(raw)), " ")
+			for _, want := range []string{`type = "gp3"`, "iops = 6000", "throughput = 250"} {
+				if strings.Contains(got, want) != (c.written > 0) {
+					t.Errorf("%q in the output = %v:\n%s", want, c.written == 0, raw)
+				}
+			}
+		})
+	}
+}
+
 func TestGenerateChangedFiles_Terraform_LambdaMemoryPatched(t *testing.T) {
 	src := t.TempDir()
 	mainTF := `resource "aws_lambda_function" "api" {
@@ -1638,5 +1681,18 @@ func TestOwnSchemaFieldPerType(t *testing.T) {
 		if got, ok := ownSchemaField(c.flag, c.typ); !ok || got != c.want {
 			t.Errorf("ownSchemaField(%s, %s) = %q, %v, want %s", c.flag, c.typ, got, ok, c.want)
 		}
+	}
+}
+
+// A CloudFormation template isn't this tool's own YAML, though both parse
+// as YAML.
+func TestGenerateChangedFiles_CloudFormationYAMLIsUnsupported(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	_, err := GenerateChangedFiles("../cfnyaml/testdata/shop.yaml", out, nil, model.Infrastructure{})
+	if err == nil || !strings.Contains(err.Error(), "unsupported input format") {
+		t.Errorf("err = %v, want unsupported input format", err)
+	}
+	if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+		t.Error("output written for a CloudFormation template")
 	}
 }

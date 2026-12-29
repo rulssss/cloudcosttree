@@ -2,11 +2,11 @@ package writeback
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tree"
 	"gopkg.in/yaml.v3"
@@ -150,21 +150,21 @@ func applyOwnSchemaChanges(changes []tree.TargetChange, simulated model.Infrastr
 	var skipped []SkippedChange
 	for _, change := range changes {
 		if change.Add != nil {
-			skipped = append(skipped, SkippedChange{Target: change.Add.Name, Flag: "add", Reason: "structural what-if changes (add:) aren't supported by --write-changes yet"})
+			skipped = append(skipped, SkippedChange{Target: change.Add.Name, Flag: "add", Reason: i18n.N("structural what-if changes (add:) aren't supported by --write-changes yet")})
 			continue
 		}
 		if change.Remove {
 			if removeResource(change.Target) {
 				written = append(written, WrittenChange{Target: change.Target, Flag: "remove", File: outName})
 			} else {
-				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: "remove", Reason: "resource not found in the source file"})
+				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: "remove", Reason: i18n.N("resource not found in the source file")})
 			}
 			continue
 		}
 		res, ok := findResource(simulated, change.Target)
 		if !ok {
 			for flag := range change.Flags {
-				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: "resource not found in the simulated infrastructure"})
+				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: i18n.N("resource not found in the simulated infrastructure")})
 			}
 			continue
 		}
@@ -173,20 +173,20 @@ func applyOwnSchemaChanges(changes []tree.TargetChange, simulated model.Infrastr
 		for flag := range change.Flags {
 			field, ok := ownSchemaField(flag, res.Type)
 			if !ok {
-				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: fmt.Sprintf("--%s isn't mapped for --write-changes yet", flag)})
+				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: i18n.N("--%s isn't mapped for --write-changes yet", flag)})
 				continue
 			}
 			if !resourceExists {
-				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: "resource not found in the source file"})
+				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: i18n.N("resource not found in the source file")})
 				continue
 			}
 			val, ok := resolvedValue(flag, res)
 			if !ok {
-				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: "no resolved value to write for this flag"})
+				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: i18n.N("no resolved value to write for this flag")})
 				continue
 			}
 			if !setField(change.Target, field, val) {
-				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: "resource not found in the source file"})
+				skipped = append(skipped, SkippedChange{Target: change.Target, Flag: flag, Reason: i18n.N("resource not found in the source file")})
 				continue
 			}
 			written = append(written, WrittenChange{Target: change.Target, Flag: flag, File: outName})
@@ -338,7 +338,7 @@ func patchOwnSchemaYAML(src []byte, changes []tree.TargetChange, simulated model
 		return nil, nil, nil, err
 	}
 	if len(doc.Content) == 0 {
-		return nil, nil, nil, fmt.Errorf("empty YAML document")
+		return nil, nil, nil, i18n.Errorf("empty YAML document")
 	}
 	root := doc.Content[0]
 	resources := findYAMLMapValue(root, "resources")

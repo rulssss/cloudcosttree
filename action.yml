@@ -104,6 +104,10 @@ inputs:
     description: "Post (or update) the analysis as a PR comment when running on a pull_request event. org-diff mode comments too; the organization report never does, it goes to the Step Summary."
     required: false
     default: "true"
+  suggest-savings:
+    description: "\"true\" also leaves each saving that is safe to apply (what 'analyze --optimize' applies) as a suggested change on its line of the pull request, to accept with one click: up to 10, only on lines the pull request's diff shows. Needs infra-path to be Terraform, Terragrunt or Atmos source, a checkout of the pull request, and 'pull-requests: write'. Not in the org modes."
+    required: false
+    default: "false"
   fail-on-blocking:
     description: "Fail this step when a blocking ('error'/'deny') policy violation is found (exit code 2). Non-blocking 'warn' violations (exit code 1) never fail the step."
     required: false
@@ -125,7 +129,7 @@ inputs:
     required: false
     default: ""
   github-token:
-    description: "Token used to download the release asset and to post the PR comment via `gh`."
+    description: "Token used to download the release asset and to post the PR comment via `gh` and the suggested changes."
     required: false
     default: ${{ github.token }}
 
@@ -342,6 +346,8 @@ runs:
         MODE: ${{ inputs.mode }}
         MAX_MONTHLY_COST: ${{ inputs.max-monthly-cost }}
         MAX_MONTHLY_INCREASE: ${{ inputs.max-monthly-increase }}
+        SUGGEST_SAVINGS: ${{ inputs.suggest-savings == 'true' && github.event_name == 'pull_request' }}
+        SUGGEST_TOKEN: ${{ inputs.suggest-savings == 'true' && inputs.github-token || '' }}
         ORG_FILE: ${{ inputs.org-file }}
         ORG_OUT: ${{ inputs.org-out }}
         ORG_STORE: ${{ inputs.org-store }}
@@ -500,6 +506,12 @@ runs:
         fi
         args+=(-prices "$CLOUDCOSTTREE_PRICES")
         args+=(-export "pr-comment:$RUNNER_TEMP/cloudcosttree-comment.md")
+
+        if [ "$SUGGEST_SAVINGS" = "true" ]; then
+          args+=(-suggest)
+          export CLOUDCOSTTREE_GITHUB_TOKEN="$SUGGEST_TOKEN"
+        fi
+        export -n SUGGEST_TOKEN
 
         set +e # capture the exit code ourselves instead of the step doing it
         cloudcosttree ci "${args[@]}"

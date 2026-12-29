@@ -3,8 +3,6 @@ package parser
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 )
@@ -26,7 +25,7 @@ import (
 // errSavedPlanFile is returned for the binary plan file `terraform plan
 // -out` writes (a zip archive), which only the binary that wrote it can
 // read.
-var errSavedPlanFile = errors.New("this is a saved plan file, which only Terraform/OpenTofu can read: pass the JSON that `terraform show -json <planfile>` (or `tofu show -json <planfile>`) prints")
+var errSavedPlanFile = i18n.Errorf("this is a saved plan file, which only Terraform/OpenTofu can read: pass the JSON that `terraform show -json <planfile>` (or `tofu show -json <planfile>`) prints")
 
 // pipeReads keeps what was read from an input that can be read only once
 // (a pipe: /dev/stdin, /dev/fd/N from process substitution), so detecting
@@ -143,7 +142,7 @@ func loadTerraformPlanBytes(payload []byte, probe planProbe, sourceDirs []string
 	}
 	var show terraformShow
 	if err := json.Unmarshal(payload, &show); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("parse terraform json: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("parse terraform json: %w", err)
 	}
 	show.planSourceDirs, show.planWrittenAt = sourceDirs, writtenAt
 	built, err := buildTerraformInfrastructureFromShow(withUntouchedResources(show))
@@ -284,7 +283,7 @@ func mergeModules(dst, src terraformModule) terraformModule {
 	return out
 }
 
-var errErroredPlan = errors.New("this plan ended with an error (\"errored\": true), so it is incomplete: fix the plan and price it again")
+var errErroredPlan = i18n.Errorf("this plan ended with an error (\"errored\": true), so it is incomplete: fix the plan and price it again")
 
 // LoadTerraformPlanBaseline builds what is deployed before the plan in path
 // is applied: the managed resources of its prior_state, the state Terraform
@@ -300,18 +299,18 @@ var errErroredPlan = errors.New("this plan ended with an error (\"errored\": tru
 func LoadTerraformPlanBaseline(path string) (model.Infrastructure, error) {
 	data, err := readInput(path)
 	if err != nil {
-		return model.Infrastructure{}, fmt.Errorf("read plan file: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("read plan file: %w", err)
 	}
 	payload, probe, ok := terraformPlanPayload(data)
 	if !ok {
-		return model.Infrastructure{}, fmt.Errorf("%s is not a Terraform/OpenTofu plan JSON (the output of `terraform show -json <planfile>`)", path)
+		return model.Infrastructure{}, i18n.Errorf("%s is not a Terraform/OpenTofu plan JSON (the output of `terraform show -json <planfile>`)", path)
 	}
 	if probe.Errored {
 		return model.Infrastructure{}, errErroredPlan
 	}
 	var show terraformShow
 	if err := json.Unmarshal(payload, &show); err != nil {
-		return model.Infrastructure{}, fmt.Errorf("parse terraform json: %w", err)
+		return model.Infrastructure{}, i18n.Errorf("parse terraform json: %w", err)
 	}
 
 	// The same build as the plan's own side, on a copy whose planned_values
@@ -335,7 +334,7 @@ func LoadTerraformPlanBaseline(path string) (model.Infrastructure, error) {
 	// Unchanged resources keep it: the same lookups on both sides.
 	prior.Configuration.RootModule = configWithout(show.Configuration.RootModule, "", baselineOffGraph(show))
 	if prior.PlannedValues.RootModule == nil {
-		return model.Infrastructure{}, fmt.Errorf("the plan has no prior state: it %w", ErrNoSupportedResources)
+		return model.Infrastructure{}, i18n.Errorf("the plan has no prior state: it contains %w", ErrNoSupportedResources)
 	}
 	built, err := buildTerraformInfrastructureFromShow(prior)
 	if err != nil {

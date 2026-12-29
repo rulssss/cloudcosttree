@@ -40,7 +40,7 @@ func TestOpenSourceEditionSoftDegrades(t *testing.T) {
 	if e.Governance().IncreaseCap() {
 		t.Error("IncreaseCap = true, want false (not enforced)")
 	}
-	if v, blocking := e.Governance().Evaluate(infra, "", "explicit.yaml", nil, true); v != nil || blocking {
+	if v, blocking := e.Governance().Evaluate(infra, "", "", "explicit.yaml", nil, true); v != nil || blocking {
 		t.Errorf("Evaluate = %v, %v; want nothing evaluated", v, blocking)
 	}
 	if n := e.IAM().Scopable(iam.Result{}); n != -1 {

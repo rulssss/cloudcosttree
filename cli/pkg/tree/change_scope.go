@@ -56,7 +56,18 @@ func NewChangeScope(baseline, current cost.Breakdown) ChangeScope {
 // group-level Reserved Instance finding (no single resource, see
 // finops.Recommendation.ReservedGroupKey) matches when the change adds or
 // modifies a resource of that group. Anything else is not in the change.
+//
+// A line that stands for several resources is in the change when any of
+// them is.
 func (s ChangeScope) Contains(rec finops.Recommendation) bool {
+	for _, p := range rec.Parts {
+		if s.Contains(p) {
+			return true
+		}
+	}
+	if len(rec.Parts) > 0 {
+		return false
+	}
 	if rec.BasisKey != "" {
 		return s.keys[rec.BasisKey]
 	}
