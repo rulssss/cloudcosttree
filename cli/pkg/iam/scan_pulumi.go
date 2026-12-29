@@ -79,6 +79,8 @@ func ScanPulumi(path string) (ScanResult, error) {
 		})
 	}
 
+	linkProfiles(out.Instances, nil, "tagspecifications")
+	markLingeringInterfaces(out.Instances, nil)
 	sort.Strings(out.Unmapped)
 	return out, nil
 }
@@ -103,12 +105,6 @@ func pulumiLiteralAttrs(id string, inputs, outputs map[string]interface{}) map[s
 		for k, raw := range src {
 			if s, ok := scalarString(raw); ok {
 				putAttr(m, k, s)
-			} else if normAttrKey(k) == roleListAttr {
-				putRoles(m, raw)
-			} else if block, ok := raw.(map[string]interface{}); ok && normAttrKey(k) == "s3import" {
-				if role, ok := block["ingestionRole"].(string); ok {
-					putAttr(m, "ingestionRole", role)
-				}
 			}
 		}
 	}

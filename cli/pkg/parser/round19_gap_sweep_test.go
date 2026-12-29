@@ -187,6 +187,11 @@ func TestBuildTerraformInfrastructureCrossReferencesLambdaProvisionedConcurrency
 	if got := byName["by_arn"].LambdaArchitecture; got != "arm64" {
 		t.Errorf("by_arn: LambdaArchitecture = %q, want arm64 (resolved via arn)", got)
 	}
+	for _, name := range []string{"by_name", "by_arn"} {
+		if got := byName[name].LambdaMemoryMB; got != 256 {
+			t.Errorf("%s: LambdaMemoryMB = %d, want its function's 256", name, got)
+		}
+	}
 	if got := byName["x86"].LambdaArchitecture; got != "" {
 		t.Errorf("x86: LambdaArchitecture = %q, want empty (x86_64 default, never a guess)", got)
 	}
@@ -211,6 +216,9 @@ func TestLoadPulumiCrossReferencesLambdaProvisionedConcurrencyArchitecture(t *te
 	pulumiByName := map[string]model.Resource{}
 	for _, r := range pulumiInfra.Resources {
 		pulumiByName[r.Name] = r
+	}
+	if got := pulumiByName["pcc"].LambdaMemoryMB; got != 256 {
+		t.Errorf("pcc: LambdaMemoryMB = %d, want its function's 256", got)
 	}
 	if got := pulumiByName["pcc"].LambdaArchitecture; got != "arm64" {
 		t.Errorf("Pulumi pcc: LambdaArchitecture = %q, want arm64 (resolved via functionName)", got)

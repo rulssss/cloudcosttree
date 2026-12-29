@@ -103,6 +103,8 @@ func scanRawTFState(data []byte) (ScanResult, error) {
 			})
 		}
 	}
+	linkProfiles(out.Instances, nil, "tagspecifications")
+	markLingeringInterfaces(out.Instances, nil)
 	return out, nil
 }
 
@@ -133,6 +135,8 @@ func scanTerraformShowState(data []byte) (ScanResult, error) {
 
 	var out ScanResult
 	collectShowStateModule(state.Values.RootModule, &out)
+	linkProfiles(out.Instances, nil, "tagspecifications")
+	markLingeringInterfaces(out.Instances, nil)
 	return out, nil
 }
 

@@ -242,13 +242,11 @@ type pulumiCrossRefIndex struct {
 	// the inline lifecycleRules case just above this field's use site was
 	// the only form ever checked.
 	s3BucketLifecycleConfigured map[string]bool
-	// lambdaFunctionArchitecture maps an aws:lambda/function:Function's real
-	// declared/resolved name, arn, and qualifiedArn (all real ways
-	// aws:lambda/provisionedConcurrencyConfig:ProvisionedConcurrencyConfig's
-	// functionName input can reference it) to its real declared architecture
-	// ("x86_64"/"arm64", see lambdaArchitectureFrom) — the Pulumi
-	// counterpart to parser.go's lambdaFunctionArchitectureIndex.
-	lambdaFunctionArchitecture map[string]string
+	// lambdaFunctions maps every way to refer to an
+	// aws:lambda/function:Function (its name, arn and qualifiedArn) to what
+	// its provisioned concurrency is billed by -- the Pulumi counterpart to
+	// parser.go's lambdaFunctionSpecIndex.
+	lambdaFunctions map[string]lambdaFunctionSpec
 	// kinesisStreamShardCount maps an aws:kinesis/stream:Stream's real
 	// resolved arn/id/name outputs to its own declared shardCount input —
 	// the Pulumi counterpart to parser.go's kinesisConsumerShardCounts
@@ -336,7 +334,7 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 		neptuneClusterStorageType:        map[string]string{},
 		rdsClusterStorageType:            map[string]string{},
 		rdsClusterEngine:                 map[string]clusterEngineAttrs{},
-		lambdaFunctionArchitecture:       map[string]string{},
+		lambdaFunctions:                  map[string]lambdaFunctionSpec{},
 		blockDevicesByLaunchTemplateID:   map[string][]blockDeviceSpec{},
 		blockDevicesByLaunchTemplateName: map[string][]blockDeviceSpec{},
 		blockDevicesByLaunchConfigName:   map[string][]blockDeviceSpec{},
@@ -394,14 +392,11 @@ func buildPulumiCrossRefIndex(all []pulumiResource) pulumiCrossRefIndex {
 				}
 			}
 		case "aws:lambda/function:Function":
-			arch := lambdaArchitectureFrom(pulumiStringList(r.Inputs, "architectures"))
-			if arch == "" {
-				continue
-			}
+			spec := newLambdaFunctionSpec(pulumiStringList(r.Inputs, "architectures"), pulumiInt(r.Inputs, "memorySize"), r.Inputs["memorySize"] != nil)
 			refs := []string{pulumiString(r.Inputs, "name"), pulumiOutputString(r, "name"), pulumiOutputString(r, "arn"), pulumiOutputString(r, "qualifiedArn")}
 			for _, ref := range refs {
 				if ref != "" {
-					idx.lambdaFunctionArchitecture[ref] = arch
+					idx.lambdaFunctions[ref] = spec
 				}
 			}
 		case "aws:rds/cluster:Cluster", "aws:neptune/cluster:Cluster":
@@ -2589,20 +2584,19 @@ func convertPulumiResource(res pulumiResource, crossRefs pulumiCrossRefIndex) *m
 			Count: crossRefs.clientVPNAssociationCount[pulumiOutputString(res, "id")],
 		}
 	// aws:lambda/provisionedConcurrencyConfig:ProvisionedConcurrencyConfig:
-	// same Count reuse as aws_lambda_provisioned_concurrency_config in
-	// parser.go (see its doc comment). LambdaArchitecture is cross-
-	// referenced via crossRefs.lambdaFunctionArchitecture (see
-	// buildPulumiCrossRefIndex).
+	// see aws_lambda_provisioned_concurrency_config in parser.go.
 	case "aws:lambda/provisionedConcurrencyConfig:ProvisionedConcurrencyConfig":
 		count := pulumiInt(inputs, "provisionedConcurrentExecutions")
 		if count <= 0 {
 			count = 1
 		}
+		function := crossRefs.lambdaFunctions[pulumiString(inputs, "functionName")]
 		return &model.Resource{
 			Type:               "lambda_provisioned_concurrency_config",
 			Name:               name,
 			Count:              count,
-			LambdaArchitecture: crossRefs.lambdaFunctionArchitecture[pulumiString(inputs, "functionName")],
+			LambdaArchitecture: function.architecture,
+			LambdaMemoryMB:     function.memoryMB,
 		}
 	case "aws:ebs/snapshot:Snapshot":
 		return &model.Resource{

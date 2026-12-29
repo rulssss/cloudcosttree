@@ -11,7 +11,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	"github.com/rulssss/cloudcosttree/cli/pkg/cfnyaml"
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfntemplate"
 	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/tfsource"
 	"github.com/zclconf/go-cty/cty"
@@ -504,7 +504,7 @@ func DeclaredPoliciesTerraformState(path string) ([]DeclaredPolicy, error) {
 // DeclaredPoliciesCloudFormation reads AWS::IAM::Policy / ManagedPolicy
 // PolicyDocument and AWS::IAM::Role Policies[].PolicyDocument.
 func DeclaredPoliciesCloudFormation(path string) ([]DeclaredPolicy, error) {
-	data, err := cfnyaml.ReadFile(path)
+	expanded, err := cfntemplate.ReadForPolicies(path)
 	if err != nil {
 		return nil, err
 	}
@@ -514,7 +514,7 @@ func DeclaredPoliciesCloudFormation(path string) ([]DeclaredPolicy, error) {
 			Properties map[string]interface{} `json:"Properties"`
 		} `json:"Resources"`
 	}
-	if err := json.Unmarshal(data, &tmpl); err != nil {
+	if err := json.Unmarshal(expanded.JSON, &tmpl); err != nil {
 		return nil, i18n.Errorf("parsing cloudformation template: %w", err)
 	}
 	var out []DeclaredPolicy
@@ -525,20 +525,31 @@ func DeclaredPoliciesCloudFormation(path string) ([]DeclaredPolicy, error) {
 				out = append(out, p)
 			}
 		case "AWS::IAM::Role":
-			pols, _ := r.Properties["Policies"].([]interface{})
-			for i, raw := range pols {
-				m, ok := raw.(map[string]interface{})
-				if !ok {
-					continue
-				}
-				if p, ok := policyFromValue(fmt.Sprintf("%s Policies[%d]", id, i), m["PolicyDocument"]); ok {
-					out = append(out, p)
+			for _, list := range cfnSides(r.Properties["Policies"]) {
+				pols, _ := list.([]interface{})
+				for i, raw := range pols {
+					for _, side := range cfnSides(raw) {
+						m, _ := side.(map[string]interface{})
+						if p, ok := policyFromValue(fmt.Sprintf("%s Policies[%d]", id, i), m["PolicyDocument"]); ok {
+							out = append(out, p)
+						}
+					}
 				}
 			}
 		}
 	}
 	sortDeclared(out)
 	return out, nil
+}
+
+// cfnSides returns the values v can have: both sides of a Fn::If, or v.
+func cfnSides(v interface{}) []interface{} {
+	m, _ := v.(map[string]interface{})
+	parts, ok := m["Fn::If"].([]interface{})
+	if !ok || len(parts) != 3 {
+		return []interface{}{v}
+	}
+	return append(cfnSides(parts[1]), cfnSides(parts[2])...)
 }
 
 // DeclaredPoliciesPulumi reads the policies in a `pulumi stack export`

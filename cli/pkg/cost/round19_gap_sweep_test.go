@@ -3,6 +3,7 @@ package cost
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
@@ -133,6 +134,19 @@ func TestHourlyRateLambdaProvisionedConcurrencyARM(t *testing.T) {
 	wantARM := assumedMemoryGB * secondsPerHour * 0.0000033334
 	if !almostEqual(arm, wantARM) {
 		t.Errorf("HourlyRate(arm64) = %v, want %v", arm, wantARM)
+	}
+
+	// Billed by the memory of its function, when it is known.
+	big := model.Resource{Type: "lambda_provisioned_concurrency_config", Count: 1, LambdaMemoryMB: 1024}
+	if got, err := catalog.HourlyRate(big); err != nil || !almostEqual(got, 8*x86) {
+		t.Errorf("1024 MB = %v, %v, want 8 times the 128 MB of %v", got, err, x86)
+	}
+	if _, assumed := catalog.assumedSizeInfo(big); assumed {
+		t.Error("a known memory is reported as assumed")
+	}
+	big.LambdaMemoryMB = 0
+	if reason, assumed := catalog.assumedSizeInfo(big); !assumed || !strings.Contains(reason, "128 MB") {
+		t.Errorf("an unknown memory isn't disclosed: %q", reason)
 	}
 }
 

@@ -52,7 +52,7 @@ if [ "${SKIP_ALONE:-}" != "1" ]; then
   macflag=()
   tar --no-mac-metadata --version >/dev/null 2>&1 && macflag=(--no-mac-metadata)
   git ls-files -z -c -o --exclude-standard -- cli data examples | COPYFILE_DISABLE=1 tar ${macflag[@]+"${macflag[@]}"} --null -T - -cf - | (cd "$W" && tar ${macflag[@]+"${macflag[@]}"} -xf -)
-  if (cd "$W/cli" && go build ./... && go test ./... >"$W/test.log" 2>&1); then
+  if (cd "$W/cli" && go build ./... && go test -timeout 30m ./... >"$W/test.log" 2>&1); then
     echo "builds and passes on its own"
   else
     echo "cli/ does not build or pass on its own:" >&2

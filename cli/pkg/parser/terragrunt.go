@@ -736,7 +736,7 @@ func collectLiveTerragruntResources(units []terragruntUnit, cli terragruntCLI, s
 // Static fallback: never invokes terraform/terragrunt. Reads each unit's
 // terragrunt.hcl `inputs` (merged over its module's variables.tf defaults —
 // the exact same "defaults, then explicit overrides win" pattern
-// pkg/parser/cloudformation.go's resolveCFNParams already uses for CFN
+// pkg/cfntemplate's parameters already uses for CFN
 // Parameters) and structurally scans that module's `resource` blocks.
 // ---------------------------------------------------------------------------
 
@@ -1014,7 +1014,7 @@ func loadLayerVariableDefaults(layers moduleLayers) (map[string]interface{}, err
 
 // mergeTerragruntInputs merges a module's variable defaults with a unit's
 // explicit terragrunt.hcl `inputs`, inputs winning — a direct port of
-// resolveCFNParams' "defaults first, explicit override wins" pattern
+// pkg/cfntemplate's "defaults first, explicit override wins" pattern
 // (pkg/parser/cloudformation.go), not a new merge strategy.
 func mergeTerragruntInputs(defaults, inputs map[string]interface{}) map[string]interface{} {
 	merged := make(map[string]interface{}, len(defaults)+len(inputs))

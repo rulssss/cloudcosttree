@@ -1,0 +1,19 @@
+{
+    "AWSTemplateFormatVersion": "2010-09-09",
+    "Transform": "AWS::LanguageExtensions",
+    "Resources": {
+        "Fn::ForEach::Topics": [
+            "TopicName",
+            ["Success", "Failure", "Timeout", "Unknown"],
+            {
+                "SnsTopic${TopicName}": {
+                    "Type": "AWS::SNS::Topic",
+                    "Properties": {
+                        "TopicName": {"Fn::Sub": "${TopicName}.fifo"},
+                        "FifoTopic": true
+                    }
+                }
+            }
+        ]
+    }
+}

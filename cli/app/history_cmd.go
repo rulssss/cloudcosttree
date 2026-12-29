@@ -588,7 +588,7 @@ func runHistorySave(cfg cliConfig) {
 		os.Exit(1)
 	}
 
-	recs, err := finops.GenerateFinOpsRecommendations(infra, cfg.pricesPath)
+	recs, err := finops.GenerateFinOpsRecommendations(infra, cfg.pricesPath, cfg.priceOverridesPath)
 	if err != nil {
 		printError("could not compute FinOps recommendations: %v", err)
 		os.Exit(1)

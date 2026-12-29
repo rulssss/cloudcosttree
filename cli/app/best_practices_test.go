@@ -120,7 +120,7 @@ func TestBestPracticeTemplates(t *testing.T) {
 				}
 				infra = usagefile.Apply(infra, usage)
 
-				recs, err := finops.GenerateFinOpsRecommendations(infra, mcpTestPrices)
+				recs, err := finops.GenerateFinOpsRecommendations(infra, mcpTestPrices, "")
 				if err != nil {
 					t.Fatal(err)
 				}

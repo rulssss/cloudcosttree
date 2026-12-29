@@ -1912,10 +1912,10 @@ func TestRound20ExpandedCoverage(t *testing.T) {
 		}
 	}
 
-	// aws_dynamodb_table_replica, aws_dynamodb_global_secondary_index: every
-	// mutating verb is dynamodb:UpdateTable (managed via ReplicaUpdates /
-	// GlobalSecondaryIndexUpdates), never a dedicated create/delete call.
-	for _, tfType := range []string{"aws_dynamodb_table_replica", "aws_dynamodb_global_secondary_index"} {
+	// aws_dynamodb_global_secondary_index: every mutating verb is
+	// dynamodb:UpdateTable (GlobalSecondaryIndexUpdates), never a dedicated
+	// create/delete call.
+	for _, tfType := range []string{"aws_dynamodb_global_secondary_index"} {
 		entry := Mappings[tfType]
 		for name, actions := range map[string][]string{"Create": entry.Create, "Update": handUpdate(tfType), "Delete": entry.Delete} {
 			if len(actions) != 1 || actions[0] != "dynamodb:UpdateTable" {

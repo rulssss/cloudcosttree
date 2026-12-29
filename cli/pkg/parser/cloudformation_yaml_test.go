@@ -70,27 +70,77 @@ func TestCloudFormationYAMLParamsFile(t *testing.T) {
 	}
 }
 
-func TestSAMResourcesAreNamedNotPriced(t *testing.T) {
-	const function = "Transform: AWS::Serverless-2016-10-31\nResources:\n  Api:\n    Type: AWS::Serverless::Function\n"
-	infra, err := loadBody(t, "t.yaml", function+"  Queue:\n    Type: AWS::SQS::Queue\n")
-	if err != nil || len(infra.Resources) != 1 {
+func TestSAMResourcesArePriced(t *testing.T) {
+	infra, err := loadBody(t, "t.yaml", `
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function: {MemorySize: 512, Architectures: [arm64], Tags: {team: core}}
+  Api: {CacheClusterEnabled: true, CacheClusterSize: "0.5"}
+  HttpApi: {Tags: {team: web}}
+Resources:
+  F:
+    Type: AWS::Serverless::Function
+    Properties:
+      AutoPublishAlias: live
+      ProvisionedConcurrencyConfig: {ProvisionedConcurrentExecutions: 2}
+      Events: {Get: {Type: Api, Properties: {Path: /, Method: get}}}
+  S: {Type: AWS::Serverless::StateMachine, Properties: {Type: EXPRESS}}
+  T: {Type: AWS::Serverless::SimpleTable, Properties: {ProvisionedThroughput: {ReadCapacityUnits: 10, WriteCapacityUnits: 5}}}
+  W: {Type: AWS::Serverless::HttpApi}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := TakeSAMNotice(); n != "" {
+		t.Errorf("notice with everything priced: %q", n)
+	}
+	got := map[string]model.Resource{}
+	for _, r := range infra.Resources {
+		got[r.Name] = r
+	}
+	if f := got["F"]; f.Type != "lambda_function" || f.LambdaMemoryMB != 512 || f.LambdaArchitecture != "arm64" || f.Tags["team"] != "core" {
+		t.Errorf("function: %+v", f)
+	}
+	if a := got["FAliaslive"]; a.Type != "lambda_provisioned_concurrency_config" || a.Count != 2 || a.LambdaArchitecture != "arm64" {
+		t.Errorf("alias: %+v", a)
+	}
+	if s := got["ServerlessRestApiProdStage"]; s.Type != "api_gateway_stage_cache" || s.InstanceType != "0.5" {
+		t.Errorf("implicit API's stage: %+v", s)
+	}
+	if s := got["S"]; s.Type != "step_functions" || s.StepFunctionsType != "EXPRESS" {
+		t.Errorf("state machine: %+v", s)
+	}
+	if w := got["W"]; w.APIGatewayType != "HTTP" || w.Tags["team"] != "web" {
+		t.Errorf("HTTP API: %+v", w)
+	}
+	if d := got["T"]; !strings.HasPrefix(d.Type, "dynamodb") {
+		t.Errorf("table: %+v", d)
+	}
+}
+
+// What SAM makes of these isn't known: a nested application's template is
+// somewhere else, for example. The queue, the function and its role are read.
+func TestOtherSAMResourcesAreNamedNotPriced(t *testing.T) {
+	const app = "Transform: AWS::Serverless-2016-10-31\nResources:\n  Nested:\n    Type: AWS::Serverless::Application\n"
+	infra, err := loadBody(t, "t.yaml", app+"  Queue:\n    Type: AWS::SQS::Queue\n  Link:\n    Type: AWS::Serverless::Connector\n  F:\n    Type: AWS::Serverless::Function\n")
+	if err != nil || len(infra.Resources) != 3 {
 		t.Fatalf("%d resources, %v", len(infra.Resources), err)
 	}
-	if n := TakeSAMNotice(); !strings.Contains(n, "Api (Function)") || strings.Contains(n, "Queue") {
+	if n := TakeSAMNotice(); !strings.HasSuffix(n, "missing: Nested (Application).") {
 		t.Errorf("notice = %q", n)
 	}
 	if n := TakeSAMNotice(); n != "" {
 		t.Errorf("notice not cleared: %q", n)
 	}
 
-	_, err = loadBody(t, "t.yaml", function)
-	if !errors.Is(err, ErrNoSupportedResources) || !strings.Contains(err.Error(), "Api (Function)") {
+	_, err = loadBody(t, "t.yaml", app)
+	if !errors.Is(err, ErrNoSupportedResources) || !strings.Contains(err.Error(), "Nested (Application)") {
 		t.Errorf("only SAM resources: %v", err)
 	}
 	TakeSAMNotice()
 
-	_, err = loadBody(t, "t.json", `{"Resources":{"F":{"Type":"AWS::Serverless::Function"},"Q":{"Type":"AWS::SQS::Queue"}}}`)
-	if n := TakeSAMNotice(); err != nil || !strings.Contains(n, "F (Function)") {
+	_, err = loadBody(t, "t.json", `{"Resources":{"N":{"Type":"AWS::Serverless::Application"},"Q":{"Type":"AWS::SQS::Queue"}}}`)
+	if n := TakeSAMNotice(); err != nil || !strings.Contains(n, "N (Application)") {
 		t.Errorf("JSON: notice %q, %v", n, err)
 	}
 }

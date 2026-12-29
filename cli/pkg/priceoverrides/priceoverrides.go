@@ -17,11 +17,13 @@ package priceoverrides
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
 	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
@@ -45,7 +47,9 @@ type File struct {
 // Load reads and validates a --price-overrides file. Every entry must name
 // a non-empty Service and a DiscountPercent in (0, 100] — a discount of
 // exactly 0 is a no-op better expressed by omitting the entry, and nothing
-// above 100% is meaningful (it would imply a negative price).
+// above 100% is meaningful (it would imply a negative price). A key it
+// doesn't know is an error too: ignoring a misspelled "region" would give
+// the discount to every region.
 func Load(path string) (File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -55,6 +59,10 @@ func Load(path string) (File, error) {
 	var f File
 	if err := yaml.Unmarshal(data, &f); err != nil {
 		return File{}, i18n.Errorf("could not parse price overrides file %s: %w", path, err)
+	}
+
+	if err := checkKeys(path, data); err != nil {
+		return File{}, err
 	}
 
 	for i, o := range f.Overrides {
@@ -70,6 +78,60 @@ func Load(path string) (File, error) {
 	return f, nil
 }
 
+var (
+	fileKeys     = []string{"version", "overrides"}
+	overrideKeys = []string{"service", "region", "discount_percent"}
+)
+
+// checkKeys returns an error naming the first key of the file it doesn't
+// know.
+func checkKeys(path string, data []byte) error {
+	var raw map[string]any
+	if err := yaml.Unmarshal(data, &raw); err != nil {
+		return i18n.Errorf("could not parse price overrides file %s: %w", path, err)
+	}
+	if k := unknownKey(raw, fileKeys); k != "" {
+		return i18n.Errorf("price overrides file %s: unknown key %q (the keys are %s)", path, k, strings.Join(fileKeys, ", "))
+	}
+	entries, _ := raw["overrides"].([]any)
+	for i, e := range entries {
+		entry, _ := e.(map[string]any)
+		if k := unknownKey(entry, overrideKeys); k != "" {
+			return i18n.Errorf("price overrides file %s: entry %d: unknown key %q (the keys are %s)", path, i+1, k, strings.Join(overrideKeys, ", "))
+		}
+	}
+	return nil
+}
+
+// unknownKey is the first key of m, in order, that isn't one of known.
+func unknownKey(m map[string]any, known []string) string {
+	first := ""
+	for k := range m {
+		if !slices.Contains(known, k) && (first == "" || k < first) {
+			first = k
+		}
+	}
+	return first
+}
+
+// Apply loads the file at path and gives each catalog the discounts of its
+// region. Without a path it does nothing.
+func Apply(path string, catalogs map[string]*cost.PriceCatalog) error {
+	if path == "" {
+		return nil
+	}
+	f, err := Load(path)
+	if err != nil {
+		return err
+	}
+	for _, c := range catalogs {
+		// Not the map's key: that one is "" when nothing says the region,
+		// and the prices are then the default region's.
+		c.ApplyPriceOverrides(f.ResolveForRegion(c.Region()))
+	}
+	return nil
+}
+
 // ResolveForRegion collapses File down to the discount fraction (0-1, ready
 // to multiply an hourly rate by) that actually applies to each service in
 // pricingRegion — the one region a given analyze/tree/diff run's
@@ -78,51 +140,70 @@ func Load(path string) (File, error) {
 // entry for the same service, regardless of which appears first in the
 // file — resolved in two passes specifically so file order never matters.
 func (f File) ResolveForRegion(pricingRegion string) map[string]float64 {
-	pricingRegion = strings.ToLower(strings.TrimSpace(pricingRegion))
+	pricingRegion = normalize(pricingRegion)
 	result := make(map[string]float64, len(f.Overrides))
 
 	for _, o := range f.Overrides {
 		if strings.TrimSpace(o.Region) != "" {
 			continue
 		}
-		result[normalizeService(o.Service)] = o.DiscountPercent / 100
+		result[normalize(o.Service)] = o.DiscountPercent / 100
 	}
 	for _, o := range f.Overrides {
-		region := strings.ToLower(strings.TrimSpace(o.Region))
+		region := normalize(o.Region)
 		if region == "" || region != pricingRegion {
 			continue
 		}
-		result[normalizeService(o.Service)] = o.DiscountPercent / 100
+		result[normalize(o.Service)] = o.DiscountPercent / 100
 	}
 
 	return result
 }
 
-// UnusedServices are the services f discounts that no resource of any infra
-// has, sorted: a misspelled one ("ec22") discounts nothing.
-func (f File) UnusedServices(infras ...model.Infrastructure) []string {
-	used := map[string]bool{}
-	var walk func([]model.Resource)
-	walk = func(resources []model.Resource) {
-		for _, r := range resources {
-			used[strings.ToLower(r.Type)] = true
-			walk(r.Children)
-		}
-	}
+// Unused are the entries of f that discount nothing in infras, sorted: the
+// services no resource has (a misspelled "ec22"), and "ec2 (us-esat-1)" for
+// a service that has resources but none in that region. defaultRegion is the
+// one of an infrastructure that doesn't say its own.
+func (f File) Unused(defaultRegion string, infras ...model.Infrastructure) (services, regions []string) {
+	usedServices, used := map[string]bool{}, map[[2]string]bool{}
 	for _, infra := range infras {
+		infraRegion := normalize(infra.Region)
+		if infraRegion == "" {
+			infraRegion = normalize(defaultRegion)
+		}
+		var walk func([]model.Resource)
+		walk = func(resources []model.Resource) {
+			for _, r := range resources {
+				region := normalize(r.Region)
+				if region == "" {
+					region = infraRegion
+				}
+				usedServices[normalize(r.Type)] = true
+				used[[2]string{normalize(r.Type), region}] = true
+				walk(r.Children)
+			}
+		}
 		walk(infra.Resources)
 	}
-	var out []string
 	for _, o := range f.Overrides {
-		if s := normalizeService(o.Service); !used[s] {
-			used[s] = true // listed once
-			out = append(out, s)
+		service, region := normalize(o.Service), normalize(o.Region)
+		switch {
+		case !usedServices[service]:
+			services = append(services, service)
+		case region != "" && !used[[2]string{service, region}]:
+			regions = append(regions, service+" ("+region+")")
 		}
 	}
-	sort.Strings(out)
-	return out
+	sort.Strings(services)
+	sort.Strings(regions)
+	return slices.Compact(services), slices.Compact(regions)
 }
 
-func normalizeService(service string) string {
-	return strings.ToLower(strings.TrimSpace(service))
+// HasRegions reports whether an entry is for one region only.
+func (f File) HasRegions() bool {
+	return slices.ContainsFunc(f.Overrides, func(o Override) bool { return normalize(o.Region) != "" })
+}
+
+func normalize(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
 }

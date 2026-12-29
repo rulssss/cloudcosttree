@@ -11,6 +11,12 @@
     "de": "%s (%d Zeichen)",
     "ja": "%s（%d 文字）"
   },
+  "%s is copied to other regions, so the account needs the role AWSServiceRoleForDynamoDBReplication (once per account). DynamoDB makes it with the first global table, and this policy doesn't grant the iam:CreateServiceLinkedRole that takes. If the role isn't there, allow that action for the first deploy.": {
+    "es": "%s se copia a otras regiones, así que la cuenta necesita el rol AWSServiceRoleForDynamoDBReplication (una vez por cuenta). DynamoDB lo crea con la primera tabla global, y esta política no da el permiso iam:CreateServiceLinkedRole que hace falta para eso. Si el rol no existe, permite esa acción para el primer deploy.",
+    "pt": "%s é copiada para outras regiões, então a conta precisa do papel AWSServiceRoleForDynamoDBReplication (uma vez por conta). O DynamoDB o cria com a primeira tabela global, e esta política não concede o iam:CreateServiceLinkedRole necessário para isso. Se o papel não existir, permita essa ação no primeiro deploy.",
+    "de": "%s wird in andere Regionen kopiert, daher braucht das Konto die Rolle AWSServiceRoleForDynamoDBReplication (einmal pro Konto). DynamoDB legt sie mit der ersten globalen Tabelle an, und diese Richtlinie erlaubt das dafür nötige iam:CreateServiceLinkedRole nicht. Fehlt die Rolle, erlaube diese Aktion für das erste Deployment.",
+    "ja": "%s は他のリージョンに複製されるため、アカウントに AWSServiceRoleForDynamoDBReplication ロールが必要です（アカウントごとに 1 回）。DynamoDB は最初のグローバルテーブルの作成時にこのロールを作成しますが、そのために必要な iam:CreateServiceLinkedRole はこのポリシーに含まれていません。ロールがない場合は、最初のデプロイでこのアクションを許可してください。"
+  },
   "%s is in a VPC, so the account needs the role AWSServiceRoleForAmazonOpenSearchService (once per account). This policy doesn't grant iam:CreateServiceLinkedRole. If the role isn't there: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com": {
     "es": "%s está en una VPC, así que la cuenta necesita el rol AWSServiceRoleForAmazonOpenSearchService (una vez por cuenta). Esta política no otorga iam:CreateServiceLinkedRole. Si el rol no existe: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com",
     "pt": "%s está em uma VPC, então a conta precisa do papel AWSServiceRoleForAmazonOpenSearchService (uma vez por conta). Esta política não concede iam:CreateServiceLinkedRole. Se o papel não existir: aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com",

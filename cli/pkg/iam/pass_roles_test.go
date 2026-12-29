@@ -15,6 +15,9 @@ const otherAccount = "in another account, where iam:PassRole doesn't reach"
 // out, normalized, wherever they are in the resource (CloudFormation's
 // included).
 var notPassed = map[string]map[string]string{
+	"aws_db_instance":                                  {"associatedroles": "the block around the roles"},
+	"aws_rds_cluster":                                  {"associatedroles": "the block around the roles"},
+	"aws_neptune_cluster":                              {"associatedroles": "the block around the roles"},
 	"aws_kendra_data_source":                           {"credentials": "a secret"},
 	"aws_pipes_pipe":                                   {"credentials": "the block around a secret"},
 	"aws_arcregionswitch_plan":                         {"crossaccountrole": otherAccount, "approvalrole": "who may approve, not a role the service runs as"},
@@ -47,15 +50,10 @@ var notPassed = map[string]map[string]string{
 	"aws_sagemaker_user_profile":                       {"assumablerolearns": "assumed by the execution role", "crossaccountmodelregisterrolearn": otherAccount},
 }
 
-// ownRoleRules are the types attributeActions covers instead.
-var ownRoleRules = []string{
-	"aws_instance", "aws_db_instance", "aws_rds_cluster", "aws_rds_cluster_instance", "aws_neptune_cluster",
-	"aws_rds_cluster_role_association", "aws_db_instance_role_association", "aws_db_proxy", "aws_rds_export_task",
-}
-
-// noRoleArgument are the types that only take an instance profile. They
-// aren't covered yet.
-var noRoleArgument = []string{"aws_launch_configuration", "aws_launch_template", "aws_imagebuilder_infrastructure_configuration", "aws_spot_instance_request"}
+// insideOthers are the types whose arguments the reference can't list by name:
+// a role in a JSON string or in a list of settings, and a profile named by a
+// block's "name" or "arn". Read in the provider's source.
+var insideOthers = []string{"aws_batch_job_definition", "aws_db_option_group", "aws_launch_template"}
 
 type passRoleReference struct {
 	Operations     []string
@@ -104,9 +102,6 @@ func TestRoleArgumentsMatchTheReference(t *testing.T) {
 	}
 
 	for tfType, args := range ref.Arguments {
-		if slices.Contains(ownRoleRules, tfType) || slices.Contains(noRoleArgument, tfType) {
-			continue
-		}
 		spec, listed := roleArguments[tfType]
 		if !listed && !calls(tfType, ActionCreate) && !calls(tfType, ActionUpdate) {
 			continue
@@ -127,7 +122,7 @@ func TestRoleArgumentsMatchTheReference(t *testing.T) {
 		}
 	}
 	for tfType, spec := range roleArguments {
-		if ref.Arguments[tfType] == nil && len(spec.args)+len(spec.profiles) > 0 {
+		if ref.Arguments[tfType] == nil && !slices.Contains(insideOthers, tfType) && len(spec.args)+len(spec.profiles) > 0 {
 			t.Errorf("%s isn't in the reference", tfType)
 		}
 		if slices.Contains(Mappings[tfType].Create, "iam:PassRole") || slices.Contains(Mappings[tfType].Update, "iam:PassRole") {
@@ -141,7 +136,7 @@ func TestRoleArgumentsMatchTheReference(t *testing.T) {
 		for _, a := range Mappings[tfType].Update {
 			update = update || checks[a]
 		}
-		if update != spec.update {
+		if update != spec.update && !spec.rules {
 			t.Errorf("%s: update is %v, and AWS lists iam:PassRole for its update calls: %v", tfType, spec.update, update)
 		}
 	}
@@ -159,7 +154,7 @@ func TestRoleArgumentsMatchTheReference(t *testing.T) {
 			}
 		}
 		for _, p := range have {
-			if !slices.Contains(props, p) && p != "DeliverLogsPermissionArn" {
+			if !slices.Contains(props, p) && p != "DeliverLogsPermissionArn" && !strings.Contains(p, "=") {
 				t.Errorf("%s has no property %s", cfnType, p)
 			}
 		}

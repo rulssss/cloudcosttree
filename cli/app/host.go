@@ -48,6 +48,10 @@ func (cliHost) LoadAndEstimateNoted(configPath, pricesPath, paramsPath, usagePat
 	return loadAndEstimateNoted(configPath, pricesPath, mcpFiles{ParamsPath: paramsPath, UsagePath: usagePath, PriceOverridesPath: priceOverridesPath})
 }
 
+func (cliHost) InputNotes(pricesPath, paramsPath, usagePath, priceOverridesPath string, infras ...model.Infrastructure) []string {
+	return mcpFiles{ParamsPath: paramsPath, UsagePath: usagePath, PriceOverridesPath: priceOverridesPath}.inputNotes(pricesPath, infras...)
+}
+
 func (cliHost) InferRegion(infra model.Infrastructure) string {
 	return inferInfrastructureRegion(infra)
 }

@@ -4,7 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/rulssss/cloudcosttree/cli/pkg/cost"
+	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
 func writeFile(t *testing.T, contents string) string {
@@ -141,5 +146,71 @@ func TestResolveForRegionIsCaseInsensitive(t *testing.T) {
 	got := f.ResolveForRegion("us-east-1")
 	if got["ec2"] != 0.10 {
 		t.Errorf(`got["ec2"] = %v, want 0.10`, got["ec2"])
+	}
+}
+
+func TestLoadRejectsUnknownKeys(t *testing.T) {
+	for body, want := range map[string]string{
+		"overrides:\n  - service: ec2\n    regoin: eu-west-1\n    discount_percent: 10\n":                                             `entry 1: unknown key "regoin"`,
+		"overrides:\n  - service: ec2\n    discount_percent: 10\n  - service: rds\n    Region: eu-west-1\n    discount_percent: 10\n": `entry 2: unknown key "Region"`,
+		"override:\n  - service: ec2\n    discount_percent: 10\n":                                                                     `unknown key "override"`,
+	} {
+		if _, err := Load(writeFile(t, body)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Load(%q) = %v, want %s", body, err, want)
+		}
+	}
+	// A YAML merge only brings the keys it holds.
+	merged := "overrides:\n  - &base\n    service: ec2\n    discount_percent: 10\n  - <<: *base\n    region: eu-west-1\n"
+	if f, err := Load(writeFile(t, merged)); err != nil || f.Overrides[1].DiscountPercent != 10 {
+		t.Errorf("Load(merge key) = %+v, %v", f, err)
+	}
+}
+
+func TestUnused(t *testing.T) {
+	f := File{Overrides: []Override{
+		{Service: "EC22", DiscountPercent: 10},
+		{Service: "ec2", DiscountPercent: 10},
+		{Service: "ec2", Region: "us-esat-1", DiscountPercent: 10},
+		{Service: "ec2", Region: "US-EAST-1", DiscountPercent: 10},
+		{Service: "rds", Region: "eu-west-1", DiscountPercent: 10},
+	}}
+	infra := model.Infrastructure{Resources: []model.Resource{
+		{Type: "vpc", Children: []model.Resource{{Type: "ec2"}}},
+		{Type: "rds", Region: "eu-west-1"},
+	}}
+	services, regions := f.Unused("us-east-1", infra)
+	if !slices.Equal(services, []string{"ec22"}) || !slices.Equal(regions, []string{"ec2 (us-esat-1)"}) {
+		t.Errorf("services %v, regions %v", services, regions)
+	}
+	// The infrastructure's own region wins over the catalog's default.
+	infra.Region = "eu-west-1"
+	if _, regions = f.Unused("us-east-1", infra); len(regions) != 2 {
+		t.Errorf("regions = %v, want us-east-1 too", regions)
+	}
+}
+
+// An infrastructure that doesn't say its region is priced at the catalog's
+// default one, so that region's discounts are its own.
+func TestApplyWithoutRegion(t *testing.T) {
+	const prices = "../../../data/prices.json"
+	catalogs, err := cost.LoadPriceCatalogsForRegions(prices, []string{"eu-west-1"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := model.Resource{Type: "ec2", InstanceType: "m5.large"}
+	list, _ := catalogs[""].HourlyRate(r)
+	other, _ := catalogs["eu-west-1"].HourlyRate(r)
+	path := writeFile(t, "overrides:\n  - service: ec2\n    region: "+catalogs[""].Region()+"\n    discount_percent: 50\n")
+	if err := Apply(path, catalogs); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := catalogs[""].HourlyRate(r); got != list/2 {
+		t.Errorf("default region: %v, want half of %v", got, list)
+	}
+	if got, _ := catalogs["eu-west-1"].HourlyRate(r); got != other {
+		t.Errorf("eu-west-1: %v, want %v", got, other)
+	}
+	if err := Apply("", nil); err != nil {
+		t.Errorf("no file: %v", err)
 	}
 }

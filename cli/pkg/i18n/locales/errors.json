@@ -581,6 +581,18 @@
     "de": "Preisanpassungsdatei %s: Eintrag %d: \"service\" fehlt",
     "ja": "料金の上書きファイル %s: 項目 %d: \"service\" がありません"
   },
+  "price overrides file %s: entry %d: unknown key %q (the keys are %s)": {
+    "es": "archivo de ajustes de precio %s: entrada %d: clave desconocida %q (las claves son %s)",
+    "pt": "arquivo de ajustes de preço %s: entrada %d: chave desconhecida %q (as chaves são %s)",
+    "de": "Preisanpassungsdatei %s: Eintrag %d: unbekannter Schlüssel %q (die Schlüssel sind %s)",
+    "ja": "料金の上書きファイル %s: 項目 %d: 不明なキー %q（使えるキー: %s）"
+  },
+  "price overrides file %s: unknown key %q (the keys are %s)": {
+    "es": "archivo de ajustes de precio %s: clave desconocida %q (las claves son %s)",
+    "pt": "arquivo de ajustes de preço %s: chave desconhecida %q (as chaves são %s)",
+    "de": "Preisanpassungsdatei %s: unbekannter Schlüssel %q (die Schlüssel sind %s)",
+    "ja": "料金の上書きファイル %s: 不明なキー %q（使えるキー: %s）"
+  },
   "read %s: %w": {
     "es": "al leer %s: %w",
     "pt": "ao ler %s: %w",

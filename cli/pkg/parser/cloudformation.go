@@ -9,21 +9,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rulssss/cloudcosttree/cli/pkg/cfntemplate"
 	"github.com/rulssss/cloudcosttree/cli/pkg/i18n"
 	"github.com/rulssss/cloudcosttree/cli/pkg/model"
 )
 
-// cfnTemplate is the subset of a CloudFormation template this tool reads:
-// Parameters (so a "Ref" to a parameter with a Default can be resolved) and
-// Resources.
+// cfnTemplate is the subset of a CloudFormation template read here, once
+// pkg/cfntemplate expanded it (loops, mappings, parameters).
 type cfnTemplate struct {
-	Parameters map[string]cfnParameter `json:"Parameters"`
-	Resources  map[string]cfnResource  `json:"Resources"`
-}
-
-type cfnParameter struct {
-	Type    string      `json:"Type"`
-	Default interface{} `json:"Default"`
+	Resources map[string]cfnResource `json:"Resources"`
 }
 
 type cfnResource struct {
@@ -89,19 +83,26 @@ func cfnToModelResource(n *cfnNode) model.Resource {
 // template Parameter are resolved against that parameter's Default (or an
 // entry in paramOverrides, which — for parameters with no Default, i.e. ones
 // that must be supplied at deploy time — take precedence over it, the same
-// role a tfvars file plays for Terraform). Any other intrinsic function
-// (Fn::GetAtt/Fn::Sub/Fn::FindInMap/Fn::If/...) is left unresolved, which,
-// same as the YAML/JSON/Terraform paths, surfaces as a normal validation
-// error (e.g. "ec2 resource requires instance_type") when the field was
-// actually required, rather than silently mispricing the resource.
+// role a tfvars file plays for Terraform). pkg/cfntemplate has already
+// worked out the loops and the functions whose result is known. Any other
+// (Fn::GetAtt, Fn::If, a Fn::FindInMap by AWS::Region) is left unresolved,
+// which, same as the YAML/JSON/Terraform paths, surfaces as a normal
+// validation error (e.g. "ec2 resource requires instance_type") when the
+// field was actually required, rather than silently mispricing the resource.
 func loadCloudFormationBytes(data []byte, paramOverrides map[string]interface{}) (model.Infrastructure, error) {
+	samNotice, loopNotice = "", ""
+	expanded, err := cfntemplate.ForPrices(data, paramOverrides)
+	if err != nil {
+		return model.Infrastructure{}, i18n.Errorf("parse cloudformation template: %w", err)
+	}
 	var tmpl cfnTemplate
-	if err := json.Unmarshal(data, &tmpl); err != nil {
+	if err := json.Unmarshal(expanded.JSON, &tmpl); err != nil {
 		return model.Infrastructure{}, i18n.Errorf("parse cloudformation template: %w", err)
 	}
 
 	setSAMNotice(tmpl.Resources)
-	params := resolveCFNParams(tmpl.Parameters, paramOverrides)
+	setLoopNotice(expanded.UnreadLoops)
+	params := expanded.Params
 	crossRefs := buildCFNCrossRefIndex(tmpl.Resources, params)
 
 	// Sorted, not map-iteration order -- tmpl.Resources is a Go map, whose
@@ -129,8 +130,8 @@ func loadCloudFormationBytes(data []byte, paramOverrides map[string]interface{})
 		flat = append(flat, *converted)
 	}
 	if len(flat) == 0 {
-		if samNotice != "" {
-			return model.Infrastructure{}, i18n.Errorf("cloudformation template contains %w: %s", ErrNoSupportedResources, samNotice)
+		if left := templateNotice(); left != "" {
+			return model.Infrastructure{}, i18n.Errorf("cloudformation template contains %w: %s", ErrNoSupportedResources, left)
 		}
 		return model.Infrastructure{}, i18n.Errorf("cloudformation template contains %w", ErrNoSupportedResources)
 	}
@@ -268,22 +269,6 @@ func readCFNParamsFile(path string) (values map[string]interface{}, previous []s
 	return values, previous, nil
 }
 
-// resolveCFNParams merges each template Parameter's Default with an
-// explicit override of the same name, override winning — this is what lets
-// --params supply values for parameters that have no Default at all.
-func resolveCFNParams(templateParams map[string]cfnParameter, overrides map[string]interface{}) map[string]interface{} {
-	values := make(map[string]interface{}, len(templateParams)+len(overrides))
-	for name, p := range templateParams {
-		if p.Default != nil {
-			values[name] = p.Default
-		}
-	}
-	for name, v := range overrides {
-		values[name] = v
-	}
-	return values
-}
-
 // resolveCFNValue resolves a property's raw JSON value against params when
 // it's a `{"Ref": "ParamName"}` intrinsic, returning it unchanged otherwise
 // (a literal value, or an unsupported intrinsic left as-is — cfnString/
@@ -367,17 +352,16 @@ type cfnCrossRefIndex struct {
 	// Engine/EngineVersion/EngineLifecycleSupport, inherited by member
 	// DBInstances for the Extended Support surcharge.
 	rdsClusterEngine map[string]clusterEngineAttrs
-	// lambdaFunctionArchitecture maps an AWS::Lambda::Function's own logical
-	// ID to its real declared Architectures (see lambdaArchitectureFrom) —
-	// the CFN counterpart to parser.go's lambdaFunctionArchitectureIndex/
-	// pulumiCrossRefIndex.lambdaFunctionArchitecture (round 29). Joined the
-	// same logical-ID-Ref way as docdbClusterStorageType above: an
-	// AWS::Lambda::Alias's FunctionName is typically a {"Ref": "..."} to
-	// the function's logical ID (confirmed real CloudFormation behavior —
-	// AWS::Lambda::Function's own Ref intrinsic resolves to its
-	// FunctionName, see cfnAPIGatewayLambdaProxyTargets' doc comment), not
-	// its real resolved FunctionName string.
-	lambdaFunctionArchitecture map[string]string
+	// lambdaFunctions maps an AWS::Lambda::Function's own logical ID to what
+	// its provisioned concurrency is billed by — the CFN counterpart to
+	// parser.go's lambdaFunctionSpecIndex. Joined the same logical-ID-Ref
+	// way as docdbClusterStorageType above: an AWS::Lambda::Alias's
+	// FunctionName is typically a {"Ref": "..."} to the function's logical
+	// ID (confirmed real CloudFormation behavior — AWS::Lambda::Function's
+	// own Ref intrinsic resolves to its FunctionName, see
+	// cfnAPIGatewayLambdaProxyTargets' doc comment), not its real resolved
+	// FunctionName string.
+	lambdaFunctions map[string]lambdaFunctionSpec
 	// taskDefinitionFargateSize maps an AWS::ECS::TaskDefinition's own
 	// logical ID to its Fargate size — the CFN counterpart to parser.go's
 	// taskDefinitionFargateIndex (round 29). AWS::ECS::Service's own
@@ -450,7 +434,7 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 		launchTemplateImage:              map[string]string{},
 		launchConfigImage:                map[string]string{},
 		launchConfigBlockDevices:         map[string][]blockDeviceSpec{},
-		lambdaFunctionArchitecture:       map[string]string{},
+		lambdaFunctions:                  map[string]lambdaFunctionSpec{},
 		taskDefinitionFargateSize:        map[string]taskDefinitionFargateSize{},
 		referencedFargateTaskDefinitions: map[string]bool{},
 		eipAssociatedInstances:           map[string]bool{},
@@ -499,9 +483,8 @@ func buildCFNCrossRefIndex(all map[string]cfnResource, params map[string]interfa
 				esDisabled:    extendedSupportDisabled(cfnString(r.Properties, params, "EngineLifecycleSupport")),
 			}
 		case "AWS::Lambda::Function":
-			if arch := lambdaArchitectureFrom(cfnStringList(r.Properties, params, "Architectures")); arch != "" {
-				idx.lambdaFunctionArchitecture[logicalID] = arch
-			}
+			idx.lambdaFunctions[logicalID] = newLambdaFunctionSpec(
+				cfnStringList(r.Properties, params, "Architectures"), cfnInt(r.Properties, params, "MemorySize"), r.Properties["MemorySize"] != nil)
 		// AWS::ECS::TaskDefinition's real Cpu/Memory mean Fargate pricing
 		// when RequiresCompatibilities allows FARGATE; with EC2 too it is
 		// marked mixed and only a service declaring Fargate takes it — same
@@ -2135,11 +2118,11 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 	// present), so it's configured as a property on the Alias resource
 	// instead — previously left unmapped entirely (no property shape had
 	// been confirmed), silently pricing every CloudFormation-declared
-	// provisioned-concurrency alias at $0. Same Count/LambdaArchitecture
-	// reuse as parser.go's "aws_lambda_provisioned_concurrency_config" case;
+	// provisioned-concurrency alias at $0. Same Count/Lambda* reuse
+	// as parser.go's "aws_lambda_provisioned_concurrency_config" case;
 	// FunctionName is typically a {"Ref": "..."} to the function's logical
-	// ID (see cfnCrossRefIndex.lambdaFunctionArchitecture's doc comment), so
-	// LambdaArchitecture only resolves when the Alias references a Lambda
+	// ID (see cfnCrossRefIndex.lambdaFunctions' doc comment), so its
+	// architecture and memory only resolve when the Alias references a Lambda
 	// function declared in this same template. A plain alias with no
 	// ProvisionedConcurrencyConfig block falls through to the generic
 	// "lambda_alias" type below (correctly $0 — an alias by itself has no
@@ -2156,7 +2139,8 @@ func convertCFNResourceByType(logicalID string, res cfnResource, params map[stri
 		}
 		r := &model.Resource{Type: "lambda_provisioned_concurrency_config", Name: logicalID, Count: count}
 		if functionID, ok := cfnRefLogicalID(props["FunctionName"]); ok {
-			r.LambdaArchitecture = crossRefs.lambdaFunctionArchitecture[functionID]
+			function := crossRefs.lambdaFunctions[functionID]
+			r.LambdaArchitecture, r.LambdaMemoryMB = function.architecture, function.memoryMB
 		}
 		return r
 	// CloudFormation has no resource type for creating a standalone EBS
@@ -3110,11 +3094,16 @@ func cfnTags(props, params map[string]interface{}) map[string]string {
 	if !ok {
 		return nil
 	}
-	list, ok := raw.([]interface{})
-	if !ok {
-		return nil
-	}
+	list, _ := raw.([]interface{})
 	tags := make(map[string]string, len(list))
+	// Some types take a map instead (AWS::ApiGatewayV2::*, AWS::Glue::*...).
+	byKey, _ := raw.(map[string]interface{})
+	for key, v := range byKey {
+		if key == "Ref" || strings.HasPrefix(key, "Fn::") {
+			return nil // the whole of it comes from a function
+		}
+		tags[key], _ = resolveCFNValue(v, params).(string)
+	}
 	for _, item := range list {
 		entry, ok := item.(map[string]interface{})
 		if !ok {

@@ -1,0 +1,45 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One queue and one worker per team, written once with Fn::ForEach, sized by environment.
+Transform: AWS::LanguageExtensions
+
+Parameters:
+  Env:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, prod]
+  Teams:
+    Type: CommaDelimitedList
+    Default: "Orders, Billing, Search"
+  EndpointSubnets:
+    Type: CommaDelimitedList
+    Default: "subnet-0a1, subnet-0b2, subnet-0c3"
+  VpcId:
+    Type: String
+    Default: vpc-0123456789abcdef0
+
+Mappings:
+  Workers:
+    dev: {InstanceType: t3.small}
+    prod: {InstanceType: m5.large}
+
+Resources:
+  Fn::ForEach::Workers:
+    - Team
+    - !Ref Teams
+    - ${Team}Queue:
+        Type: AWS::SQS::Queue
+        Properties:
+          QueueName: !Sub "${Team}-jobs"
+      ${Team}Worker:
+        Type: AWS::EC2::Instance
+        Properties:
+          ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+          InstanceType: !FindInMap [Workers, !Ref Env, InstanceType]
+
+  SqsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.sqs"
+      VpcId: !Ref VpcId
+      SubnetIds: !Ref EndpointSubnets

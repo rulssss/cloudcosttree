@@ -46,6 +46,9 @@ describe("optimizeTargets", () => {
     expect(mainModule.optimizeTargets(rec("a"))).toEqual({ targets: ["a"], repeated: 0 }); // an older CLI
     expect(mainModule.optimizeTargets(rec("v[0]", ["v[1]"]))).toEqual({ targets: ["v[0]", "v[1]"], repeated: 0 });
     expect(mainModule.optimizeTargets(rec("a", ["b", "A "]))).toEqual({ targets: ["b"], repeated: 2 });
+    // This one says which ones it can't aim, and tells the rest apart.
+    expect(mainModule.optimizeTargets({ ...rec("a#2", ["a#1", "b"]), unresolved_targets: ["b"] })).toEqual({ targets: ["a#2", "a#1"], repeated: 1 });
+    expect(mainModule.optimizeTargets({ ...rec("b"), unresolved_targets: ["b"] })).toEqual({ targets: [], repeated: 1 });
     expect(mainModule.optimizeTargets(rec())).toEqual({ targets: [], repeated: 0 });
   });
 });
@@ -93,7 +96,7 @@ describe("organization report notes", () => {
     send({ type: "orgReport", data: org });
     const card = (name: string) => [...document.querySelectorAll(".cct-card")].find((c) => c.querySelector(".cct-card-resource")?.textContent === name)?.textContent;
     expect(card("orders")).toContain("live · SAM not priced");
-    expect(card("orders")).toContain("Api (Function)");
+    expect(card("orders")).toContain("Api (Application)");
     expect(card("disks")).not.toContain("SAM");
     expect(document.querySelector(".cct-notice")?.textContent).toContain("1 stack has SAM resources");
     expect(document.body.textContent).toContain("$6.00/mo (3 resources)");

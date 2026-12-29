@@ -151,7 +151,6 @@ var createFollowUps = map[string][]attributeRule{
 	"aws_dynamodb_table": {
 		{on: ActionCreate, when: []string{"pointintimerecovery", "pointintimerecoveryspecification"}, actions: []string{"dynamodb:UpdateContinuousBackups"}},
 		{on: ActionCreate, when: []string{"ttl", "timetolivespecification"}, actions: []string{"dynamodb:UpdateTimeToLive"}},
-		{on: ActionCreate, when: []string{"replica"}, actions: []string{"dynamodb:UpdateTable"}},
 		{on: ActionCreate, when: []string{"importtable", "importsourcespecification"}, actions: []string{"dynamodb:ImportTable"}},
 		{on: ActionCreate, when: []string{"restorebackuparn"}, actions: []string{"dynamodb:RestoreTableFromBackup", "dynamodb:BatchWriteItem", "dynamodb:DeleteItem", "dynamodb:PutItem", "dynamodb:UpdateItem"}},
 		{on: ActionCreate, when: []string{"restoresourcename", "restoresourcetablearn"}, actions: []string{"dynamodb:RestoreTableToPointInTime", "dynamodb:BatchWriteItem", "dynamodb:DeleteItem", "dynamodb:PutItem", "dynamodb:UpdateItem"}},

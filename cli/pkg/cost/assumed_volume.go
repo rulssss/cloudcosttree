@@ -163,6 +163,10 @@ func (p *PriceCatalog) lambdaAssumedInfo(resource model.Resource) (reason string
 // priced at the on-demand Fargate rate.
 const fargateSpotAssumedNote = "on-demand Fargate rates for its FARGATE_SPOT tasks: AWS's price list publishes no Fargate Spot rate, and Spot tasks are billed at a discount that varies, so they cost less than shown"
 
+// assumedProvisionedConcurrencyMB is the memory of a function that declares
+// none, for a provisioned concurrency whose function isn't known.
+const assumedProvisionedConcurrencyMB = 128
+
 // assumedSizeInfo reports a flat fallback that --with-usage can't refine:
 // the amount stored or ingested isn't in any IaC attribute, so the catalog
 // prices a fixed baseline (found with the FinanzasRosa examples: an S3
@@ -280,6 +284,10 @@ func (p *PriceCatalog) assumedSizeInfo(resource model.Resource) (reason string, 
 	case "rds", "rds_cluster", "rds_cluster_instance", "elasticache_cluster":
 		if note := dbExtendedSupportNote(resource); note != "" {
 			return note, true
+		}
+	case "lambda_provisioned_concurrency_config":
+		if resource.LambdaMemoryMB <= 0 {
+			return i18n.N("%d MB of memory per execution (Lambda's default): the function it is for isn't in the configuration, or its memory isn't known", assumedProvisionedConcurrencyMB), true
 		}
 	case "rds_proxy":
 		if len(resource.RDSProxyTargetInstanceClasses) == 0 {

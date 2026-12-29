@@ -51,6 +51,9 @@ func TestLoadCloudFormationResolvesLambdaAliasProvisionedConcurrency(t *testing.
 			if r.LambdaArchitecture != "arm64" {
 				t.Errorf("MyAlias.LambdaArchitecture = %q, want \"arm64\" (cross-referenced from MyFunction)", r.LambdaArchitecture)
 			}
+			if r.LambdaMemoryMB != 512 {
+				t.Errorf("MyAlias.LambdaMemoryMB = %d, want MyFunction's 512", r.LambdaMemoryMB)
+			}
 		}
 	}
 	if !found {
@@ -89,5 +92,22 @@ func TestLoadCloudFormationPlainLambdaAliasStaysLambdaAlias(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("MyAlias missing from tree entirely: %+v", infra.Resources)
+	}
+}
+
+// The memory of the function is what provisioned concurrency is billed by.
+func TestNewLambdaFunctionSpec(t *testing.T) {
+	for name, c := range map[string]struct {
+		memoryMB int
+		declared bool
+		want     int
+	}{
+		"declared":              {1024, true, 1024},
+		"not declared":          {0, false, 128},
+		"declared, not a value": {0, true, 0},
+	} {
+		if got := newLambdaFunctionSpec(nil, c.memoryMB, c.declared).memoryMB; got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
 	}
 }

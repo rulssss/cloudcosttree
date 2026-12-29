@@ -125,7 +125,7 @@ func TestDataStaysInEnglish(t *testing.T) {
 		// stands for three resources.
 		one := finops.Recommendation{Resource: "web", Message: "m", EstimatedSavings: 10}
 		one.Parts = []finops.Recommendation{one, one, one}
-		_, table, _, _, ok := buildFinOpsSection(finops.Selection{Total: 10, Entries: []finops.Recommendation{one}})
+		_, table, _, _, ok := buildFinOpsSection(model.Infrastructure{}, finops.Selection{Total: 10, Entries: []finops.Recommendation{one}})
 		if !ok || !strings.Contains(fmt.Sprint(table), "(") {
 			t.Fatalf("no counted row: %v", table)
 		}

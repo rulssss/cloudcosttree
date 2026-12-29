@@ -63,7 +63,9 @@ step "go build"
 in_modules "go build" go build ./...
 
 step "go test -race"
-in_modules "go test" go test ./... -race -cover
+# -timeout: cli/app under -race takes about 10 minutes on a hosted CI runner,
+# which is go test's default limit per package.
+in_modules "go test" go test ./... -race -cover -timeout 30m
 
 step "core purity (cli/ carries nothing closed and stands on its own)"
 ./scripts/check-core-purity.sh

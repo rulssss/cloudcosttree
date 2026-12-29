@@ -4309,15 +4309,9 @@ func prometheusScraperHourly(ctx context.Context, bc *bulkClient, region string)
 // concurrency standby rate — the per-GB-second fee charged continuously for
 // each reserved-but-idle provisioned concurrency unit, confirmed against
 // the real bulk offer file as a clean single "Lambda-Provisioned-
-// Concurrency" usagetype ($0.0000041667/GB-second in us-east-1). Combined
-// at HourlyRate time with an assumed 128MB baseline (Lambda's documented
-// minimum memory size) times the real provisioned_concurrent_executions
-// count — aws_lambda_provisioned_concurrency_config has no memory_size of
-// its own; that lives on the aws_lambda_function resource it references, a
-// cross-reference this tool's per-resource parsers can't make (same
-// "documented floor" posture as Aurora Serverless v2/Fargate's assumed
-// baseline). The separate ARM/Graviton rate isn't fetched — this catalog
-// doesn't distinguish Lambda architectures.
+// Concurrency" usagetype ($0.0000041667/GB-second in us-east-1). HourlyRate
+// multiplies it by the function's memory and the real
+// provisioned_concurrent_executions count.
 func lambdaProvisionedConcurrencyGBSecondHourly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
 	f, err := bc.region(ctx, "AWSLambda", region)
 	if err != nil {
@@ -4344,7 +4338,7 @@ func lambdaProvisionedConcurrencyGBSecondHourly(ctx context.Context, bc *bulkCli
 // cross-match. Selected at pkg/cost.HourlyRate's
 // "lambda_provisioned_concurrency_config" case when the config's real
 // declared function_name/functionName resolves (via
-// pkg/parser.lambdaFunctionArchitectureIndex) to an arm64 aws_lambda_function.
+// pkg/parser.lambdaFunctionSpec) to an arm64 aws_lambda_function.
 func lambdaProvisionedConcurrencyARMGBSecondHourly(ctx context.Context, bc *bulkClient, region string) (float64, error) {
 	f, err := bc.region(ctx, "AWSLambda", region)
 	if err != nil {

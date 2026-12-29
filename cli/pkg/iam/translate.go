@@ -53,6 +53,8 @@ var cfnTypeToTerraform = map[string]string{
 	"AWS::ElasticLoadBalancingV2::TargetGroup":  "aws_lb_target_group",
 
 	"AWS::DynamoDB::Table": "aws_dynamodb_table",
+	// A table with replicas.
+	"AWS::DynamoDB::GlobalTable": "aws_dynamodb_table",
 
 	"AWS::RDS::DBInstance":    "aws_db_instance",
 	"AWS::RDS::DBCluster":     "aws_rds_cluster",
@@ -90,6 +92,8 @@ var cfnTypeToTerraform = map[string]string{
 
 	"AWS::Route53::HostedZone": "aws_route53_zone",
 	"AWS::Route53::RecordSet":  "aws_route53_record",
+	// Several records in one resource: the same calls.
+	"AWS::Route53::RecordSetGroup": "aws_route53_record",
 
 	"AWS::CloudFront::Distribution": "aws_cloudfront_distribution",
 
@@ -460,6 +464,11 @@ var cfnTypeToTerraform = map[string]string{
 	"AWS::ApiGateway::UsagePlanKey":    "aws_api_gateway_usage_plan_key",
 	"AWS::ApiGateway::VpcLink":         "aws_api_gateway_vpc_link",
 	"AWS::ApiGateway::BasePathMapping": "aws_api_gateway_base_path_mapping",
+	// The same two for a private custom domain, which in Terraform are the
+	// same resources.
+	"AWS::ApiGateway::DomainNameV2":                "aws_api_gateway_domain_name",
+	"AWS::ApiGateway::BasePathMappingV2":           "aws_api_gateway_base_path_mapping",
+	"AWS::ApiGateway::DomainNameAccessAssociation": "aws_api_gateway_domain_name_access_association",
 
 	"AWS::ApiGatewayV2::DomainName": "aws_apigatewayv2_domain_name",
 	"AWS::ApiGatewayV2::Authorizer": "aws_apigatewayv2_authorizer",

@@ -105,6 +105,7 @@ func TestIs(t *testing.T) {
 		"Resources:\n  A:\n    Type: AWS::S3::Bucket\n":                                                  true,
 		"Resources:\n  A:\n    Type: Custom::X\n  B: {Type: 'AWS::S3::Bucket'}":                          true,
 		"Transform: AWS::Serverless-2016-10-31\nResources:\n  F:\n    Type: AWS::Serverless::Function\n": true,
+		"Resources:\n  Fn::ForEach::L: [N, [a], {'Q${N}': {Type: AWS::SQS::Queue}}]\n":                   true,
 		// Not valid YAML: still a template, so the error is about it.
 		"Resources:\n  A:\n    Type: AWS::S3::Bucket\n    Properties: {a: [}\n": true,
 		`{"Resources": {"A": {"Type": "AWS::S3::Bucket"}}}`:                     false,

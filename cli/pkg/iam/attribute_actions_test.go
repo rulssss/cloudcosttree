@@ -8,7 +8,7 @@ import (
 )
 
 func actionsFor(typ string, on Action, attrs map[string]string, declared ...string) string {
-	inst := ResourceInstance{Type: typ, Name: "r", Action: on, Attrs: map[string]string{}, Declared: map[string]bool{}}
+	inst := ResourceInstance{Roles: []string{ProfileRole}, Type: typ, Name: "r", Action: on, Attrs: map[string]string{}, Declared: map[string]bool{}}
 	for k, v := range attrs {
 		putAttr(inst.Attrs, k, v)
 		inst.Declared[normAttrKey(k)] = true
@@ -85,10 +85,10 @@ func TestAttributeActionsAreReachable(t *testing.T) {
 			t.Errorf("%s has rules but no Mappings entry", typ)
 		}
 		for _, r := range rules {
-			if len(r.when) == 0 || len(r.actions) == 0 || r.on == ActionAll {
+			if len(r.when) == 0 && r.with == "" || len(r.actions) == 0 || r.on == ActionAll {
 				t.Errorf("%s: incomplete rule %+v", typ, r)
 			}
-			for _, name := range r.when {
+			for _, name := range append([]string{r.with}, r.when...) {
 				if name != normAttrKey(name) {
 					t.Errorf("%s: %q isn't normalized", typ, name)
 				}
@@ -260,7 +260,7 @@ func TestPlanUnknownNotSetByTheCode(t *testing.T) {
 }
 
 func TestPrivescNewProfileOnARunningInstance(t *testing.T) {
-	res := LookupInstances([]ResourceInstance{{Type: "aws_instance", Name: "r", Action: ActionUpdate, Declared: map[string]bool{"iaminstanceprofile": true}}})
+	res := LookupInstances([]ResourceInstance{{Type: "aws_instance", Name: "r", Action: ActionUpdate, Declared: map[string]bool{"iaminstanceprofile": true}, Roles: []string{ProfileRole}}})
 	if _, ok := methodSet(DetectPrivesc(res))["PassExistingRoleToRunningEC2"]; !ok {
 		t.Error("attaching a role to an instance isn't in the review")
 	}

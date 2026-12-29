@@ -17,7 +17,7 @@ func gp2Volumes(addresses ...string) model.Infrastructure {
 
 func gp3Line(t *testing.T, infra model.Infrastructure) (Recommendation, []Recommendation) {
 	t.Helper()
-	recs, err := GenerateFinOpsRecommendations(infra, "../../../data/prices.json")
+	recs, err := GenerateFinOpsRecommendations(infra, "../../../data/prices.json", "")
 	if err != nil {
 		t.Fatal(err)
 	}

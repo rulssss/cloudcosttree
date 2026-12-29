@@ -201,6 +201,7 @@ describe("org report labels", () => {
     expect(mainModule.orgStackCost(stack({}))).toBe("$5.00");
     expect(mainModule.orgStackCost(stack({ unpriced_count: 2 }))).toBe("≥ $5.00 (2 unpriced)");
     expect(mainModule.orgStackCost(stack({ unpriced_count: undefined, savings_detail: false }))).toBe("$5.00 (unpriced unknown)");
+    expect(mainModule.orgStackCost(stack({ loops_not_priced: "x" }))).toBe("≥ $5.00");
     expect(mainModule.orgStackCost(stack({ status: "error", monthly: undefined }))).toBe("not estimated");
   });
 
@@ -213,6 +214,7 @@ describe("org report labels", () => {
       "live · no AWS creds · assumed usage"
     );
     expect(mainModule.orgStackSource(stack({ source: "live" }))).toBe("live");
+    expect(mainModule.orgStackSource(stack({ source: "live", loops_not_priced: "x", notes: ["n"] }))).toBe("live · loops not priced · see notes");
   });
 
   it("orgNoticeLines mirrors the CLI's warnings", () => {
@@ -227,6 +229,9 @@ describe("org report labels", () => {
     expect(lines[0]).toContain("never counted as $0");
     expect(lines[1]).toContain("2 stacks were estimated without AWS credentials");
     expect(lines[2]).toContain('"usage:" file');
+    const more = mainModule.orgNoticeLines({ ...clean, stacks_loops_not_priced: 1, stacks_with_notes: 2 });
+    expect(more[0]).toContain("1 stack has template loops");
+    expect(more[1]).toContain('2 stacks have something in their "usage:" or "params:" file');
   });
 });
 

@@ -28,7 +28,7 @@ func TestOpenSourceEditionSoftDegrades(t *testing.T) {
 	if err != nil || len(got.Resources) != 1 || !reflect.DeepEqual(got, infra) {
 		t.Errorf("PreEstimateHook changed the infrastructure (err %v): %+v", err, got)
 	}
-	if recs, groups := e.Usage().Recommendations(infra, "", ""); recs != nil || groups != nil {
+	if recs, groups := e.Usage().Recommendations(infra, "", "", ""); recs != nil || groups != nil {
 		t.Errorf("Recommendations = %v, %v; want nil", recs, groups)
 	}
 	if cov := e.Usage().Coverage(infra, "", "", "", 0); cov.HasData {
