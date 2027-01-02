@@ -8,7 +8,7 @@ resource "aws_db_instance" "postgres" {
   identifier            = "${local.name}-postgres"
   engine                = "postgres"
   engine_version        = "16.4"
-  instance_class        = "db.m5.large"
+  instance_class        = "db.m5.xlarge"
   allocated_storage     = 200
   max_allocated_storage = 500
   storage_type          = "gp3"
